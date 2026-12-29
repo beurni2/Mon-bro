@@ -460,6 +460,8 @@ const AUDIENCES: Readonly<
       "counted_until",
       "server_time",
     ],
+    // Its shop's own words on the product (ADR-092) aren't here before the server sends them: found, they're a leak.
+    ComparedPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
     ...SCANNED_PLAN_PAGE,

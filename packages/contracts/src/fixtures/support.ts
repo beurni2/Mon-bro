@@ -329,6 +329,40 @@ const keptReview = {
   },
 };
 
+/** Alimentation Wend's words on its rice, reported (ADR-092). */
+const detailsReport = {
+  id: "rpt_details_wend_riz",
+  state: "open",
+  details_id: "sdt_alimentation_wend_riz_25kg",
+  branch: branches.alimentationWendPissy,
+  variant: { id: "var_riz_parfume_25kg", title: "Riz parfumé Marque du Marché · 25 kg" },
+  shop_note: "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+  voice: { seconds: 14 },
+  saved_at: "2026-12-02T08:40:00Z",
+  shown: true,
+  hidden: false,
+  reason: "contact_details",
+  note: "La boutique donne son numéro dans l'enregistrement.",
+  received_at: "2026-12-02T09:40:00Z",
+};
+const hiddenDetails = {
+  ...detailsReport,
+  state: "decided",
+  shown: false,
+  hidden: true,
+  decision: {
+    outcome: "hidden",
+    reason: "Numéro de téléphone donné dans l'enregistrement.",
+    by: founder,
+    decided_at: "2026-12-02T10:20:00Z",
+  },
+};
+const recordingLink = {
+  url: "https://storage.example.invalid/object/sign/monbro-private/voice/upl_wend_voix_1?token=mock",
+  url_expires_at: "2026-12-02T09:51:00Z",
+  seconds: 14,
+  server_time: "2026-12-02T09:41:00Z",
+};
 const messageReport = {
   id: "rpt_msg_awa_r",
   state: "open",
@@ -635,5 +669,91 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
   },
   decideStudioMessageReport: {
     hidden: { summary: "Hidden: it reads hidden in its thread, and stays recorded", value: hiddenMessage },
+  },
+  listStudioDetailsReports: {
+    one: {
+      summary: "What a shop says of a rice, reported by a buyer",
+      value: { items: [detailsReport], server_time: "2026-12-02T10:00:00Z" },
+    },
+    empty: { summary: "None reported", value: emptyPage("2026-12-02T10:00:00Z") },
+  },
+  getStudioDetailsReport: {
+    open: { summary: "The note and the recording as reported, and the report", value: detailsReport },
+    hidden: { summary: "Hidden, with the reason", value: hiddenDetails },
+  },
+  getStudioDetailsRecording: {
+    address: { summary: "Where the operator hears it", value: recordingLink },
+  },
+  decideStudioDetailsReport: {
+    hidden: { summary: "Hidden: no buyer reads or hears it any more", value: hiddenDetails },
+    kept: {
+      summary: "Kept: nothing changes",
+      value: {
+        ...detailsReport,
+        state: "decided",
+        decision: {
+          outcome: "kept",
+          reason: "La boutique décrit son produit, sans rien d'interdit.",
+          by: founder,
+          decided_at: "2026-12-02T10:20:00Z",
+        },
+      },
+    },
+  },
+  createShopRecording: {
+    recording: {
+      summary: "Where to put the recording",
+      value: {
+        recording_id: "upl_boutique_a_voix_1",
+        upload_url: "https://storage.example.invalid/upload/sign/pending/upl_boutique_a_voix_1?token=mock",
+        headers: [
+          { name: "Content-Type", value: "audio/mp4" },
+          { name: "Cache-Control", value: "no-store" },
+        ],
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: "2026-12-02T08:40:00Z",
+      },
+    },
+  },
+  getShopRecordingUpload: {
+    ready: {
+      summary: "Checked: fourteen seconds, ready to save",
+      value: {
+        id: "upl_boutique_a_voix_1",
+        status: "ready",
+        seconds: 14,
+        created_at: "2026-12-02T08:40:00Z",
+        ready_at: "2026-12-02T08:40:05Z",
+        server_time: "2026-12-02T08:40:06Z",
+      },
+    },
+    processing: {
+      summary: "Still being checked",
+      value: {
+        id: "upl_boutique_a_voix_1",
+        status: "processing",
+        created_at: "2026-12-02T08:40:00Z",
+        server_time: "2026-12-02T08:40:02Z",
+      },
+    },
+    too_long: {
+      summary: "Refused: past 30 seconds",
+      value: {
+        id: "upl_boutique_a_voix_2",
+        status: "rejected",
+        rejection: "length",
+        created_at: "2026-12-02T08:40:00Z",
+        server_time: "2026-12-02T08:40:06Z",
+      },
+    },
+  },
+  getShopRecording: {
+    address: { summary: "Where to hear it, for ten minutes at most", value: recordingLink },
+  },
+  reportShopDetails: {
+    received: {
+      summary: "Report received",
+      value: { id: "rpt_details_wend_riz", received_at: "2026-12-02T09:40:00Z" },
+    },
   },
 };

@@ -48,7 +48,7 @@ export const PRICE_OPERATIONS: readonly Operation[] = [
     path: "/v1/daily-prices/{variant_id}",
     summary: "Compare a pack's prices",
     description:
-      "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
+      "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07), and what each shop says of it in its own words (ADR-092). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
     public: true,
     query: Type.Object({ zone_id: zoneIds() }),
     ok: { status: 200, json: p.DailyPriceComparison },

@@ -11,6 +11,7 @@ import Type from "typebox";
 import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
+import { ShopRecordingLink } from "../schemas/shop-details.ts";
 import * as s from "../schemas/support.ts";
 import { UploadTicket } from "../schemas/uploads.ts";
 
@@ -436,6 +437,50 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     idempotent: true,
     body: s.StudioReportDecisionCreate,
     ok: { status: 201, json: s.StudioMessageReport },
+    errors: ["STATE_CONFLICT"],
+  },
+  {
+    id: "listStudioDetailsReports",
+    method: "get",
+    path: "/v1/studio/details-reports",
+    summary: "Review reported shop details",
+    description:
+      "S04 (ADR-092; spec §19): the reports of what shops say of a product in their own words, a note or a recording, each as it was when reported.",
+    studioRoles: ["support", "admin"],
+    query: reportQuery,
+    ok: { status: 200, json: s.StudioDetailsReportPage },
+  },
+  {
+    id: "getStudioDetailsReport",
+    method: "get",
+    path: "/v1/studio/details-reports/{report_id}",
+    summary: "Read a report of a shop's details",
+    description:
+      "The report as its list has it, and the decision once made, so a decision has a page of its own to read again after a STATE_CONFLICT. A report no one made answers NOT_FOUND.",
+    studioRoles: ["support", "admin"],
+    ok: { status: 200, json: s.StudioDetailsReport },
+  },
+  {
+    id: "getStudioDetailsRecording",
+    method: "get",
+    path: "/v1/studio/details-reports/{report_id}/recording",
+    summary: "Hear a reported recording",
+    description:
+      "The address of the reported details' recording, signed for this operator when they press it, for ten minutes at most, kept in memory only (T14), hidden details' included. Without a recording, NOT_FOUND.",
+    studioRoles: ["support", "admin"],
+    ok: { status: 200, json: ShopRecordingLink },
+  },
+  {
+    id: "decideStudioDetailsReport",
+    method: "post",
+    path: "/v1/studio/details-reports/{report_id}/decision",
+    summary: "Keep or hide a shop's details",
+    description:
+      "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
+    studioRoles: ["admin"],
+    idempotent: true,
+    body: s.StudioReportDecisionCreate,
+    ok: { status: 201, json: s.StudioDetailsReport },
     errors: ["STATE_CONFLICT"],
   },
 ];

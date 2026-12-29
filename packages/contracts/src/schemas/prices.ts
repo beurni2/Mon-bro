@@ -9,6 +9,7 @@ import Type from "typebox";
 import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogVariantRef, CatalogVariantSummary, productImages } from "./catalog.ts";
+import { ShopDetails } from "./shop-details.ts";
 
 const confirmedAt = (what: string) => instant(`When ${what}, by the server's clock (T1).`);
 const expiresAt = () =>
@@ -28,25 +29,27 @@ export const DailyPriceShop = named(
   }),
 );
 
+const dailyPriceFields = {
+  id: id("The price's id: one per branch and pack."),
+  version: Type.Integer({
+    minimum: 1,
+    description:
+      "The price's version: whatever is said of it makes a new one (a confirmation, an unchanged amount included; the shop saying it's unavailable; Studio withdrawing it). Reserving names the one the buyer read (T27).",
+  }),
+  shop: DailyPriceShop,
+  amount_xof: amountXof("The shop's ordinary retail price for one pack.", 1),
+  confirmed_at: confirmedAt("the shop confirmed it"),
+  expires_at: expiresAt(),
+  reservable: Type.Boolean({
+    description:
+      "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27).",
+  }),
+};
+
 export const DailyPrice = named(
   "DailyPrice",
   "A price a branch confirmed for this exact pack, new and in stock, and that counts now (spec §6; T2, T4). The same price has the same id wherever it shows (FQ51).",
-  Type.Object({
-    id: id("The price's id: one per branch and pack."),
-    version: Type.Integer({
-      minimum: 1,
-      description:
-        "The price's version: whatever is said of it makes a new one (a confirmation, an unchanged amount included; the shop saying it's unavailable; Studio withdrawing it). Reserving names the one the buyer read (T27).",
-    }),
-    shop: DailyPriceShop,
-    amount_xof: amountXof("The shop's ordinary retail price for one pack.", 1),
-    confirmed_at: confirmedAt("the shop confirmed it"),
-    expires_at: expiresAt(),
-    reservable: Type.Boolean({
-      description:
-        "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27).",
-    }),
-  }),
+  Type.Object(dailyPriceFields),
 );
 
 /**
@@ -94,6 +97,12 @@ export const DailyProductPage = named(
   }),
 );
 
+export const ComparedPrice = named(
+  "ComparedPrice",
+  "A price of the comparison (B11): `DailyPrice`, with what its shop says of the product in its own words (ADR-092).",
+  Type.Object({ ...dailyPriceFields, details: opt(ShopDetails) }),
+);
+
 export const DailyPriceRange = named(
   "DailyPriceRange",
   "The lowest and the highest current prices of the shops counted: of these zones' shops, never of the city (cat §9.1).",
@@ -117,7 +126,7 @@ export const DailyPriceComparison = named(
     merged_into: opt(CatalogVariantRef),
     shops: count("Branches of those zones with a current price for it."),
     range: opt(DailyPriceRange),
-    prices: Type.Array(DailyPrice, {
+    prices: Type.Array(ComparedPrice, {
       maxItems: 100,
       description:
         "By amount, then the latest confirmation, then id (spec §6): the first hundred, though `shops` and `range` count them all. Empty with no current price.",

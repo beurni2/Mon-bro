@@ -372,10 +372,24 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "merged_into:CatalogVariantRef",
       "shops",
       "range:DailyPriceRange",
-      "prices:DailyPrice[]",
+      "prices:ComparedPrice[]",
       "counted_until",
       "server_time",
     ],
+    // The same price with what its shop says of the product, in its own words (ADR-092).
+    ComparedPrice: [
+      "id",
+      "version",
+      "shop:DailyPriceShop",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "reservable",
+      "details:ShopDetails",
+    ],
+    ShopDetails: ["id", "note", "voice:ShopRecording"],
+    ShopRecording: ["seconds"],
+    ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],
     ...PLAN_PAGE,
@@ -571,6 +585,9 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     UploadTicket: ["upload_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // A recording for a product the shop sells, for whoever is sending it (ADR-092; T14, T15).
+    ShopRecordingTicket: ["recording_id", "upload_url", "headers:UploadTicket.headers[]", "expires_at", "server_time"],
+    ShopRecordingUpload: ["id", "status", "rejection", "seconds", "created_at", "ready_at", "server_time"],
     BuyerUpload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
     // The buyer about their own requests (B07, B08; spec §4; T8, T14): the budget, which no other answer
     // carries; the product as its revision names it, with the public squares of its image; the zones; the
@@ -656,6 +673,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "valid_until",
       "warranty_months",
       "note",
+      "details:ShopDetails",
       "thread_id",
       "server_time",
       "photos:PrivatePhoto[]",
@@ -665,6 +683,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "revised_at",
       "previous:OfferVersion",
     ],
+    ShopDetails: ["id", "note", "voice:ShopRecording"],
+    ShopRecording: ["seconds"],
     OfferVersion: [
       "version",
       "product:OfferProduct",
@@ -1240,9 +1260,18 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "price:BranchProductPrice",
       "stock:BranchProductStock",
       "no_price_reason",
+      "details:BranchProductDetails",
     ],
+    // The shop's own words on it (ADR-092), with the recording's upload, which its page sends back to keep it.
+    BranchProductDetails: ["id", "note", "voice:BranchProductRecording", "saved_at", "taken_off_at"],
+    BranchProductRecording: ["recording_id", "seconds"],
     BranchProductStanding: ["id", "version", "state", "availability"],
-    BranchProductSaved: ["product:BranchListedProduct", "prices_hidden_reason", "server_time"],
+    BranchProductSaved: [
+      "product:BranchListedProduct",
+      "details:BranchProductDetails",
+      "prices_hidden_reason",
+      "server_time",
+    ],
     BranchProductBatch: ["id", "branch:BranchRef", "results:BranchProductResult[]", "server_time"],
     // The branch's own price list in Le Prix du Jour (M08; ADR-045), for its staff holding `confirm_prices`:
     // an amount that no longer counts is read here alone (T2), and who confirmed it nowhere.
@@ -1725,6 +1754,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "valid_until",
       "warranty_months",
       "note",
+      "details:ShopDetails",
       "thread_id",
       "server_time",
       "photo_ids[]",
@@ -1733,6 +1763,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "accepted_at",
       "previous:OfferVersion",
     ],
+    ShopDetails: ["id", "note", "voice:ShopRecording"],
+    ShopRecording: ["seconds"],
     // The shop's own version before, always there from version 2 on (T8).
     OfferVersion: [
       "version",
@@ -1856,6 +1888,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "active_branches",
       "queues:StudioQueue[]",
       "environment",
+      "details_reports",
       "ai_spending:StudioAiSpendingLine",
       "finance:StudioFinanceWork",
       "late_since",
@@ -2729,6 +2762,26 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "received_at",
       "decision:StudioReportDecision",
     ],
+    // A shop's own words on a product, reported (ADR-092): as they were, and never who reported them.
+    StudioDetailsReportPage: ["items:StudioDetailsReport[]", "next_cursor", "server_time"],
+    StudioDetailsReport: [
+      "id",
+      "state",
+      "details_id",
+      "branch:BranchRef",
+      "variant:CatalogVariantRef",
+      "shop_note",
+      "voice:ShopRecording",
+      "saved_at",
+      "shown",
+      "hidden",
+      "reason",
+      "note",
+      "received_at",
+      "decision:StudioReportDecision",
+    ],
+    ShopRecording: ["seconds"],
+    ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     // Payments, for finance and administration alone (S01, S09; T7, T13, T34, T43, T56): the partner's word and its
     // reference beside ours, each step's operator, and the shop's share with what holds it. The buyer by their account's
     // reference; never a name, a number, or a message as it came.

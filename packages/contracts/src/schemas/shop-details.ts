@@ -1,0 +1,137 @@
+// A shop's own details on a product it sells (ADR-092; FQ157; M07, B09, B11; T6 to T9, T14, T68, T72): a note
+// it writes, a few seconds it records, or both. Buyers find them beside that shop's price of the day and
+// on its offer. Each save makes new details with an id of their own, so an offer keeps the ones it was
+// sent with, a report names exactly what was read or heard, and Studio takes exactly that off.
+import Type from "typebox";
+
+import { id, input, instant, noteText, serverTime } from "../common.ts";
+import { named, opt } from "../registry.ts";
+import { UploadStatus } from "./uploads.ts";
+
+const seconds = () =>
+  Type.Integer({
+    minimum: 1,
+    maximum: 30,
+    description: "How long it lasts, in whole seconds, as the server measured it.",
+  });
+
+const note = () =>
+  Type.String({ minLength: 1, maxLength: 300, description: "What the shop wrote, in its own words, as it wrote it." });
+
+export const ShopRecording = named(
+  "ShopRecording",
+  "What the shop recorded: how long it lasts. Its sound is asked for when someone presses it, never before (`getShopRecording`; T52).",
+  Type.Object({ seconds: seconds() }),
+);
+
+export const ShopDetails = named(
+  "ShopDetails",
+  "What a shop says of a product it sells, in its own words (ADR-092): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, or where Studio took it off.",
+  Type.Object({
+    id: id("These details' id: each change of the shop's makes new ones."),
+    note: opt(note()),
+    voice: opt(ShopRecording),
+  }),
+);
+
+// Sending a recording (T14, T15): one file at the address the API signed, checked before anyone hears it.
+
+export const ShopRecordingCreate = named(
+  "ShopRecordingCreate",
+  "Ask where to put a recording for a product the branch sells: 30 seconds at most.",
+  input({
+    content_type: Type.Literal("audio/mp4", { description: "AAC in MPEG-4, as Expo's recorder writes it." }),
+    byte_size: Type.Integer({ minimum: 1, maximum: 1_000_000, description: "The file's exact size: at most 1 MB." }),
+  }),
+);
+
+export const ShopRecordingTicket = named(
+  "ShopRecordingTicket",
+  "Where to put the recording, as for a photo (`UploadTicket`): one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`. Never logged or shared (T15).",
+  Type.Object({
+    recording_id: id("Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`."),
+    upload_url: Type.String({
+      format: "uri",
+      pattern: "^https://",
+      description: "A signed URL for this one pending object.",
+    }),
+    headers: Type.Array(Type.Object({ name: Type.String(), value: Type.String() }), {
+      description:
+        "The headers the `PUT` sends, each exactly: the declared `Content-Type`, and `Cache-Control: no-store`.",
+    }),
+    expires_at: instant("When the URL stops working."),
+    server_time: serverTime(),
+  }),
+);
+
+export const ShopRecordingUpload = named(
+  "ShopRecordingUpload",
+  "A recording on its way, for whoever sends it: `ready` once the server has checked it and taken everything but the sound out of the file.",
+  Type.Object({
+    id: id(),
+    status: UploadStatus,
+    rejection: opt(
+      Type.Enum(["type", "size", "length"], {
+        description:
+          "With rejected, why: `type`, it isn't one track of AAC in MPEG-4, or can't be read; `size`, not the size said; `length`, it lasts less than a second, or more than 30.",
+      }),
+    ),
+    seconds: opt(seconds()),
+    created_at: instant("When the URL was issued."),
+    ready_at: opt(instant("When it became ready.")),
+    server_time: serverTime(),
+  }),
+);
+
+export const ShopRecordingLink = named(
+  "ShopRecordingLink",
+  "Where to hear a shop's recording (T14): an address signed for this reader now, for ten minutes at most, kept in memory only. It's an MPEG-4 file, its sound in AAC.",
+  Type.Object({
+    url: Type.String({ format: "uri", pattern: "^https://", description: "Works until `url_expires_at`." }),
+    url_expires_at: instant("When the address stops working. Ask again for another."),
+    seconds: seconds(),
+    server_time: serverTime(),
+  }),
+);
+
+export const BranchProductRecording = named(
+  "BranchProductRecording",
+  "The product's recording, for the branch's staff.",
+  Type.Object({ recording_id: id("Sent back in `details.recording_id` to keep it."), seconds: seconds() }),
+);
+
+export const BranchProductDetails = named(
+  "BranchProductDetails",
+  "The shop's own details on the product, for its staff (M07; ADR-092): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
+  Type.Object({
+    id: id(
+      "These details' id, as buyers' `ShopDetails.id`: the staff hear the recording by it too (`getShopRecording`), until Studio takes it off.",
+    ),
+    note: opt(note()),
+    voice: opt(BranchProductRecording),
+    saved_at: instant("When the shop last changed them."),
+    taken_off_at: opt(
+      instant(
+        "When Studio took them off: no buyer reads or hears them since. Sent back as they are, they stay taken off, and this recording can't be kept. The shop may write or record others.",
+      ),
+    ),
+  }),
+);
+
+export const BranchProductDetailsSave = named(
+  "BranchProductDetailsSave",
+  "The shop's own details as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, the product has none. The same as the product's now, they change nothing.",
+  input({
+    note: opt(
+      noteText(
+        300,
+        "What the shop adds for buyers, as written. A link or an e-mail address in it is refused: INVALID_REQUEST naming `details.note`.",
+      ),
+    ),
+    recording_id: opt(
+      id(
+        "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product has (`voice.recording_id`), to keep it, unless Studio took it off.",
+      ),
+    ),
+  }),
+);

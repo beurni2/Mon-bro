@@ -13,12 +13,14 @@ import { errorExample, SUCCESS_EXAMPLES } from "./fixtures/examples.ts";
 import { pathParameters, type StudioRoleName } from "./operation.ts";
 import { AI_OPERATIONS } from "./operations/ai.ts";
 import { OPERATIONS } from "./operations/index.ts";
+import { SHOP_DETAILS_OPERATIONS } from "./operations/shop-details.ts";
 import { SUPPORT_OPERATIONS } from "./operations/support.ts";
 import { metaOf, namedSchemas } from "./registry.ts";
 import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
+import { BranchProductDetailsSave, ShopRecordingCreate } from "./schemas/shop-details.ts";
 import {
   GuidanceMessageCreate,
   DailyPriceAnswer,
@@ -126,7 +128,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(322);
+    expect(OPERATIONS.length).toBe(330);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -475,6 +477,7 @@ describe("the errors", () => {
       "dismissStudioIntentReports",
       "decideStudioReviewReport",
       "decideStudioMessageReport",
+      "decideStudioDetailsReport",
       "resolveStudioSupportCase",
     ])
       expect(codes(id), id).toContain("STATE_CONFLICT");
@@ -566,6 +569,10 @@ describe("the projection rules (T9, T13, T14)", () => {
       "PrivatePhoto.url",
       "PublicPhoto.url",
       "SecondFactorEnrollment.otpauth_uri",
+      // A shop's recording, signed for whoever may read the details it's in, when they press it (ADR-092).
+      "ShopRecordingLink.url",
+      // Where a shop puts one, for whoever asked, in the answer that issued it (T15).
+      "ShopRecordingTicket.upload_url",
       "StorefrontPhoto.small_url",
       "StorefrontPhoto.url",
       // Stage 4: a proof an operator attached to a case, signed for the operator who reads it (T14).
@@ -574,6 +581,9 @@ describe("the projection rules (T9, T13, T14)", () => {
       // Stage 2A: a recording's signed upload URL, for its account alone, in the answer that issued it.
       "VoiceRecordingTicket.upload_url",
     ]);
+    expect(
+      OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === "ShopRecordingLink").map((op) => op.id),
+    ).toEqual(["getStudioDetailsRecording", "getShopRecording"]);
     expect(
       OPERATIONS.filter((op) => "json" in op.ok && metaOf(op.ok.json)?.id === "VoiceRecordingTicket")
         .map((op) => op.id)
@@ -795,13 +805,20 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...of("BranchListedProductPage", ["items", "prices_hidden_reason", "next_cursor", "server_time"]),
       ...listedProduct,
     ];
+    // The shop's own words on it (ADR-092), for its staff: never who wrote or recorded them.
+    const ownDetails = [
+      ...of("BranchProductDetails", ["id", "note", "voice", "saved_at", "taken_off_at"]),
+      ...of("BranchProductRecording", ["recording_id", "seconds"]),
+    ];
     pinned.BranchProductSaved = [
-      ...of("BranchProductSaved", ["product", "prices_hidden_reason", "server_time"]),
+      ...of("BranchProductSaved", ["product", "details", "prices_hidden_reason", "server_time"]),
       ...listedProduct,
+      ...ownDetails,
     ];
     pinned.BranchProductSheet = [
       ...of("BranchProductSheet", ["branch", "variant", "lines", "prices_hidden_reason", "server_time"]),
-      ...of("BranchProductLine", ["condition", "registration", "price", "stock", "no_price_reason"]),
+      ...of("BranchProductLine", ["condition", "registration", "price", "stock", "no_price_reason", "details"]),
+      ...ownDetails,
       ...of("BranchProductStanding", ["id", "version", "state", "availability"]),
       ...of("BranchRef", ["id", "merchant_id", "name", "zone"]),
       ...of("ZoneRef", ["id", "name"]),
@@ -903,7 +920,11 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...of("DailyPriceRange", ["lowest_xof", "highest_xof"]),
         ...of("CatalogVariantRef", ["id", "title"]),
         ...card,
-        ...price,
+        ...price.map((field) => field.replace(/^DailyPrice\./u, "ComparedPrice.")),
+        // Beside the price here alone, what its shop says of the product (ADR-092): never who said it.
+        "ComparedPrice.details",
+        ...of("ShopDetails", ["id", "note", "voice"]),
+        "ShopRecording.seconds",
       ],
       BranchPriceList: [
         ...of("BranchPriceList", ["branch", "hidden_reason", "items", "next_cursor", "server_time"]),
@@ -1548,6 +1569,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "valid_until",
           "warranty_months",
           "note",
+          "details",
           "thread_id",
           "server_time",
           "photo_ids",
@@ -1556,6 +1578,8 @@ describe("the projection rules (T9, T13, T14)", () => {
           "accepted_at",
           "previous",
         ]),
+        ...of("ShopDetails", ["id", "note", "voice"]),
+        "ShopRecording.seconds",
         // Its own earlier terms: never the reservation, the buyer or the budget (T8, T20).
         ...of("OfferVersion", [
           "version",
@@ -2153,6 +2177,29 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...branch,
       ...reportDecision,
     ];
+    // What a shop says of a product, reported (ADR-092): never who reported it, nor who wrote or recorded it.
+    const detailsReport = [
+      ...of("StudioDetailsReport", [
+        "id",
+        "state",
+        "details_id",
+        "branch",
+        "variant",
+        "shop_note",
+        "voice",
+        "saved_at",
+        "shown",
+        "hidden",
+        "reason",
+        "note",
+        "received_at",
+        "decision",
+      ]),
+      "ShopRecording.seconds",
+      ...of("CatalogVariantRef", ["id", "title"]),
+      ...branch,
+      ...reportDecision,
+    ];
     const messageReport = [
       ...of("StudioMessageReport", [
         "id",
@@ -2315,6 +2362,12 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...effect,
       ],
       StudioIntentDecision: decision,
+      ShopRecordingLink: of("ShopRecordingLink", ["url", "url_expires_at", "seconds", "server_time"]),
+      StudioDetailsReport: detailsReport,
+      StudioDetailsReportPage: [
+        ...of("StudioDetailsReportPage", ["items", "next_cursor", "server_time"]),
+        ...detailsReport,
+      ],
       StudioReviewReport: reviewReport,
       StudioReviewReportPage: [
         ...of("StudioReviewReportPage", ["items", "next_cursor", "server_time"]),
@@ -2403,6 +2456,10 @@ describe("the projection rules (T9, T13, T14)", () => {
       listStudioMessageReports: "StudioMessageReportPage",
       getStudioMessageReport: "StudioMessageReport",
       decideStudioMessageReport: "StudioMessageReport",
+      listStudioDetailsReports: "StudioDetailsReportPage",
+      getStudioDetailsReport: "StudioDetailsReport",
+      decideStudioDetailsReport: "StudioDetailsReport",
+      getStudioDetailsRecording: "ShopRecordingLink",
     };
     for (const [id, schema] of Object.entries(answers)) {
       const op = OPERATIONS.find((candidate) => candidate.id === id);
@@ -2413,7 +2470,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     }
     // The map is every such operation, found from the paths, so a new one can't answer an unpinned
     // schema unseen.
-    const support = /^\/v1\/(?:(?:me\/)?support|studio\/(?:account|support|intent|review|message|proof))/u;
+    const support = /^\/v1\/(?:(?:me\/)?support|studio\/(?:account|support|intent|review|message|details|proof))/u;
     expect(
       OPERATIONS.filter((op) => support.test(op.path))
         .map((op) => op.id)
@@ -2478,6 +2535,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "answerStudioShopAppeal",
         "decideStudioCase",
         "decideStudioMessageReport",
+        "decideStudioDetailsReport",
         "decideStudioReviewReport",
         "dismissStudioIntentReports",
         "previewStudioCaseDecision",
@@ -2486,6 +2544,59 @@ describe("the projection rules (T9, T13, T14)", () => {
       ].sort(),
     );
     for (const id of deciders) expect(op(id).studioRoles, id).toEqual(["admin"]);
+  });
+
+  it("gives a shop's recording an address only when it's sent or pressed, and never says who recorded or reported it (ADR-092; T9, T14, T15)", () => {
+    const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
+    const pinned: Record<string, string[]> = {
+      ShopRecordingTicket: [
+        ...of("ShopRecordingTicket", ["recording_id", "upload_url", "headers", "expires_at", "server_time"]),
+        ...of("ShopRecordingTicket", ["name", "value"]),
+      ],
+      ShopRecordingUpload: of("ShopRecordingUpload", [
+        "id",
+        "status",
+        "rejection",
+        "seconds",
+        "created_at",
+        "ready_at",
+        "server_time",
+      ]),
+      ShopRecordingLink: of("ShopRecordingLink", ["url", "url_expires_at", "seconds", "server_time"]),
+      ReportReceipt: of("ReportReceipt", ["id", "received_at"]),
+    };
+    for (const [schema, fields] of Object.entries(pinned))
+      expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual([...fields].sort());
+    expect(
+      Object.fromEntries(
+        SHOP_DETAILS_OPERATIONS.map((op) => [op.id, "json" in op.ok ? metaOf(op.ok.json)?.id : undefined]),
+      ),
+    ).toEqual({
+      createShopRecording: "ShopRecordingTicket",
+      getShopRecordingUpload: "ShopRecordingUpload",
+      getShopRecording: "ShopRecordingLink",
+      reportShopDetails: "ReportReceipt",
+    });
+    // Only hearing one is open to guests, beside a price of the day; a dead session is told so, never taken for a guest.
+    expect(SHOP_DETAILS_OPERATIONS.filter((op) => op.public).map((op) => [op.id, op.errors])).toEqual([
+      ["getShopRecording", ["UNAUTHENTICATED"]],
+    ]);
+    // What buyers read of a recording is how long it lasts: no address, no id of a file.
+    expect(properties({ $ref: "#/components/schemas/ShopDetails" }).sort()).toEqual([
+      "ShopDetails.id",
+      "ShopDetails.note",
+      "ShopDetails.voice",
+      "ShopRecording.seconds",
+    ]);
+    const save = Schema.Compile(BranchProductDetailsSave);
+    expect(save.Check({})).toBe(true);
+    expect(save.Check({ note: "Livré avec sa télécommande.", recording_id: "upl_1" })).toBe(true);
+    expect(save.Check({ note: "a".repeat(301) })).toBe(false);
+    expect(save.Check({ note: "  " })).toBe(false);
+    const recording = Schema.Compile(ShopRecordingCreate);
+    expect(recording.Check({ content_type: "audio/mp4", byte_size: 1_000_000 })).toBe(true);
+    expect(recording.Check({ content_type: "audio/mp4", byte_size: 1_000_001 })).toBe(false);
+    expect(recording.Check({ content_type: "audio/webm", byte_size: 1000 })).toBe(false);
   });
 
   it("carries no document's contents or storage path", () => {

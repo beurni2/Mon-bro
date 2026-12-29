@@ -10,6 +10,7 @@ import { amountXof, BranchRef, cursor, id, input, instant, page, serverTime, ver
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogEntryStatus, CatalogVariantEntry, CatalogVariantSummary, ItemCondition } from "./catalog.ts";
 import { branchPriceFields, PricesHiddenReason } from "./prices.ts";
+import { BranchProductDetails, BranchProductDetailsSave } from "./shop-details.ts";
 import { StockCounts } from "./stock.ts";
 
 export const RegistrationState = named(
@@ -113,6 +114,7 @@ export const BranchProductLine = named(
     registration: opt(BranchProductStanding),
     ...priceAndStock,
     no_price_reason: opt(BranchProductNoPrice),
+    details: opt(BranchProductDetails),
   }),
 );
 
@@ -154,7 +156,7 @@ export const BranchProductCountSave = named(
 
 export const BranchProductSave = named(
   "BranchProductSave",
-  "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price and the count stay as they are.",
+  "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price, the count and the shop's own details stay as they are.",
   input({
     variant_id: id("A published variant."),
     condition: ItemCondition,
@@ -170,14 +172,16 @@ export const BranchProductSave = named(
           "Whether it's in stock, said without counting: for those who may not count (a sales clerk), and never together with `count`, which says it by itself.",
       }),
     ),
+    details: opt(BranchProductDetailsSave),
   }),
 );
 
 export const BranchProductSaved = named(
   "BranchProductSaved",
-  "The product after the save, as Mes produits lists it.",
+  "The product after the save, as Mes produits lists it, with the shop's own details when it has some.",
   Type.Object({
     product: BranchListedProduct,
+    details: opt(BranchProductDetails),
     prices_hidden_reason: pricesHidden,
     server_time: serverTime(),
   }),

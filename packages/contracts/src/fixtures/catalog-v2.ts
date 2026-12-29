@@ -483,6 +483,13 @@ const neverPriced = { version: 0, current: false, not_current_reason: "never_pri
 const standing = { version: 1, state: "active", availability: "available" };
 const ecranorStanding = { ...standing, id: regEcranorNew.id };
 const telesahelStanding = { ...standing, id: regTelesahelUsed.id, availability: "unknown" };
+/** What Boutique A says of its television (ADR-092). */
+const ecranorDetails = {
+  id: "sdt_boutique_a_ecranor_43ex1",
+  note: "Télécommande et support mural compris. Essai possible au comptoir.",
+  voice: { recording_id: "upl_boutique_a_voix_1", seconds: 14 },
+  saved_at: "2026-12-02T08:20:00Z",
+};
 const ecranorSheet = {
   branch: branches.boutiqueAGounghin,
   variant: { ...ecranorEntry, images: threePhotos },
@@ -1090,6 +1097,39 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         lines: [{ condition: "new", registration: ecranorStanding, stock: counted(6, 4, 1) }, { condition: "used" }],
       },
     },
+    with_details: {
+      summary: "With what the shop says of it: a note, and fourteen seconds recorded (ADR-092)",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            registration: ecranorStanding,
+            price: pricedEarlier,
+            stock: counted(6, 4, 1),
+            details: ecranorDetails,
+          },
+          usedToo,
+        ],
+      },
+    },
+    details_taken_off: {
+      summary:
+        "Mon Bro took off what the shop said of it: no buyer reads or hears it, and the shop may say something else",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            registration: ecranorStanding,
+            price: pricedEarlier,
+            stock: counted(6, 4, 1),
+            details: { ...ecranorDetails, taken_off_at: "2026-12-02T08:35:00Z" },
+          },
+          usedToo,
+        ],
+      },
+    },
     paused: {
       summary: "Paused: put it back on sale first, then its price",
       value: {
@@ -1130,6 +1170,14 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       summary: "Listed with neither price nor count",
       value: {
         product: { ...listed, availability: "unknown", price: neverPriced },
+        server_time: SERVER_TIME,
+      },
+    },
+    with_details: {
+      summary: "Listed with its price, a note and a recording: buyers read and hear them at once (ADR-092)",
+      value: {
+        product: { ...listed, price: pricedNow, stock: counted(6, 1) },
+        details: { ...ecranorDetails, saved_at: SERVER_TIME },
         server_time: SERVER_TIME,
       },
     },

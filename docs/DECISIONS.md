@@ -1279,3 +1279,18 @@ Alternatives:
 - **No label at all:** a photo of another model would pass for the product.
 Consequences: the app, the public pages and Studio's preview of a buyer's card follow, each in its own pull request; T71's « labelled exact or representative » is then rewritten in the rulebook's. The frames of the older handoffs still draw « Photo exacte ». To undo: the words come back in the string files.
 Links: ADR-046, ADR-086, ADR-088; T50, T71; cat §4.2, §4.3; ux §03; FQ156; `docs/plans/stage-6-app-bigger-photos.md`.
+
+## ADR-092 · A shop's own words on a product: heard when pressed, never public files · 2026-12-29 · approved with its PR
+Context: the founder asked, on 29 December 2026, that a shop may add its own details to a product, written or recorded in a few seconds, for buyers to read and hear; and chose « Build it, shown at once », with a report and Studio able to take one off. No source describes it: the specifications give a shop a note on an offer (spec §5) and voice only as words dictated to a form (ai §11; T70). A recording is a person's voice, on an open page, that no one checked first.
+Decision:
+- **Each change makes new details, with an id of their own,** never rewritten: a note, a recording, or both. An offer keeps the ones it was sent with (T72), a report names what was read or heard, and Studio hides that everywhere at once, with any other set of the product's that kept its note or its recording. A hidden recording can't be saved again.
+- **A recording is never a public file.** Lists and pages say only how long it lasts. Its address is asked for when someone presses it, after the authorization check, signed for ten minutes at most (T14). A shop's photos do have public copies (ADR-056), since pages show them unasked; a sound is only heard on a press.
+- **The server keeps the sound alone:** the worker writes the file again without the place, the dates or the phone's name it may carry.
+- **It isn't T70's voice.** That one turns speech into words, after consent, and deletes the recording. This one is published by the shop's own choice, as its words: it's never transcribed, no model reads or hears it, no index holds it, and it grants nothing (T63, T65, T68).
+- **It's the shop's, said as such:** beside its price of the day and on its offers, never among the catalog's facts, on a Plan d'offre or on a public web page.
+Alternatives:
+- **A public copy, as for photos:** the page would play it without asking the API, but the file would stay readable at its address until a job removes it, and by whoever kept the address.
+- **Signed addresses in the lists:** up to a hundred in one comparison, most never pressed, each asked of Storage on a read anyone can make.
+- **Studio listening first:** the founder set it aside: every recording would wait for them, and shops too.
+Consequences: a press waits for one more answer before the sound starts. A bad recording can be heard until someone reports it and Studio decides. What a shop took away stays in private storage, heard only where an offer was sent with it, and by Studio through a report, until FQ157's answer on how long. To undo: the server before this one runs on migration 0108, and shows none of it.
+Links: M07, B09, B11; spec §5, §6, §19; T6 to T9, T14, T15, T52, T62, T63, T65, T68, T70, T72; FQ22, FQ80, FQ89, FQ157; ADR-010, ADR-049, ADR-056, ADR-060, ADR-090; `docs/plans/stage-6-shop-details.md`.

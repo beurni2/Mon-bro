@@ -873,3 +873,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Default: it stays, on the photo and to a screen reader, so that nobody takes a similar model's photo for the product itself (T71, cat §4.2).
     - The other reading: no label on any photo; a photo of a similar model should then not be approved at all.
     - Needed by: the pilot.
+- **FQ157. What a shop may say of a product in its own words, and how long a recording is kept.**
+    - The founder asked for it on 29 December 2026 at 19:41 UTC, and chose at 19:50 UTC « Build it, shown at once » on « Build this way for shops to write or record details? »: buyers read and hear it as soon as the shop saves, can report it, and Studio can take it off. The card said that written links and e-mail addresses are refused, and that a shop could say a phone number aloud.
+    - Defaults for the rest (ADR-092, `docs/plans/stage-6-shop-details.md`): what looks like a phone number in the note brings the app's warning and stays as written, as in a buyer's suggestion (FQ80), since sizes and references look the same; a recording a shop replaced or took away stays in private storage, where the buyer of an offer sent with it still hears it, and Studio through a report; one Studio hid stays there too, for Studio alone; and one no product took is removed after a day, as a photo is (FQ40).
+    - The other readings: refuse numbers too; delete a recording a shop took away once no offer has it and no report waits on it.
+    - To check before the pilot, with counsel (FQ22): how long a person's recorded voice may be kept, and what the shop's page must say before recording.
+    - Needed by: the pilot.

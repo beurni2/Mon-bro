@@ -258,6 +258,7 @@ interface Save {
   readonly price?: { readonly amount_xof: number; readonly expected_version: number };
   readonly count?: { readonly counted_on_hand: number; readonly expected_version: number };
   readonly availability?: "available" | "unavailable";
+  readonly details?: unknown;
 }
 
 /**
@@ -287,7 +288,9 @@ const moved = (param: "expected_version" | "price", version: number | undefined)
   refuse("VERSION_CONFLICT", { param, ...(version === undefined ? {} : { current_version: version }) });
 
 /** What a save says against itself, before anything is looked up. */
-function contradiction({ price, count, availability }: Save): "price" | "availability" | null {
+function contradiction({ price, count, availability, details }: Save): "price" | "availability" | "details" | null {
+  // Not kept yet (docs/plans/stage-6-shop-details.md): refused, so no shop is told that its words were saved.
+  if (details !== undefined) return "details";
   if (count !== undefined && availability !== undefined) return "availability";
   const none = count?.counted_on_hand === 0 || availability === "unavailable";
   return price !== undefined && none ? "price" : null;
