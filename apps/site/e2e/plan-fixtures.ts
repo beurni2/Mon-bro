@@ -10,12 +10,57 @@ type Body = Readonly<Record<string, unknown>>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
 
-const example = (name: string): Body => {
-  const found = EXAMPLES[name];
-  if (found === undefined) throw new Error(`The contract has no example ${name} of getCampaign`);
-  return found.value;
-};
 const object = (value: unknown) => value as Record<string, unknown>;
+
+/** Each plan's prices, from how many buyers, said here: the amounts of the contract's examples may change. */
+const PRICES: Readonly<Record<string, readonly (readonly [from: number, xof: number])[]>> = {
+  var_ventilateur_sur_pied: [
+    [1, 15_000],
+    [10, 13_500],
+    [20, 12_000],
+    [30, 10_000],
+  ],
+  var_riz_parfume_marque_du_marche_25kg: [
+    [1, 14_000],
+    [30, 12_500],
+    [75, 12_000],
+  ],
+  var_kit_solaire_100w: [
+    [1, 85_000],
+    [15, 75_000],
+    [25, 70_000],
+  ],
+};
+
+/** An example of the contract at its plan's own prices: the rest is the example's. */
+function example(name: string): Body {
+  const body = EXAMPLES[name]?.value;
+  if (body === undefined) throw new Error(`The contract has no example ${name} of getCampaign`);
+  const prices = PRICES[String(object(object(body["product"])["variant"])["id"])];
+  const [first] = prices ?? [];
+  if (prices === undefined || first === undefined) return body;
+  const [confirmed, places] = [Number(body["confirmed"]), Number(body["places"])];
+  const held = prices.findLastIndex(([from]) => from <= Math.max(confirmed, 1));
+  const priced = "provisional_xof" in body || "final_xof" in body;
+  const [maximum, now, next] = [first[1], prices[held]?.[1] ?? 0, prices[held + 1]];
+  const upfront = object(body["upfront"]);
+  const paid = upfront["kind"] === "full" ? maximum : Number(upfront["amount_xof"]);
+  return {
+    ...body,
+    maximum_xof: maximum,
+    ...("provisional_xof" in body ? { provisional_xof: now } : {}),
+    ...("final_xof" in body ? { final_xof: now } : {}),
+    upfront: { ...upfront, amount_xof: paid, total_xof: paid + Number(upfront["fees_xof"]) },
+    ...("balance" in body ? { balance: { now_xof: Math.max(now - paid, 0), most_xof: maximum - paid } } : {}),
+    ...("next" in body && next !== undefined ? { next: { missing: next[0] - confirmed, unit_xof: next[1] } } : {}),
+    tiers: prices.map(([from, unit_xof], index) => ({
+      from,
+      to: (prices[index + 1]?.[0] ?? places + 1) - 1,
+      unit_xof,
+      current: priced && index === held,
+    })),
+  };
+}
 
 /** What nobody may read on the page: the ids, and what a later contract could add (T9, T10). */
 function planted(body: Body, more: Body = {}): Answer {
@@ -112,6 +157,19 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   nobody: planted(example("first_buyers"), {
     confirmed: 0,
     next: { missing: 10, unit_xof: 13_500 },
+  }),
+  // Prices that start at the minimum, below which a plan has none (T31), with nobody yet.
+  from_minimum: planted(fan, {
+    confirmed: 0,
+    maximum_xof: 13_500,
+    provisional_xof: 13_500,
+    balance: { now_xof: 0, most_xof: 10_500 },
+    next: { missing: 20, unit_xof: 12_000 },
+    tiers: [
+      { from: 10, to: 19, unit_xof: 13_500, current: true },
+      { from: 20, to: 29, unit_xof: 12_000, current: false },
+      { from: 30, to: 30, unit_xof: 10_000, current: false },
+    ],
   }),
   // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
   // the largest amounts and dates it may meet; and a short name in capitals, used.
