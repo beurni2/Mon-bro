@@ -59,7 +59,7 @@ test("a product is followed from its page, with a reason, on the version read, u
   await signIn(context, { ...TO_FOLLOW, followDailyPack: "example=web-daily-followed" });
   await page.goto(ENTRY);
   const followed = fact(page, "Le Prix du Jour");
-  await expect(followed).toHaveText("Non suivi");
+  await expect(followed).toHaveText("Non suivi. Il le sera dès qu’une boutique en donnera le prix.");
   await expect(followed).toBeVisible();
   await shoot(page, "S02-prix-du-jour");
   await actions(page).getByRole("link", { name: "Suivre dans Le Prix du Jour" }).click();
@@ -71,7 +71,7 @@ test("a product is followed from its page, with a reason, on the version read, u
   await expect(compared.locator("dt")).toHaveText(["Marque", "Référence fabricant", "Écran", "Conditionnement"]);
   await expect(compared.locator("dd")).toHaveText(["Télésahel", "43TS", "43 pouces", "À l’unité"]);
   await expect(region(page, "Ce qui commence").getByRole("listitem")).toHaveText([
-    "Les boutiques qui le vendent neuf peuvent confirmer leur prix chaque jour.",
+    "Les acheteurs peuvent demander son prix aux boutiques qui le vendent neuf, même si aucune ne l’a encore donné.",
     "Les acheteurs comparent les prix confirmés depuis moins de 24 heures dans leurs zones.",
   ]);
   await expect(actions(page).getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
@@ -84,6 +84,9 @@ test("a product is followed from its page, with a reason, on the version read, u
   await button(page, "Suivre ce produit").click();
   await expect(title(page)).toHaveText("Produit suivi");
   await expect(title(page)).toBeFocused();
+  await expect(
+    page.getByText("Les acheteurs peuvent demander son prix, et les boutiques qui le vendent neuf peuvent le donner."),
+  ).toBeVisible();
   await expect(fact(page, "Enregistré")).toHaveText(/^2\s+décembre à 08:40$/u);
   await expect(fact(page, "Par")).toHaveText("Ben");
   await expect(fact(page, "Motif")).toHaveText(WHY);
@@ -168,7 +171,7 @@ test("a followed product is stopped with its preview’s id, a reason and a key:
   await signIn(context, { ...FOLLOWED, stopDailyPack: "example=web-daily-stopped" });
   await page.goto(ENTRY);
   const followed = fact(page, "Le Prix du Jour");
-  await expect(followed).toHaveText(/^Suivi depuis le 1er\s+décembre à 10:45$/u);
+  await expect(followed).toHaveText(/^Suivi par Studio depuis le 1er\s+décembre à 10:45$/u);
   await expect(followed).toBeVisible();
   await shoot(page, "S02-prix-du-jour-suivi", ["1280", "390"]);
   await actions(page).getByRole("link", { name: "Arrêter le suivi du Prix du Jour" }).click();
@@ -183,7 +186,7 @@ test("a followed product is stopped with its preview’s id, a reason and a key:
   ]);
   await expect(touches.locator("dd")).toHaveText(["2", "2", "1", "3"]);
   await expect(region(page, "Ce qui s’arrête").getByRole("listitem")).toHaveText([
-    "Ses prix quittent aussitôt Le Prix du Jour. Les boutiques n’en confirment plus.",
+    "Ses prix quittent aussitôt Le Prix du Jour. Les boutiques ne peuvent plus en donner, jusqu’à ce que Studio le suive à nouveau.",
     "Les demandes de prix ouvertes se terminent.",
     "Les alertes de prix ne préviennent plus.",
   ]);
@@ -207,10 +210,45 @@ test("a followed product is stopped with its preview’s id, a reason and a key:
   expect(request?.idempotencyKey).toMatch(UUID);
 });
 
+test("a shop’s first price follows a product too, and one that Studio stopped comes back from Studio alone (ADR-090)", async ({
+  page,
+  context,
+}) => {
+  await signIn(context, { ...FOLLOWED, getStudioCatalogEntry: "example=web-entry-telesahel-followed-by-shop" });
+  await page.goto(ENTRY);
+  const followed = fact(page, "Le Prix du Jour");
+  await expect(followed).toHaveText(/^Suivi depuis le 1er\s+décembre à 10:45, avec le premier prix d’une boutique$/u);
+  await shoot(page, "S02-prix-du-jour-suivi-boutique", ["1280", "390"]);
+  await expect(actions(page).getByRole("link", { name: "Arrêter le suivi du Prix du Jour" })).toBeVisible();
+
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-stopped" });
+  await page.goto(ENTRY);
+  await expect(followed).toHaveText(
+    /^Suivi arrêté par Studio le 1er\s+décembre à 10:45\. Les boutiques ne peuvent plus en donner le prix\.$/u,
+  );
+  await accessible(page);
+  await shoot(page, "S02-prix-du-jour-arrete-fiche");
+  await actions(page).getByRole("link", { name: "Suivre dans Le Prix du Jour" }).click();
+  await expect(region(page, "Ce qui commence").getByRole("listitem")).toHaveText([
+    "Les boutiques qui le vendent neuf peuvent de nouveau donner leur prix.",
+    "Les acheteurs comparent les prix confirmés depuis moins de 24 heures dans leurs zones.",
+  ]);
+  await expect(button(page, "Suivre ce produit")).toBeVisible();
+  // One whose record lacks something isn't followed by a shop's price either: only that it isn't.
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-to-complete" });
+  await page.goto(ENTRY);
+  await expect(followed).toHaveText("Non suivi");
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-stopped-incomplete" });
+  await page.goto(ENTRY);
+  await expect(followed).toHaveText(/^Suivi arrêté par Studio le /u);
+});
+
 test("a followed product goes by its published name, whatever a draft calls it (T64)", async ({ page, context }) => {
   await open(page, context, { ...FOLLOWED, getStudioCatalogEntry: "example=web-entry-telesahel-followed-renamed" });
   await expect(title(page)).toHaveText("Arrêter le suivi du Prix du Jour");
   await expect(page.locator(".page-head")).toHaveText("Arrêter le suivi du Prix du JourTélésahel 43TS · 43 pouces");
+  await page.goto(ENTRY);
+  await expect(fact(page, "Le Prix du Jour")).toHaveText(/^Suivi depuis le 1er\s+décembre à 10:45$/u);
 });
 
 test("a count the API doesn’t give yet is left out, never shown as zero", async ({ page, context }) => {
@@ -348,7 +386,11 @@ test("the list shows the followed products alone, and says when there is none", 
   await mock(context, { listStudioCatalog: "example=nothing" });
   await page.goto("/catalogue/produits?prix=suivis");
   await expect(page.getByRole("heading", { name: "Aucun produit suivi" })).toBeVisible();
-  await expect(page.getByText("Ouvrez un produit exact publié pour le suivre dans Le Prix du Jour.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix, sauf si Studio en a arrêté le suivi. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
+    ),
+  ).toBeVisible();
   await accessible(page);
   await shoot(page, "S02-produits-suivis-aucun", ["1280", "390"]);
   // The next page keeps the choice.

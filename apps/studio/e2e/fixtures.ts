@@ -636,7 +636,7 @@ const telesahel = {
 };
 const telesahelDraft = { ...telesahel, draft: telesahelV2, version: 3, updated_at: "2026-12-02T08:35:00Z" };
 /** Télésahel 43TS in Le Prix du Jour (Stage 3; cat §9.3): followed since 1 December, or not yet. */
-const followedPack = { followed: true, followed_since: "2026-12-01T10:45:00Z", gaps: [] };
+const followedPack = { followed: true, followed_since: "2026-12-01T10:45:00Z", followed_by: "studio", gaps: [] };
 const dailyUse = { registrations: 2, prices: 2, price_inquiries: 1, price_alerts: 3 };
 /** Télésahel 43TS's version 2 published by Ben, and its draft given up instead. */
 const telesahelPublished = {
@@ -2242,10 +2242,30 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     bodies: families,
   },
   "web-entry-telesahel-followed": { ...entry, body: { ...telesahel, daily_pack: followedPack }, bodies: families },
+  // Followed by a shop's first price, and stopped by Studio since (ADR-090).
+  "web-entry-telesahel-followed-by-shop": {
+    ...entry,
+    body: { ...telesahel, daily_pack: { ...followedPack, followed_by: "shop" } },
+    bodies: families,
+  },
+  "web-entry-telesahel-stopped": {
+    ...entry,
+    body: { ...telesahel, daily_pack: { followed: false, stopped_at: "2026-12-01T10:45:00Z", gaps: [] } },
+    bodies: families,
+  },
+  "web-entry-telesahel-stopped-incomplete": {
+    ...entry,
+    body: {
+      ...telesahel,
+      daily_pack: { followed: false, stopped_at: "2026-12-01T10:45:00Z", gaps: [{ kind: "new_condition" }] },
+    },
+    bodies: families,
+  },
   // Followed, with a draft that renames it: Le Prix du Jour compares the published version.
   "web-entry-telesahel-followed-renamed": {
     ...entry,
-    body: { ...telesahelMoved, daily_pack: followedPack },
+    // As an API without `followed_by` says it.
+    body: { ...telesahelMoved, daily_pack: { ...followedPack, followed_by: undefined } },
     bodies: families,
   },
   // Archived, or never published: there is no version to compare.

@@ -27,6 +27,20 @@ import { followOf, previewStop } from "./steps.ts";
 
 export const metadata: Metadata = { title: t("catalog.entries.daily.pageTitle") };
 
+/** What following it changes (ADR-090): a shop's first price would follow it too, so what Studio adds is the buyers' way
+ * to ask for one; after a stop, only Studio lets shops give it a price again. */
+function Starts({ stopped }: { readonly stopped: boolean }) {
+  return (
+    <section className="stack" aria-labelledby="starts">
+      <h2 id="starts">{t("catalog.entries.daily.startsTitle")}</h2>
+      <ul className="plain-list">
+        <li>{t(stopped ? "catalog.entries.daily.startsShops" : "catalog.entries.daily.startsAsking")}</li>
+        <li>{t("catalog.entries.daily.startsBuyers")}</li>
+      </ul>
+    </section>
+  );
+}
+
 export default async function DailyPage({
   params,
   searchParams,
@@ -120,7 +134,15 @@ export default async function DailyPage({
         entry={{ id: entry.id, title }}
         back={back}
         initial={followOf(entry.id, entry.version)}
-        compared={<Facts facts={comparedFacts(published)} />}
+        begins={
+          <>
+            <section className="stack" aria-labelledby="compared">
+              <h2 id="compared">{t("catalog.entries.daily.comparedTitle")}</h2>
+              <Facts facts={comparedFacts(published)} />
+            </section>
+            <Starts stopped={pack.stopped_at !== undefined} />
+          </>
+        }
       />
     );
   }

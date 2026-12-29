@@ -435,10 +435,15 @@ describe("a product's photos put on it", () => {
     const first = await run({}, several);
     expect(first).toMatchObject({ kind: "waiting", state: { approved: ["img_a", "img_b"] } });
     const decisions = called.mock.calls.filter(([operation]) => operation === "decideCatalogImage");
-    expect(decisions.map(([, sent]) => (sent.body as { alt_text: string }).alt_text)).toEqual([
-      "Téléviseur Télésahel 43TS, vu de face",
-      "Téléviseur Télésahel 43TS, vu de côté",
+    // Sent at once, in either order: each photo with its own words.
+    const said = decisions.map(([, { path, body }]) => [
+      /catalog-images\/([^/]+)/u.exec(path)?.[1],
+      (body as { alt_text: string }).alt_text,
     ]);
+    expect(Object.fromEntries(said)).toEqual({
+      img_a: "Téléviseur Télésahel 43TS, vu de face",
+      img_b: "Téléviseur Télésahel 43TS, vu de côté",
+    });
     // Each approval goes under its own key.
     expect(new Set(decisions.map(([, sent]) => sent.idempotencyKey)).size).toBe(2);
     const listed = entry({ draft: version(2, shows("img_a", "img_old", "img_b")), version: 8 });
