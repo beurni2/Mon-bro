@@ -171,6 +171,7 @@ The short view of the app lane: done, in progress, next, blockers. Only the app 
     - A shop's page draws the small copy of its photos (B31; T52), PR #569 (`8b36325dd`), on 2026-12-29.
     - T48 in the rulebook, a price of the day may be written « 14 000 F » in the app's lists, PR #571 (`98a53b43f`), on 2026-12-29.
     - A product's photo larger, whole, with air round it, « exacte » gone (ADR-091), PR #573 (`8f24b1b24`), on 2026-12-29.
+    - T71 in the rulebook, a photo of the product itself bears no label (ADR-091), PR #578 (`bf5caa76c`), on 2026-12-29.
 - **In progress:**
     - `app/st6-product-details`: a shop's own details on a product, written or in its voice (ADR-092; the founder, 29 December 2026), and « Savon » under a product's name in its search. Reviewed twice; next its PR and the founder's card. It merges after the server's part.
 - **Next (Stage 6):** what the founder finds on their first plan on `dev` (`pl_ZQ2UbEq9kzIXhMWr7KHlmw`), then the founder's design rules on the app's other pages, then Stage 7's app plan when they start it.
