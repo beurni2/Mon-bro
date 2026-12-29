@@ -392,8 +392,11 @@ export const fieldsOfPlan = ({ warrantyMonths, places, minimum, tiers, upfront }
   warranty: String(warrantyMonths),
   places: String(places),
   minimum: String(minimum),
-  // The first price is always for one buyer: its field isn't typed.
-  rows: tiers.map(({ from, price }, index) => ({ from: index === 0 ? "" : String(from), price: String(price) })),
+  // An older plan may have a price for fewer buyers than its minimum: nobody could pay it, and a new plan can't have one
+  // (ADR-085). The first left is from the minimum: its field isn't typed.
+  rows: tiers
+    .filter((_, index) => (tiers[index + 1]?.from ?? Infinity) > minimum)
+    .map(({ from, price }, index) => ({ from: index === 0 ? "" : String(from), price: String(price) })),
   upfront: upfront.kind,
   deposit: upfront.kind === "deposit" ? String(upfront.amount) : "",
 });

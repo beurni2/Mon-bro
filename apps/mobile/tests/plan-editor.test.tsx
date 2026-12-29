@@ -111,6 +111,9 @@ async function pieces() {
   await press("plan-next");
 }
 async function prices() {
+  // The first price is from the minimum typed on the page before.
+  expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 20");
+  expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir de 20.acheteurs/u);
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "13500");

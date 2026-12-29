@@ -3706,7 +3706,8 @@ export const labPlanPickup = {
   ],
 };
 
-/** M13 · A shop writes the fan's plan on Tuesday 1 December (Stage 6, slice 7), as handoff 8's F12 to F14 draw it. */
+/** M13 · A shop writes the fan's plan on Tuesday 1 December (Stage 6, slice 7), as handoff 8's F12 to F14 draw it,
+ * but for its minimum: its first price is from there, so the next one asks for more buyers (ADR-085). */
 const editorLimits: PlanLimits = {
   tiersMin: 2,
   tiersMax: 4,
@@ -3720,7 +3721,7 @@ const editorLimits: PlanLimits = {
 const editorFields: PlanFields = {
   warranty: "6",
   places: "30",
-  minimum: "10",
+  minimum: "5",
   rows: [
     { from: "", price: "15 000" },
     { from: "10", price: "13 500" },
@@ -3747,7 +3748,7 @@ const editorProblem = (field: string, problem: string, more: Partial<PlanProblem
 const editorEdition: PlanEdition = {
   hash: "0".repeat(64),
   places: 30,
-  minimum: 10,
+  minimum: 5,
   warrantyMonths: 6,
   highest: 15_000,
   lowest: 10_000,
@@ -3782,11 +3783,11 @@ export const labEditor = {
   short: [editorProblem("places", "not_enough_stock", { most: 22 })],
   /** Its terms in the shop's own words (slice 12), and what the server hears of them: the day has no one value. */
   words:
-    "30 pièces, au moins 10 acheteurs, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
+    "30 pièces, au moins 5 acheteurs, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
   said: {
     heard: {
       places: 30,
-      minimum: 10,
+      minimum: 5,
       warranty_months: 6,
       tiers: [
         { from: 1, unit_xof: 15_000 },
@@ -3828,7 +3829,7 @@ const fanPlan: ShopPlan = {
   beingPaid: 3,
   free: 3,
   places: 30,
-  minimum: 10,
+  minimum: 5,
   price: 12_000,
   maximum: 15_000,
   finalPrice: null,
@@ -3838,7 +3839,7 @@ const fanPlan: ShopPlan = {
   registration: "bpr_ventilateur",
   warrantyMonths: 6,
   tiers: [
-    { from: 1, price: 15_000 },
+    { from: 5, price: 15_000 },
     { from: 10, price: 13_500 },
     { from: 20, price: 12_000 },
     { from: 30, price: 10_000 },
@@ -3933,8 +3934,8 @@ export const labShopPlans = {
     ...fanPlan,
     ...fanOver,
     state: "unsuccessful",
-    confirmed: 7,
-    back: 21_000,
+    confirmed: 3,
+    back: 9_000,
     serverTime: "2026-12-04T18:12:00Z",
   },
   cancelled: {

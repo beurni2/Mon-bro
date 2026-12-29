@@ -45,7 +45,7 @@ test("full, then a place free again: each as it is, one place in the singular", 
 
 test("under the buyers it needs: what happens then is said; not yet open: when it opens", () => {
   expect(plain(viewOf(early).minimum ?? "")).toBe(
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
+    "Moins de 5 acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
   );
   expect(plain(viewOf(soon).status?.title ?? "")).toBe("Ouvre le mercredi 2 décembre à 8 h");
   expect(texts(viewOf(soon).counts)).toEqual(["0/30 paiement confirmé", "30 places libres"]);
@@ -141,9 +141,9 @@ test("M15 / Exceptions: each kind with its number, and nobody named", () => {
 test("too few buyers, or cancelled: why, what goes back, and never « remboursé » (T34, T47)", () => {
   expect(viewOf(missed).status?.title).toBe("Minimum non atteint");
   expect(plain(viewOf(missed).status?.body ?? "")).toBe(
-    "7 acheteurs sur les 10 nécessaires. Vos pièces sont de nouveau libres.",
+    "3 acheteurs sur les 5 nécessaires. Vos pièces sont de nouveau libres.",
   );
-  expect(texts(viewOf(missed).notes)).toEqual(["21 000 F CFA reviennent à 7 acheteurs."]);
+  expect(texts(viewOf(missed).notes)).toEqual(["9 000 F CFA reviennent à 3 acheteurs."]);
   expect(plain(viewOf(cancelled).status?.body ?? "")).toBe(
     "Votre boutique l’a annulé le 3 décembre à 15 h. Vos pièces sont de nouveau libres.",
   );
@@ -170,11 +170,11 @@ test("too few buyers, or cancelled: why, what goes back, and never « remboursé
     expect(viewOf(plan, false).again).toBe(false);
   }
   const one = viewOf({ ...missed, confirmed: 1, back: 3_000 });
-  expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 10 nécessaires.");
+  expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 5 nécessaires.");
   expect(texts(one.notes)).toEqual(["3 000 F CFA reviennent à 1 acheteur."]);
   // One of them had their money already: it goes back to the others alone.
-  expect(texts(viewOf({ ...missed, confirmed: 8, back: 21_000 }).notes)).toEqual([
-    "21 000 F CFA reviennent à 7 acheteurs.",
+  expect(texts(viewOf({ ...missed, confirmed: 4, back: 9_000 }).notes)).toEqual([
+    "9 000 F CFA reviennent à 3 acheteurs.",
   ]);
   expect(viewOf({ ...missed, confirmed: 1, back: 0 }).notes).toEqual([]);
   const nobody = viewOf({ ...missed, confirmed: 0, back: 0 });
@@ -242,7 +242,7 @@ test("another plan from its prices: its terms as the editor types them, and none
   expect(fieldsOfPlan(cancelled)).toMatchObject({
     warranty: "6",
     places: "30",
-    minimum: "10",
+    minimum: "5",
     rows: [
       { from: "", price: "15000" },
       { from: "10", price: "13500" },
@@ -256,4 +256,19 @@ test("another plan from its prices: its terms as the editor types them, and none
     pickupUntil: "",
   });
   expect(fieldsOfPlan({ ...cancelled, upfront: { kind: "full", amount: 15_000, fees: 0 } }).deposit).toBe("");
+});
+
+test("an older plan's prices for fewer buyers than its minimum aren't taken up: nobody could pay them (ADR-085)", () => {
+  const [, ...lower] = cancelled.tiers;
+  const older = { ...cancelled, tiers: [{ from: 1, price: 15_000 }, ...lower] };
+  const rows = (minimum: number) => fieldsOfPlan({ ...older, minimum }).rows;
+  expect(rows(10)).toEqual([
+    { from: "", price: "13500" },
+    { from: "20", price: "12000" },
+    { from: "30", price: "10000" },
+  ]);
+  // Its second price starts above the minimum: the first is still the one from there.
+  expect(rows(9)[0]).toEqual({ from: "", price: "15000" });
+  expect(rows(9)).toHaveLength(4);
+  expect(rows(30)).toEqual([{ from: "", price: "10000" }]);
 });

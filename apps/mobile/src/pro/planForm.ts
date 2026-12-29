@@ -20,7 +20,8 @@ export type PlanFields = {
   warranty: string;
   places: string;
   minimum: string;
-  /** From the first buyer's price down. The first row's `from` is always one buyer (T31), so it stays empty. */
+  /** From the highest price down. The first is the one from the plan's minimum of buyers, since below that nobody buys
+   * (T36, ADR-085): the contract takes it as « from 1 », and its row's `from` stays empty. */
   rows: PlanRow[];
   upfront: "" | "deposit" | "full";
   deposit: string;
@@ -123,6 +124,17 @@ const wholeOf = (text: string): number | null => {
 /** `{ [key]: value }`, or nothing when it's empty. */
 const given = <K extends string, V>(key: K, value: V | null | ""): Partial<Record<K, V>> =>
   value === null || value === "" ? {} : ({ [key]: value } as Record<K, V>);
+
+/** For how many buyers the first price is, on its row and by ear: from the minimum typed on the page before. */
+export function firstRowWords(minimum: string): { text: string; spoken: string } {
+  const count = wholeOf(minimum);
+  if (count === null || count < 1)
+    return { text: tp("plans.prices.firstUnknown"), spoken: tp("plans.prices.firstSpokenUnknown") };
+  return {
+    text: tp("plans.prices.first", { count: grouped(count) }),
+    spoken: count === 1 ? tp("plans.prices.firstSpokenOne") : tp("plans.prices.firstSpoken", { count: grouped(count) }),
+  };
+}
 
 /** What's typed, as the contract takes it. `pickup`: the days the page shows (`pickupOf`). */
 export function termsOf(fields: PlanFields, pickup: { from: string; until: string }): PlanTerms {

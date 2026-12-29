@@ -43,16 +43,18 @@ const countOf = (value: number, most = MOST_COUNT) => (value <= most ? String(va
 /** « 15 000 », with the space a keyboard types. */
 const francsOf = (value: number) => (value <= MOST_FRANCS ? grouped(value).replace(/\s/gu, " ") : null);
 
-/** The prices said, with those of the page they join: all of them when there are two or more and the first is from one
- * buyer, else each in place of the one already there for its number of buyers. Null when the page can't hold one. */
-function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[]): PlanRow[] | null {
+/** The prices said, with those of the page they join: all of them when there are two or more and the first is the plan's
+ * first, else each in place of the one already there for its number of buyers. The plan's first is said « au début », or
+ * from no more buyers than its `minimum` when none is (ADR-085). Null when the page can't hold one. */
+function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], minimum: string): PlanRow[] | null {
   const said = tiers.flatMap(({ from, unit_xof }) => {
     const buyers = from < 1 ? null : countOf(from);
     const price = francsOf(unit_xof);
     return buyers === null || price === null ? [] : [{ from: buyers, price }];
   });
   if (said.length < tiers.length) return null;
-  const highest = said.find((one) => one.from === "1");
+  const highest =
+    said.find((one) => one.from === "1") ?? said.slice(0, 1).find((one) => Number(one.from) <= Number(minimum));
   const lower = said.filter((one) => one !== highest);
   const whole = said.length > 1 && said[0] === highest;
   const kept = whole
@@ -95,7 +97,8 @@ export function fillOf(
   if (minimum !== undefined) write("minimum", countOf(minimum), (typed) => (patch.minimum = typed));
   if (warranty_months !== undefined)
     write("warranty_months", countOf(warranty_months, MOST_WARRANTY), (typed) => (patch.warranty = typed));
-  if (tiers !== undefined) write("tiers", rowsOf(tiers, fields.rows), (rows) => (patch.rows = rows));
+  if (tiers !== undefined)
+    write("tiers", rowsOf(tiers, fields.rows, patch.minimum ?? fields.minimum), (rows) => (patch.rows = rows));
   if (upfront !== undefined)
     write("upfront", upfront, (chosen) => {
       patch.upfront = chosen;

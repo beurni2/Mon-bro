@@ -10,7 +10,14 @@ import { StyleSheet, View } from "react-native";
 import type { PlanReadiness } from "../api/branchPlans.ts";
 import { tp } from "../copy/index.ts";
 import type { EditionView, HeldView, PublishedView } from "../pro/planEdition.ts";
-import type { DayChoice, PlanErrors, PlanFields, PlanPage, PlanRow } from "../pro/planForm.ts";
+import {
+  firstRowWords,
+  type DayChoice,
+  type PlanErrors,
+  type PlanFields,
+  type PlanPage,
+  type PlanRow,
+} from "../pro/planForm.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
@@ -274,6 +281,7 @@ function firstOf({ rows, table, upfront, deposit }: PlanErrors): string | null {
 function PriceRow({
   row,
   index,
+  minimum,
   errors,
   first,
   attempt,
@@ -281,6 +289,8 @@ function PriceRow({
 }: {
   row: PlanRow;
   index: number;
+  /** The plan's fewest buyers, as typed: the first price is from there. */
+  minimum: string;
   errors: { from?: string | undefined; price?: string | undefined };
   first: string | null;
   attempt: number;
@@ -289,6 +299,7 @@ function PriceRow({
   const stacked = useStacked();
   const number = String(index + 1);
   const half = stacked ? undefined : styles.half;
+  const lead = firstRowWords(minimum);
   return (
     <View style={stacked ? styles.stack : styles.columns} testID={`plan-row-${number}`}>
       <View style={half}>
@@ -296,7 +307,7 @@ function PriceRow({
           <>
             {stacked ? <Txt variant="strong">{tp("plans.prices.buyers")}</Txt> : null}
             <View style={styles.first}>
-              <Txt>{tp("plans.prices.first")}</Txt>
+              <Txt testID="plan-from-1">{lead.text}</Txt>
             </View>
           </>
         ) : (
@@ -321,7 +332,7 @@ function PriceRow({
         <TextField
           label={tp("plans.prices.price")}
           labelHeard={!stacked}
-          spoken={index === 0 ? tp("plans.prices.firstSpoken") : tp("plans.prices.priceSpoken", { number })}
+          spoken={index === 0 ? lead.spoken : tp("plans.prices.priceSpoken", { number })}
           suffix={CURRENCY}
           value={row.price}
           onChange={(typed) => {
@@ -365,6 +376,7 @@ export function PlanPrices(props: PlanPricesProps) {
             key={index}
             row={row}
             index={index}
+            minimum={fields.minimum}
             errors={errors.rows[index] ?? {}}
             first={first}
             attempt={attempt}

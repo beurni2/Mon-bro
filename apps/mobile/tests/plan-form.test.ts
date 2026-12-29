@@ -11,6 +11,7 @@ import {
   endDays,
   errorsOf,
   firstDays,
+  firstRowWords,
   hasErrors,
   isDay,
   lastDays,
@@ -95,6 +96,15 @@ test("what's typed goes as whole numbers and one instant; what's empty is left o
   // Half an end isn't one.
   for (const half of [{ endTime: "" }, { endDay: "" }, { endTime: "25 h" }])
     expect(termsOf({ ...fan, ...half }, NONE)).not.toHaveProperty("closes_at");
+});
+
+test("the first price is said from the plan's minimum of buyers, and still goes as the first one (ADR-085)", () => {
+  const said = (minimum: string) => Object.values(firstRowWords(minimum)).map(plain);
+  expect(said("3")).toEqual(["À partir de 3", "Prix à partir de 3 acheteurs"]);
+  expect(said("1")).toEqual(["À partir de 1", "Prix à partir d’un acheteur"]);
+  for (const nothing of ["", "0"])
+    expect(said(nothing)).toEqual(["À partir du minimum", "Prix à partir du nombre minimum d’acheteurs"]);
+  expect(termsOf({ ...fan, minimum: "3" }, NONE).tiers?.[0]).toMatchObject({ from: 1 });
 });
 
 test("the end and the days to collect are offered from the server's time and limits (T1; FQ133)", () => {

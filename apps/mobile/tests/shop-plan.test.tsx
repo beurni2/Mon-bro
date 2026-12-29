@@ -864,7 +864,7 @@ describe("another plan", () => {
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/prix");
-    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe("15000");
+    expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe("13500");
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/publier");
     expect(screen.queryByTestId("plan-edition")).toBeNull();
