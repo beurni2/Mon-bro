@@ -963,7 +963,7 @@
         "by": "Par",
         "leaves": "Il quitte Le Prix du Jour : ses prix ne s’affichent plus.",
         "duplicateLeaves": "Le doublon n’est plus suivi, et ses prix ne s’affichent plus. Les boutiques donnent le leur sur le produit gardé, sauf si sa fiche est incomplète ou si Studio en a arrêté le suivi.",
-        "duplicateAsked": "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête tant qu’il ne l’est pas."
+        "duplicateAsked": "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et reste suspendu tant qu’il ne l’est pas."
       },
       "new": {
         "what": "De quoi s’agit-il ?",

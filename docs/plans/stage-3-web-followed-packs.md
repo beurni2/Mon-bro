@@ -44,6 +44,6 @@ ADR-090, the api lane's `api/st6-list-with-price`: an exact, new product that no
 - **To follow:** what Studio's own follow adds is that buyers can ask for a price before any shop gives one. After a stop, it's that shops can give their price again.
 - **To stop:** the shops can't give a price any more, until Studio follows it again.
 - **Merging a followed duplicate:** the shops give their price on the product kept, unless its record is incomplete or Studio stopped it.
-- **Produits, « Suivis », none yet:** a shop's price follows a product, and Studio can too.
+- **Produits, « Suivis », none yet:** a shop's price follows a product, unless Studio stopped it, and Studio can too.
 
 Who began it is never the shop's name: the contract gives none, and Studio's page needs none (T9). Nothing else changes: the same actions, for an administrator, with their reason.

@@ -531,7 +531,7 @@
         "yes": "Suivis",
         "no": "Non suivis",
         "noneTitle": "Aucun produit suivi",
-        "none": "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
+        "none": "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix, sauf si Studio en a arrêté le suivi. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
         "pageTitle": "Suivi du Prix du Jour",
         "loading": "Chargement du suivi…",
         "notComparable": "Seul un produit exact publié se compare dans Le Prix du Jour.",

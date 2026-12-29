@@ -388,7 +388,7 @@ test("the list shows the followed products alone, and says when there is none", 
   await expect(page.getByRole("heading", { name: "Aucun produit suivi" })).toBeVisible();
   await expect(
     page.getByText(
-      "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
+      "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix, sauf si Studio en a arrêté le suivi. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
     ),
   ).toBeVisible();
   await accessible(page);
