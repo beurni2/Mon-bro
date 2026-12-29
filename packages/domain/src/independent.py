@@ -10,6 +10,7 @@ time arithmetic in datetime and timedelta, exact to the microsecond.
   spec §6    a quote is current while confirmed_at <= now < confirmed_at + 24 h
   spec §10.2 the terms' rules
   spec §12   [open, close); the final price is the tier of the greatest threshold <= N
+  ADR-085    the maximum M is the highest price a success can end at, shown until the minimum is reached
   spec §13   deposit: P - D at pickup; prepaid: M - P back; failure: the upfront principal back
   spec §17   outstanding = captured - verified reversals - confirmed and reserved refunds;
              below zero, the excess is over-recovered and nothing is refundable
@@ -65,15 +66,16 @@ def price_at(tiers, n):
 
 def campaign(case):
     tiers, model = case["tiers"], case["model"]
-    maximum = max(t["price"] for t in tiers)
+    # Every count a success can close at, asked one by one (ADR-085).
+    ends = {n: price_at(tiers, n) for n in range(case["minimum"], case["capacity"] + 1)}
+    maximum = max(ends.values())
     upfront = model["deposit"] if model["kind"] == "deposit" else maximum
     rows = []
     for n in range(case["capacity"] + 1):
-        shown = max(n, 1)
-        provisional = price_at(tiers, shown)
-        above = [t for t in tiers if t["threshold"] > shown]
-        nxt = None if not above else {"threshold": above[0]["threshold"], "price": above[0]["price"],
-                                      "more": above[0]["threshold"] - n}
+        provisional = ends.get(n, maximum)
+        # The first count to come whose price is lower than the one shown.
+        lower = next((at for at in sorted(ends) if at > n and ends[at] < provisional), None)
+        nxt = None if lower is None else {"threshold": lower, "price": ends[lower], "more": lower - n}
         if n < case["minimum"]:
             close = {"outcome": "failed", "returned": upfront}  # all of it: nothing was returned before
         else:

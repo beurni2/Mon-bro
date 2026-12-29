@@ -3,7 +3,7 @@
 // and 3 free on Friday 4 December 2026 at 11:00, thirty at the close and 10 000 F CFA for all. The oil missed its twenty
 // buyers two days before; the television opens the day after. All of it is the simulated partner's money (T44), and
 // everything is synthetic (T60).
-import { fan, plan, productOf, shopOf, type Terms, boutiqueAPublicId } from "./campaigns.ts";
+import { boutiqueAPublicId, endsOf, fan, fanInFull, plan, productOf, shopOf, type Terms } from "./campaigns.ts";
 import { ecranorCard } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, products, without } from "./payments.ts";
@@ -23,8 +23,7 @@ export const oil: Terms = {
   places: 40,
   minimum: 20,
   steps: [
-    [1, 6_000],
-    [20, 5_400],
+    [1, 5_400],
     [40, 5_000],
   ],
   warrantyMonths: 0,
@@ -41,8 +40,7 @@ export const television: Terms = {
   places: 10,
   minimum: 4,
   steps: [
-    [1, 165_000],
-    [4, 155_000],
+    [1, 155_000],
     [10, 140_000],
   ],
   deposit: 30_000,
@@ -53,8 +51,6 @@ export const television: Terms = {
   result: at(11, "18:10"),
   pickup: [at(12, "08:00"), at(18, "18:00")],
 };
-/** The fan's plan with the full price paid online, as another day of the shop's. */
-const inFull: Terms = { ...without(fan, "deposit"), id: "pl_ventilateur_boutique_a_total" };
 
 export interface More {
   readonly beingPaid?: number;
@@ -195,7 +191,7 @@ const preview = {
   ...previewed,
   problems: [],
   deposit: deposits,
-  yields: fan.steps.map(([from, unit]) => ({
+  yields: endsOf(fan).map(([from, unit]) => ({
     from,
     unit_xof: unit,
     online_xof: 3_000,
@@ -263,6 +259,10 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         { field: "tiers", row: 3, problem: "not_rising" },
         { field: "tiers", row: 4, problem: "not_falling" },
       ]),
+    },
+    below_minimum: {
+      summary: "15 000, then 13 500 from 10 when ten buyers at least must join: 13 500 is the first price (ADR-085)",
+      value: refused([{ field: "tiers", row: 2, problem: "too_low", least: 11 }]),
     },
     half_typed: {
       summary: "The second price has its buyers and not its sum yet, and the third is for more buyers than the places",
@@ -363,7 +363,7 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     },
     paid_in_full: {
       summary: "Paid in full online: nothing to collect at the counter",
-      value: own(inFull, { state: "successful", confirmed: 30, readAt: at(4, "18:12"), decidedAt: DECIDED }).page,
+      value: own(fanInFull, { state: "successful", confirmed: 30, readAt: at(4, "18:12"), decidedAt: DECIDED }).page,
     },
     unsuccessful: { summary: "Twelve buyers of the twenty needed: no final price, no sale", value: missed.page },
     cancelled: {
@@ -450,7 +450,7 @@ const inFullReady = {
   reference: "K4WT-6BNR",
   reservation_id: "res_debby_ventilateur_total",
   amount_due_xof: 0,
-  campaign: from({ campaign_id: inFull.id, paid_online_xof: 10_000 }),
+  campaign: from({ campaign_id: fanInFull.id, paid_online_xof: 10_000 }),
 };
 const inFullCollected = {
   ...inFullReady,

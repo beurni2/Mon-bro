@@ -3,11 +3,12 @@
 // is said on its own field, in the order of the page's fields (the contract's CampaignTermsProblem), and a bound goes
 // with each kind that has one. The arithmetic of prices and the order of instants are the domain's
 // (@monbro/domain/money `scheduleProblems`, @monbro/domain/time `campaignTimeProblems`), asked last of terms with no
-// problem here, so nothing they refuse is ever published.
+// problem here, so nothing they refuse is ever published. A shop's first price is written from one buyer and holds up to
+// the second, which asks for more buyers than the minimum (ADR-085): so every price is one the plan can end at.
 //
 // Branch time is Africa/Ouagadougou, UTC+0 with no daylight saving time, so a branch's day is a UTC day of 24 hours.
 
-import { scheduleProblems, type PaymentModel, type Tier } from "@monbro/domain/money";
+import { attainable, scheduleProblems, type PaymentModel, type Tier } from "@monbro/domain/money";
 import { campaignTimeProblems, type OpeningPeriod, type Weekday } from "@monbro/domain/time";
 import { dayOf, requestedInstant } from "./time/instants.ts";
 
@@ -127,7 +128,7 @@ export interface Judged {
   readonly problems: readonly Problem[];
   /** Absent while there's no lowest price, or when it's too low for a deposit. */
   readonly deposit?: DepositRange;
-  /** Empty while the prices or the payment have a problem. */
+  /** For each price the plan can end at (ADR-085). Empty while the prices, the minimum or the payment have a problem. */
   readonly yields: readonly Yield[];
   /** Absent while there's a problem. */
   readonly terms?: Terms;
@@ -236,9 +237,20 @@ export function judged(draft: Draft, facts: Facts): Judged {
   const buyers = within(places ?? LIMITS.places_max, LIMITS.places_min, LIMITS.places_max);
   const mostBuyers = places === undefined ? buyers : within(facts.free, LIMITS.places_min, buyers);
 
+  // A second price asks for more buyers than the minimum (ADR-085), so the minimum leaves room for one.
   const minimum = given("minimum", draft.minimum);
-  if (minimum !== undefined && minimum < 1) add({ field: "minimum", problem: "too_low", least: 1 });
-  else if (minimum !== undefined && minimum > buyers) add({ field: "minimum", problem: "too_high", most: mostBuyers });
+  const minimumFits = minimum !== undefined && minimum >= 1 && minimum < buyers;
+  if (minimum !== undefined && !minimumFits)
+    add(
+      minimum < 1
+        ? { field: "minimum", problem: "too_low", least: 1 }
+        : { field: "minimum", problem: "too_high", most: mostBuyers - 1 },
+    );
+  // The least a price after the first may ask for: said once the minimum is one that stays right with the units there are.
+  const leastAfter = minimumFits && minimum < mostBuyers ? minimum + 1 : 1;
+  /** How many prices `count` places leave room for: the first, then one for each number of buyers above the minimum. */
+  const mostPrices = (count: number): number =>
+    leastAfter === 1 ? LIMITS.tiers_max : Math.min(LIMITS.tiers_max, count - leastAfter + 2);
   const warrantyMonths = given("warranty_months", draft.warranty_months);
   if (warrantyMonths !== undefined && warrantyMonths > WARRANTY_MONTHS)
     add({ field: "warranty_months", problem: "too_high", most: WARRANTY_MONTHS });
@@ -249,7 +261,7 @@ export function judged(draft: Draft, facts: Facts): Judged {
   const typed: { readonly from: number; readonly unit_xof: number }[] = [];
   if (tiers !== undefined) {
     if (tiers.length < LIMITS.tiers_min) add({ field: "tiers", problem: "too_low", least: LIMITS.tiers_min });
-    if (tiers.length > LIMITS.tiers_max) add({ field: "tiers", problem: "too_high", most: LIMITS.tiers_max });
+    if (tiers.length > mostPrices(buyers)) add({ field: "tiers", problem: "too_high", most: mostPrices(mostBuyers) });
     // Each row beside the last one that says as much: a row half typed says nothing of those after it. The first is
     // from one buyer, whatever it says.
     let last: { readonly from: number; readonly price: number } = { from: 0, price: Infinity };
@@ -261,6 +273,7 @@ export function judged(draft: Draft, facts: Facts): Judged {
         if (row === 1 && from > 1) add({ field: "tiers", row, problem: "too_high", most: 1 });
         else if (from <= last.from) add({ field: "tiers", row, problem: "not_rising" });
         else if (from > buyers) add({ field: "tiers", row, problem: "too_high", most: mostBuyers });
+        else if (row > 1 && from < leastAfter) add({ field: "tiers", row, problem: "too_low", least: leastAfter });
       }
       if (price > 0 && price >= last.price) add({ field: "tiers", row, problem: "not_falling" });
       last = { from: row === 1 ? 1 : from > 0 ? from : last.from, price: price > 0 ? price : last.price };
@@ -268,12 +281,21 @@ export function judged(draft: Draft, facts: Facts): Judged {
     });
   }
   const schedule = tiers !== undefined && problems.length === before ? typed : undefined;
-  const maximum = schedule?.[0]?.unit_xof;
+  // What a plan with these prices can end at, from its minimum, once that's right too.
+  const ends =
+    schedule === undefined || !minimumFits
+      ? undefined
+      : attainable({
+          tiers: schedule.map(({ from, unit_xof }) => ({ threshold: from, price: unit_xof })),
+          capacity: buyers,
+          minimum,
+          allocated: buyers,
+        });
   const lowest = schedule?.at(-1)?.unit_xof;
 
   const upfront = given("upfront", draft.upfront);
   const range = lowest === undefined ? null : depositRange(lowest);
-  let paid: number | undefined = upfront === "full" ? maximum : undefined;
+  let paid: number | undefined = upfront === "full" ? ends?.[0].price : undefined;
   if (upfront === "deposit") {
     if (lowest !== undefined && range === null) add({ field: "upfront", problem: "full_only" });
     else {
@@ -357,11 +379,11 @@ export function judged(draft: Draft, facts: Facts): Judged {
   const closing = last === undefined ? null : openingOn(last, hours);
 
   const yields =
-    schedule === undefined || paid === undefined
+    ends === undefined || paid === undefined
       ? []
-      : schedule.map(({ from: threshold, unit_xof }) => {
+      : ends.map(({ threshold: from, price: unit_xof }) => {
           const online = Math.min(paid, unit_xof);
-          return { from: threshold, unit_xof, online_xof: online, counter_xof: unit_xof - online };
+          return { from, unit_xof, online_xof: online, counter_xof: unit_xof - online };
         });
   const rest = { problems, yields, ...(range === null ? {} : { deposit: range }) };
   if (problems.length > 0) return rest;

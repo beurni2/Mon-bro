@@ -21,11 +21,12 @@ export const CampaignState = named(
 
 export const CampaignTier = named(
   "CampaignTier",
-  "One price of the plan: what everyone pays when that many buyers paid at the close (spec §10.1).",
+  "One price the plan can end at: what everyone pays when that many buyers paid at the close (spec §10.1). A price for fewer buyers than the plan's `minimum` is nobody's, and isn't here (ADR-085; `from` says the one exception).",
   Type.Object({
     from: Type.Integer({
       minimum: 1,
-      description: "From how many buyers: 1 for the first.",
+      description:
+        "From how many buyers: the plan's `minimum` for the first. Or 1, for a plan paid in full that was published before ADR-085 with a dearer price for fewer buyers: it keeps its terms.",
     }),
     to: Type.Integer({
       minimum: 1,
@@ -34,14 +35,14 @@ export const CampaignTier = named(
     unit_xof: amountXof("Its price.", 1),
     current: Type.Boolean({
       description:
-        "Whether it's the price for the payments confirmed now: the first one while there are none. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled.",
+        "Whether it's the price for the payments confirmed now: the first one until `minimum` buyers have paid. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled.",
     }),
   }),
 );
 
 export const CampaignNext = named(
   "CampaignNext",
-  "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price.",
+  "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price. Until `minimum` buyers have paid, it's the first price under the maximum.",
   Type.Object({
     missing: Type.Integer({
       minimum: 1,
@@ -74,6 +75,8 @@ export const CampaignProduct = named(
   }),
 );
 
+const LOWEST = "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
+
 const cardFields = {
   id: id("The plan's id: random, and the one its public page is opened by. It says nothing of the others (T7, T16)."),
   state: CampaignState,
@@ -99,11 +102,15 @@ const cardFields = {
   }),
   provisional_xof: opt(
     amountXof(
-      "« Prix collectif provisoire »: the price for the payments confirmed now; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37).",
+      "« Prix collectif provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37).",
       1,
     ),
   ),
-  maximum_xof: amountXof("« Maximum »: the most anyone pays for the product. Always shown beside the price (T28).", 1),
+  maximum_xof: amountXof(
+    "« Maximum »: the most anyone pays for the product: the price at `minimum` buyers, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28).",
+    1,
+  ),
+  lowest_xof: opt(amountXof(LOWEST, 1)),
   final_xof: opt(amountXof("« Prix final »: with `successful` alone. It never changes (T36).", 1)),
   upfront: CampaignUpfront,
   opens_at: instant("When it opens, or opened."),
@@ -148,11 +155,12 @@ export const Campaign = named(
     ...cardFields,
     images: productImages("Its product's, by the version the plan sells (T72):", "product.variant.image"),
     warranty_months: Type.Integer({ minimum: 0, description: "0 for none." }),
-    lowest_xof: amountXof("The lowest price it can reach. Never shown as one it will (T28).", 1),
+    lowest_xof: amountXof(LOWEST, 1),
     tiers: Type.Array(CampaignTier, {
-      minItems: 2,
+      minItems: 1,
       maxItems: 10,
-      description: "From the highest price to the lowest: four at most for now (FQ131), a limit of the server's.",
+      description:
+        "The prices it can end at, from the highest, `maximum_xof`, to the lowest: four at most for now (FQ131), a limit of the server's.",
     }),
     next: opt(CampaignNext),
     balance: opt(CampaignBalance),

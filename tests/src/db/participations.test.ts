@@ -146,6 +146,30 @@ describe("what a buyer read before paying (app.campaign_quote; T33)", () => {
     });
   });
 
+  it("names the price at the plan's minimum of buyers as its highest, or the first as before (ADR-085, T59)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const steps = [
+        [1, 15_000],
+        [2, 13_000],
+        [3, 12_000],
+      ].map(([threshold, price]) => ({ threshold, price }));
+      const terms = { places: 3, minimum: 2, tiers: tx.json(steps) };
+      const [deposit, userId] = [await planned(tx, terms), await buyer(tx)];
+      const full = await planned(tx, { ...terms, upfront: "full", upfront_xof: 15_000 });
+      const says = (plan: Plan, maximum_xof: number, provisional_xof: number, due_now_xof = 3_000) =>
+        sqlState(tx, (sp) => quoted(sp, plan, userId, after(0), { maximum_xof, provisional_xof, due_now_xof }));
+      expect(await says(deposit, 13_000, 13_000)).toBe(TAKEN);
+      expect(await says(deposit, 13_000, 12_000)).toBe(TAKEN);
+      expect(await says(deposit, 15_000, 15_000)).toBe(TAKEN);
+      // Never a price above the highest it names, nor a highest that's neither.
+      expect(await says(deposit, 13_000, 15_000)).toBe(REFUSED);
+      expect(await says(deposit, 12_000, 12_000)).toBe(REFUSED);
+      // Paid in full, the highest is what it collects: its first price.
+      expect(await says(full, 15_000, 13_000, 15_000)).toBe(TAKEN);
+      expect(await says(full, 13_000, 13_000, 15_000)).toBe(REFUSED);
+    });
+  });
+
   it("is emptied by nobody, nor are the places taken with it", async () => {
     // In a transaction of its own: a row written before it in the same one would answer first.
     await rolledBack(sql, async (tx) => {

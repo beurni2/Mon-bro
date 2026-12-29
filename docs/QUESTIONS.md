@@ -737,6 +737,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ131. How many prices a Plan d'offre has.**
     - Spec §10.1 asks for an ordered ladder and sets no number; its own example has four. Each price more is a line more to read on the plan's page and on a shop's form. With one price alone, more buyers lower nothing, and « Partager pour payer moins » would be false. Raised by the app lane's Stage 6 plan; the server holds the limits.
     - **Default:** from two to four, the price for the first buyer included.
+    - Since ADR-085, each price after the first asks for more buyers than the plan's minimum, so all of them are prices it can end at.
     - The other readings: three at most; or as many as the shop wants.
     - Needed by: Stage 6.
 - **FQ132. What deposit a shop may ask.**

@@ -207,7 +207,9 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     const before = await kept();
     const said = await previewed(at);
     expect([...(await kept())]).toEqual([...before]);
-    const steps = FAN["tiers"] as { from: number; unit_xof: number }[];
+    // From its ten buyers: it brings nothing with fewer, so its first price starts there (ADR-085).
+    const [first, ...others] = FAN["tiers"] as { from: number; unit_xof: number }[];
+    const steps = [{ ...first, from: 10 }, ...others] as { from: number; unit_xof: number }[];
     expect(said).toEqual({
       product: {
         variant: said["product"] && (said["product"] as Json)["variant"],
@@ -224,7 +226,7 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
         places: 30,
         minimum: 10,
         warranty_months: 12,
-        tiers: steps.map((step, i) => ({ ...step, to: [9, 19, 29, 30][i], current: i === 0 })),
+        tiers: steps.map((step, i) => ({ ...step, to: [19, 29, 30][i], current: i === 0 })),
         upfront: { kind: "deposit", amount_xof: 3_000, fees_xof: 0, total_xof: 3_000 },
         closes_at: "2026-12-05T18:00:00.000Z",
         cancel_before: "2026-12-05T18:00:00.000Z",
@@ -253,8 +255,8 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
       { places: 31 },
       { minimum: 11 },
       { warranty_months: 0 },
-      { tiers: tiers.slice(0, 3).concat({ from: 29, unit_xof: 10_000 }) },
-      { tiers: tiers.slice(0, 3).concat({ from: 30, unit_xof: 10_500 }) },
+      { tiers: tiers.slice(0, 2).concat({ from: 29, unit_xof: 10_000 }) },
+      { tiers: tiers.slice(0, 2).concat({ from: 30, unit_xof: 10_500 }) },
       { deposit_xof: 2_500 },
       { opens_at: "2026-12-03T08:00:00Z" },
       { closes_at: "2026-12-05T17:00:00Z" },
@@ -311,8 +313,8 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     });
     expect(said).not.toHaveProperty("will_say");
     expect(said).not.toHaveProperty("terms_hash");
-    // What each piece would bring is said all the same: only its prices and its payment decide it.
-    expect(said["yields"]).toHaveLength(4);
+    // What each piece would bring is said all the same: only its prices, its minimum and its payment decide it.
+    expect(said["yields"]).toHaveLength(3);
   });
 
   it("counts a used piece apart from the new ones of the same product (T22)", async () => {
@@ -408,8 +410,8 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     const earliest = new Date(Math.ceil(Date.parse(now(DAY_MS)) / 60_000) * 60_000).toISOString();
     expect(said["problems"]).toEqual([
       { field: "places", problem: "too_low", least: 2 },
-      { field: "minimum", problem: "too_high", most: 2 },
-      ...[2, 3, 4].map((row) => ({ field: "tiers", row, problem: "too_high", most: 2 })),
+      { field: "minimum", problem: "too_high", most: 1 },
+      ...[2, 3].map((row) => ({ field: "tiers", row, problem: "too_high", most: 2 })),
       { field: "closes_at", problem: "too_early", earliest },
       { field: "pickup_from", problem: "too_early", earliest: "2026-12-04T00:00:00.000Z" },
     ]);

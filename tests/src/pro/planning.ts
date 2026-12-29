@@ -8,7 +8,7 @@ import { idOf, keyed, made, type Counter, type Seller, type Who } from "../count
 import { call, operator } from "../geography/places.ts";
 import type { Json } from "../identity/kit.ts";
 import { verifiedAccount } from "../money/payout-rows.ts";
-import { approvedImage, nextVersion } from "./campaign-rows.ts";
+import { approvedImage, nextVersion, plantedWithUnits } from "./campaign-rows.ts";
 import { DailyPrices } from "./daily-prices.ts";
 
 /** Named by these reads and by who joins a plan, and never called: only the worker asks the partner. */
@@ -27,8 +27,7 @@ export const FAN: Json = {
   minimum: 10,
   warranty_months: 12,
   tiers: [
-    { from: 1, unit_xof: 15_000 },
-    { from: 10, unit_xof: 13_000 },
+    { from: 1, unit_xof: 13_000 },
     { from: 20, unit_xof: 12_000 },
     { from: 30, unit_xof: 10_000 },
   ],
@@ -38,6 +37,17 @@ export const FAN: Json = {
   pickup_from: "2026-12-07",
   pickup_until: "2026-12-12",
 };
+
+/** The founder's own plan of 29 December 2026: ten places, from three buyers, with a price for one or two (ADR-085). */
+export const FOUNDERS = {
+  ...{ places: 10, minimum: 3 },
+  steps: [
+    [1, 15_000],
+    [3, 14_000],
+    [7, 13_000],
+    [10, 12_500],
+  ],
+} as const;
 
 /** A shop that lacks nothing, and its registration of the product. */
 export type Ready = Seller & { readonly sells: string };
@@ -58,6 +68,8 @@ export class Planning {
   readonly daily: DailyPrices;
   zone = "";
   fan: Json = {};
+  /** The photo the fan shows. */
+  private fanPhoto = "";
 
   constructor(counter: Counter) {
     this.counter = counter;
@@ -74,7 +86,8 @@ export class Planning {
     await this.counter.setUp();
     await this.counter.switched("offer_plans", "locality", this.counter.cityId(), true);
     this.zone = (await this.counter.area()).id;
-    this.fan = await this.photographed();
+    this.fanPhoto = await this.photo();
+    this.fan = await this.photographed(this.fanPhoto);
   }
 
   /** The kit's clock, `ms` later: signing in moves it on. */
@@ -89,8 +102,8 @@ export class Planning {
   }
 
   /** A published product that shows its own photo. */
-  async photographed(): Promise<Json> {
-    return this.counter.variant({ image: { source: "library", image_id: await this.photo() } });
+  async photographed(imageId?: string): Promise<Json> {
+    return this.counter.variant({ image: { source: "library", image_id: imageId ?? (await this.photo()) } });
   }
 
   /** The entry's published version again, one number later, nothing else changed but its `title`, if given. */
@@ -159,6 +172,32 @@ export class Planning {
 
   async published(at: Ready, change: Json = {}): Promise<Json> {
     return made(await this.publish(at, await this.read(at, change)));
+  }
+
+  /**
+   * A plan of the fan's published before ADR-085, `change` its row's columns: `steps` may hold a price for no more buyers
+   * than `minimum`, which no publication takes now. A deposit of 3 000, or the first price in full. Its id.
+   */
+  older(
+    at: Ready,
+    terms: { places: number; minimum: number; steps: readonly (readonly [number, number])[]; full?: boolean },
+    change: Json = {},
+  ): Promise<string> {
+    const { sql, clock } = this.counter.kit;
+    const { places, minimum, steps, full = false } = terms;
+    return plantedWithUnits(
+      sql,
+      {
+        ...{ branchId: at.branchId, variantId: idOf(this.fan), imageId: this.fanPhoto, personId: at.owner.id, places },
+        change: {
+          ...{ simulated: true, minimum, pickup_hours: sql.json(HOURS) },
+          tiers: sql.json(steps.map(([threshold, price]) => ({ threshold, price }))),
+          ...(full ? { upfront: "full", upfront_xof: steps[0]?.[1] } : {}),
+          ...change,
+        },
+      },
+      clock.peek(),
+    );
   }
 
   /** One of the shop's plans, then all of them, as `who` reads them (M14, M18). */

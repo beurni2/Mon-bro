@@ -9,7 +9,7 @@
 // its payment (T35). After the close, those that ran then are what's left to check, and nothing that happens from then on
 // takes away one that was paid (spec §12; db/migrations/0090).
 
-import { nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
+import { attainable, maximumPrice, nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
 import { campaignStops, type Stop } from "./authz/campaigns.ts";
 import { atOneTime } from "./authz/prices.ts";
@@ -157,7 +157,10 @@ export async function campaignsAt(
 
 const instant = (us: string): string => contractInstant(BigInt(us));
 
-/** The contract's CampaignTier for each price, from the highest to the lowest: `current` is the one in force, if any. */
+/**
+ * The contract's CampaignTier for each of `tiers`, from the highest price to the lowest: those a plan can end at (the
+ * domain's `attainable`, ADR-085). `current` is the one in force, if any.
+ */
 export const tiersOf = (tiers: readonly Tier[], places: number, inForce: number | null): Record<string, unknown>[] =>
   tiers.map((tier, at) => ({
     from: tier.threshold,
@@ -174,22 +177,21 @@ export const upfrontOf = (kind: "deposit" | "full", amountXof: number): Record<s
   total_xof: amountXof,
 });
 
-/** The most anyone pays: the first price (T28). */
-export function maximumOf(row: CampaignRow): number {
-  const first = row.tiers[0];
-  if (first === undefined) throw new Error("campaign-view: a plan without a price");
-  return first.price;
-}
-
 /** The price in force, if any: as things stand while it runs, then the final one of a plan that succeeded (T28, T36). */
 const inForce = (row: CampaignRow): number | null => (RUNNING.includes(row.state) ? provisionalOf(row) : row.final_xof);
 
-const scheduleOf = (row: CampaignRow): Schedule => ({
-  tiers: row.tiers,
-  capacity: row.places,
-  minimum: row.minimum,
-  allocated: row.places,
-});
+/**
+ * Its prices, read from its minimum of buyers: the first it can end at (ADR-085). A plan paid in full collects its first
+ * price; one published before that rule, whose price at its minimum is lower, keeps the terms its buyers paid by (T31):
+ * it's read from one buyer.
+ */
+function scheduleOf(row: CampaignRow): Schedule {
+  const terms = { tiers: row.tiers, capacity: row.places, minimum: row.minimum, allocated: row.places };
+  return row.upfront === "full" && row.upfront_xof > maximumPrice(terms) ? { ...terms, minimum: 1 } : terms;
+}
+
+/** The most anyone pays (T28; ADR-085). */
+export const maximumOf = (row: CampaignRow): number => maximumPrice(scheduleOf(row));
 
 /** The price as things stand (T28, T37), of a plan that runs. */
 export const provisionalOf = (row: CampaignRow): number => provisionalPrice(scheduleOf(row), row.confirmed);
@@ -247,7 +249,7 @@ export function termsOf(row: CampaignRow, now: ServerNow): Record<string, unknow
   const decided = row.state === "successful" || row.state === "unsuccessful";
   return {
     warranty_months: row.warranty_months,
-    tiers: tiersOf(row.tiers, row.places, inForce(row)),
+    tiers: tiersOf(attainable(scheduleOf(row)), row.places, inForce(row)),
     upfront: upfrontOf(row.upfront, row.upfront_xof),
     cancel_before: instant(row.cancel_before_us),
     pickup: pickupTermsOf(row),
@@ -319,8 +321,11 @@ export function branchCampaignOf(
  * full for now or takes nobody new, never why nor how many are paying (T10, A14).
  */
 export function campaignCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  const lowest = row.tiers.at(-1);
+  if (lowest === undefined) throw new Error("campaign-view: a plan without a price");
   return {
     ...lineOf(row, deps),
+    lowest_xof: lowest.price,
     shop: shopOf(row),
     full_for_now: row.state === "open" && isFull(row),
     suspended: takesBuyers(row.state) && row.stops.length > 0,
@@ -330,13 +335,10 @@ export function campaignCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): R
 
 /** A plan's page, the same for everyone (the contract's Campaign; B16, W01). */
 export function campaignOf(row: CampaignRow, deps: Pick<Deps, "storage">, now: ServerNow): Record<string, unknown> {
-  const lowest = row.tiers.at(-1);
-  if (lowest === undefined) throw new Error("campaign-view: a plan without a price");
   return {
     ...campaignCardOf(row, deps),
     ...imagesField(row.product, deps.storage),
     ...termsOf(row, now),
-    lowest_xof: lowest.price,
     ...(RUNNING.includes(row.state) ? { balance: balanceOf(row) } : {}),
   };
 }

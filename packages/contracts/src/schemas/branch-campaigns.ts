@@ -29,7 +29,7 @@ export const CampaignLimits = named(
   Type.Object({
     places_min: atLeast(2, "The fewest places."),
     places_max: atLeast(2, "The most, and never more than the branch's free units."),
-    tiers_min: atLeast(2, "The fewest prices, the first buyer's included."),
+    tiers_min: atLeast(2, "The fewest prices, the highest included."),
     tiers_max: atLeast(2, "The most."),
     opens_within_days: atLeast(1, "How far ahead it may open, at most."),
     runs_days_min: atLeast(1, "The shortest, from the opening to the close."),
@@ -61,7 +61,11 @@ export const CampaignReadiness = named(
 
 const tierInput = input({
   from: opt(
-    Type.Integer({ minimum: 0, maximum: 100_000, description: "From how many buyers: 1 for the first price." }),
+    Type.Integer({
+      minimum: 0,
+      maximum: 100_000,
+      description: "From how many buyers: 1 for the first price, then more than `minimum`.",
+    }),
   ),
   unit_xof: opt(amountXof("What everyone then pays.")),
 });
@@ -71,11 +75,23 @@ export const CampaignTerms = named(
   "What the shop decides (M13; spec §10.1): one payment model, and one piece for each buyer, always (T32). Anything may still be missing or out of bounds, a price's row half filled included, and 0 is taken as it's typed: the answer says so on its field. INVALID_REQUEST is only for what the page keeps out by itself: a text for a number, a date that doesn't exist, a number past its field's `maximum`, or a deposit beside the full price, which the phone drops when the shop picks the full price. Dates and days are the branch's.",
   input({
     places: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Pièces pour ce plan »." })),
-    minimum: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Nombre minimum d’acheteurs »." })),
+    minimum: opt(
+      Type.Integer({
+        minimum: 0,
+        maximum: 100_000,
+        description: "« Nombre minimum d’acheteurs »: fewer than `places`.",
+      }),
+    ),
     warranty_months: opt(
       Type.Integer({ minimum: 0, maximum: 1_000, description: "0 for no warranty; 60 at most, as an offer's." }),
     ),
-    tiers: opt(Type.Array(tierInput, { maxItems: 10, description: "In the order typed: buyers rise, prices fall." })),
+    tiers: opt(
+      Type.Array(tierInput, {
+        maxItems: 10,
+        description:
+          "In the order typed: buyers rise, prices fall. The first price holds from `minimum` buyers, since the plan brings nothing with fewer, until the second, which asks for more than `minimum` (ADR-085).",
+      }),
+    ),
     upfront: opt(PaymentKind),
     deposit_xof: opt(amountXof("With a deposit: how much (FQ132). With the full price, INVALID_REQUEST.")),
     opens_at: opt(instant("When it opens. Absent: as soon as it's published.")),
@@ -116,7 +132,7 @@ export const CampaignTermsField = named(
 
 export const CampaignTermsProblem = named(
   "CampaignTermsProblem",
-  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_low with a `row` says one thing: this price is for no more buyers than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
   Type.Object({
     field: CampaignTermsField,
     row: opt(atLeast(1, "With `tiers`: which price, 1 for the first. Absent when it's about how many there are.")),
@@ -156,7 +172,7 @@ export const CampaignYield = named(
   "CampaignYield",
   "What one piece brings the shop at one price (spec §10.2): « Au plus bas, 10 000 F CFA par pièce ». The account the partner pays to is `getPayoutAccount`'s, for the owner and the finance role: a manager's line names none (FQ129).",
   Type.Object({
-    from: atLeast(1, "That price's first buyer."),
+    from: atLeast(1, "That price's first buyer: the plan's minimum for the highest."),
     unit_xof: amountXof("The price.", 1),
     online_xof: amountXof("What the partner pays out to the shop, before any fee of its own."),
     counter_xof: amountXof("What the shop collects at the counter."),
@@ -166,7 +182,11 @@ export const CampaignYield = named(
 /** The terms everyone reads, here and in Studio (./studio-campaigns.ts). */
 export const publicTerms = {
   warranty_months: atLeast(0, "0 for no warranty."),
-  tiers: Type.Array(CampaignTier, { minItems: 2, maxItems: 10, description: "From the highest price to the lowest." }),
+  tiers: Type.Array(CampaignTier, {
+    minItems: 1,
+    maxItems: 10,
+    description: "The prices it can end at, from the highest to the lowest.",
+  }),
   upfront: CampaignUpfront,
   closes_at: instant("« Fin … »."),
   cancel_before: instant("Until when a buyer may leave."),
@@ -198,7 +218,7 @@ export const CampaignPreview = named(
     deposit: opt(CampaignDepositRange),
     yields: Type.Array(CampaignYield, {
       description:
-        "For each price, from the highest to the lowest. Empty while the prices or the payment have a problem.",
+        "For each price the plan can end at, from the highest to the lowest. Empty while the prices, the minimum or the payment have a problem.",
     }),
     will_say: opt(CampaignWillSay),
     terms_hash: opt(
@@ -244,7 +264,7 @@ export const shopCardFields = {
   provisional_xof: opt(
     amountXof("« Prix collectif provisoire ». Absent once the plan is decided or cancelled (T37).", 1),
   ),
-  maximum_xof: amountXof("« Maximum »: the highest price, always beside the other (T28).", 1),
+  maximum_xof: amountXof("« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085).", 1),
   final_xof: opt(amountXof("« Prix final »: with `successful` alone (T36).", 1)),
   opens_at: instant("When it opens, or opened."),
   stops: Type.Array(CampaignStop, {

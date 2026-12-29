@@ -18,13 +18,12 @@ import { randomId } from "../random.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
 import { MINUTE, type Taken, Taking } from "./taking.ts";
 
-/** Three places: 15 000 alone, 12 000 at two, 10 000 at three; 3 000 to join, the rest at the shop. */
+/** Three places, two buyers at least: 12 000, then 10 000 at three; 3 000 to join, the rest at the shop. */
 const THREE: Json = {
   places: 3,
   minimum: 2,
   tiers: [
-    { from: 1, unit_xof: 15_000 },
-    { from: 2, unit_xof: 12_000 },
+    { from: 1, unit_xof: 12_000 },
     { from: 3, unit_xof: 10_000 },
   ],
 };

@@ -76,7 +76,7 @@ describe("a plan its shop cancels (cancelBranchCampaign; M14; spec §12)", () =>
     const answer = await cancel(at, plan, key);
     const page = made(answer);
     expect(page).toMatchObject({ id: plan, state: "cancelled", stops: [], back_xof: 0 });
-    expect(page).toMatchObject({ confirmed: 0, being_paid: 0, free: 0, places: 30, maximum_xof: 15_000 });
+    expect(page).toMatchObject({ confirmed: 0, being_paid: 0, free: 0, places: 30, maximum_xof: 13_000 });
     expect(page["cancelled"]).toEqual({ at: page["server_time"], by: "shop" });
     expect(Object.keys(page).filter((field) => [...GONE, "decided_at"].includes(field))).toEqual([]);
     expect(current(page)).toBe(0);
@@ -142,7 +142,7 @@ describe("a plan its shop cancels (cancelBranchCampaign; M14; spec §12)", () =>
       { from: 1, unit_xof: 15_000 },
       { from: 2, unit_xof: 13_000 },
     ];
-    const plan = idOf(await planning.published(at, { ...laterPlan(), places: 10, minimum: 2, tiers }));
+    const plan = idOf(await planning.published(at, { ...laterPlan(), places: 10, minimum: 1, tiers }));
     // Five are found missing: the two free ones, then three of the plan's.
     await planning.move(at, own, { reason: "discrepancy", quantity: 5, note: "Cartons mouillés" });
     expect(await planning.units(at, own)).toEqual([7, 0, 10]);
