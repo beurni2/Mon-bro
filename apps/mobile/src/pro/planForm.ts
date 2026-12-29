@@ -161,12 +161,15 @@ export const pageOf = (problem: PlanProblem): PlanPage => PAGES[problem.field] ?
 /** What a problem was found on: a field changed since is judged afresh. */
 const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): unknown =>
   problem.field === "tiers"
-    ? tiers
+    ? // One for no more buyers than the minimum goes with the minimum too.
+      [tiers, problem.problem === "too_low" ? terms.minimum : null]
     : problem.field === "upfront" || problem.field === "deposit_xof"
       ? [upfront, terms.deposit_xof, tiers]
-      : problem.field === "product"
-        ? null
-        : (terms as Record<string, unknown>)[problem.field];
+      : problem.field === "minimum"
+        ? [terms.minimum, terms.places]
+        : problem.field === "product"
+          ? null
+          : (terms as Record<string, unknown>)[problem.field];
 
 /** The problems still true of what's typed now. */
 export const standing = (check: PlanCheck, terms: PlanTerms): PlanProblem[] =>
@@ -218,10 +221,13 @@ function placesWords({ problem, least, most }: PlanProblem, zone: string): strin
   return tp("plans.errors.other");
 }
 
-function minimumWords({ problem, least, most }: PlanProblem): string {
+function minimumWords({ problem, least, most }: PlanProblem, places: number | null): string {
   if (problem === "missing") return tp("plans.errors.minimum");
   if (problem === "too_low" && least !== null) return tp("plans.errors.buyersLeast", { count: grouped(least) });
-  if (problem === "too_high" && most !== null) return tp("plans.errors.buyersMost", { count: grouped(most) });
+  if (problem === "too_high" && most !== null)
+    return places !== null && most < places
+      ? tp("plans.errors.buyersFall", { count: grouped(most), places: grouped(places) })
+      : tp("plans.errors.buyersMost", { count: grouped(most) });
   return tp("plans.errors.other");
 }
 
@@ -241,8 +247,9 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
     return { from: tp("plans.errors.notRising", { count: grouped(wholeOf(before?.from ?? "") ?? 1) }) };
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
+  // For no more buyers than the plan's minimum: nobody could pay the prices before it, so it's the first (ADR-085).
   if (problem === "too_low" && least !== null)
-    return { from: tp("plans.errors.buyersLeast", { count: grouped(least) }) };
+    return { from: tp("plans.errors.firstPrice", { count: grouped(least - 1) }) };
   if (problem === "too_high" && most !== null) return { from: tp("plans.errors.buyersMost", { count: grouped(most) }) };
   return { from: tp("plans.errors.other") };
 }
@@ -290,7 +297,7 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
   };
   for (const one of problems) {
     if (one.field === "places") say("places", placesWords(one, zone));
-    else if (one.field === "minimum") say("minimum", minimumWords(one));
+    else if (one.field === "minimum") say("minimum", minimumWords(one, wholeOf(fields.places)));
     else if (one.field === "warranty_months") say("warranty", tp("plans.errors.warranty"));
     else if (one.field === "tiers" && one.row !== null) {
       const index = one.row - 1;

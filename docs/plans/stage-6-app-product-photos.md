@@ -46,6 +46,19 @@ opens too.
 The part is `src/ui/CatalogPhotos.tsx`; the buyer's words are in `src/screens/Find.tsx` (`EntryPhotos`), the shop's in
 `src/screens/Products.tsx` (`OwnHead`).
 
+## Also in this branch: what the server's highest price needs of the app
+
+A plan's highest price becomes the one at its minimum of buyers (`api/st6-highest-price`, after this branch). So that no phone
+meets answers it can't read or refusals it says wrongly:
+
+- **The steps** are read whether they start at the first buyer or at the plan's minimum, one step alone too
+  (`src/api/shapes.ts` `areSteps`).
+- **A price for no more buyers than the minimum:** « Le plan demande au moins 3 acheteurs : ce prix est donc le premier.
+  Mettez-le en haut, à la place de ceux d'avant. »
+- **A minimum that leaves no piece for a lower price:** « 59 au plus : le plan a 60 pièces, et son prix doit pouvoir baisser. »
+- **A refusal leaves** when any of what it was about has changed: the pieces for the minimum, the minimum for such a price
+  (`src/pro/planForm.ts` `heldBy`).
+
 ## New words
 
 « Photo du produit », « Photo {n} sur {total} », « Photo suivante », the same to a buyer and to a shop; « {total} photos. Touche

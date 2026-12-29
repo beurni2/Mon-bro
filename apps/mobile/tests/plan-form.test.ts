@@ -196,6 +196,32 @@ test("a price's refusal is on its buyers or on its price, and names the one befo
   expect(words([problem("tiers", "too_low", { least: 2 })]).table).toBe(tp("plans.errors.table"));
 });
 
+test("a price for no more buyers than the minimum is the plan's first one", () => {
+  const { rows } = words([problem("tiers", "too_low", { row: 2, least: 4 })]);
+  expect(rows[1]?.from).toBe(tp("plans.errors.firstPrice", { count: "3" }));
+  expect(rows[1]?.from).toContain("au moins 3 acheteurs");
+});
+
+test("a minimum that leaves no piece for a second price says so, with the plan's pieces", () => {
+  const { minimum } = words([problem("minimum", "too_high", { most: 29 })]);
+  expect(minimum).toBe(tp("plans.errors.buyersFall", { count: "29", places: fan.places }));
+  // The pieces themselves are still the limit for the server of today.
+  expect(words([problem("minimum", "too_high", { most: 30 })]).minimum).toBe(
+    tp("plans.errors.buyersMost", { count: "30" }),
+  );
+});
+
+test("a refusal about the minimum goes when the minimum or the pieces change", () => {
+  const terms = termsOf(fan, { from: "2026-12-05", until: "2026-12-12" });
+  const answer = {
+    terms,
+    problems: [problem("minimum", "too_high", { most: 29 }), problem("tiers", "too_low", { row: 2, least: 11 })],
+  } as unknown as PlanCheck;
+  expect(standing(answer, terms)).toHaveLength(2);
+  expect(standing(answer, { ...terms, minimum: 5 })).toEqual([]);
+  expect(standing(answer, { ...terms, places: 40 })).toEqual([answer.problems[1]]);
+});
+
 test("half an end says which half is missing", () => {
   const missing = [problem("closes_at", "missing")];
   expect(words(missing, { ...fan, endDay: "", endTime: "" })).toMatchObject({
