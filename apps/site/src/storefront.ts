@@ -41,6 +41,9 @@ export interface Period {
 
 export interface Photo {
   readonly url: string;
+  /** The same photo whole, at most 640 pixels a side, once the worker has made it (T52). Null for a photo more
+   * upright than 3:4: its small copy, under 480 pixels wide, would be blurred across a phone. */
+  readonly smallUrl: string | null;
   readonly width: number;
   readonly height: number;
 }
@@ -127,7 +130,9 @@ function photoOf(value: unknown, storage: string | null): Photo | null {
   if (one === null) return null;
   const { width, height } = one;
   const url = storedUrl(one["url"], storage);
-  return url === null || !isSize(width) || !isSize(height) ? null : { url, width, height };
+  if (url === null || !isSize(width) || !isSize(height)) return null;
+  const smallUrl = width * 4 >= height * 3 ? storedUrl(one["small_url"], storage) : null;
+  return { url, smallUrl, width, height };
 }
 
 function priceOf(value: unknown, storage: string | null): Price | null {

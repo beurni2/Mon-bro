@@ -213,16 +213,26 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   // The price an API must not send of it is planted: the page shows none either way.
   sf_fermee: { storefront: storefront("sf_fermee", { standing: "closed" }, allOf([RIZ])) },
   // W03 / Photos (F45): three at the Storage prefix, a wide one, an upright one and a 4:3 one, and
-  // one elsewhere that the page leaves out; a business name of its own; two periods a day; no hours on Saturday and Sunday.
+  // one elsewhere that the page leaves out; the first two with their small copies; a business name of its own; two periods a day; no hours on Saturday and Sunday.
   sf_photos: {
     storefront: storefront("sf_photos", {
       business_name: "Awa Commerce",
       name: "Maison Awa",
       hours: AWA_HOURS,
       photos: [
-        { url: `${STORAGE}public/branch-photos/front.webp`, width: 1200, height: 800 },
+        {
+          url: `${STORAGE}public/branch-photos/front.webp`,
+          small_url: `${STORAGE}public/branch-photos/front-small.webp`,
+          width: 1200,
+          height: 800,
+        },
         { url: "https://elsewhere.example/storage/v1/object/inside.webp", width: 1200, height: 900 },
-        { url: `${STORAGE}public/branch-photos/inside.webp`, width: 900, height: 1200 },
+        {
+          url: `${STORAGE}public/branch-photos/inside.webp`,
+          small_url: `${STORAGE}public/branch-photos/inside-small.webp`,
+          width: 900,
+          height: 1200,
+        },
         { url: `${STORAGE}public/branch-photos/shelves.webp`, width: 1200, height: 900 },
       ],
     }),

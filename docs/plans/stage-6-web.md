@@ -205,3 +205,17 @@ One fresh subagent read the first draft against the specifications, the invarian
 - **What was missing:** when a buyer can cancel; the photo's label; the minutes between the last instant and the decision, and a check that lasts; a plan nobody has joined; the words of the states no frame shows (now in FQ144).
 - **What was wrong:** the ladder taken away from a plan that's full or not open yet; invitations left where nobody can join; a cancellation by Studio that the api lane's draft didn't have, and has since; a rule for W03 that `main` alone couldn't keep.
 - **Simpler:** no photo on the share image, as in the founder's template; the guided terms' words aren't a slice.
+
+## 13. A shop's photos, lighter on a small phone (W03)
+
+`web/st6-small-photos`, 29 December 2026. Since the api lane's PR #566 a shop's public photo has a small copy, whole, at most 640 pixels a side (`StorefrontPhoto.small_url`, optional; `docs/plans/stage-6-small-shop-photos.md`). W03 loaded each photo at up to 1,200 pixels (T52).
+
+- **A phone whose screen shows two pixels a point or fewer** loads the small copy: 640 pixels on the longer side, about what the screen shows of a wide photo. An upright one, 480 pixels wide at 3:4, is a little softer there.
+- **A sharper phone, and any screen of 480 points or more,** loads the large one, as before.
+- **A photo more upright than 3:4** keeps the large one everywhere: its small copy, under 480 pixels wide, is blurred across a phone. Read on `dev` with the one public photo there, 555 by 1,200: 296 pixels wide in small, for 32 KB saved.
+- **A photo without its small copy yet** loads the large one everywhere, as before.
+- **The small copy's address** is held to the same rule as the large one's: under the Storage prefix the CSP names, or the page goes on with the large one (T14).
+- **Said outright, by pixel density,** rather than by the copies' widths: by width, Chrome gives a 360-point phone of two pixels a point the large copy, 656 pixels being more than 640.
+- **Unchanged:** what the page shows, its words, its proportions, its missing-photo state, and the plans' and prices' product photos, which have their sizes already (ADR-046).
+
+Tests: `apps/site/src/storefront.test.ts` (the address's rule), `e2e/storefront.spec.ts` (which copy each screen asks for, one of each photo, never both).
