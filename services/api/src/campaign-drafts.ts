@@ -14,6 +14,7 @@ import { mayPublish } from "./authz/campaigns.ts";
 import { judged, LIMITS, unreadable, type Draft, type Facts, type Problem, type Terms } from "./campaign-terms.ts";
 import { tiersOf, upfrontOf } from "./campaign-view.ts";
 import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
+import { mainImage } from "./catalog-images.ts";
 import { canonicalJson } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -103,7 +104,7 @@ export async function soldBy(tx: Tx, branchId: string, registrationId: string, n
     variantId: row.variant_id,
     condition: row.condition,
     version: row.version,
-    standing: !sold ? "not_sold" : row.version.shown_image === null ? "no_photo" : "ready",
+    standing: !sold ? "not_sold" : mainImage(row.version) === null ? "no_photo" : "ready",
     free: await freeOn(tx, { branchId, variantId: row.variant_id, condition: row.condition }, now),
   };
 }
@@ -182,7 +183,7 @@ export function previewOf(
     variant_id: sold.variantId,
     catalog_version: sold.version.number,
     condition: sold.condition,
-    image_id: sold.version.shown_image?.id ?? null,
+    image_id: mainImage(sold.version)?.id ?? null,
     simulated,
     will_say: said,
   };

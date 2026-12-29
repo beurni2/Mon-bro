@@ -29,6 +29,7 @@ import {
   type Outcome,
   type Refusing,
 } from "./command.ts";
+import { mainImage } from "./catalog-images.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -132,7 +133,8 @@ export async function publishBranchCampaign(
     const product = (await lockVariants(tx, [sells.variantId], "share")).get(sells.variantId);
     await tx`SELECT 1 FROM app.branch_product WHERE id = ${registrationId} FOR SHARE`;
     const locked = await lockLine(tx, { branchId, ...sells });
-    const photo = (await soldBy(tx, branchId, registrationId, first.now))?.version.shown_image?.id;
+    const before = await soldBy(tx, branchId, registrationId, first.now);
+    const photo = before && mainImage(before.version)?.id;
     if (photo !== undefined) await tx`SELECT 1 FROM app.catalog_image WHERE id = ${photo} FOR SHARE`;
     await tx`SELECT 1 FROM app.verification WHERE merchant_id = ${merchantId} FOR SHARE`;
     await tx`SELECT 1 FROM app.branch WHERE id = ${branchId} FOR SHARE`;
@@ -152,7 +154,7 @@ export async function publishBranchCampaign(
     const place = await pickupPlace(tx, branchId);
     const { terms, termsHash } = previewOf(deps, draft, { ...sold, free: line.free }, place, now);
     // A photo taken down while this waited has none in its place, or one this doesn't hold (T71).
-    const shown = sold.version.shown_image?.id;
+    const shown = mainImage(sold.version)?.id;
     if (terms === undefined || termsHash !== read || shown === undefined || shown !== photo)
       return { refusal: "PREVIEW_STALE" };
 

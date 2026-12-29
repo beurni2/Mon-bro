@@ -548,6 +548,68 @@ describe("publishing (publishCatalogEntry)", () => {
     expect([takenAnswer.statusCode, failedOf(takenAnswer)]).toEqual([409, ["duplicates"]]);
   });
 
+  it("names what's in a variant's way before its family is published, as after", async () => {
+    const planted = await plantVariant(kit, televisions, {
+      productName: `Téléviseur déjà là ${tag}`,
+      brand: "Ancienne",
+      pack: { count: 1 },
+      specs: [],
+    });
+    const fam = await family({ title: `Smart TV à venir ${tag}` });
+    const inTheWay = (view: Awaited<ReturnType<typeof preview>>) =>
+      (view.json<Json>()["duplicates"] as Json[]).map(({ id, nameable }) => ({ id, nameable }));
+    // An active variant holds its title.
+    const taken = await variant(fam["id"] as string, { title: planted.label });
+    const before = await preview(taken["id"] as string);
+    expect(checksOf(before)).toEqual({ ...ALL_PASS, duplicates: false, family: false });
+    expect(inTheWay(before)).toEqual([{ id: planted.id, nameable: false }]);
+    const refused = await publish(taken["id"] as string, 1, 1);
+    expect([refused.statusCode, failedOf(refused)]).toEqual([409, ["duplicates", "family"]]);
+    expect(await stageOneVariant(taken["id"] as string)).toBeUndefined();
+    // Another category's variant is the same one, by the name the family will give its product.
+    const elsewhere = await published(await family({ title: `SMART-TV à venir ${tag}` }, await category()));
+    const same = await published(await variant(elsewhere["id"] as string, { model: "AV1" }));
+    const twin = await variant(fam["id"] as string, { model: "av1" });
+    const twinBefore = await preview(twin["id"] as string);
+    expect(checksOf(twinBefore)).toEqual({ ...ALL_PASS, duplicates: false, family: false });
+    expect(inTheWay(twinBefore)).toEqual([{ id: same["id"], nameable: false }]);
+    // The same product under the same title in the same category: probable too, and no more nameable for that.
+    const other = await published(await family({ title: `Smart TV voisine ${tag}` }));
+    const sold = await published(await variant(other["id"] as string, { model: "AV2" }));
+    const soldTitle = (sold["published"] as Json)["title"] as string;
+    const again = await variant(fam["id"] as string, { model: "AV2", title: soldTitle });
+    const againBefore = await preview(again["id"] as string);
+    expect(inTheWay(againBefore)).toEqual([{ id: sold["id"], nameable: false }]);
+    const insisted = await publish(again["id"] as string, 1, 1, { notDuplicates: [sold["id"] as string] });
+    expect([insisted.statusCode, failedOf(insisted)]).toEqual([409, ["duplicates", "family"]]);
+    // A key the family will require of its variants is asked for already.
+    const demanding = await family({ attributes: [], required_attribute_keys: ["wifi"] });
+    const without = await variant(demanding["id"] as string, { attributes: [size(43)] });
+    expect(checksOf(await preview(without["id"] as string))).toEqual({
+      ...ALL_PASS,
+      required_attributes: false,
+      family: false,
+    });
+    // Nothing is in the way of a variant like no other: its family alone is still to publish.
+    const free = await variant(fam["id"] as string);
+    expect(checksOf(await preview(free["id"] as string))).toEqual({ ...ALL_PASS, family: false });
+    // Once the family is published, each check says the same.
+    await published(fam);
+    for (const [{ id }, was] of [
+      [taken, before],
+      [again, againBefore],
+    ] as const) {
+      const now = await preview(id as string);
+      expect([checksOf(now), inTheWay(now)]).toEqual([{ ...ALL_PASS, duplicates: false }, inTheWay(was)]);
+    }
+    const twinAfter = await preview(twin["id"] as string);
+    expect([checksOf(twinAfter), inTheWay(twinAfter)]).toEqual([
+      { ...ALL_PASS, duplicates: false },
+      inTheWay(twinBefore),
+    ]);
+    expect((await published(free))["state"]).toBe("published");
+  });
+
   it("refuses a stale or missing If-Match, no draft, an archived entry and a wrong draft number", async () => {
     const entry = await family();
     const id = entry["id"] as string;

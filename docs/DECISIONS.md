@@ -1083,6 +1083,7 @@ Consequences: joins of one plan go one after the other; slice 6a measures two hu
 Links: spec §9, §11, §12, §31, §33; `docs/INVARIANTS.md` T1, T24, T34 to T37, T42; ADR-042, ADR-077, ADR-078; F02 to F06, F10, F15; `docs/plans/stage-6-api.md` sections 2, 6 and 10.
 
 Update, 2026-12-27 (`api/st6-close`; `docs/plans/stage-6-close.md`; approved with its PR): nobody writes the roster at the close. Each place keeps the instants that say who was in, and they never change, so the list is read from them whenever that is (`app.places_at_close`), and the decision keeps what it said of each place (`app.campaign_roll`). A worker that wakes late still decides nothing differently, and there's no moment between the close and a first write when the list could be wrong.
+Update, 2026-12-27 (`api/st6-purchase-ends`; approved with its PR): a purchase a plan made no longer ends in the same transaction as its buyer's order. The order ends under this decision's locks, then a job takes the purchase's own (ADR-078, its update of the same day). `api/st6-not-supplied` ends a place in the same way, once its shop says it can't supply the piece.
 
 ## ADR-080 · A renewal whose answer was lost may be asked again until its tokens are used · 2026-12-28 · approved
 Context: ADR-008's refresh tokens are rotated on use. A phone that never had the answer still has the spent one alone: shown again within 30 seconds it got the same tokens, and later it ended the session, as a stolen one does. An access token lives 15 minutes, so nearly each opening of the app renews, and on a weak connection people were signed out with their drafts gone (T52).
@@ -1097,7 +1098,6 @@ Alternatives:
 - **The same tokens again, whenever it asks:** simplest, but whoever else has a copy of the key would hold the very tokens the phone uses, and nothing would tell them apart. Found by the review.
 Consequences: one write for each access token, at its first request. Somebody with a copy of a key already renewed, and of the installation's id, may renew with it for as long as the phone hasn't used its new tokens, instead of for 30 seconds; once the phone is back, the other's tokens stop, and the session ends for both if either shows a key that was replaced or used. To undo: end the session once the 30 seconds are over (`refreshSession`), and leave the column.
 Links: ADR-008; spec §32; T13, T21, T52; FQ147; `docs/plans/stage-4-session-renewal.md`.
-Update, 2026-12-27 (`api/st6-purchase-ends`; approved with its PR): a purchase a plan made no longer ends in the same transaction as its buyer's order. The order ends under this decision's locks, then a job takes the purchase's own (ADR-078, its update of the same day). `api/st6-not-supplied` ends a place in the same way, once its shop says it can't supply the piece.
 
 ## ADR-081 · Studio's searches answer while their words are typed, without a button · 2026-12-28 · approved with its PR
 Context: every list and search in Studio waited for « Rechercher » or « Afficher ». The founder, 28 December 2026: « on recherche make it be i do not have to tap the button recherche before what looking for appears ». The redesign's specification leaves the choice open: a search that answers by itself « is optional and must not compromise explicit submission on weak networks » (studio §14.3). The founder's request goes further, and Enter stays the explicit way.
@@ -1146,3 +1146,18 @@ Alternatives:
 - **One command in the API for all of it:** a new contract operation and its own locks for what six existing ones already do safely, each with its key.
 Consequences: the operator's one tick that they compared the photo with the product stands for the general product's photo too, since it's the same file. A press stopped half-way may leave a general product in draft with no product: it's in the list, chosen next time. To undo: the pages and their tests are in the commit before this one.
 Links: cat §2.1, §2.2, §3.2, §4.1, §6.1; studio §6.3; T7, T9, T14, T15, T54, T64, T71; FQ53, FQ79; ADR-073, ADR-081, ADR-082; `docs/plans/studio-photos-and-search.md`.
+
+## ADR-084 · A product takes one to five photographs, the first the main one · 2026-12-29 · approved with its PR
+Context: a product showed one photograph. The founder, 29 December 2026: « also make it be a product can take 1-5 photos ». The catalog specification already has Studio « choose main image » (cat §3.1).
+Decision:
+- **A version of a general product or of a variant names one to five photographs, in Studio's order; the first is the main one.** Each is approved and labelled as before, exact for that very variant or representative (T71).
+- **Whatever shows one photograph shows the main one,** as before: cards, lists, requests, offers, a plan's line and its picture on WhatsApp. A buyer sees them all where they look at one product: the product read alone, a plan's page and a pack's prices of the day.
+- **Studio saves the whole list** (`image_ids`). Order, additions and removals are a new version, never a material change (T64). A photograph left out stays approved, and may come back; its withdrawal stays apart, for its rights or its accuracy, everywhere at once (cat §4.3).
+- **A withdrawn photograph leaves every list,** its replacement taking its place when one is named; the next is the main one, and the placeholder stands only when none is left. A save that says nothing of photographs keeps what the product shows.
+- **The database keeps the list beside the main photograph** (`more_image_ids`, migration 0103), under the same trigger and in the same lock order (ADR-054).
+Alternatives:
+- **A table of a version's photographs:** its own rules to keep a published version as it was, for five ids at most.
+- **All of them on every card and list:** heavier lists on a weak connection for photographs a card has no room for.
+- **Taking one off by its withdrawal alone:** a good photograph nobody could show again, on this product or another.
+Consequences: a save no longer refuses a product whose one photograph was replaced since: it keeps the replacement. A plan keeps the photographs of the version it sells (T72). A draft that names a photograph withdrawn since isn't published until it's saved again. To undo: Studio saves each product with one photograph again, and only then does the server before this one come back, since it changes the main photograph and leaves the others beside it; the column then stays empty.
+Links: cat §3.1, §4.1 to §4.3; T9, T24, T54, T59, T64, T71, T72; ADR-046, ADR-054, ADR-082; FQ56; `docs/plans/stage-6-product-photos.md`.

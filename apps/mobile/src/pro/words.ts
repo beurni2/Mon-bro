@@ -148,6 +148,25 @@ export function parseTime(text: string): string | null {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
+/** The day's last minute, which is how a shop open until midnight is written: a period ends on the day
+ * it starts (the contract's OpeningHours, `closes` after `opens`). */
+const MIDNIGHT = "23:59";
+
+/** What a person types for an opening: a time as `parseTime` reads it, or "minuit", the day's start. */
+export const parseOpening = (text: string) => (/^\s*minuit\s*$/iu.test(text) ? "00:00" : parseTime(text));
+
+/** What a person types for a closing: a time as `parseTime` reads it, or midnight, as "minuit", "0 h" or
+ * "24 h". */
+export function parseClosing(text: string): string | null {
+  if (/^\s*(?:minuit|24\s*(?:(?:h|:|\.)\s*(?:00)?)?)\s*$/iu.test(text)) return MIDNIGHT;
+  const time = parseTime(text);
+  return time === "00:00" ? MIDNIGHT : time;
+}
+
+/** A closing that comes before its opening, in the small hours: the shop closes after midnight, which a
+ * period can't say, so it's told to write midnight. */
+export const closesAfterMidnight = (closes: string) => closes < "06:00";
+
 const periodsOf = (hours: readonly Period[], day: Day) =>
   hours
     .filter((one) => one.day === day)
