@@ -1146,3 +1146,18 @@ Alternatives:
 - **One command in the API for all of it:** a new contract operation and its own locks for what six existing ones already do safely, each with its key.
 Consequences: the operator's one tick that they compared the photo with the product stands for the general product's photo too, since it's the same file. A press stopped half-way may leave a general product in draft with no product: it's in the list, chosen next time. To undo: the pages and their tests are in the commit before this one.
 Links: cat §2.1, §2.2, §3.2, §4.1, §6.1; studio §6.3; T7, T9, T14, T15, T54, T64, T71; FQ53, FQ79; ADR-073, ADR-081, ADR-082; `docs/plans/studio-photos-and-search.md`.
+
+## ADR-084 · A product takes one to five photographs, the first the main one · 2026-12-29 · approved with its PR
+Context: a product showed one photograph. The founder, 29 December 2026: « also make it be a product can take 1-5 photos ». The catalog specification already has Studio « choose main image » (cat §3.1).
+Decision:
+- **A version of a general product or of a variant names one to five photographs, in Studio's order; the first is the main one.** Each is approved and labelled as before, exact for that very variant or representative (T71).
+- **Whatever shows one photograph shows the main one,** as before: cards, lists, requests, offers, a plan's line and its picture on WhatsApp. A buyer sees them all where they look at one product: the product read alone, a plan's page and a pack's prices of the day.
+- **Studio saves the whole list** (`image_ids`). Order, additions and removals are a new version, never a material change (T64). A photograph left out stays approved, and may come back; its withdrawal stays apart, for its rights or its accuracy, everywhere at once (cat §4.3).
+- **A withdrawn photograph leaves every list,** its replacement taking its place when one is named; the next is the main one, and the placeholder stands only when none is left. A save that says nothing of photographs keeps what the product shows.
+- **The database keeps the list beside the main photograph** (`more_image_ids`, migration 0103), under the same trigger and in the same lock order (ADR-054).
+Alternatives:
+- **A table of a version's photographs:** its own rules to keep a published version as it was, for five ids at most.
+- **All of them on every card and list:** heavier lists on a weak connection for photographs a card has no room for.
+- **Taking one off by its withdrawal alone:** a good photograph nobody could show again, on this product or another.
+Consequences: a save no longer refuses a product whose one photograph was replaced since: it keeps the replacement. A plan keeps the photographs of the version it sells (T72). A draft that names a photograph withdrawn since isn't published until it's saved again. To undo: Studio saves each product with one photograph again, and only then does the server before this one come back, since it changes the main photograph and leaves the others beside it; the column then stays empty.
+Links: cat §3.1, §4.1 to §4.3; T9, T24, T54, T59, T64, T71, T72; ADR-046, ADR-054, ADR-082; FQ56; `docs/plans/stage-6-product-photos.md`.

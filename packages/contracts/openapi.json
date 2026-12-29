@@ -22702,6 +22702,224 @@
                       "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
+                  "photos": {
+                    "summary": "The fan, 17 of 30, with three photographs, the first its card's (ADR-084)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [],
+                          "image": {
+                            "id": "img_ventilateur_face",
+                            "kind": "exact",
+                            "alt_text": "Ventilateur sur pied, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "full_for_now": false,
+                      "suspended": false,
+                      "confirmed": 17,
+                      "places": 30,
+                      "minimum": 10,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 15000,
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "warranty_months": 6,
+                      "lowest_xof": 10000,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 9,
+                          "unit_xof": 15000,
+                          "current": false
+                        },
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": true
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "next": {
+                        "missing": 3,
+                        "unit_xof": 12000
+                      },
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 12000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z",
+                      "images": [
+                        {
+                          "id": "img_ventilateur_face",
+                          "kind": "exact",
+                          "alt_text": "Ventilateur sur pied, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_face/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "img_ventilateur_profil",
+                          "kind": "exact",
+                          "alt_text": "Ventilateur sur pied, vu de profil",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_profil/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_profil/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_profil/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_profil/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "img_ventilateur_boutons",
+                          "kind": "exact",
+                          "alt_text": "Ventilateur sur pied, ses boutons de vitesse",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_boutons/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_boutons/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_boutons/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ventilateur_boutons/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
                   "suspended": {
                     "summary": "It takes nobody new for now, without a reason (A14)",
                     "value": {
@@ -25067,6 +25285,31 @@
                           }
                         ]
                       },
+                      "images": [
+                        {
+                          "id": "img_tv_43_representative",
+                          "kind": "representative",
+                          "alt_text": "Téléviseur de 43 pouces, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      ],
                       "variants": [
                         {
                           "id": "var_ecranor_43ex1",
@@ -25222,6 +25465,31 @@
                       "conditions": [
                         "new",
                         "used"
+                      ],
+                      "images": [
+                        {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        }
                       ]
                     }
                   },
@@ -25334,10 +25602,181 @@
                         "new",
                         "used"
                       ],
+                      "images": [
+                        {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      ],
                       "merged_into": {
                         "id": "var_ecranor_43ex1",
                         "title": "Écranor 43EX1 · 43 pouces"
                       }
+                    }
+                  },
+                  "photos": {
+                    "summary": "Écranor 43EX1, with three photographs (ADR-084)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "title": "Écranor 43EX1 · 43 pouces",
+                      "brand": "Écranor",
+                      "model": "43EX1",
+                      "generic": false,
+                      "pack": {
+                        "count": 1
+                      },
+                      "attributes": [
+                        {
+                          "type": "number",
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "value": 43,
+                          "display": "43 pouces",
+                          "on_card": true
+                        },
+                        {
+                          "type": "boolean",
+                          "key": "wifi",
+                          "label": "Wi-Fi",
+                          "value": true,
+                          "display": "Oui",
+                          "on_card": true
+                        },
+                        {
+                          "type": "choice",
+                          "key": "resolution",
+                          "label": "Résolution",
+                          "value": "full_hd",
+                          "display": "Full HD",
+                          "on_card": false
+                        }
+                      ],
+                      "image": {
+                        "id": "img_ecranor_43ex1",
+                        "kind": "exact",
+                        "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                        "sizes": [
+                          {
+                            "width": 160,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                          },
+                          {
+                            "width": 320,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                          },
+                          {
+                            "width": 640,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                          },
+                          {
+                            "width": 1200,
+                            "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                          }
+                        ]
+                      },
+                      "kind": "variant",
+                      "status": "published",
+                      "version": 1,
+                      "category_id": "cat_televiseurs",
+                      "schema_version": 1,
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "conditions": [
+                        "new",
+                        "used"
+                      ],
+                      "images": [
+                        {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "img_ecranor_43ex1_dos",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "img_ecranor_43ex1_telecommande",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      ]
                     }
                   }
                 }
@@ -30409,6 +30848,124 @@
                         },
                         "attributes": []
                       },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 1,
+                      "range": {
+                        "lowest_xof": 16500,
+                        "highest_xof": 16500
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_comptoir_du_riz_brise_25kg",
+                          "version": 1,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 16500,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false
+                        }
+                      ],
+                      "counted_until": "2026-12-03T08:55:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "photos": {
+                    "summary": "The broken rice, with two photographs, the first its card's (ADR-084)",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_brise_25kg",
+                        "title": "Riz brisé · sac de 25 kg",
+                        "grade": "brisé",
+                        "generic": true,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": [],
+                        "image": {
+                          "id": "img_riz_brise_25kg",
+                          "kind": "exact",
+                          "alt_text": "Sac de riz brisé de 25 kg, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      },
+                      "images": [
+                        {
+                          "id": "img_riz_brise_25kg",
+                          "kind": "exact",
+                          "alt_text": "Sac de riz brisé de 25 kg, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        {
+                          "id": "img_riz_brise_25kg_dos",
+                          "kind": "exact",
+                          "alt_text": "Sac de riz brisé de 25 kg, vu de dos",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg_dos/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg_dos/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg_dos/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_riz_brise_25kg_dos/1/1200.jpg"
+                            }
+                          ]
+                        }
+                      ],
                       "variant_version": 1,
                       "followed": true,
                       "shops": 1,
@@ -65142,7 +65699,13 @@
                             "image": {
                               "id": "img_ecranor_43ex1",
                               "kind": "exact"
-                            }
+                            },
+                            "images": [
+                              {
+                                "id": "img_ecranor_43ex1",
+                                "kind": "exact"
+                              }
+                            ]
                           },
                           "equivalence_key": "televiseurs|ecranor|43ex1|1",
                           "registrations": 2,
@@ -65179,6 +65742,12 @@
                               "id": "img_tv_43_representative",
                               "kind": "representative"
                             },
+                            "images": [
+                              {
+                                "id": "img_tv_43_representative",
+                                "kind": "representative"
+                              }
+                            ],
                             "schema_version": 1,
                             "ready_for_review": false,
                             "saved_at": "2026-12-01T09:40:00Z",
@@ -65539,7 +66108,13 @@
                         "image": {
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
-                        }
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
                       },
                       "equivalence_key": "televiseurs|ecranor|43ex1|1",
                       "registrations": 2,
@@ -65593,6 +66168,12 @@
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
                         },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ],
                         "schema_version": 1,
                         "ready_for_review": false,
                         "saved_at": "2026-12-02T08:20:00Z",
@@ -65633,6 +66214,12 @@
                           "id": "img_tv_43_representative",
                           "kind": "representative"
                         },
+                        "images": [
+                          {
+                            "id": "img_tv_43_representative",
+                            "kind": "representative"
+                          }
+                        ],
                         "schema_version": 1,
                         "ready_for_review": false,
                         "saved_at": "2026-12-01T09:40:00Z",
@@ -65716,7 +66303,13 @@
                         "image": {
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
-                        }
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
                       },
                       "equivalence_key": "televiseurs|ecranor|43ex1|1",
                       "registrations": 2,
@@ -65770,6 +66363,12 @@
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
                         },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ],
                         "schema_version": 1,
                         "ready_for_review": false,
                         "saved_at": "2026-12-02T08:20:00Z",
@@ -65846,7 +66445,13 @@
                         "image": {
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
-                        }
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
                       },
                       "equivalence_key": "televiseurs|ecranor|43ex1|1",
                       "registrations": 2,
@@ -65926,7 +66531,13 @@
                         "image": {
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
-                        }
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
                       },
                       "equivalence_key": "televiseurs|ecranor|43ex1|1",
                       "registrations": 2,
@@ -65992,6 +66603,95 @@
                           }
                         ]
                       }
+                    }
+                  },
+                  "photos": {
+                    "summary": "Écranor 43EX1, published with three photographs (ADR-084)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact"
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact"
+                          }
+                        ]
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 4,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-01T10:10:00Z"
                     }
                   }
                 }
@@ -66310,7 +67010,7 @@
       "put": {
         "operationId": "saveCatalogVersion",
         "summary": "Save an entry's next version",
-        "description": "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming `image`. An archived entry answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). `image_ids` are its one to five images, the first the main one (ADR-084). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming the field sent, `image_ids` or `image`. An archived entry answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -66440,6 +67140,155 @@
                         "schema_version": 1,
                         "ready_for_review": true,
                         "saved_at": "2026-12-02T08:35:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        }
+                      }
+                    }
+                  },
+                  "photos": {
+                    "summary": "Écranor 43EX1's three photographs, in a draft (ADR-084)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 5,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-02T08:20:00Z",
+                      "draft": {
+                        "number": 2,
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "aliases": [
+                          "télé 43 écranor",
+                          "ecranor 43"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact"
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact"
+                          }
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-02T08:20:00Z",
                         "saved_by": {
                           "user_id": "usr_founder"
                         }
@@ -66687,7 +67536,13 @@
                         "image": {
                           "id": "img_ecranor_43ex1",
                           "kind": "exact"
-                        }
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
                       },
                       "equivalence_key": "televiseurs|ecranor|43ex1|1",
                       "registrations": 2,
@@ -67235,6 +68090,162 @@
                         "conditions": [
                           "new",
                           "used"
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "photo_withdrawn": {
+                    "summary": "One of the draft's three photographs withdrawn since: saved again, it keeps the two left (ADR-084)",
+                    "value": {
+                      "entry_id": "var_ecranor_43ex1",
+                      "draft_number": 2,
+                      "checks": [
+                        {
+                          "check": "schema",
+                          "passed": true
+                        },
+                        {
+                          "check": "required_attributes",
+                          "passed": true
+                        },
+                        {
+                          "check": "image",
+                          "passed": false
+                        },
+                        {
+                          "check": "duplicates",
+                          "passed": true
+                        },
+                        {
+                          "check": "conditions",
+                          "passed": true
+                        },
+                        {
+                          "check": "family",
+                          "passed": true
+                        }
+                      ],
+                      "publishable": false,
+                      "duplicates": [],
+                      "card": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 2,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
                         ]
                       },
                       "server_time": "2026-12-02T08:40:00Z"
@@ -68723,7 +69734,7 @@
       "post": {
         "operationId": "revokeCatalogImage",
         "summary": "Revoke an approved image",
-        "description": "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it shows the replacement named or the labelled placeholder from then on, listed in the answer. The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT. Studio roles: admin.",
+        "description": "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it, listed in the answer, shows from then on the replacement named in its place, or its other images, or the labelled placeholder when none is left (ADR-084). The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -68853,6 +69864,52 @@
                           },
                           "now_shows": "image",
                           "image_id": "img_tv_43_representative"
+                        }
+                      ],
+                      "revoked_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "next_photo": {
+                    "summary": "Revoked; Écranor 43EX1's second photograph is its main one (ADR-084)",
+                    "value": {
+                      "image": {
+                        "content_type": "image/jpeg",
+                        "used_by": [],
+                        "uploaded_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "uploaded_at": "2026-12-01T09:50:00Z",
+                        "version": 4,
+                        "id": "img_ecranor_43ex1",
+                        "width": 1600,
+                        "height": 1600,
+                        "checksum": "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
+                        "kind": "exact",
+                        "exact_for": {
+                          "id": "var_ecranor_43ex1",
+                          "kind": "variant",
+                          "title": "Écranor 43EX1 · 43 pouces"
+                        },
+                        "rights_basis": "owned",
+                        "source": "Photographie Mon Bro, prise en boutique le 30 novembre 2026",
+                        "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                        "decided_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "state": "revoked",
+                        "reason": "Droits de la photographie à vérifier.",
+                        "decided_at": "2026-12-02T08:40:00Z"
+                      },
+                      "entries": [
+                        {
+                          "entry": {
+                            "id": "var_ecranor_43ex1",
+                            "kind": "variant",
+                            "title": "Écranor 43EX1 · 43 pouces"
+                          },
+                          "now_shows": "image",
+                          "image_id": "img_ecranor_43ex1_dos"
                         }
                       ],
                       "revoked_at": "2026-12-02T08:40:00Z",
@@ -106616,6 +107673,15 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The end of the plan: from that instant nobody joins and nobody leaves."
           },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogImage"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Its product's, by the version the plan sells (T72): every photograph it shows, one to five, in Studio's order, the first the same as `product.variant.image` (ADR-084). Absent when it shows none: the labelled placeholder."
+          },
           "warranty_months": {
             "type": "integer",
             "minimum": 0,
@@ -108289,7 +109355,7 @@
         }
       },
       "CatalogCheckName": {
-        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes, and no name, label or identity the catalog already holds; at least one allowed condition; with a variant, its family is published (and not archived, at the variant's first publication: FQ78) and the variant states each attribute the family states, with the family's value.",
+        "description": "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; every image the draft names approved and allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder: one withdrawn since the draft was saved fails it until the draft is saved again (ADR-084); no unresolved probable duplicate by exact attributes, and no name, label or identity the catalog already holds; at least one allowed condition; with a variant, its family is published (and not archived, at the variant's first publication: FQ78) and the variant states each attribute the family states, with the family's value.",
         "type": "string",
         "enum": [
           "schema",
@@ -108552,6 +109618,15 @@
           "image": {
             "$ref": "#/components/schemas/CatalogImage"
           },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogImage"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Read alone (`getCatalogEntry`) and in a publication's preview; every other card, in a list or not, has `image` alone: every photograph it shows, one to five, in Studio's order, the first the same as `image` (ADR-084). Absent when it shows none: the labelled placeholder."
+          },
           "status": {
             "$ref": "#/components/schemas/CatalogEntryStatus"
           },
@@ -108607,7 +109682,7 @@
         }
       },
       "CatalogImage": {
-        "description": "A Studio-approved photograph of a catalog entry (T71): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
+        "description": "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
         "type": "object",
         "required": [
           "id",
@@ -108694,7 +109769,7 @@
         "additionalProperties": false
       },
       "CatalogImageChoice": {
-        "description": "The image a version shows: one of the library's, or `dev`'s placeholder.",
+        "description": "The image a version shows, alone: one of the library's, or `dev`'s placeholder.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/CatalogLibraryImage"
@@ -108797,7 +109872,7 @@
               "image",
               "placeholder"
             ],
-            "description": "What a card shows from the revocation's commit: the replacement named in it, once its derivatives are made, or the labelled placeholder (none named, or the replacement's derivatives not made yet; its approval's job makes them, then cards show it)."
+            "description": "What the entry's card shows from the revocation's commit, read from its published version, or its draft before the first publication: its main image (the replacement named, another of its images, or the same one when the image withdrawn wasn't the main one), or the labelled placeholder when none it shows has its derivatives made (an approval's job makes them, then cards show it)."
           },
           "image_id": {
             "type": "string",
@@ -108821,7 +109896,7 @@
         "additionalProperties": false
       },
       "CatalogImageRevocation": {
-        "description": "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with another image. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
+        "description": "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement, the entry's other images or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with other images. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
         "type": "object",
         "required": [
           "image",
@@ -108870,7 +109945,7 @@
           "replacement_image_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. Without it, they show the labelled placeholder."
+            "description": "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. It takes this one's place in each entry's list, or counts once when it was there already. Without it, this one leaves the list: the next is the main one, and the labelled placeholder stands when none is left (ADR-084)."
           }
         },
         "additionalProperties": false
@@ -110080,6 +111155,15 @@
           "pack": {
             "$ref": "#/components/schemas/Pack"
           },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogImage"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Read alone (`getCatalogEntry`) and in a publication's preview; every other card, in a list or not, has `image` alone: every photograph it shows, one to five, in Studio's order, the first the same as `image` (ADR-084). Absent when it shows none: the labelled placeholder."
+          },
           "status": {
             "$ref": "#/components/schemas/CatalogEntryStatus"
           },
@@ -110185,7 +111269,7 @@
         }
       },
       "CatalogVersionChange": {
-        "description": "Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.",
+        "description": "Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.",
         "type": "object",
         "properties": {
           "title": {
@@ -110270,6 +111354,18 @@
           },
           "image": {
             "$ref": "#/components/schemas/CatalogImageChoice"
+          },
+          "image_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "description": "The entry's photographs, the whole list in the order buyers see them, the first the main one (ADR-084): one to five of the library's, each allowed as `CatalogLibraryImage` says. With `image`, or with one not allowed, INVALID_REQUEST naming `image_ids`. One left out isn't withdrawn: it stays approved, and may come back. With neither field, the version keeps what the one it starts from shows now (StudioCatalogVersion `images`), and INVALID_REQUEST naming `image` when it had photographs and none is left, or when one was withdrawn at that very moment: the entry read again says which."
           },
           "ready_for_review": {
             "type": "boolean",
@@ -111256,6 +112352,15 @@
         "properties": {
           "variant": {
             "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogImage"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "The pack's: every photograph it shows, one to five, in Studio's order, the first the same as `variant.image` (ADR-084). Absent when it shows none: the labelled placeholder."
           },
           "variant_version": {
             "type": "integer",
@@ -123983,7 +125088,7 @@
             "items": {
               "$ref": "#/components/schemas/StudioCatalogEntryRef"
             },
-            "description": "The entries whose published version or draft shows it now: none once revoked. Many shops' registrations of one variant share its one image (CAT-05)."
+            "description": "The entries whose published version or draft shows it now, as the main one or after it: none once revoked. Many shops' registrations of one variant share its one image (CAT-05)."
           },
           "reason": {
             "type": "string",
@@ -124036,7 +125141,7 @@
         }
       },
       "StudioCatalogImageRef": {
-        "description": "The image a version shows, by id, with its classification.",
+        "description": "An image a version names or shows, by id, with its classification.",
         "type": "object",
         "required": [
           "id",
@@ -124467,6 +125572,15 @@
           },
           "image": {
             "$ref": "#/components/schemas/StudioCatalogImageRef"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioCatalogImageRef"
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "The images it shows now, one to five, in the order buyers see them (ADR-084): each one it names, or the replacement a revocation named in its place; one withdrawn with none is gone, though `image` still names it (T64). It's the list to edit and send back as `image_ids`. One whose derivatives aren't made yet is in it, and buyers see it once they are; the first they see is the main one. A draft that still names one withdrawn fails the check `image` until it's saved again, which keeps those it shows. Absent when it shows none."
           },
           "placeholder": {
             "type": "boolean",

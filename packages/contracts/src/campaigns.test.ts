@@ -96,6 +96,7 @@ describe("who reads what (T7, T9, T10)", () => {
     expect(own("getCampaign", "Campaign")).toEqual(
       [
         ...CARD,
+        "images",
         "warranty_months",
         "lowest_xof",
         "tiers",

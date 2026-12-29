@@ -88,6 +88,13 @@ const fullHd = {
   on_card: false,
 };
 
+/** An exact photograph, its four squares made. */
+export const exactImage = (id: string, altText: string) => ({
+  id,
+  kind: "exact",
+  alt_text: altText,
+  sizes: sizes(id, 1),
+});
 const imageEcranor = {
   id: "img_ecranor_43ex1",
   kind: "exact",
@@ -100,6 +107,15 @@ const imageTv43 = {
   alt_text: "Téléviseur de 43 pouces, vu de face",
   sizes: sizes("img_tv_43_representative", 1),
 };
+
+/** Écranor 43EX1's photographs after its main one (ADR-084). */
+const imageEcranorBack = exactImage("img_ecranor_43ex1_dos", "Téléviseur Écranor 43EX1, vu de dos");
+const imageEcranorRemote = exactImage(
+  "img_ecranor_43ex1_telecommande",
+  "Téléviseur Écranor 43EX1, avec sa télécommande",
+);
+const threePhotos = [imageEcranor, imageEcranorBack, imageEcranorRemote];
+const imageRef = ({ id, kind }: { id: string; kind: string }) => ({ id, kind });
 
 const familyTv43 = { id: "prd_smart_tv_43", title: "Smart TV 43 pouces" };
 const familyTv32 = { id: "prd_smart_tv_32", title: "Smart TV 32 pouces" };
@@ -187,7 +203,8 @@ const studioEcranor = {
     attributes: [value43, wifiYes, fullHd],
     conditions: ["new", "used"],
     aliases: ["télé 43 écranor"],
-    image: { id: imageEcranor.id, kind: "exact" },
+    image: imageRef(imageEcranor),
+    images: [imageRef(imageEcranor)],
   }),
   equivalence_key: "televiseurs|ecranor|43ex1|1",
   registrations: 2,
@@ -207,7 +224,8 @@ const studioEcranorWithDraft = {
     attributes: [value43, wifiYes, fullHd],
     conditions: ["new", "used"],
     aliases: ["télé 43 écranor", "ecranor 43"],
-    image: { id: imageEcranor.id, kind: "exact" },
+    image: imageRef(imageEcranor),
+    images: [imageRef(imageEcranor)],
     schema_version: 1,
     ready_for_review: false,
     saved_at: "2026-12-02T08:20:00Z",
@@ -327,7 +345,8 @@ const studioFamilyTv43 = {
     attributes: [value43],
     required_attribute_keys: ["ecran_pouces"],
     aliases: ["télé 43", "tv 43"],
-    image: { id: imageTv43.id, kind: "representative" },
+    image: imageRef(imageTv43),
+    images: [imageRef(imageTv43)],
     schema_version: 1,
     ready_for_review: false,
     saved_at: "2026-12-01T09:40:00Z",
@@ -536,6 +555,10 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       summary: "Télésahel 32TS, a draft: not published yet (Stage 3)",
       value: { ...studioTelesahel32Draft, daily_pack: { followed: false, gaps: [{ kind: "unpublished" }] } },
     },
+    photos: {
+      summary: "Écranor 43EX1, published with three photographs (ADR-084)",
+      value: { ...studioEcranor, published: { ...studioEcranor.published, images: threePhotos.map(imageRef) } },
+    },
   },
   createCatalogFamily: {
     created: { summary: "Smart TV 32 pouces, a draft", value: studioFamilyTv32Draft },
@@ -547,6 +570,13 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     saved: {
       summary: "Télésahel 43TS's Wi-Fi, once verified, stated in a draft ready for review (cat §8.2)",
       value: studioTelesahelDraft,
+    },
+    photos: {
+      summary: "Écranor 43EX1's three photographs, in a draft (ADR-084)",
+      value: {
+        ...studioEcranorWithDraft,
+        draft: { ...studioEcranorWithDraft.draft, images: threePhotos.map(imageRef) },
+      },
     },
   },
   previewCatalogPublish: {
@@ -566,6 +596,25 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         publishable: true,
         duplicates: [],
         card: { ...telesahelEntry, attributes: [value43, wifiYes], version: 2 },
+        server_time: SERVER_TIME,
+      },
+    },
+    photo_withdrawn: {
+      summary: "One of the draft's three photographs withdrawn since: saved again, it keeps the two left (ADR-084)",
+      value: {
+        entry_id: ecranorCard.id,
+        draft_number: 2,
+        checks: [
+          { check: "schema", passed: true },
+          { check: "required_attributes", passed: true },
+          { check: "image", passed: false },
+          { check: "duplicates", passed: true },
+          { check: "conditions", passed: true },
+          { check: "family", passed: true },
+        ],
+        publishable: false,
+        duplicates: [],
+        card: { ...ecranorEntry, images: [imageEcranor, imageEcranorRemote], version: 2 },
         server_time: SERVER_TIME,
       },
     },
@@ -782,6 +831,15 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    next_photo: {
+      summary: "Revoked; Écranor 43EX1's second photograph is its main one (ADR-084)",
+      value: {
+        image: revokedEcranorImage,
+        entries: [{ entry: ref(studioEcranor, ecranorCard.title), now_shows: "image", image_id: imageEcranorBack.id }],
+        revoked_at: SERVER_TIME,
+        server_time: SERVER_TIME,
+      },
+    },
   },
   listShopTypes: {
     all: { summary: "Two shop types", value: { items: [shopTypeAlimentation, shopTypeTv] } },
@@ -816,19 +874,24 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   getCatalogEntry: {
     family: {
       summary: "Smart TV 43 pouces, with its published variants",
-      value: { ...familyTv43Entry, variants: [ecranorCard, telesahelCard] },
+      value: { ...familyTv43Entry, images: [imageTv43], variants: [ecranorCard, telesahelCard] },
     },
-    variant: { summary: "Écranor 43EX1", value: ecranorEntry },
+    variant: { summary: "Écranor 43EX1", value: { ...ecranorEntry, images: [imageEcranor] } },
     archived: { summary: "An archived variant", value: { ...telesahelEntry, status: "archived" } },
     merged: {
       summary: "A duplicate Studio merged into Écranor 43EX1",
       value: {
         ...ecranorEntry,
+        images: [imageEcranor],
         id: "var_ecranor_43_ex1_doublon",
         title: "Ecranor 43 EX1",
         status: "archived",
         merged_into: { id: ecranorCard.id, title: ecranorCard.title },
       },
+    },
+    photos: {
+      summary: "Écranor 43EX1, with three photographs (ADR-084)",
+      value: { ...ecranorEntry, images: threePhotos },
     },
   },
   getCategorySchema: {

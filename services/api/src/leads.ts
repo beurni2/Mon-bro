@@ -38,8 +38,7 @@ import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
 import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome } from "./command.ts";
-import { contentOf, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
-import { catalogImageOf } from "./catalog-images.ts";
+import { contentOf, imageField, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { currentPhotos, dispatch, intentRows, productOf, requirementsOf, type IntentRow } from "./intents.ts";
@@ -473,9 +472,7 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
         items.push({
           ...leadFields(terms, who.branch, place.received_us, { expiresUs: latest.row.terms_expires_us }),
           title: contentOf(terms.product).title,
-          ...(terms.product.shown_image === null
-            ? {}
-            : { image: catalogImageOf(deps.storage, terms.product.shown_image) }),
+          ...imageField(terms.product, deps.storage),
           requirements: requirementsOf(terms),
           matches: [],
           ...offerState,
@@ -492,7 +489,7 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
       items.push({
         ...leadFields(row, who.branch, place.received_us),
         title: contentOf(row.product).title,
-        ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
+        ...imageField(row.product, deps.storage),
         requirements: requirementsOf(row),
         matches,
         ...offerState,

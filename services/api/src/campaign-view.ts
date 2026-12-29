@@ -15,7 +15,7 @@ import { campaignStops, type Stop } from "./authz/campaigns.ts";
 import { atOneTime } from "./authz/prices.ts";
 import { cancellationIn, lastStopIn, stopIn, type DecisionRow } from "./campaign-decisions.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
-import { variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
+import { imagesField, variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
 import type { Period } from "./reservation-making.ts";
@@ -334,6 +334,7 @@ export function campaignOf(row: CampaignRow, deps: Pick<Deps, "storage">, now: S
   if (lowest === undefined) throw new Error("campaign-view: a plan without a price");
   return {
     ...campaignCardOf(row, deps),
+    ...imagesField(row.product, deps.storage),
     ...termsOf(row, now),
     lowest_xof: lowest.price,
     ...(RUNNING.includes(row.state) ? { balance: balanceOf(row) } : {}),

@@ -53,9 +53,16 @@ import {
   type Outcome,
   type Refusing,
 } from "./command.ts";
-import { contentOf, packJson, versionNumbered, versionOf, type Kind, type VersionJson } from "./catalog-entries.ts";
+import {
+  contentOf,
+  imageField,
+  packJson,
+  versionNumbered,
+  versionOf,
+  type Kind,
+  type VersionJson,
+} from "./catalog-entries.ts";
 import { attributesFit, valueDisplay, type ValueInput } from "./catalog-entry-rules.ts";
-import { catalogImageOf } from "./catalog-images.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { ownAccount } from "./me.ts";
@@ -460,7 +467,7 @@ export function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<s
     ...(content.model === undefined ? {} : { model: content.model }),
     ...(content.grade === undefined ? {} : { grade: content.grade }),
     ...(content.pack === undefined ? {} : { pack: packJson(content.pack) }),
-    ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
+    ...imageField(row.product, deps.storage),
     archived: row.archived,
   };
 }
@@ -850,7 +857,7 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
           reference: row.reference,
           state: stateAt(row, who.now),
           title: contentOf(row.product).title,
-          ...(row.product.shown_image === null ? {} : { image: catalogImageOf(deps.storage, row.product.shown_image) }),
+          ...imageField(row.product, deps.storage),
           quantity: row.quantity,
           offers_received: received.get(row.id) ?? 0,
           ...(news.has(row.id) ? { news: news.get(row.id) } : {}),

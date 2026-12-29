@@ -40,27 +40,35 @@ export async function approvedImage(sql: ISql, admin: string, at: string): Promi
 }
 
 /**
- * The entry's published version again, one number later, by `by`: nothing else changed but its title or its photo, a
- * representative one, if given.
+ * The entry's published version again, one number later, by `by`: nothing else changed but its title or its photos,
+ * representative ones, the first the main one (ADR-084), if given.
  */
 export async function nextVersion(
   tx: TransactionSql,
   entryId: string,
-  next: { readonly by: string; readonly at: string; readonly title?: string; readonly imageId?: string },
+  next: {
+    readonly by: string;
+    readonly at: string;
+    readonly title?: string;
+    readonly imageId?: string;
+    readonly moreImageIds?: readonly string[];
+  },
 ): Promise<void> {
-  const { by, at, title = null, imageId = null } = next;
+  const { by, at, title = null, imageId = null, moreImageIds = [] } = next;
   await tx`
     INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
                                      title, brand, model, generic, pack_count, pack_container, size_value, size_unit,
                                      attributes, required_attribute_keys, conditions, aliases, image_id, image_kind,
-                                     placeholder, saved_at, saved_by)
+                                     more_image_ids, placeholder, saved_at, saved_by)
     SELECT entry_id, kind, category_id, number + 1, 'draft', ready_for_review, schema_version,
            COALESCE(${title}, title), brand, model, generic, pack_count, pack_container, size_value, size_unit,
            attributes, required_attribute_keys, conditions, aliases, COALESCE(${imageId}, image_id),
            CASE WHEN ${imageId}::text IS NULL THEN image_kind ELSE 'representative' END,
+           CASE WHEN ${imageId}::text IS NULL THEN more_image_ids ELSE ${[...moreImageIds]}::text[] END,
            placeholder AND ${imageId}::text IS NULL, ${at}, ${by}
     FROM app.catalog_version
-    WHERE entry_id = ${entryId} AND state = 'published'`;
+    WHERE entry_id = ${entryId} AND state = 'published'
+    ORDER BY number DESC LIMIT 1`;
   await tx`
     UPDATE app.catalog_version SET state = 'published', published_at = ${at}, published_by = ${by}
     WHERE entry_id = ${entryId} AND state = 'draft'`;
