@@ -365,6 +365,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T48. Amounts and dates have one format.**
     - Amounts as "15 000 F CFA": whole francs, groups split by a narrow no-break space (U+202F), and a no-break space before "F". Currency repeated on payment buttons and receipts.
     - A Plan d'offre may write "14 000 F" on its card, on its page and for the prices listed at checkout. The amount to pay now at checkout, money paid and money coming back keep "F CFA". « Payer mon acompte » may leave its sum to the large amount above it, as long as it's said by ear, and never when there are fees (ADR-086).
+    - In the app, a price of the day may be written "14 000 F" where it stands in a list: Le Prix du Jour's lists, Accueil, Favoris and a shop's page (handoff 6, ADR-088). The page of one pack's prices, an alert and a reservation keep "F CFA".
     - A screen reader reads an amount followed by "francs CFA" ("Prix provisoire, treize mille cinq cents francs CFA").
     - French punctuation keeps its no-break space before "!", "?", ":" and ";".
     - Dates per T4. "Aujourd'hui à 09:05" is allowed for a confirmation made that day.
