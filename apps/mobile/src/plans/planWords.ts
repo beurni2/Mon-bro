@@ -3,7 +3,7 @@
 // - Every amount is the server's; nothing is added up here (T38, T39). The one count made here is how many buyers the
 //   plan still needs: its minimum, less those who have paid.
 // - One price is large: the one from the fewest buyers a plan needs, until they have paid; then the price now, with the
-//   most this buyer can pay under it (T28). How low it can go is said on a card as what it is: « Peut baisser à … ».
+//   most it can be once it's below it (T28). How low it can still go is said as that: « Peut encore baisser à … ».
 // - « Provisoire » before the result, « Prix final » after a plan that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody, whatever the copy on the phone says (T1). What
 //   became of it is the server's to say: until it does, the page says that it has ended and gives no price.
@@ -106,22 +106,21 @@ function progressOf({ confirmed, places }: Pick<PlanCard, "confirmed" | "places"
 }
 
 /** A plan's price, each amount with one plain meaning (the founder, 29 December 2026): what one costs without the plan,
- * crossed out; the price, with what it is; then the most this buyer can pay, or how low it can go. */
+ * crossed out; the price, with what it is; then how low it can still go. */
 export type PriceView = {
   /** « Prix de départ : 15 000 F »: the shop's own price, which nobody pays here; null when it gave none, and once the
    * price is final. */
   start: Said | null;
   /** « Prix maximum, dès 3 acheteurs », « Prix provisoire », « Prix final »: what the amount is, by ear (T28). */
   label: string;
-  /** The same in few words, beside the amount: « dès 3 acheteurs », « prix provisoire »; null for « Prix final », which
-   * stands over it. */
+  /** The same in few words, beside the amount: « dès 3 acheteurs », « prix provisoire », « maximum »; null for « Prix
+   * final », which stands over it. */
   beside: string | null;
   amount: Said;
-  /** « Tu ne paieras jamais plus cher. », with the maximum itself once the price is under it. A card says it then alone;
-   * null once the price is final. */
+  /** « Peut encore baisser à 12 500 F », as long as it can, once others pay; its amount, and what follows it. */
+  lower: (Said & { after: string }) | null;
+  /** « Maximum : 14 000 F », once the price is below it: it can go back up when someone leaves (T28). */
   most: Said | null;
-  /** « Peut baisser à 12 500 F », on a card whose price hasn't come down yet: the plan's page has its steps. */
-  lower: Said | null;
 };
 
 /** The price of the fewest buyers a plan needs, from its steps. A card has none: it's its highest one there, but in a plan
@@ -130,7 +129,7 @@ const firstPrice = ({ tiers, minimum }: Partial<Pick<TheirPlan, "tiers">> & Pick
   tiers?.find((one) => one.to >= minimum)?.price ?? null;
 
 /** What that price is, in words. A plan that needs one buyer says no number, nor one whose first step isn't known. */
-const fromWords = (minimum: number | null, under: boolean): Pick<PriceView, "label" | "beside"> =>
+const fromWords = (minimum: number | null, under: boolean): { label: string; beside: string } =>
   minimum === null || minimum === 1
     ? { label: tb("plan.most"), beside: tb("plan.mostShort") }
     : {
@@ -138,13 +137,13 @@ const fromWords = (minimum: number | null, under: boolean): Pick<PriceView, "lab
         beside: tb("plan.from", { count: minimum }),
       };
 
-/** Whether its price may still fall for who joins, or has: not once the last payments alone are checked, nor in a plan
- * that takes nobody new. */
+/** Whether its price may still fall: not once the last payments alone are checked, nor in a suspended plan. In a full one
+ * it may: who holds a place may still pay. */
 const mayFall = (stage: PlanStage) => stage === "scheduled" || stage === "running" || stage === "full";
 
-/** The price of the fewest buyers the plan needs, until they have paid; then the price now. A card has no steps under
- * it: it says how low the price can go until it has come down, then the most anyone pays, so never more than three
- * amounts. */
+/** The price of the fewest buyers the plan needs, until they have paid; then the price now. Then how low it can still go,
+ * and, once the price is below it, the most anyone pays. A price at its highest that can't go lower is said to be the
+ * maximum: a provisional one never stands without it (T28). */
 function priceOf(
   plan: Pick<PlanCard, "start" | "maximum" | "lowest" | "confirmed" | "minimum" | "upfront"> &
     Partial<Pick<TheirPlan, "tiers">>,
@@ -157,33 +156,38 @@ function priceOf(
   const first = firstPrice(plan);
   const shown = reached ? now : (first ?? maximum);
   const under = shown < maximum;
-  // The partner's fees, when there are any, come on top (T38).
+  const still = mayFall(stage) && lowest !== null && lowest < shown ? lowest : null;
+  const provisional = inCard ? under : reached && (under || still !== null);
+  const words = provisional
+    ? { label: tb("plan.price.provisional"), beside: tb("plan.price.short") }
+    : fromWords(reached && !inCard ? null : first === null && plan.upfront.kind === "full" ? null : minimum, under);
+  // The partner's fees, when there are any, come on top (T38): said once, after the last of these lines.
   const fees = plan.upfront.fees > 0 ? "Fees" : "";
+  const apart = fees && !inCard && !under ? tb("plan.lowerFees") : "";
+  const alone = still === null ? apart : "";
+  const amount = priceSaid(shown);
   return {
     start: start === null ? null : priceSaid(start),
-    ...((inCard ? under : reached)
-      ? { label: tb("plan.price.provisional"), beside: tb("plan.price.short") }
-      : fromWords(first === null && plan.upfront.kind === "full" ? null : minimum, under)),
-    amount: priceSaid(shown),
+    label: words.label,
+    beside: `${words.beside}${alone}`,
+    amount: { text: amount.text, spoken: `${amount.spoken}${alone}` },
+    lower: still === null ? null : { ...priceSaid(still), after: apart },
     most: under
       ? {
-          text: tb(`plan.atMost${fees}`, { amount: formatAmountShort(maximum) }),
-          spoken: tb(`plan.atMost${fees}`, { amount: spokenAmount(maximum) }),
+          text: tb(`plan.maximum${fees}`, { amount: formatAmountShort(maximum) }),
+          spoken: tb(`plan.maximum${fees}Spoken`, { amount: spokenAmount(maximum) }),
         }
-      : inCard
-        ? null
-        : same(tb(`plan.isMost${fees}`)),
-    lower: inCard && !under && mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
+      : null,
   };
 }
 
 /** The same, as a screen reader hears it. */
-export const priceSpoken = ({ start, label, amount, most, lower }: PriceView) =>
+export const priceSpoken = ({ start, label, amount, lower, most }: PriceView) =>
   [
     start && tb("plan.startSpoken", { amount: start.spoken }),
     `${label}, ${amount.spoken}`,
-    most?.spoken.replace(/\.$/u, ""),
-    lower && `${tb("plan.lower")} ${lower.spoken}`,
+    lower && `${tb("plan.lower")} ${lower.spoken}${lower.after}`,
+    most?.spoken,
   ]
     .filter(Boolean)
     .join(". ");

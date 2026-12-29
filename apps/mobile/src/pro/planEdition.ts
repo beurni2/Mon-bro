@@ -43,7 +43,7 @@ const endOf = (closesAt: string, now: string) => ({
   when: { text: formatDateTime(closesAt, { now }), spoken: formatFullDateTime(closesAt) },
 });
 
-/** What buyers read of its prices: « 14 000 F CFA dès 3 acheteurs. Peut baisser à 12 500 F CFA. » */
+/** What buyers read of its prices: « 14 000 F CFA dès 3 acheteurs. Peut encore baisser à 12 500 F CFA. » */
 const pricesSaid = (minimum: number, highest: number, lowest: number): Said =>
   said((amount) => {
     const sums = { highest: amount(highest), lowest: amount(lowest), count: grouped(minimum) };

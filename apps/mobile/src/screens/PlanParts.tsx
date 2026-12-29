@@ -23,13 +23,14 @@ export const Panel = ({ children, testID }: { children: ReactNode; testID?: stri
   </View>
 );
 
-/** « Peut baisser à 12 500 F », its amount in forest: on a card alone, since the page has its steps. */
-const Lower = ({ lower }: { lower: Said }) => (
+/** « Peut encore baisser à 12 500 F », its amount in forest. */
+const Lower = ({ lower }: { lower: NonNullable<PriceView["lower"]> }) => (
   <Txt>
     {tb("plan.lower")}{" "}
     <Txt variant="strong" tone="forest">
       {lower.text}
     </Txt>
+    {lower.after}
     <Room />
   </Txt>
 );
@@ -64,7 +65,7 @@ const Amount = ({ price, large }: { price: PriceView; large: boolean }) => (
   </View>
 );
 
-/** The page's one price: what it starts from, the amount, and the most the buyer can pay. */
+/** The page's one price: what it starts from, the amount, how low it can still go, and the most it can be. */
 export function PagePrice({ price, children }: { price: PriceView; children?: ReactNode }) {
   const stacked = useStacked();
   return (
@@ -75,6 +76,7 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
           {price.start ? <Start start={price.start} /> : null}
           {price.beside === null ? <Txt>{price.label}</Txt> : null}
           <Amount price={price} large={!stacked} />
+          {price.lower ? <Lower lower={price.lower} /> : null}
           {price.most ? <Txt>{price.most.text}</Txt> : null}
         </View>
         {children}
@@ -83,13 +85,13 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
   );
 }
 
-/** The same on a card, with how low it can go. */
+/** The same on a card. */
 export const CardPrice = ({ price }: { price: PriceView }) => (
   <View style={styles.panel}>
     {price.start ? <Start start={price.start} /> : null}
     <Amount price={price} large={false} />
-    {price.most ? <Txt>{price.most.text}</Txt> : null}
     {price.lower ? <Lower lower={price.lower} /> : null}
+    {price.most ? <Txt>{price.most.text}</Txt> : null}
   </View>
 );
 

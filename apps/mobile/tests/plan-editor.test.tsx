@@ -181,7 +181,7 @@ test("from Offres: the product, three pages, and the plan is published as it was
   // What buyers will read, in the server's figures.
   // No starting price given: none is said.
   expect(screen.queryByTestId("plan-start")).toBeNull();
-  expect(spoken("plan-range")).toBe("15000 francs CFA dès 5 acheteurs. Peut baisser à 10000 francs CFA.");
+  expect(spoken("plan-range")).toBe("15000 francs CFA dès 5 acheteurs. Peut encore baisser à 10000 francs CFA.");
   expect(spoken("plan-upfront")).toBe("Acompte, 3000 francs CFA");
   expect(screen.queryByTestId("plan-fees")).toBeNull();
   expect(says(tp("plans.publish.cancel"))).toBe(1);
