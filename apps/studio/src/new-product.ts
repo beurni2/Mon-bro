@@ -82,23 +82,53 @@ export const statedLine = (schema: readonly SchemaAttribute[], stated: Readonly<
     .map((attribute) => `${attribute.label}\u00A0${displayOf(attribute, stated[attribute.key] ?? "")}`)
     .join(", ");
 
-/** The product's name, until another is typed: "Télésahel 43TS · 43 pouces", its brand and reference then what the
- * category requires; without a brand, its general product's then what that one doesn't say. Its pack too, when it
- * isn't one piece. */
+/** Words without accents or case. */
+const folded = (words: string) =>
+  words.toLowerCase().replaceAll("œ", "oe").replaceAll("æ", "ae").normalize("NFKD").replace(/\p{M}/gu, "");
+
+/** A name as the catalog compares it: its letters and digits alone, without accents or case. */
+const plain = (words: string) =>
+  folded(words)
+    .replace(/[^a-z0-9]+/gu, " ")
+    .trim();
+
+/** Whether some words say others already, each whole. */
+const says = (words: string, others: string) =>
+  plain(others) !== "" && ` ${plain(words)} `.includes(` ${plain(others)} `);
+
+/** Whether a name states a value as it's written, between spaces: « 5 L » isn't in « 0,5 L », nor « S » in « Levi's ». */
+const states = (name: string, value: string) =>
+  ` ${folded(name).split(/\s+/u).join(" ")} `.includes(` ${folded(value).split(/\s+/u).join(" ")} `);
+
+/** Its brand and reference; one alone when it says the other already. */
+function makerOf({ brand, model }: Pick<FormValues, "brand" | "model">): string {
+  if (says(brand, model)) return brand.trim();
+  return says(model, brand) ? model.trim() : `${brand.trim()} ${model.trim()}`.trim();
+}
+
+/** "savon" as "Savon"; a first word with a capital of its own, as "iPhone", as it is. */
+const capital = (words: string) =>
+  words.replace(/^\p{Ll}(?=[^\p{Lu}\s]*(?:\s|$))/u, (letter) => letter.toLocaleUpperCase("fr"));
+
+/** The product's name, until another is typed: "Téléviseur · Télésahel 43TS · 43 pouces" (ADR-093). What it is, by
+ * its general product's name; its brand and reference; what the category requires, unless that name states it; its
+ * pack, when it isn't one piece. */
 export function nameOf(
   values: FormValues,
   schema: readonly SchemaAttribute[],
   { title, stated }: Pick<General, "title" | "stated">,
 ): string {
-  const who = values.generic ? title.trim() : [values.brand, values.model].map((word) => word.trim()).join(" ");
-  const said: Readonly<Record<string, string>> = { ...values.attributes, ...stated };
-  const what = schema
-    .filter((a) => a.required && a.type !== "boolean" && (said[a.key] ?? "").trim() !== "")
-    .filter((a) => !values.generic || !Object.hasOwn(stated, a.key))
-    .map((a) => displayOf(a, (said[a.key] ?? "").trim()));
+  const what = capital(title.trim());
+  const maker = values.generic ? "" : capital(makerOf(values));
+  const who = (says(maker, what) ? [maker] : says(what, maker) ? [what] : [what, maker]).filter((part) => part !== "");
+  if (who.length === 0) return "";
+  const stating: Readonly<Record<string, string>> = { ...values.attributes, ...stated };
+  const required = schema
+    .filter((a) => a.required && a.type !== "boolean" && (stating[a.key] ?? "").trim() !== "")
+    .map((a) => displayOf(a, (stating[a.key] ?? "").trim()))
+    .filter((value) => !states(what, value));
   const pack = packOf(values);
-  if (who.trim() === "") return "";
-  return [who.trim(), ...what, ...("pack" in pack && !byPiece(values) ? [packText(pack.pack)] : [])].join(" · ");
+  return [...who, ...required, ...("pack" in pack && !byPiece(values) ? [packText(pack.pack)] : [])].join(" · ");
 }
 
 /** The pack of a product sold by the piece, as the form holds it. */
@@ -114,17 +144,6 @@ export function byPiece(values: FormValues): boolean {
   const pack = packOf(values);
   return "pack" in pack && pack.pack.count === 1 && pack.pack.container === undefined && pack.pack.size === undefined;
 }
-
-/** A name as the catalog compares it: its letters and digits alone, without accents or case. */
-const plain = (words: string) =>
-  words
-    .toLowerCase()
-    .replaceAll("œ", "oe")
-    .replaceAll("æ", "ae")
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .replace(/[^a-z0-9]+/gu, " ")
-    .trim();
 
 /** The general product on offer that has this name, or this other name. */
 export const knownAs = (offered: readonly OfferedFamily[], name: string): OfferedFamily | undefined =>

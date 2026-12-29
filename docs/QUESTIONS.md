@@ -873,3 +873,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Default: it stays, on the photo and to a screen reader, so that nobody takes a similar model's photo for the product itself (T71, cat §4.2).
     - The other reading: no label on any photo; a photo of a similar model should then not be approved at all.
     - Needed by: the pilot.
+- **FQ158. A product with a brand and no reference.**
+    - FQ53's answer makes a product exact, with a brand and a reference (its model), or generic, with neither. Most groceries have a brand and no reference: the founder's first soap and sugar were given made-up ones (« SN Citec citec », « sossuco sossuco »).
+    - Decided by the founder on 29 December 2026, in the web thread, by choosing « Yes, and clearer names » on the card « Let a branded product have no reference in Studio? » (20:21 UTC): a branded product may have no reference. A generic one still has neither, and a reference without a brand stays refused. This amends FQ53.
+    - Its server is the api lane's; Studio then stops asking for it (`docs/plans/studio-photos-and-search.md`, section 5). A published product's brand and reference still never change (CAT-07).
