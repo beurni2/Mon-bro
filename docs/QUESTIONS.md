@@ -314,7 +314,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the spec's: a family and variant hierarchy, and generic saleable entries only with precise category attributes. No category-only or family-only registration.
     - The other readings: exact variants only; or broader generic entries for some categories.
     - Needed by: the api lane's catalog v2 slices (2b and 2c).
-    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+    - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default. Amended on 29 December 2026 by FQ158: a branded product may have no reference.
 - **FQ54. Missing products** (reopens FQ33).
     - The catalog spec proposes a review workflow for shops' missing products: draft, pending, needs information, approved, merged, rejected or withdrawn, with the shop's explicit consent "register at this branch if approved as described", which registers the product once on approval if everything still holds (cat §6.1, §6.2, §16.2). FQ33 decided accept, match or reject with a reason.
     - **Default:** the spec's. Studio reviews each before activation, with those seven states; the shop's conditional consent registers the product once, atomically, only if the approved identity and condition match, the branch is still authorized and the consent still holds. A pending product unlocks nothing (T64, T65).
@@ -875,5 +875,5 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Needed by: the pilot.
 - **FQ158. A product with a brand and no reference.**
     - FQ53's answer makes a product exact, with a brand and a reference (its model), or generic, with neither. Most groceries have a brand and no reference: the founder's first soap and sugar were given made-up ones (« SN Citec citec », « sossuco sossuco »).
-    - Decided by the founder on 29 December 2026, in the web thread, by choosing « Yes, and clearer names » on the card « Let a branded product have no reference in Studio? » (20:21 UTC): a branded product may have no reference. A generic one still has neither, and a reference without a brand stays refused. This amends FQ53.
+    - Decided by the founder on 29 December 2026, in the web thread, by choosing « Yes, and clearer names » on the card « Let a branded product have no reference in Studio? » (20:21 UTC): a branded product may have no reference. This amends FQ53, whose rest stands: a generic one has neither, and a reference without a brand is refused.
     - Its server is the api lane's; Studio then stops asking for it (`docs/plans/studio-photos-and-search.md`, section 5). A published product's brand and reference still never change (CAT-07).
