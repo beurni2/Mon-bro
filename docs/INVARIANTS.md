@@ -107,7 +107,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §14, §19, §21, §32)
 - **T14. Attachments and documents are private, and photos lose their location.**
     - Request attachments, verification documents and case evidence live in private storage. They are read only through short-lived URLs that the API issues after the authorization check, for that actor and object (ADR-010).
-    - Public merchandising photos are served as public derivatives.
+    - Public merchandising photos are served as public derivatives. A shop's recording on a product never is: its address is signed when someone presses it (ADR-092).
     - The server strips location and other metadata from every image before anyone else can read it.
     - Before a request is published, the buyer sees exactly what shops will see, text and attachments, with a warning when visible text looks like contact details.
 
@@ -536,7 +536,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Where it runs:** on-device recognition only where the device proves support; otherwise cloud transcription, after disclosure and consent.
     - **Recordings:** 30 seconds at most (FQ60). Kept in private storage (T14) only while processed, deleted after processing, and within 24 hours after a failure; deleting Mon Bro's copy is not proof of the provider's deletion, which counsel checks with the provider's terms (ai §16.1; FQ22). A transcript is read only by its owner and the server, for its draft's or request's life.
     - **The transcript** is editable. Price, quantity, units, brand and reference are confirmed before use; ambiguous speech never becomes a critical filter.
-    - **Speech-to-text only:** no voice assistant, no spoken answers, no translation.
+    - **Speech-to-text only:** no voice assistant, no spoken answers, no translation. A shop's recording on its own product (ADR-092) isn't this: buyers hear it as recorded, and nothing transcribes it.
 
     (ai §1.2, §11, §16.1; AI-01, AI-05; ADR-049)
 - **T71. Catalog photographs are approved, labelled and honest.**

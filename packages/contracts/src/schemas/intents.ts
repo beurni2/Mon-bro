@@ -22,6 +22,7 @@ import {
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogEntryKind, CatalogImage, CatalogVariantSummary, ItemCondition, Pack } from "./catalog.ts";
+import { ShopDetails } from "./shop-details.ts";
 import { UploadStatus } from "./uploads.ts";
 
 const ATTRIBUTE_KEY = "^[a-z][a-z0-9_]{0,39}$";
@@ -599,6 +600,7 @@ const offerFields = {
   valid_until: instant("When it lapses."),
   warranty_months: Type.Integer({ minimum: 0 }),
   note: opt(Type.String()),
+  details: opt(ShopDetails),
   thread_id: opt(id("The thread between the buyer and this branch, once open.")),
   server_time: serverTime(),
 };
@@ -633,7 +635,7 @@ export const OfferVersion = named(
 
 export const BuyerOffer = named(
   "BuyerOffer",
-  "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
+  "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. `details` are the shop's own on the product, as they were when this version was sent (T72; ADR-092), unless Studio took them off since. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
   Type.Object({
     ...offerFields,
     photos: Type.Array(PrivatePhoto, {
@@ -656,7 +658,7 @@ export const BuyerOffer = named(
 
 export const BranchOffer = named(
   "BranchOffer",
-  "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8).",
+  "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8). `details` are those its buyer reads with it (ADR-092).",
   Type.Object({
     ...offerFields,
     photo_ids: Type.Array(id(), {

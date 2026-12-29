@@ -9893,7 +9893,7 @@
       "post": {
         "operationId": "reviseOffer",
         "summary": "Revise or reconfirm an offer",
-        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an offer handed over is revised once its buyer opens the request again for another unit (spec §4), and can be reserved again; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
+        "description": "For staff of its branch holding `answer_requests`, the branch named (T20): a new version, restating every term against the request's current revision, with the shop's own details on the product as they are now (ADR-092), which reconfirms an offer marked to reconfirm (spec §5; T26); an expired offer may be revised while its lead is open, with a new validity. The buyer accepts the new version afresh before reserving (T27). Another branch's offer answers NOT_FOUND (T7, T10). A branch no longer eligible, the lead no longer open, a registration the request's current terms no longer take, or a withdrawn, declined or reserved offer answers STATE_CONFLICT, for a reason not told; an offer handed over is revised once its buyer opens the request again for another unit (spec §4), and can be reserved again; an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; availability not confirmed or stock short, STOCK_CONFLICT. The new version's `alternative` says whether its registration is now an alternative or the product asked for, which the buyer's revision may have changed (FQ83).",
         "parameters": [
           {
             "name": "branch_id",
@@ -15031,7 +15031,7 @@
       "post": {
         "operationId": "saveBranchProduct",
         "summary": "List a product, or change it, in one save",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; no published variant, NOT_FOUND naming `variant_id`.",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. The shop's own `details` (ADR-092), when sent, become exactly what's sent, for whoever may list the product: a new note or recording reaches buyers at once, beside its price of the day and on the offers sent or revised from then on; an offer already sent keeps the ones it had (T72). The same ones change nothing. They have the registration's version. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; a link or an e-mail address in the note, INVALID_REQUEST naming `details.note`; a recording still being checked or refused, MEDIA_NOT_READY naming `details.recording_id` (nothing is kept, so the same key may be sent again), and one the caller can't use, saved before or taken off by Studio included, NOT_FOUND naming it; no published variant, NOT_FOUND naming `variant_id`.",
         "parameters": [
           {
             "name": "branch_id",
@@ -15262,6 +15262,119 @@
                           "current": false,
                           "not_current_reason": "never_priced"
                         }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "with_details": {
+                    "summary": "Listed with its price, a note and a recording: buyers read and hear them at once (ADR-092)",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "available",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 1,
+                        "registered_at": "2026-12-02T08:40:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 1,
+                          "availability": "in_stock",
+                          "amount_xof": 125000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": true
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 6,
+                            "free": 6,
+                            "reserved": 0,
+                            "pooled": 0
+                          },
+                          "version": 1
+                        }
+                      },
+                      "details": {
+                        "id": "sdt_boutique_a_ecranor_43ex1",
+                        "note": "Télécommande et support mural compris. Essai possible au comptoir.",
+                        "voice": {
+                          "recording_id": "upl_boutique_a_voix_1",
+                          "seconds": 14
+                        },
+                        "saved_at": "2026-12-02T08:40:00Z"
                       },
                       "server_time": "2026-12-02T08:40:00Z"
                     }
@@ -15595,7 +15708,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT, MEDIA_NOT_READY",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -15615,6 +15728,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "MEDIA_NOT_READY": {
+                    "$ref": "#/components/examples/MEDIA_NOT_READY"
                   }
                 }
               }
@@ -16754,7 +16870,7 @@
       "get": {
         "operationId": "getBranchProduct",
         "summary": "Read one product for its page",
-        "description": "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for. A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
+        "description": "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for; and the shop's own details on it, for all its staff (ADR-092). A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
         "parameters": [
           {
             "name": "branch_id",
@@ -18187,6 +18303,421 @@
                         },
                         {
                           "condition": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "with_details": {
+                    "summary": "With what the shop says of it: a note, and fourteen seconds recorded (ADR-092)",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "width": 1600,
+                          "height": 1600,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "price": {
+                            "version": 1,
+                            "availability": "in_stock",
+                            "amount_xof": 125000,
+                            "confirmed_at": "2026-12-02T08:05:00Z",
+                            "expires_at": "2026-12-03T08:05:00Z",
+                            "current": true
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          },
+                          "details": {
+                            "id": "sdt_boutique_a_ecranor_43ex1",
+                            "note": "Télécommande et support mural compris. Essai possible au comptoir.",
+                            "voice": {
+                              "recording_id": "upl_boutique_a_voix_1",
+                              "seconds": 14
+                            },
+                            "saved_at": "2026-12-02T08:20:00Z"
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "details_taken_off": {
+                    "summary": "Mon Bro took off what the shop said of it: no buyer reads or hears it, and the shop may say something else",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "width": 1600,
+                          "height": 1600,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "price": {
+                            "version": 1,
+                            "availability": "in_stock",
+                            "amount_xof": 125000,
+                            "confirmed_at": "2026-12-02T08:05:00Z",
+                            "expires_at": "2026-12-03T08:05:00Z",
+                            "current": true
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          },
+                          "details": {
+                            "id": "sdt_boutique_a_ecranor_43ex1",
+                            "note": "Télécommande et support mural compris. Essai possible au comptoir.",
+                            "voice": {
+                              "recording_id": "upl_boutique_a_voix_1",
+                              "seconds": 14
+                            },
+                            "saved_at": "2026-12-02T08:20:00Z",
+                            "taken_off_at": "2026-12-02T08:35:00Z"
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
                         }
                       ]
                     }
@@ -20130,6 +20661,360 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/recordings": {
+      "post": {
+        "operationId": "createShopRecording",
+        "summary": "Get a signed URL for a shop's recording",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product is saved with it, and one no product took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShopRecordingCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Get a signed URL for a shop's recording",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopRecordingTicket"
+                },
+                "examples": {
+                  "recording": {
+                    "summary": "Where to put the recording",
+                    "value": {
+                      "recording_id": "upl_boutique_a_voix_1",
+                      "upload_url": "https://storage.example.invalid/upload/sign/pending/upl_boutique_a_voix_1?token=mock",
+                      "headers": [
+                        {
+                          "name": "Content-Type",
+                          "value": "audio/mp4"
+                        },
+                        {
+                          "name": "Cache-Control",
+                          "value": "no-store"
+                        }
+                      ],
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/recordings/{recording_id}": {
+      "get": {
+        "operationId": "getShopRecordingUpload",
+        "summary": "Read a recording's state",
+        "description": "For whoever sent it: whether it's ready to save, and how long it lasts. It never carries an address to hear it. One no product took within a day is removed, and then answers NOT_FOUND: record again.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "recording_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a recording's state",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopRecordingUpload"
+                },
+                "examples": {
+                  "ready": {
+                    "summary": "Checked: fourteen seconds, ready to save",
+                    "value": {
+                      "id": "upl_boutique_a_voix_1",
+                      "status": "ready",
+                      "seconds": 14,
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "ready_at": "2026-12-02T08:40:05Z",
+                      "server_time": "2026-12-02T08:40:06Z"
+                    }
+                  },
+                  "processing": {
+                    "summary": "Still being checked",
+                    "value": {
+                      "id": "upl_boutique_a_voix_1",
+                      "status": "processing",
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:02Z"
+                    }
+                  },
+                  "too_long": {
+                    "summary": "Refused: past 30 seconds",
+                    "value": {
+                      "id": "upl_boutique_a_voix_2",
+                      "status": "rejected",
+                      "rejection": "length",
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:06Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -33584,7 +34469,7 @@
       "get": {
         "operationId": "compareDailyPrices",
         "summary": "Compare a pack's prices",
-        "description": "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
+        "description": "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07), and what each shop says of it in its own words (ADR-092). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
         "security": [],
         "parameters": [
           {
@@ -33876,6 +34761,99 @@
                         }
                       ],
                       "counted_until": "2026-12-03T08:55:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "details": {
+                    "summary": "Two of its shops say more of it: one in writing and in its voice, one in its voice alone (ADR-092)",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 3,
+                      "range": {
+                        "lowest_xof": 14000,
+                        "highest_xof": 15000
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_alimentation_wend_riz_25kg",
+                          "version": 4,
+                          "shop": {
+                            "public_id": "bq_3Wd8Pq1Hs6",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 14000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "reservable": true,
+                          "details": {
+                            "id": "sdt_alimentation_wend_riz_25kg",
+                            "note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                            "voice": {
+                              "seconds": 14
+                            }
+                          }
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "version": 2,
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z",
+                          "reservable": false
+                        },
+                        {
+                          "id": "prq_comptoir_du_riz_riz_25kg",
+                          "version": 7,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 15000,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false,
+                          "details": {
+                            "id": "sdt_comptoir_du_riz_riz_25kg",
+                            "voice": {
+                              "seconds": 9
+                            }
+                          }
+                        }
+                      ],
+                      "counted_until": "2026-12-03T08:40:00Z",
                       "server_time": "2026-12-02T09:10:00Z"
                     }
                   },
@@ -38494,7 +39472,7 @@
       "post": {
         "operationId": "createOffer",
         "summary": "Answer a lead with an offer",
-        "description": "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, for the quantity its current revision asks (T26), with the catalog snapshot (T72); the server computes its total. It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). A request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65): one the predicate doesn't admit it to, or no longer open, unless the branch offered on it; it never learns of a newer revision. A lead of the branch's that ended (it offered, and the request is no longer open or no longer admits it) answers STATE_CONFLICT, for a reason not told (FQ69); so does a second offer from a registration that already sent one, even withdrawn or declined (FQ83). Then an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; a registration whose availability isn't confirmed, STOCK_CONFLICT without `available`; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
+        "description": "For staff of the branch named holding `answer_requests` (spec §5, §18): a private offer from one of the lead's matching registrations, for the quantity its current revision asks (T26), with the catalog snapshot and the shop's own details on the product as they are now (T72; ADR-092); the server computes its total. It answers the same whether or not the offer is within the buyer's budget: one above it is left out of the buyer's results and reads like any other here (T8). A request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65): one the predicate doesn't admit it to, or no longer open, unless the branch offered on it; it never learns of a newer revision. A lead of the branch's that ended (it offered, and the request is no longer open or no longer admits it) answers STATE_CONFLICT, for a reason not told (FQ69); so does a second offer from a registration that already sent one, even withdrawn or declined (FQ83). Then an old revision, OFFER_STALE; no warranty on a request requiring one, INVALID_REQUEST naming `warranty_months`; a registration whose availability isn't confirmed, STOCK_CONFLICT without `available`; more units than the branch's free stock of that variant and condition, STOCK_CONFLICT with `available`; a photo not ready, MEDIA_NOT_READY.",
         "parameters": [
           {
             "name": "intent_id",
@@ -51198,6 +52176,122 @@
                       "received_at": "2026-12-02T09:10:00Z"
                     }
                   },
+                  "with_details": {
+                    "summary": "With what the shop says of the product, as it was when the offer was sent (ADR-092)",
+                    "value": {
+                      "id": "off_tv43_boutique_a",
+                      "version": 1,
+                      "intent_id": "int_tv43_a",
+                      "intent_revision": 1,
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "unit_price_xof": 165000,
+                      "fees": [
+                        {
+                          "label": "Installation",
+                          "amount_xof": 5000
+                        }
+                      ],
+                      "total_xof": 170000,
+                      "valid_until": "2026-12-05T18:00:00Z",
+                      "warranty_months": 12,
+                      "note": "Carton neuf, télécommande et piles incluses.",
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "photos": [
+                        {
+                          "id": "upl_boutique_a_tv_carton",
+                          "url": "https://storage.example.invalid/object/sign/private/offers/upl_boutique_a_tv_carton?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/offers/upl_boutique_a_tv_carton?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
+                        }
+                      ],
+                      "state": "active",
+                      "storefront_id": "bq_3Hd8Kw6Pz1",
+                      "received_at": "2026-12-02T09:10:00Z",
+                      "details": {
+                        "id": "sdt_boutique_a_ecranor_43ex1",
+                        "note": "Télécommande et support mural compris. Essai possible au comptoir.",
+                        "voice": {
+                          "seconds": 14
+                        }
+                      }
+                    }
+                  },
                   "revised": {
                     "summary": "Revised by Boutique A: the earlier terms beside, for Comparer les changements",
                     "value": {
@@ -54359,6 +55453,316 @@
                   },
                   "ZONE_NOT_ACTIVE": {
                     "$ref": "#/components/examples/ZONE_NOT_ACTIVE"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/product-details/{details_id}/recording": {
+      "get": {
+        "operationId": "getShopRecording",
+        "summary": "Hear a shop's recording",
+        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
+        "security": [],
+        "parameters": [
+          {
+            "name": "details_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hear a shop's recording",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopRecordingLink"
+                },
+                "examples": {
+                  "address": {
+                    "summary": "Where to hear it, for ten minutes at most",
+                    "value": {
+                      "url": "https://storage.example.invalid/object/sign/monbro-private/voice/upl_wend_voix_1?token=mock",
+                      "url_expires_at": "2026-12-02T09:51:00Z",
+                      "seconds": 14,
+                      "server_time": "2026-12-02T09:41:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/product-details/{details_id}/reports": {
+      "post": {
+        "operationId": "reportShopDetails",
+        "summary": "Report a shop's details",
+        "description": "For a signed-in account: reports these details to Studio, the note and the recording together, with a reason (ADR-092; spec §19). It takes the ones the product has now, the ones it had until a day ago, whether or not a price still stands beside them, and the ones on an offer `getOffer` gives the caller: so what someone just read or heard can still be reported. Any others, and ones Studio took off, answer NOT_FOUND (T7); staff of the shop, at any of its branches, get FORBIDDEN. The shop isn't told who reported them. While Studio hasn't decided, an account's second report of the same details counts once and answers the first's receipt; ones Studio kept may be reported again. Counted: an account makes 20 such reports in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
+        "parameters": [
+          {
+            "name": "details_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Report a shop's details",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportReceipt"
+                },
+                "examples": {
+                  "received": {
+                    "summary": "Report received",
+                    "value": {
+                      "id": "rpt_details_wend_riz",
+                      "received_at": "2026-12-02T09:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
                   }
                 }
               }
@@ -76997,6 +78401,819 @@
                   },
                   "PREVIEW_STALE": {
                     "$ref": "#/components/examples/PREVIEW_STALE"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/details-reports": {
+      "get": {
+        "operationId": "listStudioDetailsReports",
+        "summary": "Review reported shop details",
+        "description": "S04 (ADR-092; spec §19): the reports of what shops say of a product in their own words, a note or a recording, each as it was when reported. Studio roles: support, admin.",
+        "x-studio-roles": [
+          "support",
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StudioReportState"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review reported shop details",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDetailsReportPage"
+                },
+                "examples": {
+                  "one": {
+                    "summary": "What a shop says of a rice, reported by a buyer",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "rpt_details_wend_riz",
+                          "state": "open",
+                          "details_id": "sdt_alimentation_wend_riz_25kg",
+                          "branch": {
+                            "id": "br_alimentation_wend_pissy",
+                            "merchant_id": "mer_alimentation_wend",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "variant": {
+                            "id": "var_riz_parfume_25kg",
+                            "title": "Riz parfumé Marque du Marché · 25 kg"
+                          },
+                          "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                          "voice": {
+                            "seconds": 14
+                          },
+                          "saved_at": "2026-12-02T08:40:00Z",
+                          "shown": true,
+                          "hidden": false,
+                          "reason": "contact_details",
+                          "note": "La boutique donne son numéro dans l'enregistrement.",
+                          "received_at": "2026-12-02T09:40:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T10:00:00Z"
+                    }
+                  },
+                  "empty": {
+                    "summary": "None reported",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-02T10:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/details-reports/{report_id}": {
+      "get": {
+        "operationId": "getStudioDetailsReport",
+        "summary": "Read a report of a shop's details",
+        "description": "The report as its list has it, and the decision once made, so a decision has a page of its own to read again after a STATE_CONFLICT. A report no one made answers NOT_FOUND. Studio roles: support, admin.",
+        "x-studio-roles": [
+          "support",
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a report of a shop's details",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDetailsReport"
+                },
+                "examples": {
+                  "open": {
+                    "summary": "The note and the recording as reported, and the report",
+                    "value": {
+                      "id": "rpt_details_wend_riz",
+                      "state": "open",
+                      "details_id": "sdt_alimentation_wend_riz_25kg",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_riz_parfume_25kg",
+                        "title": "Riz parfumé Marque du Marché · 25 kg"
+                      },
+                      "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                      "voice": {
+                        "seconds": 14
+                      },
+                      "saved_at": "2026-12-02T08:40:00Z",
+                      "shown": true,
+                      "hidden": false,
+                      "reason": "contact_details",
+                      "note": "La boutique donne son numéro dans l'enregistrement.",
+                      "received_at": "2026-12-02T09:40:00Z"
+                    }
+                  },
+                  "hidden": {
+                    "summary": "Hidden, with the reason",
+                    "value": {
+                      "id": "rpt_details_wend_riz",
+                      "state": "decided",
+                      "details_id": "sdt_alimentation_wend_riz_25kg",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_riz_parfume_25kg",
+                        "title": "Riz parfumé Marque du Marché · 25 kg"
+                      },
+                      "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                      "voice": {
+                        "seconds": 14
+                      },
+                      "saved_at": "2026-12-02T08:40:00Z",
+                      "shown": false,
+                      "hidden": true,
+                      "reason": "contact_details",
+                      "note": "La boutique donne son numéro dans l'enregistrement.",
+                      "received_at": "2026-12-02T09:40:00Z",
+                      "decision": {
+                        "outcome": "hidden",
+                        "reason": "Numéro de téléphone donné dans l'enregistrement.",
+                        "by": {
+                          "user_id": "usr_founder"
+                        },
+                        "decided_at": "2026-12-02T10:20:00Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/details-reports/{report_id}/decision": {
+      "post": {
+        "operationId": "decideStudioDetailsReport",
+        "summary": "Keep or hide a shop's details",
+        "description": "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudioReportDecisionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Keep or hide a shop's details",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioDetailsReport"
+                },
+                "examples": {
+                  "hidden": {
+                    "summary": "Hidden: no buyer reads or hears it any more",
+                    "value": {
+                      "id": "rpt_details_wend_riz",
+                      "state": "decided",
+                      "details_id": "sdt_alimentation_wend_riz_25kg",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_riz_parfume_25kg",
+                        "title": "Riz parfumé Marque du Marché · 25 kg"
+                      },
+                      "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                      "voice": {
+                        "seconds": 14
+                      },
+                      "saved_at": "2026-12-02T08:40:00Z",
+                      "shown": false,
+                      "hidden": true,
+                      "reason": "contact_details",
+                      "note": "La boutique donne son numéro dans l'enregistrement.",
+                      "received_at": "2026-12-02T09:40:00Z",
+                      "decision": {
+                        "outcome": "hidden",
+                        "reason": "Numéro de téléphone donné dans l'enregistrement.",
+                        "by": {
+                          "user_id": "usr_founder"
+                        },
+                        "decided_at": "2026-12-02T10:20:00Z"
+                      }
+                    }
+                  },
+                  "kept": {
+                    "summary": "Kept: nothing changes",
+                    "value": {
+                      "id": "rpt_details_wend_riz",
+                      "state": "decided",
+                      "details_id": "sdt_alimentation_wend_riz_25kg",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_riz_parfume_25kg",
+                        "title": "Riz parfumé Marque du Marché · 25 kg"
+                      },
+                      "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                      "voice": {
+                        "seconds": 14
+                      },
+                      "saved_at": "2026-12-02T08:40:00Z",
+                      "shown": true,
+                      "hidden": false,
+                      "reason": "contact_details",
+                      "note": "La boutique donne son numéro dans l'enregistrement.",
+                      "received_at": "2026-12-02T09:40:00Z",
+                      "decision": {
+                        "outcome": "kept",
+                        "reason": "La boutique décrit son produit, sans rien d'interdit.",
+                        "by": {
+                          "user_id": "usr_founder"
+                        },
+                        "decided_at": "2026-12-02T10:20:00Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/details-reports/{report_id}/recording": {
+      "get": {
+        "operationId": "getStudioDetailsRecording",
+        "summary": "Hear a reported recording",
+        "description": "The address of the reported details' recording, signed for this operator when they press it, for ten minutes at most, kept in memory only (T14), hidden details' included. Without a recording, NOT_FOUND. Studio roles: support, admin.",
+        "x-studio-roles": [
+          "support",
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hear a reported recording",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopRecordingLink"
+                },
+                "examples": {
+                  "address": {
+                    "summary": "Where the operator hears it",
+                    "value": {
+                      "url": "https://storage.example.invalid/object/sign/monbro-private/voice/upl_wend_voix_1?token=mock",
+                      "url_expires_at": "2026-12-02T09:51:00Z",
+                      "seconds": 14,
+                      "server_time": "2026-12-02T09:41:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -108529,7 +110746,7 @@
         }
       },
       "BranchOffer": {
-        "description": "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8).",
+        "description": "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8). `details` are those its buyer reads with it (ADR-092).",
         "type": "object",
         "required": [
           "id",
@@ -108610,6 +110827,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/ShopDetails"
           },
           "thread_id": {
             "type": "string",
@@ -109699,6 +111919,61 @@
         },
         "additionalProperties": false
       },
+      "BranchProductDetails": {
+        "description": "The shop's own details on the product, for its staff (M07; ADR-092): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
+        "type": "object",
+        "required": [
+          "id",
+          "saved_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "These details' id, as buyers' `ShopDetails.id`: the staff hear the recording by it too (`getShopRecording`), until Studio takes it off."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What the shop wrote, in its own words, as it wrote it."
+          },
+          "voice": {
+            "$ref": "#/components/schemas/BranchProductRecording"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop last changed them."
+          },
+          "taken_off_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio took them off: no buyer reads or hears them since. Sent back as they are, they stay taken off, and this recording can't be kept. The shop may write or record others."
+          }
+        }
+      },
+      "BranchProductDetailsSave": {
+        "description": "The shop's own details as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, the product has none. The same as the product's now, they change nothing.",
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What the shop adds for buyers, as written. A link or an e-mail address in it is refused: INVALID_REQUEST naming `details.note`."
+          },
+          "recording_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product has (`voice.recording_id`), to keep it, unless Studio took it off."
+          }
+        },
+        "additionalProperties": false
+      },
       "BranchProductLine": {
         "description": "The product in one condition, at this branch. Without `registration`, the branch doesn't sell it so. `no_price_reason` is for those who hold `confirm_prices`, never beside `price`; a paused or an archived product says so itself, and `prices_hidden_reason` speaks for the whole branch.",
         "type": "object",
@@ -109720,6 +111995,9 @@
           },
           "no_price_reason": {
             "$ref": "#/components/schemas/BranchProductNoPrice"
+          },
+          "details": {
+            "$ref": "#/components/schemas/BranchProductDetails"
           }
         }
       },
@@ -109846,6 +112124,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "BranchProductRecording": {
+        "description": "The product's recording, for the branch's staff.",
+        "type": "object",
+        "required": [
+          "recording_id",
+          "seconds"
+        ],
+        "properties": {
+          "recording_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Sent back in `details.recording_id` to keep it."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How long it lasts, in whole seconds, as the server measured it."
+          }
+        }
       },
       "BranchProductRegistered": {
         "description": "The row registered the variant in that condition, active, with the availability sent.",
@@ -110020,7 +112319,7 @@
         "additionalProperties": false
       },
       "BranchProductSave": {
-        "description": "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price and the count stay as they are.",
+        "description": "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price, the count and the shop's own details stay as they are.",
         "type": "object",
         "required": [
           "variant_id",
@@ -110054,12 +112353,15 @@
               "unavailable"
             ],
             "description": "Whether it's in stock, said without counting: for those who may not count (a sales clerk), and never together with `count`, which says it by itself."
+          },
+          "details": {
+            "$ref": "#/components/schemas/BranchProductDetailsSave"
           }
         },
         "additionalProperties": false
       },
       "BranchProductSaved": {
-        "description": "The product after the save, as Mes produits lists it.",
+        "description": "The product after the save, as Mes produits lists it, with the shop's own details when it has some.",
         "type": "object",
         "required": [
           "product",
@@ -110068,6 +112370,9 @@
         "properties": {
           "product": {
             "$ref": "#/components/schemas/BranchListedProduct"
+          },
+          "details": {
+            "$ref": "#/components/schemas/BranchProductDetails"
           },
           "prices_hidden_reason": {
             "$ref": "#/components/schemas/PricesHiddenReason"
@@ -110650,7 +112955,7 @@
         ]
       },
       "BuyerOffer": {
-        "description": "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
+        "description": "A private offer, for the request's buyer (spec §5): every card the same fields in the same order (T73), with the branch named on it. `details` are the shop's own on the product, as they were when this version was sent (T72; ADR-092), unless Studio took them off since. Reserving names the version reviewed, so a newer one needs the buyer's fresh acceptance (T27).",
         "type": "object",
         "required": [
           "id",
@@ -110731,6 +113036,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/ShopDetails"
           },
           "thread_id": {
             "type": "string",
@@ -115221,6 +117529,59 @@
         },
         "additionalProperties": false
       },
+      "ComparedPrice": {
+        "description": "A price of the comparison (B11): `DailyPrice`, with what its shop says of the product in its own words (ADR-092).",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "shop",
+          "amount_xof",
+          "confirmed_at",
+          "expires_at",
+          "reservable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The price's id: one per branch and pack."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The price's version: whatever is said of it makes a new one (a confirmation, an unchanged amount included; the shop saying it's unavailable; Studio withdrawing it). Reserving names the one the buyer read (T27)."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary retail price for one pack. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop confirmed it, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          },
+          "reservable": {
+            "type": "boolean",
+            "description": "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27)."
+          },
+          "details": {
+            "$ref": "#/components/schemas/ShopDetails"
+          }
+        }
+      },
       "CorrectionEffect": {
         "description": "What a correction would do, each sum worked out by the server (T43); with match_payment alone, the `order` it would pay for. It changes our accounts alone: a refund it owes leaves by the usual way, and money it frees with a later payout.",
         "type": "object",
@@ -115738,7 +118099,7 @@
           "prices": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DailyPrice"
+              "$ref": "#/components/schemas/ComparedPrice"
             },
             "maxItems": 100,
             "description": "By amount, then the latest confirmation, then id (spec §6): the first hundred, though `shops` and `range` count them all. Empty with no current price."
@@ -124572,6 +126933,210 @@
           "none"
         ]
       },
+      "ShopDetails": {
+        "description": "What a shop says of a product it sells, in its own words (ADR-092): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, or where Studio took it off.",
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "These details' id: each change of the shop's makes new ones."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What the shop wrote, in its own words, as it wrote it."
+          },
+          "voice": {
+            "$ref": "#/components/schemas/ShopRecording"
+          }
+        }
+      },
+      "ShopRecording": {
+        "description": "What the shop recorded: how long it lasts. Its sound is asked for when someone presses it, never before (`getShopRecording`; T52).",
+        "type": "object",
+        "required": [
+          "seconds"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How long it lasts, in whole seconds, as the server measured it."
+          }
+        }
+      },
+      "ShopRecordingCreate": {
+        "description": "Ask where to put a recording for a product the branch sells: 30 seconds at most.",
+        "type": "object",
+        "required": [
+          "content_type",
+          "byte_size"
+        ],
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "const": "audio/mp4",
+            "description": "AAC in MPEG-4, as Expo's recorder writes it."
+          },
+          "byte_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000,
+            "description": "The file's exact size: at most 1 MB."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ShopRecordingLink": {
+        "description": "Where to hear a shop's recording (T14): an address signed for this reader now, for ten minutes at most, kept in memory only. It's an MPEG-4 file, its sound in AAC.",
+        "type": "object",
+        "required": [
+          "url",
+          "url_expires_at",
+          "seconds",
+          "server_time"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "Works until `url_expires_at`."
+          },
+          "url_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the address stops working. Ask again for another."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How long it lasts, in whole seconds, as the server measured it."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "ShopRecordingTicket": {
+        "description": "Where to put the recording, as for a photo (`UploadTicket`): one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`. Never logged or shared (T15).",
+        "type": "object",
+        "required": [
+          "recording_id",
+          "upload_url",
+          "headers",
+          "expires_at",
+          "server_time"
+        ],
+        "properties": {
+          "recording_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`."
+          },
+          "upload_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "A signed URL for this one pending object."
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "value"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The headers the `PUT` sends, each exactly: the declared `Content-Type`, and `Cache-Control: no-store`."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the URL stops working."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "ShopRecordingUpload": {
+        "description": "A recording on its way, for whoever sends it: `ready` once the server has checked it and taken everything but the sound out of the file.",
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "server_time"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/UploadStatus"
+          },
+          "rejection": {
+            "type": "string",
+            "enum": [
+              "type",
+              "size",
+              "length"
+            ],
+            "description": "With rejected, why: `type`, it isn't one track of AAC in MPEG-4, or can't be read; `size`, not the size said; `length`, it lasts less than a second, or more than 30."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "How long it lasts, in whole seconds, as the server measured it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the URL was issued."
+          },
+          "ready_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it became ready."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "ShopShare": {
         "description": "The shop's share of an order's money at the partner, apart from the buyer's. Nothing releases it by hand (T43).",
         "type": "object",
@@ -129293,6 +131858,108 @@
           }
         }
       },
+      "StudioDetailsReport": {
+        "description": "A report of a shop's own details on a product (S04; ADR-092): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Never who reported them.",
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "details_id",
+          "branch",
+          "variant",
+          "saved_at",
+          "shown",
+          "hidden",
+          "reason",
+          "received_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The report's id."
+          },
+          "state": {
+            "$ref": "#/components/schemas/StudioReportState"
+          },
+          "details_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The details reported (`ShopDetails.id`)."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantRef"
+          },
+          "shop_note": {
+            "type": "string",
+            "description": "What the shop wrote."
+          },
+          "voice": {
+            "$ref": "#/components/schemas/ShopRecording"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop saved these details."
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "Whether they're still the product's at that branch. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden by Studio now."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReportReason"
+          },
+          "note": {
+            "type": "string",
+            "description": "What the reporter added."
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the report came."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/StudioReportDecision"
+          }
+        }
+      },
+      "StudioDetailsReportPage": {
+        "description": "Reported details: the oldest open first, then id.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioDetailsReport"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "StudioDifference": {
         "description": "One difference (S12): both sides, the money it holds, what was attached and proposed, and what may be done now. No case is opened beside it.",
         "type": "object",
@@ -131132,6 +133799,11 @@
               "prod"
             ],
             "description": "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so."
+          },
+          "details_reports": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Reports of a shop's own details on a product still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are."
           },
           "ai_spending": {
             "$ref": "#/components/schemas/StudioAiSpendingLine"
@@ -133208,7 +135880,7 @@
         }
       },
       "StudioReportDecision": {
-        "description": "A decision on a reported review or message: keep it or hide it, the reason, who and when.",
+        "description": "A decision on a reported review, message or shop's details: keep it or hide it, the reason, who and when.",
         "type": "object",
         "required": [
           "outcome",
@@ -133239,7 +135911,7 @@
         }
       },
       "StudioReportDecisionCreate": {
-        "description": "Keep or hide what was reported, with the reason. A hidden review or message stays recorded; the shop can't remove a review itself (spec §20). Admin's.",
+        "description": "Keep or hide what was reported, with the reason. What's hidden stays recorded; the shop can't remove a review itself (spec §20). Admin's.",
         "type": "object",
         "required": [
           "outcome",

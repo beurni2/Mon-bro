@@ -396,6 +396,17 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
   },
   getOffer: {
     active: { summary: "Boutique A's offer, as Ben reads it", value: buyerOffer },
+    with_details: {
+      summary: "With what the shop says of the product, as it was when the offer was sent (ADR-092)",
+      value: {
+        ...buyerOffer,
+        details: {
+          id: "sdt_boutique_a_ecranor_43ex1",
+          note: "Télécommande et support mural compris. Essai possible au comptoir.",
+          voice: { seconds: 14 },
+        },
+      },
+    },
     revised: {
       summary: "Revised by Boutique A: the earlier terms beside, for Comparer les changements",
       value: {

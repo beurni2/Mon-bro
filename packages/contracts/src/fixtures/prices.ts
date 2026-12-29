@@ -85,6 +85,12 @@ export const rizComptoir = {
   expires_at: "2026-12-03T08:55:00Z",
   reservable: false,
 };
+/** Alimentation Wend's own words on its rice (ADR-092): a note, and fourteen seconds recorded. */
+export const wendDetails = {
+  id: "sdt_alimentation_wend_riz_25kg",
+  note: "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+  voice: { seconds: 14 },
+};
 const huileWend = {
   id: "prq_alimentation_wend_huile_5l",
   version: 3,
@@ -221,6 +227,23 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
         range: range(16_500, 16_500),
         prices: [briseComptoir],
         counted_until: briseComptoir.expires_at,
+        server_time: READ,
+      },
+    },
+    details: {
+      summary: "Two of its shops say more of it: one in writing and in its voice, one in its voice alone (ADR-092)",
+      value: {
+        variant: rizCard,
+        variant_version: 1,
+        followed: true,
+        shops: 3,
+        range: range(14_000, 15_000),
+        prices: [
+          { ...rizWend, details: wendDetails },
+          rizAwa,
+          { ...rizComptoir, details: { id: "sdt_comptoir_du_riz_riz_25kg", voice: { seconds: 9 } } },
+        ],
+        counted_until: rizWend.expires_at,
         server_time: READ,
       },
     },

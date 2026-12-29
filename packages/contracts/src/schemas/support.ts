@@ -37,6 +37,8 @@ import { moneyReference, PaymentProblem, PaymentState, Refund, simulated } from 
 import { BranchCaseAppealView, BranchCasePayout, BranchCaseQuestion, BranchCaseSale } from "./shop-cases.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
 import { HoldReason, StudioPaidOrder, YourPart } from "./studio-payments.ts";
+import { CatalogVariantRef } from "./catalog.ts";
+import { ShopRecording } from "./shop-details.ts";
 import { Operator } from "./studio.ts";
 import { UploadStatus } from "./uploads.ts";
 
@@ -1112,7 +1114,7 @@ export const StudioIntentRemoval = named(
 
 export const StudioReportDecision = named(
   "StudioReportDecision",
-  "A decision on a reported review or message: keep it or hide it, the reason, who and when.",
+  "A decision on a reported review, message or shop's details: keep it or hide it, the reason, who and when.",
   Type.Object({
     outcome: Type.Enum(["kept", "hidden"]),
     reason: Type.String(),
@@ -1123,7 +1125,7 @@ export const StudioReportDecision = named(
 
 export const StudioReportDecisionCreate = named(
   "StudioReportDecisionCreate",
-  "Keep or hide what was reported, with the reason. A hidden review or message stays recorded; the shop can't remove a review itself (spec §20). Admin's.",
+  "Keep or hide what was reported, with the reason. What's hidden stays recorded; the shop can't remove a review itself (spec §20). Admin's.",
   input({ outcome: Type.Enum(["kept", "hidden"]), reason: reason() }),
 );
 
@@ -1181,4 +1183,36 @@ export const StudioMessageReportPage = timedPage(
   "StudioMessageReportPage",
   "Reported messages: the oldest open first, then id.",
   StudioMessageReport,
+);
+
+// Studio: a shop's own details on a product, reported (ADR-092; FQ157).
+
+export const StudioDetailsReport = named(
+  "StudioDetailsReport",
+  "A report of a shop's own details on a product (S04; ADR-092): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Never who reported them.",
+  Type.Object({
+    id: id("The report's id."),
+    state: StudioReportState,
+    details_id: id("The details reported (`ShopDetails.id`)."),
+    branch: BranchRef,
+    variant: CatalogVariantRef,
+    shop_note: opt(Type.String({ description: "What the shop wrote." })),
+    voice: opt(ShopRecording),
+    saved_at: instant("When the shop saved these details."),
+    shown: Type.Boolean({
+      description:
+        "Whether they're still the product's at that branch. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too.",
+    }),
+    hidden: Type.Boolean({ description: "Hidden by Studio now." }),
+    reason: ReportReason,
+    note: opt(Type.String({ description: "What the reporter added." })),
+    received_at: instant("When the report came."),
+    decision: opt(StudioReportDecision),
+  }),
+);
+
+export const StudioDetailsReportPage = timedPage(
+  "StudioDetailsReportPage",
+  "Reported details: the oldest open first, then id.",
+  StudioDetailsReport,
 );

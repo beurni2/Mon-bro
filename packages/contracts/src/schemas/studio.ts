@@ -184,6 +184,11 @@ export const StudioOverview = named(
       description:
         "The API's environment (ADR-004). On `dev`, paid joins run only against the simulated partner (T44), and Studio says so.",
     }),
+    details_reports: opt(
+      count(
+        "Reports of a shop's own details on a product still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are.",
+      ),
+    ),
     ai_spending: opt(StudioAiSpendingLine),
     finance: opt(StudioFinanceWork),
     late_since: opt(
