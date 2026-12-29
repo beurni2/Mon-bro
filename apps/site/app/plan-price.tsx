@@ -18,10 +18,10 @@ function StartingPrice({ xof }: { readonly xof: number }) {
 
 /** « Tu ne paieras jamais plus cher. », or « … plus de 14 000 F. » once the price is lower (T28). */
 function NeverMore({ mostXof, fees }: Pick<PriceSaid, "mostXof" | "fees">) {
-  if (mostXof === null) return <p className="sub">{t(fees ? "plan.neverMoreFees" : "plan.neverMore")}</p>;
+  if (mostXof === null) return <p>{t(fees ? "plan.neverMoreFees" : "plan.neverMore")}</p>;
   const words = (amount: string) => t(fees ? "plan.neverMoreThanFees" : "plan.neverMoreThan", { amount });
   return (
-    <p className="sub">
+    <p>
       <Said shown={words(formatAmountShort(mostXof))} spoken={words(spokenAmount(mostXof))} />
     </p>
   );
