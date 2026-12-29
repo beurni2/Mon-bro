@@ -396,27 +396,6 @@ export const labProducts = {
  * Gounghin: the cotton polo in size L, which the catalog lacks beside S and M; proposed new with the
  * shop's consent, Studio's question about its label, the shop's answer, then its approval and its
  * registration, once. In the shapes src/api/proposals.ts keeps; the reference photo by id alone. */
-const poloSchema = [
-  {
-    type: "choice" as const,
-    key: "taille",
-    label: "Taille",
-    choices: [
-      { value: "s", label: "S" },
-      { value: "m", label: "M" },
-      { value: "l", label: "L" },
-    ],
-  },
-  {
-    type: "choice" as const,
-    key: "matiere",
-    label: "Matière",
-    choices: [
-      { value: "coton", label: "Coton" },
-      { value: "polyester", label: "Polyester" },
-    ],
-  },
-];
 const poloL = {
   category_id: "cat_polos",
   product_name: "Polo en coton",
@@ -458,28 +437,20 @@ const decided = {
 };
 
 export const labProposals = {
-  /** F12's categories as it names them, and the polos' published attributes. */
+  /** F12's categories, as it names them. */
   categories: [
     { id: "cat_tv", name: "Électronique · Téléviseurs" },
     { id: "cat_polos", name: "Vêtements · Polos" },
   ],
   polos: "Vêtements · Polos",
-  schema: poloSchema,
   /** F14's question. */
   request: asked,
-  /** F12 as drawn: the name, the category, size L, cotton, Neuf, the consent ticked. */
+  /** F12 filled: the name with its size, the category, Neuf (ADR-089). */
   fields: {
     category: "cat_polos",
-    product: "Polo en coton",
+    product: "Polo en coton, taille L",
     brand: "",
-    model: "",
-    container: "",
-    size: "",
-    unit: null,
-    count: "1",
     condition: "new" as const,
-    consent: true,
-    attributes: { taille: "l", matiere: "coton" },
   },
   submitted: proposal,
   /** F14: Studio's question, waiting for the answer. */

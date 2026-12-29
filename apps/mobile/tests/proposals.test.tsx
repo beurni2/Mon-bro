@@ -2,13 +2,12 @@
 // docs/plans/stage-2-app-mes-produits.md), over Expo Router's testing library and the fake API in
 // tests/fake-api.ts:
 // - F11's "Mon produit n’est pas dans la liste" opens F12 with the search's words and subcategory;
-//   the category's attributes come from its schema; the consent is sent only when ticked (cat §6.1);
+//   five fields, and the consent the page says goes with each (cat §6.2; ADR-089);
 // - one key for every retry of one proposal (T54); the server's refusals said on their field;
-// - F12's close references open F06, then F07 to register one instead of proposing it;
 // - the reference photo goes to the signed URL for the merchant alone, then by its id (T14, T15);
 // - what's typed and not sent is there when F12 is opened again the same way, with a try left in doubt, in
 //   memory only (T14, T52, T54); an answer to Studio too, for the request it answers;
-// - "Garder le brouillon" keeps the form for its branch across a restart, a Stage 1 draft read in;
+// - "Garder le brouillon" keeps the form for its branch across a restart, an older form's draft read in;
 // - Mes produits lists this branch's proposals waiting, kept for offline reading (T52);
 // - F14's answer and the withdrawal send the version read under their own keys; a proposal changed
 //   meanwhile is said and read again (T54);
@@ -125,17 +124,12 @@ async function pick(id: string, value: string) {
   await fireEvent.press(await screen.findByTestId(`${id}-${value}`));
 }
 
-/** F12 filled for a used 50-inch smart TV, in the televisions' category (tests/fake-api.ts TV_SCHEMA). */
-async function fillTv({ consent = true } = {}) {
+/** F12 filled for a used smart TV, in the televisions' category. */
+async function fillTv() {
   await fireEvent.changeText(await screen.findByTestId("propose-product"), " Smart TV 50 pouces ");
-  await fireEvent.changeText(screen.getByTestId("propose-model"), "50EX2");
   await fireEvent.changeText(screen.getByTestId("propose-brand"), "Écranor");
   await pick("propose-category", "cat_tv");
-  await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "50");
-  await pick("propose-attribute-smart_tv", "true");
-  await pick("propose-attribute-resolution", "uhd_4k");
   await fireEvent.press(screen.getByTestId("propose-condition-used"));
-  if (consent) await fireEvent.press(screen.getByTestId("propose-consent"));
 }
 
 const TV_BODY = {
@@ -144,14 +138,8 @@ const TV_BODY = {
     category_id: "cat_tv",
     product_name: "Smart TV 50 pouces",
     brand: "Écranor",
-    model: "50EX2",
     pack: { count: 1 },
     specs: [],
-    attributes: [
-      { type: "number", key: "ecran_pouces", value: 50 },
-      { type: "boolean", key: "smart_tv", value: true },
-      { type: "choice", key: "resolution", value: "uhd_4k" },
-    ],
   },
   condition: "used",
   register_if_approved: true,
@@ -203,7 +191,7 @@ function withProposal(more: Partial<Proposal> = {}, zones = [gounghin]) {
 const openProposal = (id = "cpr_tv") =>
   renderRouter(app, { initialUrl: `/pro/boutique/produits/proposition?id=${id}` });
 
-test("F11's “not in the list” opens F12 with the search's words and subcategory; the category's attributes come from its schema", async () => {
+test("F11's “not in the list” opens F12 with the search's words and subcategory: five fields, nothing chosen for the shop, and what sending does", async () => {
   // More than a page of products: the search shows its filters.
   fillCatalog();
   const router = await openAs("/pro/boutique/produits/recherche");
@@ -215,17 +203,15 @@ test("F11's “not in the list” opens F12 with the search's words and subcateg
   expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
   expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV 50");
   expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
-  expect(await screen.findByTestId("propose-attribute-ecran_pouces")).toBeTruthy();
-  expect(screen.getByLabelText(`Résolution, ${tp("proposals.unknown")}`)).toBeTruthy();
-  expect(screen.getByLabelText(`Smart TV, ${tp("proposals.unknown")}`)).toBeTruthy();
-  expect(sent("GET", "/v1/categories/cat_tv/schema")).toHaveLength(1);
-  // Nothing is ticked for the shop: the condition is "Neuf" until changed, the consent unticked.
-  expect(checked("propose-condition-new")).toBe(true);
-  expect(checked("propose-consent")).toBe(false);
+  // The consent is what the page says before its button (cat §6.2; ADR-089).
+  expect(screen.getByTestId("propose-then")).toHaveTextContent("Mon Bro le vérifie, puis l’ajoute à votre boutique.");
+  expect([checked("propose-condition-new"), checked("propose-condition-used")]).toEqual([false, false]);
+  // Nothing of the category's own list is asked: Studio completes it.
+  expect(sent("GET", "/v1/categories/cat_tv/schema")).toEqual([]);
   expect(writesSent()).toEqual([]);
 });
 
-test("a proposal is sent with its attributes, condition and consent; a lost answer is sent again with the same key and recorded once; F13 says it's in review", async () => {
+test("a proposal is sent with its condition and its consent; a lost answer is sent again with the same key and recorded once; F13 says it's in review", async () => {
   const router = await openAs("/pro/boutique/produits/proposer");
   await fillTv();
   reply(`POST ${PROPOSALS}`, lostAfterDone);
@@ -243,8 +229,6 @@ test("a proposal is sent with its attributes, condition and consent; a lost answ
   expect(world.proposals).toHaveLength(1);
 
   expect(screen.getByText(tp("proposals.sent.body"))).toBeTruthy();
-  expect(screen.getByLabelText(`Écran, 50${NBSP}pouces`)).toBeTruthy();
-  expect(screen.getByLabelText(`Résolution, 4K`)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("proposals.rows.condition")}, ${tp("products.condition.used")}`)).toBeTruthy();
   expect(screen.getByTestId("proposal-consent")).toHaveTextContent(tp("proposals.consentGiven"));
 
@@ -255,77 +239,29 @@ test("a proposal is sent with its attributes, condition and consent; a lost answ
   expect(screen.getByTestId("proposal-foot")).toHaveTextContent(tp("proposals.consentGiven"));
 });
 
-test("without the consent ticked, nothing asks the server to register it, and F13 says so", async () => {
-  await openAs("/pro/boutique/produits/proposer");
-  await fillTv({ consent: false });
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(sent("POST", PROPOSALS)[0]?.body).not.toHaveProperty("register_if_approved");
-  expect(screen.getByTestId("proposal-consent")).toHaveTextContent(tp("proposals.consentNone"));
-});
-
-test("F12 checks the name, the category and each number on the phone, and sends nothing until they're right", async () => {
+test("F12 checks the name, the category and the condition on the phone, and sends nothing until they're there; no brand is fine", async () => {
   await openAs("/pro/boutique/produits/proposer");
   await fireEvent.press(await screen.findByTestId("propose-send"));
   expect(screen.getByText(tp("proposals.errors.name"))).toBeTruthy();
   expect(screen.getByTestId("propose-category-error")).toHaveTextContent(tp("proposals.errors.category"));
-  await fireEvent.changeText(screen.getByTestId("propose-product"), "Smart TV");
+  expect(screen.getByTestId("propose-condition-error")).toHaveTextContent(tp("products.variant.conditionError"));
+  await fireEvent.changeText(screen.getByTestId("propose-product"), "Ciment blanc, sac de 25 kg");
   await pick("propose-category", "cat_tv");
-  await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "cinquante");
-  await fireEvent.changeText(screen.getByTestId("propose-size"), "2,5");
   await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(screen.getByText(tp("proposals.errors.number"))).toBeTruthy();
-  expect(screen.getByTestId("propose-unit-error")).toHaveTextContent(tp("catalog.errors.unit"));
+  expect(screen.queryByTestId("propose-category-error")).toBeNull();
   expect(writesSent()).toEqual([]);
-  // Corrected, it goes, with the pack as typed.
-  await fireEvent.changeText(screen.getByTestId("propose-attribute-ecran_pouces"), "50");
-  await fireEvent.press(screen.getByTestId("propose-unit-kg"));
+  await fireEvent.press(screen.getByTestId("propose-condition-new"));
+  expect(screen.queryByTestId("propose-condition-error")).toBeNull();
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(sent("POST", PROPOSALS)[0]?.body).toMatchObject({
-    proposed: { pack: { count: 1, size: { value: 2.5, unit: "kg" } } },
-    condition: "new",
+  const body = sent("POST", PROPOSALS)[0]?.body as typeof TV_BODY;
+  expect(body.proposed).toEqual({
+    category_id: "cat_tv",
+    product_name: "Ciment blanc, sac de 25 kg",
+    pack: { count: 1 },
+    specs: [],
   });
-});
-
-test("a close reference already in Mes produits: « Mes produits » keeps the form under it, its words still there on Back (R06)", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  registered(BRANCH, HISENSE, { condition: "new" });
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv" });
-  await fireEvent.changeText(await screen.findByTestId("propose-model"), "50EX2");
-  await settle();
-  await fireEvent.press(await screen.findByTestId(`propose-near-choose-${HISENSE.id}`));
-  await fireEvent.press(await screen.findByTestId("products-condition-new"));
-  await fireEvent.press(await screen.findByTestId("products-variant-products"));
-  expect(await screen.findByTestId("products")).toBeTruthy();
-  await act(() => {
-    navigation.back();
-  });
-  await act(() => {
-    navigation.back();
-  });
-  expect((await screen.findByTestId("propose-model")).props.value).toBe("50EX2");
-});
-
-test("F12's close references are the variants found for the name in its category, each saying how it differs; choosing one opens F06, then F07 to register it", async () => {
-  const router = await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
-  await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "50");
-  await settle();
-  expect(await screen.findByTestId(`propose-near-${HISENSE.id}`)).toBeTruthy();
-  expect(screen.getByTestId(`propose-near-${TCL.id}`)).toBeTruthy();
-  expect(screen.getAllByText(tp("proposals.differs", { what: "écran 43 pouces" }))).toHaveLength(2);
-  const searched = sent("GET", "/v1/catalog/entries").at(-1)?.query ?? "";
-  expect(searched).toContain("q=Smart%20TV");
-  expect(searched).toContain("category_id=cat_tv");
-
-  await fireEvent.press(screen.getByTestId(`propose-near-choose-${HISENSE.id}`));
-  expect(await screen.findByTestId("products-variant")).toBeTruthy();
-  await fireEvent.press(await screen.findByTestId("products-condition-new"));
-  await fireEvent.press(screen.getByTestId("products-variant-confirm"));
-  expect(await screen.findByTestId("products-review-screen")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/verifier");
-  expect(sent("POST", PROPOSALS)).toEqual([]);
+  expect(body.condition).toBe("new");
 });
 
 test("the reference photo goes to the signed URL for the merchant, alone; the proposal names it by id, and a retry doesn't send it again", async () => {
@@ -390,15 +326,9 @@ test("a photo the server no longer has must be chosen again: nothing is sent wit
   expect(world.proposals).toEqual([]);
 });
 
-test("the server's refusals are said where they belong: the attributes (read again), a closed category, a phone number in a text", async () => {
+test("the server's refusals are said where they belong: a closed category, a phone number in a text", async () => {
   await openAs("/pro/boutique/produits/proposer");
   await fillTv();
-  reply(`POST ${PROPOSALS}`, refusal(422, "INVALID_REQUEST", { param: "proposed.attributes" }));
-  await fireEvent.press(screen.getByTestId("propose-send"));
-  expect(await screen.findByTestId("propose-attributes-error")).toHaveTextContent(tp("proposals.errors.attributes"));
-  await settle();
-  expect(sent("GET", "/v1/categories/cat_tv/schema")).toHaveLength(2);
-
   reply(`POST ${PROPOSALS}`, refusal(404, "NOT_FOUND", { param: "proposed.category_id" }));
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("propose-category-error")).toHaveTextContent(tp("catalog.errors.categoryClosed"));
@@ -434,30 +364,14 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
     product: " Smart TV 50 pouces ",
     category: "cat_tv",
     condition: "used",
-    consent: true,
-    attributes: { ecran_pouces: "50", smart_tv: "true", resolution: "uhd_4k" },
   });
   // Only the form's words: never the photo.
-  expect(Object.keys(note.drafts[BRANCH] ?? {}).sort()).toEqual([
-    "attributes",
-    "brand",
-    "category",
-    "condition",
-    "consent",
-    "container",
-    "count",
-    "model",
-    "product",
-    "size",
-    "unit",
-  ]);
+  expect(Object.keys(note.drafts[BRANCH] ?? {}).sort()).toEqual(["brand", "category", "condition", "product"]);
   await first.unmount();
   await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer" });
   expect((await screen.findByTestId("propose-product")).props.value).toBe(" Smart TV 50 pouces ");
-  expect((await screen.findByTestId("propose-attribute-ecran_pouces")).props.value).toBe("50");
-  expect(screen.getByLabelText("Résolution, 4K")).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
   expect(checked("propose-condition-used")).toBe(true);
-  expect(checked("propose-consent")).toBe(true);
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   // Sent, the draft is gone; an offer's draft at the same branch stays.
   const answer = jest.fn();
@@ -468,33 +382,38 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("answer");
 });
 
-test("a draft Stage 1's form kept is read into the new form, its variant text dropped (T52)", async () => {
-  SecureStore.__items.set(
-    DRAFTS,
-    JSON.stringify({
-      tag: "tag-ben",
-      drafts: {
-        [BRANCH]: {
-          category: "cat_tv",
-          product: "Téléviseur 32 pouces",
-          brand: "Écranor",
-          container: "carton",
-          size: "",
-          unit: null,
-          count: "1",
-          variant: "Noir",
+test.each([
+  ["Stage 1's", { variant: "Noir" }],
+  ["slice 3b's", { model: "32EX", condition: "new", consent: true, attributes: { ecran_pouces: "32" } }],
+])(
+  "a draft %s form kept is read into today's: what it no longer asks for goes, « Neuf » nobody chose too (T52)",
+  async (_form, more) => {
+    SecureStore.__items.set(
+      DRAFTS,
+      JSON.stringify({
+        tag: "tag-ben",
+        drafts: {
+          [BRANCH]: {
+            category: "cat_tv",
+            product: "Téléviseur 32 pouces",
+            brand: "Écranor",
+            container: "carton",
+            size: "",
+            unit: null,
+            count: "1",
+            ...more,
+          },
         },
-      },
-    }),
-  );
-  await openAs("/pro/boutique/produits/proposer");
-  expect((await screen.findByTestId("propose-product")).props.value).toBe("Téléviseur 32 pouces");
-  expect(screen.getByTestId("propose-container").props.value).toBe("carton");
-  expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
-  expect(checked("propose-condition-new")).toBe(true);
-  expect(checked("propose-consent")).toBe(false);
-  expect(screen.queryByText("Noir")).toBeNull();
-});
+      }),
+    );
+    await openAs("/pro/boutique/produits/proposer");
+    expect((await screen.findByTestId("propose-product")).props.value).toBe("Téléviseur 32 pouces");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
+    expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
+    expect([checked("propose-condition-new"), checked("propose-condition-used")]).toEqual([false, false]);
+    expect(screen.queryByText("Noir")).toBeNull();
+  },
+);
 
 test("a role that doesn't manage branches proposes without a photo: the server takes none from it", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
@@ -650,7 +569,7 @@ test("an answer or a withdrawal refused because the proposal changed meanwhile i
   expect(sent("POST", `${PROPOSALS}/cpr_tv/answers`)[0]?.ifMatch).toBe('"2"');
 });
 
-test("withdrawing asks first; withdrawn, “Proposer à nouveau” opens F12 filled from it, its consent asked again", async () => {
+test("withdrawing asks first; withdrawn, “Proposer à nouveau” opens F12 filled from it, as another proposal", async () => {
   withProposal({ status: "submitted", version: 1, exchanges: [] });
   const router = await openProposal();
   await fireEvent.press(await screen.findByTestId("proposal-withdraw"));
@@ -672,8 +591,7 @@ test("withdrawing asks first; withdrawn, “Proposer à nouveau” opens F12 fil
   expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
   expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV 50 pouces");
   expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
-  expect((await screen.findByTestId("propose-attribute-ecran_pouces")).props.value).toBe("50");
-  expect(checked("propose-consent")).toBe(false);
+  expect(checked("propose-condition-new")).toBe(true);
 });
 
 test("the withdrawal's question closes on Android's Back, the proposal kept and nothing sent; while the withdrawal is on its way, Back waits (F28)", async () => {
@@ -743,7 +661,7 @@ test("too many tries judge nothing: after a try nobody knows the end of, a withd
   await act(() => {
     navigation.replace("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
   });
-  expect(await screen.findByTestId("propose-attribute-ecran_pouces")).toBeTruthy();
+  await fireEvent.press(await screen.findByTestId("propose-condition-new"));
   reply(`POST ${PROPOSALS}`, lost, limited());
   await fireEvent.press(screen.getByTestId("propose-send"));
   await fireEvent.press(await screen.findByTestId("propose-retry"));
@@ -1074,14 +992,7 @@ test("the words just searched beat the branch's kept draft, which stays kept whe
           category: null,
           product: "Vieux brouillon",
           brand: "",
-          model: "",
-          container: "",
-          size: "",
-          unit: null,
-          count: "1",
           condition: "new",
-          consent: false,
-          attributes: {},
         },
       },
     }),
@@ -1089,7 +1000,7 @@ test("the words just searched beat the branch's kept draft, which stays kept whe
   await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("Smart TV");
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
-  await fireEvent.changeText(await screen.findByTestId("propose-attribute-ecran_pouces"), "50");
+  await fireEvent.press(await screen.findByTestId("propose-condition-new"));
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
@@ -1102,11 +1013,7 @@ test("a kept draft is read only in the session that wrote it: another session's 
     category: "cat_tv",
     product: "Brouillon d’une autre session",
     brand: "",
-    model: "",
-    container: "",
-    size: "",
-    unit: null,
-    count: "1",
+    condition: null,
   };
   SecureStore.__items.set(DRAFTS, note("tag-other", fields));
   const first = await openAs("/pro/boutique/produits/proposer");
@@ -1121,29 +1028,13 @@ test("a kept draft is read only in the session that wrote it: another session's 
   expect(SecureStore.__items.has(DRAFTS)).toBe(false);
 });
 
-test("drafts too large for the phone's secure storage drop the oldest branch's first, then the last one's attributes", async () => {
+test("drafts too large for the phone's secure storage drop the oldest branch's first", async () => {
   await restoreProposals("tag-ben");
-  const base = {
-    category: "cat_tv",
-    product: "Smart TV",
-    brand: "",
-    model: "",
-    container: "",
-    size: "",
-    unit: null,
-    count: "1",
-    condition: "new" as const,
-    consent: false,
-    attributes: {},
-  };
-  await keepProposal("tag-ben", "brn_old", base);
-  const attributes = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`a${String(i)}`, "x".repeat(40)]));
-  await keepProposal("tag-ben", BRANCH, { ...base, attributes });
-  const saved = JSON.parse(SecureStore.__items.get(DRAFTS) ?? "null") as {
-    drafts: Record<string, { attributes: object }>;
-  };
-  expect(Object.keys(saved.drafts)).toEqual([BRANCH]);
-  expect(saved.drafts[BRANCH]?.attributes).toEqual({});
+  // The longest words the form takes, in a script of three bytes a letter.
+  const long = { category: "cat_tv", product: "価".repeat(80), brand: "価".repeat(60), condition: "new" as const };
+  for (const branch of ["brn_old", "brn_2", "brn_3", BRANCH]) await keepProposal("tag-ben", branch, long);
+  const saved = JSON.parse(SecureStore.__items.get(DRAFTS) ?? "null") as { drafts: Record<string, object> };
+  expect(Object.keys(saved.drafts)).toEqual(["brn_2", "brn_3", BRANCH]);
   expect(draftKindsFor("brn_old")).toBeNull();
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   expect(new TextEncoder().encode(SecureStore.__items.get(DRAFTS) ?? "").length).toBeLessThanOrEqual(2000);
@@ -1198,17 +1089,16 @@ describe("a proposal left as typed (T52)", () => {
     await fillTv();
     await back();
     expect(sent("POST", PROPOSALS)).toEqual([]);
-    expect(savedCache()).not.toContain("50EX2");
+    expect(savedCache()).not.toContain("Écranor");
 
     await go(FOUND);
     expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV");
-    expect(screen.getByTestId("propose-model").props.value).toBe("");
-    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("");
+    await fireEvent.changeText(screen.getByTestId("propose-brand"), "Sonora");
     await back();
 
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
-    expect(screen.getByTestId("propose-attribute-ecran_pouces").props.value).toBe("50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     expect(screen.queryByTestId("propose-stopped")).toBeNull();
     await fireEvent.press(screen.getByTestId("propose-send"));
     expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
@@ -1218,7 +1108,7 @@ describe("a proposal left as typed (T52)", () => {
     await go(FORM);
     expect(screen.getByTestId("propose-product").props.value).toBe("");
     await go(FOUND);
-    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Sonora");
   });
 
   test("a try whose answer was lost is still said on return, and « Réessayer » sends the same one: one proposal (T10, T54)", async () => {
@@ -1381,7 +1271,7 @@ describe("a proposal left as typed (T52)", () => {
     await settle();
     expect(sent("POST", PROPOSALS)).toEqual([]);
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     expect(screen.queryByTestId("propose-stopped")).toBeNull();
     expect(screen.getByTestId("propose-photo-gallery")).toBeTruthy();
   });
@@ -1392,13 +1282,13 @@ describe("a proposal left as typed (T52)", () => {
     await fireEvent.changeText(screen.getByTestId("propose-product"), "Vieux mots");
     await back();
     await go(FOUND);
-    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.changeText(screen.getByTestId("propose-brand"), "Sonora");
     await fireEvent.press(screen.getByTestId("propose-keep"));
     await settle();
     expect(kept()).toEqual([]);
     await go(FORM);
     expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV");
-    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Sonora");
   });
 
   test("a try in doubt stays, and is said first, when another product's words are put in the draft; once sent, the draft is there (T54)", async () => {
@@ -1410,18 +1300,18 @@ describe("a proposal left as typed (T52)", () => {
     await settle();
     await back();
     await go(FOUND);
-    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.changeText(screen.getByTestId("propose-brand"), "Sonora");
     await fireEvent.press(screen.getByTestId("propose-keep"));
     await settle();
     await go(FORM);
     expect(screen.getByTestId("propose-stopped")).toBeTruthy();
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     await fireEvent.press(screen.getByTestId("propose-retry"));
     expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
     expect(world.proposals).toHaveLength(1);
     expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Sonora");
   });
 
   /** The shop's draft X, sent and on its way, its page left; then another product's words, Y, put in the draft instead. */
@@ -1437,20 +1327,20 @@ describe("a proposal left as typed (T52)", () => {
     await settle();
     await back();
     await go(FOUND);
-    await fireEvent.changeText(screen.getByTestId("propose-model"), "S50");
+    await fireEvent.changeText(screen.getByTestId("propose-brand"), "Sonora");
     await fireEvent.press(screen.getByTestId("propose-keep"));
     await settle();
   }
   const draftLeft = async () => {
     await go(FORM);
     expect(screen.queryByTestId("propose-stopped")).toBeNull();
-    expect(screen.getByTestId("propose-model").props.value).toBe("S50");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Sonora");
   };
 
   test("the draft it came from replaced while it's in doubt: sent again, it leaves the new one (T52, T54)", async () => {
     await draftReplaced(lostAfterDone);
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     await fireEvent.press(screen.getByTestId("propose-retry"));
     expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
     expect(world.proposals).toHaveLength(1);
@@ -1561,7 +1451,7 @@ describe("a proposal left as typed (T52)", () => {
     // As refused, then as corrected.
     await back();
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     await fireEvent.changeText(screen.getByTestId("propose-product"), "Téléviseur 50 pouces");
     await back();
     await go(FORM);
@@ -1578,7 +1468,7 @@ describe("a proposal left as typed (T52)", () => {
     await fillTv();
     await back();
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("50EX2");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     await back();
     await act(async () => {
       discardDraft(BRANCH);
@@ -1586,13 +1476,13 @@ describe("a proposal left as typed (T52)", () => {
     });
     await go(FORM);
     expect(screen.getByTestId("propose-product").props.value).toBe("");
-    expect(screen.getByTestId("propose-model").props.value).toBe("");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("");
     // What's typed now is this visit's alone, nothing of the one deleted.
     await fireEvent.changeText(screen.getByTestId("propose-product"), "Congélateur");
     await fireEvent.press(screen.getByTestId("propose-keep"));
     await settle();
     await go(FORM);
-    expect(screen.getByTestId("propose-model").props.value).toBe("");
+    expect(screen.getByTestId("propose-brand").props.value).toBe("");
     await fillTv();
     await back();
     await go(FORM);

@@ -1150,18 +1150,11 @@ const proposalForm = shop(
   <ProposalForm
     header={awaHeader}
     categories={labProposals.categories}
-    attributes={labProposals.schema}
     fields={labProposals.fields}
     onField={noop}
-    onAttribute={noop}
     errors={{}}
-    open={null}
+    open={false}
     onOpen={noop}
-    near={[poloS, poloM].map((card) => ({
-      ...cardOf(card),
-      differs: tp("proposals.differs", { what: card === poloS ? "taille S" : "taille M" }),
-    }))}
-    onNear={noop}
     photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
     onSend={noop}
     onKeep={noop}

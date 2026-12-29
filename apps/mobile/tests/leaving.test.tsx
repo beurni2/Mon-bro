@@ -513,14 +513,7 @@ const fields: ProposalFields = {
   category: null,
   product: "Ventilateur",
   brand: "",
-  model: "",
-  container: "",
-  size: "",
-  unit: null,
-  count: "",
   condition: "new",
-  consent: false,
-  attributes: {},
 };
 test("a shop's proposal isn't kept for a session that's over", async () => {
   sessionStarted("tag-awa");

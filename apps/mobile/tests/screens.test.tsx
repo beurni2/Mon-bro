@@ -1382,18 +1382,11 @@ describe("M07 and M11 (slice 6)", () => {
   const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
 
-  test("F12 names the category after its parent, each attribute's value, the close references and how each differs, the private photo and the consent", async () => {
+  test("F12 names the category after its parent, says what Mon Bro does with it, and who sees the photo", async () => {
     await show("M07-produit-propose");
     expect(screen.getByText("Vêtements · Polos")).toBeTruthy();
-    expect(screen.getByText("L")).toBeTruthy();
-    expect(screen.getByText("Coton")).toBeTruthy();
-    expect(screen.getByText(tp("proposals.differs", { what: "taille S" }))).toBeTruthy();
-    expect(screen.getByTestId("propose-near-choose-var_polo_s").props.accessibilityHint).toBe(
-      tp("proposals.chooseOn", { title: "Polo en coton, Taille S · coton" }),
-    );
-    expect(screen.getByText(tp("attach.evidenceTitle"))).toBeTruthy();
+    expect(screen.getByText(tp("proposals.then"))).toBeTruthy();
     expect(screen.getByText(tp("attach.evidenceNone"))).toBeTruthy();
-    expect(screen.getByTestId("propose-consent").props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByTestId("propose-condition-new").props.accessibilityState).toMatchObject({ checked: true });
   });
 
@@ -1452,7 +1445,7 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("proposal-withdraw-keep").props.accessibilityState).toMatchObject({ disabled: false });
   });
 
-  test("F14 says when the catalog team asked, with its clock, in full to a screen reader; F12 and F14 draw the private photo's box with its button", async () => {
+  test("F14 says when the catalog team asked, with its clock, in full to a screen reader; F14 draws the private photo's box with its button, F12 the camera first and no empty box", async () => {
     await show("M07-informations-demandees");
     const at = within(screen.getByTestId("proposal-request")).getByText("2 décembre à 10 h");
     expect(at.props.testID).toBe("proposal-request-at");
@@ -1462,11 +1455,10 @@ describe("M07 and M11 (slice 6)", () => {
     ).toBeTruthy();
     expect(screen.getByTestId("proposal-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceJoin"));
     await show("M07-produit-propose");
-    expect(
-      within(screen.getByTestId("propose-photo")).getByLabelText(tp("proposals.pending.photoSpoken")),
-    ).toBeTruthy();
-    expect(screen.getByTestId("propose-photo-gallery").props.accessibilityLabel).toBe(tp("attach.evidenceAdd"));
-    expect(screen.getByTestId("propose-photo-camera")).toBeTruthy();
+    const photo = within(screen.getByTestId("propose-photo"));
+    expect(photo.queryByLabelText(tp("proposals.pending.photoSpoken"))).toBeNull();
+    expect(photo.getAllByRole("button")[0]?.props.testID).toBe("propose-photo-camera");
+    expect(photo.getByRole("button", { name: tp("attach.evidenceAdd") }).props.testID).toBe("propose-photo-gallery");
   });
 
   test("a proposal's product stands beside its catalog photo's place, with « Pas de photo » in it and nothing more (F15, F24 to F27)", async () => {
