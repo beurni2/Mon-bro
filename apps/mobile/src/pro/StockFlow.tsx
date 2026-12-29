@@ -438,6 +438,10 @@ function applyMovement(client: QueryClient, branchId: string, movement: OwnMovem
   );
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId, condition), exact: true });
+  // A count can take a product out of what buyers see, or put it back (ADR-090): Mes produits, its page, its price and
+  // Accueil's counts say so once read again.
+  for (const what of ["products", "product", "prices", "dashboard"])
+    void client.invalidateQueries({ queryKey: keys.branch(branchId, what) });
 }
 
 type Refusal = {

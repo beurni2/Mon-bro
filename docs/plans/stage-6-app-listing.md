@@ -27,6 +27,7 @@ Counted in the code, for one product with its price and its quantity: Mes produi
 | Stock moves through the ledger (T22) | The quantity is a count, at the version read, sent only when it's another number than the one shown. At none, no price goes with it: « Un produit épuisé n’est pas montré avec son prix. »; Mes produits keeps the last price beside « Stock épuisé » while its 24 hours run |
 | One command a write (T54) | One key for the page's button until the server has answered; a lost answer keeps the page as typed and the same key |
 | Changed meanwhile (T54) | The page stands on the read it opened with; a refused version reads it again, says « Ce produit a changé entre-temps. », keeps what was typed, and gives what the price or the stock has become under its field |
+| A count takes a product out, or puts it back (ADR-090) | Counted at none in Stock, a product reads « Stock épuisé » in Mes produits, in Prix and on Accueil at the next look: a recorded movement has all of them read again |
 | Prices kept on the phone (T14, T20) | Mes produits' copy now holds the shop's own prices: it ages as the other price copies do, and goes when the right to give prices is lost |
 
 ## When there's no price field

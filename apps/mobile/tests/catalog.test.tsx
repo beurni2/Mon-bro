@@ -248,6 +248,28 @@ test("a product sold new and used is there twice, each counted in its own condit
   expect(listed()).toEqual([`${TV.label}. ${freeLine("D’occasion", 5)}`, notCounted(TV.label, "Neuf")]);
 });
 
+test("a count has the product, its price and Accueil's counts read again: it can take a product out of what buyers see (T4; ADR-090)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  tvBothWays();
+  registered(BRANCH, TV_ENTRY);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  const others = ["product", "prices", "dashboard"].map((what) => keys.branch(BRANCH, what));
+  for (const key of others) queryClient.setQueryData(key, { data: {}, at: SERVER_TIME });
+  const again = () => others.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+  const reads = () => sent("GET", `/v1/branches/${BRANCH}/products`).length;
+  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
+  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "0");
+  expect(again()).toEqual([false, false, false]);
+  const before = reads();
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(again()).toEqual([true, true, true]);
+  expect(reads()).toBeGreaterThan(before);
+});
+
 test("a product counted past the first hundred lines isn't said to be uncounted: every page of the stock is read", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   for (let n = 1; n <= 100; n += 1) {
