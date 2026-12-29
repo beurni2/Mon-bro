@@ -1,10 +1,11 @@
-// The products' photos on Studio's server (src/photos.ts; cat §4.1, §4.2; ADR-046, ADR-082; T9, T14, T15, T71): each
+// The products' photos on Studio's server (src/photos.ts; cat §4.1, §4.2; ADR-046, ADR-082, ADR-084; T9, T14, T15, T71): each
 // field of an image picked and checked against its state; a URL kept only under the project's storage origin and the
 // path the contract gives it; the approved photos a product may take; the upload's file hints; and the approval the
 // operator's words make.
 import { describe, expect, it } from "vitest";
 
 import {
+  altsOf,
   ALT_MAX,
   approvalBody,
   APPROVED_QUERY,
@@ -12,9 +13,12 @@ import {
   CONTENT_TYPES,
   matchingChoices,
   photoIdOf,
+  photoIdsOf,
+  PHOTOS_MAX,
   photoWordsOf,
   pickPhoto,
   pickPhotoPage,
+  placedOf,
   shownPhoto,
   SOURCE_MAX,
   type Photo,
@@ -345,6 +349,53 @@ describe("a photo's id", () => {
   it("is taken only as the contract writes one", () => {
     expect(photoIdOf("img_telesahel_43ts")).toBe("img_telesahel_43ts");
     for (const value of ["../x", "", "x".repeat(65), ["img_a"], undefined]) expect(photoIdOf(value)).toBeNull();
+  });
+});
+
+describe("a product's photos as the browser names them (ADR-084)", () => {
+  const five = ["img_a", "img_b", "img_c", "img_d", "img_e"];
+  const said = { kind: "exact", rights: "owned", source: "", alt: "Vu de face" };
+
+  it("takes five at most, each once, in the order they're given", () => {
+    expect(five).toHaveLength(PHOTOS_MAX);
+    expect(photoIdsOf(five)).toEqual(five);
+    expect(photoIdsOf([])).toEqual([]);
+    for (const refused of [[...five, "img_f"], ["img_a", "img_a"], ["img_a", 4], ["img a"], "img_a", null]) {
+      expect(photoIdsOf(refused)).toBeNull();
+      expect(
+        placedOf(Array.isArray(refused) ? refused.map((id: unknown) => ({ id, words: null })) : refused),
+      ).toBeNull();
+    }
+  });
+
+  it("keeps what's said of each new one, and nothing of those already approved", () => {
+    expect(
+      placedOf([
+        { id: "img_a", words: null, more: "x" },
+        { id: "img_b", words: { ...said, more: "x" } },
+      ]),
+    ).toEqual([
+      { id: "img_a", words: null },
+      { id: "img_b", words: said },
+    ]);
+    expect(placedOf([null])).toBeNull();
+  });
+});
+
+describe("each photo's description until another is typed (cat §4.2)", () => {
+  const nth = (at: number) =>
+    at === 0 ? "Essai P61 · 61\u00a0pouces" : `Essai P61 · 61\u00a0pouces, photo ${String(at + 1)}`;
+
+  it("is the product's name, numbered by its place past the first; the one given stays", () => {
+    expect(altsOf([null, "Vu de côté", null], nth)).toEqual([nth(0), "Vu de côté", nth(2)]);
+    expect(altsOf([null, null], () => "")).toEqual(["", ""]);
+  });
+
+  it("is never one another photo has, whatever its place, nor as the service keeps it, with plain spaces", () => {
+    // The third put first, two are added.
+    const kept = ["Essai P61 · 61 pouces, photo 3", "Essai P61 · 61 pouces"];
+    expect(altsOf([...kept, null, null], nth)).toEqual([...kept, nth(3), nth(4)]);
+    expect(altsOf([null, "Essai P61 · 61 pouces"], nth)).toEqual([nth(1), "Essai P61 · 61 pouces"]);
   });
 });
 

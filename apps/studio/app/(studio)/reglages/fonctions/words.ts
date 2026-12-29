@@ -2,7 +2,7 @@
 // (./historique/page.tsx): a feature's name, a switch's state, a scope with its kind, and a
 // switch's subject ("Le Prix du Jour · Ouagadougou").
 import type { LocalityListBody } from "../../../../src/api.ts";
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/switch-strings.ts";
 import { isAi, isWidest, type FeatureKey, type FeatureScope } from "../../../../src/switches.ts";
 
 export const featureName = (key: FeatureKey) => t(`switches.feature.${key}`);

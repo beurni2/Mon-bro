@@ -33,6 +33,8 @@ export const CONTENT_TYPES: readonly ContentType[] = ["image/jpeg", "image/png",
 /** The contract's limits on what an approval records. */
 export const SOURCE_MAX = 200;
 export const ALT_MAX = 160;
+/** The most photos a product shows (ADR-084). */
+export const PHOTOS_MAX = 5;
 /** The least a photo's short side may be, in pixels: the worker refuses a smaller one (`dimensions`). */
 export const MIN_SIDE = 320;
 /** The public derivatives' sides (cat §4.2). */
@@ -322,6 +324,36 @@ export function photoWordsOf(value: unknown): PhotoWords {
   };
 }
 
+/** A photo a product is to show: its id, and what the operator says of one they send; null for one approved already. */
+export interface PlacedPhoto {
+  readonly id: string;
+  readonly words: PhotoWords | null;
+}
+
+/** Whether two lists hold the same photos in the same order. */
+export const sameOrder = (one: readonly string[], other: readonly string[]): boolean =>
+  one.length === other.length && one.every((id, at) => id === other[at]);
+
+/** A product's photos' ids as the browser sent them, each once and five at most, or null for anything the page wouldn't
+ * send. */
+export function photoIdsOf(value: unknown): readonly string[] | null {
+  if (!Array.isArray(value) || value.length > PHOTOS_MAX) return null;
+  const ids: readonly unknown[] = value;
+  return ids.every(isId) && new Set(ids).size === ids.length ? ids : null;
+}
+
+/** The photos a product is to show, as the browser sent them, checked the same way. */
+export function placedOf(value: unknown): readonly PlacedPhoto[] | null {
+  if (!Array.isArray(value)) return null;
+  const sent = value.map((one: unknown) => (isRecord(one) ? one : {}));
+  const ids = photoIdsOf(sent.map((one) => one["id"]));
+  if (ids === null) return null;
+  return ids.map((id, at) => {
+    const words = sent[at]?.["words"];
+    return { id, words: words === null ? null : photoWordsOf(words) };
+  });
+}
+
 export interface ApprovalBody {
   readonly outcome: "approve";
   readonly shows: { readonly kind: "exact"; readonly variant_id: string } | { readonly kind: "representative" };
@@ -333,6 +365,22 @@ export interface ApprovalBody {
 
 /** One line of text, its spaces and line breaks as single spaces. */
 const oneLine = (text: string): string => text.replace(/\s+/gu, " ").trim();
+
+/** Each photo's description, in the list's order: the one given, or else the words of the first place from its own whose
+ * words no other photo has, as the service keeps them, on one line. */
+export function altsOf(given: readonly (string | null)[], nth: (at: number) => string): readonly string[] {
+  const taken = new Set(given.flatMap((words) => (words === null ? [] : [oneLine(words)])));
+  const free = (at: number): string => {
+    const words = nth(at);
+    return words !== "" && taken.has(oneLine(words)) ? free(at + 1) : words;
+  };
+  return given.map((words, at) => {
+    if (words !== null) return words;
+    const made = free(at);
+    taken.add(oneLine(made));
+    return made;
+  });
+}
 
 /** Whose photo it is when Mon Bro made it. */
 const OURS = "Mon Bro";

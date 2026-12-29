@@ -159,7 +159,7 @@ test("from the approval, a product is added from the proposal's words and attrib
   });
   const back = page.getByRole("region", { name: "Proposition d’une boutique" });
   await expect(back).toContainText(
-    /Pour la proposition cpr_telesahel_43ts\s: publiez ce produit exact, et son produit général d’abord s’il est encore un brouillon, puis revenez à la proposition pour l’approuver avec lui\./u,
+    /Publiez ce produit exact, et son produit général d’abord s’il est encore un brouillon, puis revenez à la proposition pour l’approuver avec lui\./u,
   );
   const toProposal = back.getByRole("link", { name: "Revenir à la proposition" });
   await expect(toProposal).toHaveAttribute("href", `${PROPOSAL}?approuver=${TELESAHEL}`);
@@ -251,7 +251,7 @@ test("the variant prepared stays when the proposal changed meanwhile: chosen, it
     decideCatalogSubmission: "example=web-entry-refused",
   });
   await form(page).getByRole("button", { name: "Confirmer et approuver" }).click();
-  await expect(form(page).locator("p[role='status']")).toContainText(`Le produit ${TELESAHEL} ne peut pas être choisi`);
+  await expect(form(page).locator("p[role='status']")).toContainText("Le produit préparé ne peut pas être choisi");
   await expect(form(page).getByRole("link", { name: "Ouvrir l’éditeur" })).toHaveAttribute("href", EDITOR);
 });
 
@@ -263,9 +263,7 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
   const why = form(page).locator("p[role='status']");
   await signIn(context, { getStudioCatalogEntry: "example=web-entries-for-proposal" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(why).toHaveText(
-    "Le produit exact var_telesahel_43ts n’est pas encore publié. Publiez-le, puis revenez ici.",
-  );
+  await expect(why).toHaveText("Le produit préparé n’est pas encore publié. Publiez-le, puis revenez ici.");
   // Its own page, the proposal kept: never a second variant started from the proposal.
   await expect(form(page).getByRole("link")).toHaveText(["Ouvrir le produit exact"]);
   await expect(form(page).getByRole("link")).toHaveAttribute(
@@ -279,19 +277,19 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
 
   // A family is no variant to approve with.
   await page.goto(`${PROPOSAL}?approuver=prd_smart_tv_43`);
-  await expect(why).toContainText("Le produit prd_smart_tv_43 ne peut pas être choisi");
+  await expect(why).toContainText("Le produit préparé ne peut pas être choisi");
   await expect(form(page).getByRole("link", { name: "Ouvrir l’éditeur" })).toHaveAttribute("href", EDITOR);
 
   // A variant of another category isn't offered as the one prepared for this proposal.
   await page.goto(`${PROPOSAL}?approuver=var_ventilateur_16`);
   await expect(why).toHaveText(
-    "Le produit exact var_ventilateur_16 n’est pas dans la catégorie de la proposition. Choisissez-en un autre.",
+    "Le produit préparé n’est pas dans la catégorie de la proposition. Choisissez-en un autre.",
   );
   await expect(form(page).getByRole("radio")).toHaveCount(0);
 
   await choose(context, { getStudioCatalogEntry: "code=502" });
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
-  await expect(why).toHaveText("Le produit exact var_telesahel_43ts n’a pas pu être lu. Cherchez-le ci-dessous.");
+  await expect(why).toHaveText("Le produit préparé n’a pas pu être lu. Cherchez-le ci-dessous.");
 
   // A role the API refuses for the entry is refused, as everywhere in Studio.
   await choose(context, { getStudioCatalogEntry: "code=403" });
@@ -305,7 +303,11 @@ test("a variant not published yet, one that can't be chosen or read, and a propo
   await page.goto(`${PROPOSAL}?approuver=var_telesahel_32ts`);
   await expect(title(page)).toHaveText("Proposition de produit");
   await expect(page.getByRole("status").filter({ hasText: "préparé pour elle" })).toHaveText(
-    /^Cette proposition n’attend pas de décision\s: le produit exact var_telesahel_32ts, préparé pour elle, reste dans le catalogue\.$/u,
+    /^Cette proposition n’attend pas de décision\s: le produit préparé pour elle reste dans le catalogue\.$/u,
+  );
+  await expect(page.locator("main").getByRole("link", { name: "Ouvrir le produit exact" })).toHaveAttribute(
+    "href",
+    "/catalogue/produits/var_telesahel_32ts",
   );
   await page.goto(`${PROPOSAL}?approuver=${TELESAHEL}`);
   await expect(title(page)).toHaveText("Proposition de produit");

@@ -49,6 +49,11 @@ const screen = {
 } as const;
 const wifi = { type: "boolean", key: "wifi", label: "Wi-Fi", value: true, display: "Oui", on_card: true } as const;
 
+/** The photos a version shows, the first its main one. */
+const pictured = (...ids: readonly [string, ...string[]]) => ({
+  image: { id: ids[0], kind: "exact" as const },
+  images: ids.map((id) => ({ id, kind: "exact" as const })),
+});
 const version = (fields: Partial<EntryVersion> = {}): EntryVersion => ({
   number: 2,
   title: "Télésahel 43TS · 43 pouces",
@@ -234,31 +239,36 @@ describe("a version in words", () => {
       attributes: [screen, wifi],
       conditions: ["new", "used"],
       aliases: ["télé 43", "télévision 43"],
-      image: { id: "img_a", kind: "exact" },
+      ...pictured("img_a"),
       gtin: "61234567",
     });
     expect(changesOf(before, after)).toEqual([
       "Titre corrigé · Télésahel 43TS · 43 pouces (corrigé)",
       "Autres noms ajoutés · télévision 43",
-      "Photo changée",
+      "Photos changées",
       "Code-barres vérifié · 61234567",
       "Caractéristiques ajoutées · Wi-Fi\u00A0: Oui",
       "États ajoutés · Occasion",
     ]);
-    // A photo withdrawn since the draft named it is said so (cat §4.3); and `dev`'s placeholder is no photo (FQ56).
-    expect(changesOf(before, after, true)).toContain("Photo changée, retirée depuis");
-    expect(changesOf(after, without({ ...after, placeholder: true }, "image"))).toEqual([
+    // Photos withdrawn since the draft named them are said so (cat §4.3); and `dev`'s placeholder is no photo (FQ56).
+    expect(changesOf(before, without(after, "images"))).toContain("Photos changées, retirées depuis");
+    expect(changesOf(after, without({ ...after, placeholder: true }, "image", "images"))).toEqual([
       "Photo provisoire, sur ce site d’essai",
     ]);
     expect(changesOf(after, { ...after, aliases: ["télé 43"] })).toEqual(["Autres noms retirés · télévision 43"]);
     expect(changesOf(before, { ...before, number: 2, ready_for_review: true })).toEqual([]);
   });
 
-  it("tells a draft whose photo is all that changes, published as the photo is put on the product (ADR-082)", () => {
+  it("tells a draft whose photos are all that changes, published as they're put on the product (ADR-082, ADR-084)", () => {
     const published = version({ number: 1, placeholder: true });
-    const withPhoto = version({ number: 2, image: { id: "img_a", kind: "exact" }, ready_for_review: false });
+    const withPhoto = version({ number: 2, ...pictured("img_a"), ready_for_review: false });
     expect(photoAlone(published, withPhoto)).toBe(true);
-    expect(photoAlone(version({ image: { id: "img_old", kind: "exact" } }), withPhoto)).toBe(true);
+    expect(photoAlone(version(pictured("img_old")), withPhoto)).toBe(true);
+    // Another beside it, or another first.
+    const two = version(pictured("img_a", "img_b"));
+    expect(photoAlone(withPhoto, two)).toBe(true);
+    expect(changesOf(two, version(pictured("img_b", "img_a")))).toEqual(["Photos changées"]);
+    expect(changesOf(two, version(pictured("img_a", "img_b")))).toEqual([]);
     // Anything else in the draft is the operator's to publish.
     expect(photoAlone(published, { ...withPhoto, title: "Télésahel 43TS" })).toBe(false);
     expect(photoAlone(published, { ...withPhoto, aliases: ["télé 43"] })).toBe(false);

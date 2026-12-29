@@ -1,7 +1,8 @@
 // Studio's copy, from strings/ (ADR-028): every piece of text Studio shows comes through t(), so the copy lint reads
 // it, and components hold no copy of their own (eslint's monbro/no-inline-copy). Keys are typed from the file, so a
 // missing key fails typecheck. strings/studio.json holds what the browser needs, and every page downloads it whole: a
-// sentence that Studio's server alone writes goes in strings/studio.pages.json, read by ./page-strings.ts.
+// sentence that Studio's server alone writes goes in strings/studio.pages.json, read by ./page-strings.ts, and a large
+// section one area alone shows may have its own file (./switch-strings.ts).
 import { fill } from "@monbro/domain/text";
 
 import strings from "../strings/studio.json";

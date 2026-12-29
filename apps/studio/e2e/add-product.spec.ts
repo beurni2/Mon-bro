@@ -85,6 +85,10 @@ async function pictured(page: Page): Promise<void> {
   await select(page, "Pourquoi Mon Bro peut la montrer").selectOption({ label: "Mon Bro l’a prise" });
 }
 
+/** The photos chosen, in order. */
+const photos = (page: Page) =>
+  page.getByRole("list", { name: "Photos du produit, dans l’ordre" }).getByRole("listitem");
+
 /** The press went all the way: the product's page, which says how it ended. */
 async function onItsPage(page: Page, path: string, words: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`^${BASE}${path}(?:\\?|$)`, "u"), { timeout: 20_000 });
@@ -141,7 +145,7 @@ test("S02 / Ajouter un produit: from the category to the photo on one page, then
   await more(page).click();
   await select(page, "Wi-Fi").selectOption("true");
   await pictured(page);
-  await expect(text(page, "Description")).toHaveValue(/^Télésahel 43TS/u);
+  await expect(text(page, "Description · photo 1")).toHaveValue(/^Télésahel 43TS/u);
   await accessible(page);
   await shoot(page, "S02-nouveau-produit-rempli");
 
@@ -253,6 +257,51 @@ test("a general product is created with its first product, says what the categor
   });
 });
 
+test("several photos at once: all go on the product in their order, and its new general product shows the main one (ADR-084; T71)", async ({
+  page,
+  context,
+}) => {
+  const requested = await pictures(page);
+  await open(page, context, IN_TV);
+  await select(page, "Produit général").selectOption({ label: "Un autre, à créer…" });
+  await named(page, "32TS");
+  await text(page, "Écran").fill("32");
+  await text(page, "Nom du nouveau produit général").fill("Téléviseur 32 pouces");
+  await picker(page).setInputFiles([
+    await plainPhoto(page, { name: "a.jpg" }),
+    await plainPhoto(page, { name: "b.jpg" }),
+  ]);
+  await expect(photos(page)).toHaveCount(2);
+  await expect(photos(page).first()).toContainText("Photo principale");
+  await page.getByRole("radio", { name: "Exactement ce produit", exact: true }).check();
+  await select(page, "Pourquoi Mon Bro peut les montrer").selectOption({ label: "Mon Bro les a prises" });
+  await expect(text(page, "Description · photo 2")).toHaveValue(/, photo 2$/u);
+  await accessible(page);
+  await shoot(page, "S02-nouveau-produit-photos");
+  await mock(context, {
+    ...ADDED,
+    createStudioCatalogUpload: "example=web-photo-ticket-three",
+    getStudioCatalogImage: "example=web-photos-sent-checked",
+    createCatalogVariant: "code=201",
+    getStudioCatalogEntry: "example=web-entry-added-both",
+    saveCatalogVersion: "example=web-added-both-saved",
+    previewCatalogPublish: "example=web-preview-with-general",
+  });
+  await resetSeen();
+  await publish(page).click();
+  await onItsPage(page, "/catalogue/produits/var_telesahel_32ts", "Produit publié");
+  // Three files: the two, and the main one again for the general product.
+  expect(requested.filter((one) => one.method === "PUT")).toHaveLength(3);
+  const saved = async (id: string) => (await sent(`/v1/studio/catalog-entries/${id}/draft`, "PUT")).map((r) => r.body);
+  expect(await saved("prd_smart_tv_32")).toEqual([{ image_ids: ["img_web_copy"] }]);
+  expect(await saved("var_telesahel_32ts")).toEqual([{ image_ids: ["img_web_new", "img_web_second"] }]);
+  const decided = async (id: string) => (await sent(`/v1/studio/catalog-images/${id}/decisions`))[0]?.body;
+  expect(await decided("img_web_copy")).toMatchObject({ shows: { kind: "representative" } });
+  for (const id of ["img_web_new", "img_web_second"]) {
+    expect(await decided(id)).toMatchObject({ shows: { kind: "exact", variant_id: "var_telesahel_32ts" } });
+  }
+});
+
 test("what the form lacks is said at each field and nothing is sent; without a brand it takes its general product's name; without a photo it can be kept", async ({
   page,
   context,
@@ -305,13 +354,13 @@ test("what the form lacks is said at each field and nothing is sent; without a b
 
   // A draft waits for its photo: a file that can't be used is left out.
   await picker(page).setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") });
-  await expect(picker(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(photos(page)).toContainText("Ce type de fichier n’est pas accepté");
   await mock(context, { ...LISTED, getStudioCatalogEntry: "example=web-entry-telesahel-32" });
   await keep(page).click();
   await onItsPage(page, "/catalogue/produits/var_telesahel_32ts", "Produit gardé en brouillon");
   const said = page.getByRole("status", { name: "Produit gardé en brouillon" });
   await expect(said).toContainText("Il reste à lui donner une photo");
-  await expect(said.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute(
+  await expect(said.getByRole("link", { name: "Ajouter des photos" })).toHaveAttribute(
     "href",
     "/catalogue/produits/var_telesahel_32ts/photo",
   );
@@ -455,11 +504,13 @@ test("a field the service refuses is marked, its category gone is said, and the 
   await mock(context, { ...ADDED, getStudioCatalogImage: "example=web-photo-sent-refused" });
   await resetSeen();
   await publish(page).click();
-  await expect(picker(page)).toHaveAttribute("aria-invalid", "true");
-  await expect(form(page)).toContainText("320");
+  await expect(photos(page)).toContainText("Cette photo est trop petite");
+  const off = button(page, "Enlever · photo 1");
+  await expect(off).toBeFocused();
   // Nothing was made for a photo the service refuses.
   expect(await sent(VARIANTS)).toHaveLength(0);
 
+  await off.click();
   await pictured(page);
   await mock(context, {
     ...ADDED,
@@ -538,7 +589,7 @@ test("a general product still in draft is published with its first product, and 
   await expect(form(page)).not.toContainText("Son produit général");
   await select(page, "Produit général").selectOption("prd_smart_tv_32");
   await expect(form(page)).toContainText(
-    /Son produit général «\sSmart TV 32 pouces\s» est publié avec lui, et montre la même photo\./u,
+    /Son produit général «\sSmart TV 32 pouces\s» est publié avec lui, et montre sa photo principale\./u,
   );
   await named(page, "32TS");
   await pictured(page);

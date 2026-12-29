@@ -644,7 +644,7 @@ test.describe("before the page's scripts run", () => {
       to: "/session-revocations",
     },
     {
-      path: "/catalogue/produits/var_telesahel_43ts/photo/retirer",
+      path: "/catalogue/produits/var_telesahel_43ts/photo/retirer?photo=img_telesahel_43ts",
       fill: async (page: Page) => {
         await page.getByRole("textbox", { name: "Motif" }).fill("Droits retirés.");
         await page.getByRole("checkbox", { name: "Je confirme le retrait de cette photo." }).check();

@@ -15,7 +15,7 @@ import {
   type InvalidFields,
   type SchemaAttribute,
 } from "./entry-form.ts";
-import { photoWordsOf, type PhotoWords } from "./photos.ts";
+import { placedOf, type PlacedPhoto } from "./photos.ts";
 import { idOf } from "./reading.ts";
 
 /** A general product already in the catalog, as the page offers it. */
@@ -186,9 +186,11 @@ export interface NewProduct {
   readonly category: string;
   readonly family: FamilyAsked;
   readonly values: FormValues;
-  /** Its photo, once its file has arrived: `copy` is the same file sent again for its general product, new or still
-   * without a photo, which only takes one of a product like it (cat §4.1), when this one shows this very product. */
-  readonly photo: { readonly id: string; readonly copy: string | null; readonly words: PhotoWords } | null;
+  /** Its photos, once their files have arrived, the first its main one. */
+  readonly photos: readonly PlacedPhoto[];
+  /** The main one's file sent again for its general product, new or still without a photo, which only takes one of a
+   * product like it (cat §4.1), when it shows this very product. */
+  readonly copy: string | null;
   /** Published once made, or kept as a draft. */
   readonly publish: boolean;
 }
@@ -241,15 +243,9 @@ export function newProductOf(value: unknown): NewProduct | null {
   const category = entryIdOf(value["category"]);
   const family = familyFrom(value["family"]);
   if (category === null || family === null) return null;
-  const sent = value["photo"];
-  let photo: NewProduct["photo"] = null;
-  if (sent !== null) {
-    const id = isRecord(sent) ? idOf(sent["id"]) : null;
-    if (!isRecord(sent) || id === null) return null;
-    const words = photoWordsOf(sent["words"]);
-    const copy = idOf(sent["copy"]);
-    if ("title" in family && words.kind === "exact" && (copy === null || copy === id)) return null;
-    photo = { id, copy, words };
-  }
-  return { category, family, values: valuesFrom(value["values"]), photo, publish: value["publish"] === true };
+  const [photos, copy] = [placedOf(value["photos"]), idOf(value["copy"])];
+  if (photos === null) return null;
+  const twice = "title" in family && photos[0]?.words?.kind === "exact";
+  if ((twice && copy === null) || photos.some(({ id }) => id === copy)) return null;
+  return { category, family, values: valuesFrom(value["values"]), photos, copy, publish: value["publish"] === true };
 }

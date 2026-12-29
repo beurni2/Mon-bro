@@ -2,7 +2,7 @@
 // narrowest, then its state, since when, and the change it offers. A feature with no switch anywhere has
 // its line too: it's closed everywhere. The AI workflows have the same table without "Où": each is
 // switched for Mon Bro as a whole.
-import { t } from "../../../../src/strings.ts";
+import { t } from "../../../../src/switch-strings.ts";
 import { pickValue, type FeatureKey, type Pick } from "../../../../src/switches.ts";
 import { featureName } from "./words.ts";
 

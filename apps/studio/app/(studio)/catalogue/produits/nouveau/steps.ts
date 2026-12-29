@@ -1,10 +1,11 @@
 // A product added, on Studio's server (ADR-083; cat §2.1, §2.2, §3.2, §4.1; FQ53; T54, T64, T71): what the page
-// (./add-product.tsx) asks once its photo's file has arrived. One press does all of it, in order:
-// 1. the file is waited for, so nothing is made for a photo the service refuses;
+// (./add-product.tsx) asks once its photos' files have arrived. One press does all of it, in order:
+// 1. the files are waited for, so nothing is made for a photo the service refuses;
 // 2. a new general product is created, then the product in it, both drafts, from the category's published
 //    attributes and the general product as Studio reads them itself;
-// 3. each takes its photo on its draft (../[id]/photo/steps.ts `place`, which reads what's already done and never does
-//    it twice), a general product chosen while still a draft too;
+// 3. each takes its photos on its draft (../[id]/photo/steps.ts `place`, which reads what's already done and never does
+//    it twice), a general product chosen while still a draft too: the product all of them, its general product the main
+//    one;
 // 4. each is published, the general product first, once the product's other checks pass: a product the catalog already
 //    holds under another name never makes its general product public, which can't be undone (T64).
 // Each creation goes under one key of the page's, and the page holds its fields while a send is in doubt: so after a
@@ -20,7 +21,7 @@ import {
 } from "../../../../../src/api.ts";
 import { commandOf, digestOf } from "../../../../../src/command.ts";
 import { storageOrigin } from "../../../../../src/config.ts";
-import { entryIdOf, latest, titleOf } from "../../../../../src/entries.ts";
+import { entryIdOf, imagesOf, latest, titleOf } from "../../../../../src/entries.ts";
 import {
   EMPTY,
   familyCreateBody,
@@ -30,8 +31,7 @@ import {
   type InvalidFields,
 } from "../../../../../src/entry-form.ts";
 import type { NewProduct } from "../../../../../src/new-product.ts";
-import { pickPhoto, type Refusal } from "../../../../../src/photos.ts";
-import { idOf } from "../../../../../src/reading.ts";
+import { photoIdsOf, pickPhoto, type Refusal } from "../../../../../src/photos.ts";
 import type { StudioOperation, StudioRole } from "../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import type { Auth } from "../../../signed-step.ts";
@@ -45,13 +45,13 @@ export interface AddState {
   /** The general product created with it, and the product. */
   readonly family?: string;
   readonly product?: string;
-  /** The general product chosen, when it's still a draft: it's published with the product, and shows its photo unless
-   * it has one. */
-  readonly drafted?: { readonly id: string; readonly title: string; readonly photo: string | null } | undefined;
+  /** The general product chosen, when it's still a draft: it's published with the product, and shows its main photo
+   * unless it has its own. */
+  readonly drafted?: { readonly id: string; readonly title: string; readonly photos: readonly string[] } | undefined;
   /** What the general product, new or a draft, said when the product was made in it (`saidBy`). */
   readonly said?: string | undefined;
-  readonly familyPhoto?: PlaceState;
-  readonly photo?: PlaceState;
+  readonly familyPhotos?: PlaceState;
+  readonly photos?: PlaceState;
 }
 
 /** How it ended. Each but the session's end carries the state to keep. */
@@ -60,13 +60,13 @@ export type AddOutcome =
       /** It's in the catalog, published or not: its page says what's left. */
       (
         | { readonly kind: "made"; readonly id: string }
-        /** The file is still being checked, or the photo's public sizes made. */
+        /** A file is still being checked, or a photo's public sizes made. */
         | { readonly kind: "waiting" }
         /** Fields refused: nothing was made of what they describe. */
         | { readonly kind: "fields"; readonly fields: InvalidFields }
-        /** The service refused the photo's file, or no longer has it. */
-        | { readonly kind: "file"; readonly refusal: Refusal }
-        | { readonly kind: "lost" }
+        /** The service refused a photo's file, or no longer has it. */
+        | { readonly kind: "file"; readonly photo: string; readonly refusal: Refusal }
+        | { readonly kind: "lost"; readonly photo: string }
         /** The category or the general product takes no product any more. */
         | { readonly kind: "gone" }
         /** The general product isn't as the page showed it, a draft changed or published since: nothing was made. */
@@ -103,10 +103,10 @@ export function addStateOf(value: unknown): AddState | null {
     ...(own === null ? {} : { product: own }),
     ...(drafted === null || chosen === null || typeof drafted["title"] !== "string"
       ? {}
-      : { drafted: { id: chosen, title: drafted["title"].slice(0, 80), photo: idOf(drafted["photo"]) } }),
+      : { drafted: { id: chosen, title: drafted["title"].slice(0, 80), photos: photoIdsOf(drafted["photos"]) ?? [] } }),
     ...(typeof value["said"] === "string" ? { said: value["said"].slice(0, 60) } : {}),
-    familyPhoto: placeStateOf(value["familyPhoto"]),
-    photo: placeStateOf(value["photo"]),
+    familyPhotos: placeStateOf(value["familyPhotos"]),
+    photos: placeStateOf(value["photos"]),
   };
 }
 
@@ -129,13 +129,13 @@ async function failed(operation: StudioOperation, result: Failed, state: AddStat
   }
 }
 
-/** Why the photo's file can't be used, or isn't yet; null once it can. */
+/** Why a photo's file can't be used, or isn't yet; null once it can. */
 async function fileStop(id: string, state: AddState, { token, mock }: Auth): Promise<AddOutcome | null> {
   const path = `/v1/studio/catalog-images/${encodeURIComponent(id)}`;
   const result = await call<CatalogImageBody>("getStudioCatalogImage", { method: "get", path, token, mock });
   if (!result.ok) {
     const stop = await failed("getStudioCatalogImage", result, state);
-    return stop.kind === "gone" ? { kind: "lost", state } : stop;
+    return stop.kind === "gone" ? { kind: "lost", state, photo: id } : stop;
   }
   const photo = pickPhoto(result.data, storageOrigin());
   if (photo?.id !== id) return { kind: "unread", state };
@@ -144,20 +144,26 @@ async function fileStop(id: string, state: AddState, { token, mock }: Auth): Pro
     case "checking":
       return { kind: "waiting", state };
     case "refused":
-      return { kind: "file", state, refusal: photo.refusal ?? "unreadable" };
+      return { kind: "file", state, photo: id, refusal: photo.refusal ?? "unreadable" };
     case "to_review":
     case "approved":
       return null;
     case "rejected":
     case "revoked":
-      return { kind: "lost", state };
+      return { kind: "lost", state, photo: id };
   }
 }
 
 const titled = ({ title, ...rest }: InvalidFields): InvalidFields =>
   title === undefined ? rest : { ...rest, family_name: title };
 
-/** What a general product says of all its products, whatever its photo: published, it's fixed (T64). */
+/** The photos an entry's latest version shows. */
+const photosOf = (entry: CatalogEntryBody): readonly string[] => {
+  const version = latest(entry);
+  return version === undefined ? [] : imagesOf(version).map(({ id }) => id);
+};
+
+/** What a general product says of all its products, whatever its photos: published, it's fixed (T64). */
 const saidBy = (family: CatalogEntryBody): Promise<string> => {
   const version = latest(family);
   return digestOf([
@@ -172,10 +178,10 @@ const saidBy = (family: CatalogEntryBody): Promise<string> => {
 async function create(from: AddState, asked: NewProduct, auth: Auth): Promise<AddState | AddOutcome> {
   let state: AddState = { ...from, drafted: undefined, said: undefined };
   const { token, mock } = auth;
-  if (asked.photo !== null) {
-    const stop = await fileStop(asked.photo.id, state, auth);
-    if (stop !== null) return stop;
-  }
+  const stops = await Promise.all(asked.photos.map(({ id }) => fileStop(id, state, auth)));
+  // What's to put right is said before what only waits.
+  const stop = stops.find((one) => one !== null && one.kind !== "waiting") ?? stops.find((one) => one !== null);
+  if (stop != null) return stop;
   const categories = await call<StudioCategoryListBody>("listStudioCategories", {
     method: "get",
     path: "/v1/studio/categories",
@@ -215,7 +221,7 @@ async function create(from: AddState, asked: NewProduct, auth: Auth): Promise<Ad
     const version = family.published === undefined ? family.version : undefined;
     if ("id" in asked.family && asked.family.draft !== version) return { kind: "changed", state };
     if ("id" in asked.family && version !== undefined) {
-      state = { ...state, drafted: { id: known, title: titleOf(family), photo: family.draft?.image?.id ?? null } };
+      state = { ...state, drafted: { id: known, title: titleOf(family), photos: photosOf(family) } };
     }
   } else if ("title" in asked.family) {
     if (!categories.data.items.some((one) => one.id === asked.category)) return { kind: "gone", state };
@@ -247,28 +253,28 @@ const again = (outcome: PlaceOutcome | null) =>
     ? outcome
     : null;
 
-/** What its general product takes with this press: its photo when it has none, and its publication. Null for one that's
- * published, or a draft left as it is; "bare" for one that waits for a photo the page didn't send it. */
+/** What its general product takes with this press: the product's main photo when it has none, and its publication. Null
+ * for one that's published, or a draft left as it is; "bare" for one that waits for a photo the page didn't send it. */
 function generalPlacing(
   { family, drafted }: AddState,
-  { id, copy, words }: NonNullable<NewProduct["photo"]>,
-  { family: asked, publish }: NewProduct,
+  { family: asked, photos: [main], copy, publish }: NewProduct,
 ): Placing | "bare" | null {
   const whole =
     "title" in asked
       ? family === undefined
         ? null
-        : { id: family, title: asked.title, photo: null }
+        : { id: family, title: asked.title, photos: [] }
       : publish && drafted !== undefined
         ? drafted
         : null;
-  if (whole === null) return null;
-  const { id: entryId, title, photo: shown } = whole;
-  if (shown !== null) return { entryId, shown, photo: shown, words: null };
+  if (whole === null || main === undefined) return null;
+  const { id: entryId, title, photos: shown } = whole;
+  if (shown.length > 0) return { entryId, shown, photos: shown.map((id) => ({ id, words: null })) };
   // An exact photo is its variant's alone (cat §4.1): the same file sent twice shows one like it here.
-  const like = { ...words, kind: "representative" } as const;
-  if (words.kind !== "exact") return { entryId, shown, photo: id, words: like };
-  return copy === null ? "bare" : { entryId, shown, photo: copy, words: { ...like, alt: title } };
+  const like = main.words === null ? null : ({ ...main.words, kind: "representative" } as const);
+  if (main.words?.kind !== "exact") return { entryId, shown, photos: [{ id: main.id, words: like }] };
+  if (copy === null || like === null) return "bare";
+  return { entryId, shown, photos: [{ id: copy, words: { ...like, alt: title } }] };
 }
 
 /** Whether the product may be published with its general product (`whole`), read before either is made public: that one
@@ -311,24 +317,20 @@ export async function add(from: AddState, asked: NewProduct, auth: Auth): Promis
     state = created;
   }
   const { product } = state;
-  const { photo, publish } = asked;
+  const { photos, publish } = asked;
   if (product === undefined) return { kind: "unread", state };
-  if (photo === null) return { kind: "made", state, id: product };
+  if (photos.length === 0) return { kind: "made", state, id: product };
 
-  const placing = generalPlacing(state, photo, asked);
+  const placing = generalPlacing(state, asked);
   const general = async (first: boolean): Promise<PlaceOutcome | null> => {
     if (placing === null || placing === "bare") return null;
-    const outcome = await place(state.familyPhoto ?? {}, { ...placing, first }, auth);
-    if (outcome.kind !== "ended") state = { ...state, familyPhoto: outcome.state };
+    const outcome = await place(state.familyPhotos ?? {}, { ...placing, first }, auth);
+    if (outcome.kind !== "ended") state = { ...state, familyPhotos: outcome.state };
     return outcome;
   };
   const own = async (first: boolean): Promise<PlaceOutcome> => {
-    const outcome = await place(
-      state.photo ?? {},
-      { entryId: product, shown: null, photo: photo.id, words: photo.words, first },
-      auth,
-    );
-    if (outcome.kind !== "ended") state = { ...state, photo: outcome.state };
+    const outcome = await place(state.photos ?? {}, { entryId: product, shown: [], photos, first }, auth);
+    if (outcome.kind !== "ended") state = { ...state, photos: outcome.state };
     return outcome;
   };
   const stopped = (outcome: PlaceOutcome | null): AddOutcome | null => {
@@ -336,7 +338,7 @@ export async function add(from: AddState, asked: NewProduct, auth: Auth): Promis
     return stop === null || stop.kind === "ended" ? stop : { ...stop, state };
   };
 
-  // The photos first, both at once: alone, the product is published with its own.
+  // The photos first, on both: alone, the product is published with its own.
   const pictured = await general(false);
   const placed = await own(publish && placing === null);
   const early = stopped(pictured) ?? stopped(placed);

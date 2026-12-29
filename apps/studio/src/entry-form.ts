@@ -453,7 +453,8 @@ export interface VersionChangeBody {
   readonly conditions?: readonly Condition[];
   readonly aliases?: readonly string[];
   readonly ready_for_review?: boolean;
-  readonly image?: { readonly source: "library"; readonly image_id: string } | { readonly source: "placeholder" };
+  /** The photos it shows, one to five, the first its main one (ADR-084). */
+  readonly image_ids?: readonly string[];
 }
 
 const sameSet = (a: readonly string[], b: readonly string[]) =>

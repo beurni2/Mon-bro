@@ -13,16 +13,18 @@ import {
   conditionsText,
   entryHref,
   identityKept,
+  imagesOf,
   kindWords,
   latest,
   removalHref,
   stateWords,
   titleOf,
+  withdrawnIn,
   type EntryPlace,
   type EntryVersion,
 } from "../../../../../src/entries.ts";
 import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
-import { shownPhoto, type Photo } from "../../../../../src/photos.ts";
+import { shownPhoto, type Photo, type PhotoKind } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/page-strings.ts";
 import { Facts, Lines, type Fact } from "../../../facts.tsx";
 import { PageHead } from "../../../head.tsx";
@@ -37,11 +39,11 @@ export type When = (at: string) => string;
  * variant. */
 export type Variants = { readonly items: readonly CatalogEntryBody[]; readonly more: boolean } | "unavailable" | null;
 
-export function changesIn(entry: CatalogEntryBody, photoWithdrawn: boolean): Changes | null {
+export function changesIn(entry: CatalogEntryBody): Changes | null {
   const { kind, published, draft } = entry;
   if (published === undefined || draft === undefined) return null;
   return {
-    lines: changesOf(published, draft, photoWithdrawn),
+    lines: changesOf(published, draft),
     kept: identityKept(kind, published, draft)
       ? t(kind === "family" ? "catalog.entries.entry.unchangedFamily" : "catalog.entries.entry.unchangedVariant")
       : null,
@@ -66,8 +68,7 @@ export function EntryHead({ entry }: { readonly entry: CatalogEntryBody }) {
 export function EntryRecord({
   entry,
   category,
-  photo,
-  seen,
+  photos,
   variants,
   changes,
   place,
@@ -77,14 +78,12 @@ export function EntryRecord({
   readonly entry: CatalogEntryBody;
   /** The category, by name. */
   readonly category: string;
-  /** The photo its latest version names, and the one its published version does, whatever their state; null when it names
-   * none, or it couldn't be read. */
-  readonly photo: Photo | null;
-  readonly seen: Photo | null;
+  /** The photos it shows, its draft's too, by their id; one that couldn't be read isn't there. */
+  readonly photos: Photos;
   readonly variants: Variants;
   readonly changes: Changes | null;
   readonly place: EntryPlace;
-  /** The viewer may change its photo. */
+  /** The viewer may change its photos. */
   readonly canChange: boolean;
   readonly when: When;
 }) {
@@ -92,15 +91,7 @@ export function EntryRecord({
   return (
     <>
       {version === undefined ? null : (
-        <EntryPhoto
-          entry={entry}
-          version={version}
-          photo={photo}
-          seen={seen}
-          place={place}
-          canChange={canChange}
-          when={when}
-        />
+        <EntryPhotos entry={entry} version={version} photos={photos} place={place} canChange={canChange} when={when} />
       )}
       {version === undefined ? null : (
         <section aria-labelledby="details">
@@ -185,124 +176,192 @@ function variantFacts(entry: CatalogEntryBody, version: EntryVersion, place: Ent
   ];
 }
 
-/** Its photo, at a card's size, what it shows, and what's done with it (ADR-082; cat §4.1, §4.3; T71): the one Mon Bro
- * shows, its published version's. One withdrawn since is no photo any more: the version keeps it (T64), and nobody sees
- * it. A draft that holds another one says so under it: it isn't shown before it's published. */
-function EntryPhoto({
+type Photos = ReadonlyMap<string, Photo>;
+
+/** What its photos show, said once: this very product, one like it, or some of each (T71). */
+const showsOf = (images: readonly { readonly kind: PhotoKind }[]) =>
+  images.every(({ kind }) => kind === "exact")
+    ? "catalog.entries.entry.photoExact"
+    : images.every(({ kind }) => kind === "representative")
+      ? "catalog.entries.entry.photoRepresentative"
+      : "catalog.entries.entry.photoMixed";
+
+/** Its photos in their order, the main one at a card's size and the others small, what they show, and where they're
+ * changed (ADR-082, ADR-084; cat §4.1, §4.3; T71): those Mon Bro shows, its published version's. One withdrawn is no
+ * photo any more, and the version no longer shows it. A draft that changes them says so under them: nobody sees its own
+ * before it's published. */
+function EntryPhotos({
   entry,
   version,
-  photo,
-  seen,
+  photos,
   place,
   canChange,
   when,
 }: {
   readonly entry: CatalogEntryBody;
-  /** Its latest version, and the photo it names. */
+  /** Its latest version. */
   readonly version: EntryVersion;
-  readonly photo: Photo | null;
-  /** The photo its published version names. */
-  readonly seen: Photo | null;
+  readonly photos: Photos;
   readonly place: EntryPlace;
   readonly canChange: boolean;
   readonly when: When;
 }) {
   const now = entry.published ?? version;
-  const withdrawn = seen !== null && seen.state !== "approved";
-  const none = now.image === undefined || withdrawn;
-  const shown = seen === null || withdrawn ? null : shownPhoto(seen);
+  const [main, ...others] = imagesOf(now);
   const archived = entry.state === "archived";
-  const says = withdrawn
-    ? "catalog.entries.entry.photoWithdrawn"
-    : now.image !== undefined
-      ? now.image.kind === "exact"
-        ? "catalog.entries.entry.photoExact"
-        : "catalog.entries.entry.photoRepresentative"
-      : now.placeholder === true
-        ? "catalog.entries.photo.placeholder"
-        : archived
-          ? "catalog.entries.entry.photoNoneArchived"
-          : "catalog.entries.entry.photoNone";
-  // The draft's own, when it's another.
-  const next = version.image !== undefined && version.image.id !== now.image?.id ? version.image : null;
+  const says =
+    main !== undefined
+      ? showsOf(imagesOf(now))
+      : withdrawnIn(now)
+        ? "catalog.entries.entry.photoWithdrawn"
+        : now.placeholder === true
+          ? "catalog.entries.photo.placeholder"
+          : archived
+            ? "catalog.entries.entry.photoNoneArchived"
+            : "catalog.entries.entry.photoNone";
+  // The draft's own, once they're others, or in another order.
+  const drafted = version === now ? [] : imagesOf(version);
+  const [before, after] = [now, version].map((one) => (one.image === undefined ? "" : idsIn(one)));
+  const next = version !== now && before !== after;
   const can = canChange && !archived;
-  const adds = none && (next === null || (photo !== null && photo.state !== "approved"));
+  const read = main === undefined ? undefined : photos.get(main.id);
   return (
     <section className="photo-pick" aria-labelledby="photo">
-      <ProductPhoto photo={now.image !== undefined && seen === null ? { square: null, preparing: false } : shown} />
+      <ProductPhoto
+        photo={main === undefined ? null : read === undefined ? { square: null, preparing: false } : shownPhoto(read)}
+      />
       <div className="stack">
-        <h2 id="photo">{t("catalog.entries.entry.photo")}</h2>
+        <h2 id="photo">{t("catalog.entries.entry.photos")}</h2>
+        <PhotoThumbs images={others} photos={photos} />
         <p>{t(says)}</p>
         {!can ? null : (
           <div className="actions-row">
             <Link className="secondary-button" href={entryHref(entry.id, place, "photo")} prefetch={false}>
-              {t(adds ? "catalog.entries.entry.photoAdd" : "catalog.entries.entry.photoChange")}
+              {t(
+                imagesOf(version).length === 0 ? "catalog.entries.entry.photoAdd" : "catalog.entries.entry.photoChange",
+              )}
             </Link>
-            {none || now.image === undefined ? null : (
-              <Link className="link-button" href={removalHref(entry.id, place, now.image.id)} prefetch={false}>
-                {t("catalog.entries.entry.photoRemove")}
-              </Link>
-            )}
           </div>
         )}
-        {next === null ? null : <NextPhoto photo={photo} href={can ? removalHref(entry.id, place, next.id) : null} />}
-        {seen === null || withdrawn ? null : <PhotoRights photo={seen} when={when} />}
+        {!next ? null : (
+          <div className="stack">
+            <p>
+              {t(withdrawnIn(version) ? "catalog.entries.entry.photoNextWithdrawn" : "catalog.entries.entry.photoNext")}
+            </p>
+            <PhotoThumbs images={drafted} photos={photos} />
+          </div>
+        )}
+        <PhotoRecords
+          photos={[...new Set([...imagesOf(now), ...drafted].map(({ id }) => id))].flatMap(
+            (id) => photos.get(id) ?? [],
+          )}
+          when={when}
+          removal={can ? (id) => removalHref(entry.id, place, id) : null}
+        />
       </div>
     </section>
   );
 }
 
-/** The photo its draft holds in place of the one Mon Bro shows. */
-function NextPhoto({ photo, href }: { readonly photo: Photo | null; readonly href: string | null }) {
-  const withdrawn = photo !== null && photo.state !== "approved";
+/** What tells a version's photos from another's: those it shows, or the main one it named once they're withdrawn. */
+const idsIn = (version: EntryVersion): string =>
+  (withdrawnIn(version) ? [version.image?.id] : imagesOf(version).map(({ id }) => id)).join(" ");
+
+/** Photos side by side, small. */
+function PhotoThumbs({
+  images,
+  photos,
+}: {
+  readonly images: readonly { readonly id: string }[];
+  readonly photos: Photos;
+}) {
+  if (images.length === 0) return null;
+  const read = images.map(({ id }) => photos.get(id));
+  const empty = read.some((photo) => photo !== undefined && shownPhoto(photo).preparing)
+    ? "photos.square.preparing"
+    : read.some((photo) => photo?.sizes[0] === undefined)
+      ? "photos.square.missing"
+      : null;
   return (
-    <div className="photo-next">
-      <ChoiceImage url={withdrawn ? null : (photo?.sizes[0]?.url ?? null)} />
-      <p>{t(withdrawn ? "catalog.entries.entry.photoNextWithdrawn" : "catalog.entries.entry.photoNext")}</p>
-      {withdrawn || href === null ? null : (
-        <Link className="link-button" href={href} prefetch={false}>
-          <span>
-            {t("catalog.entries.entry.photoRemove")}
-            <span className="visually-hidden"> · {t("catalog.entries.entry.photoNext")}</span>
-          </span>
-        </Link>
-      )}
+    <div>
+      <ul className="photo-thumbs">
+        {images.map(({ id }) => {
+          const photo = photos.get(id);
+          return (
+            <li key={id}>
+              <ChoiceImage url={photo?.sizes[0]?.url ?? null} alt={photo?.alt ?? t("photos.square.missing")} />
+            </li>
+          );
+        })}
+      </ul>
+      {/* What an empty square means. */}
+      {empty === null ? null : <p className="secondary">{t(empty)}</p>}
     </div>
   );
 }
 
-/** What Mon Bro recorded of the photo when it approved it (T71), folded: its description, why it may be shown, and who
- * approved it. */
-function PhotoRights({ photo, when }: { readonly photo: Photo; readonly when: When }) {
-  const { alt, rights, source, decidedBy, decidedAt } = photo;
-  if (alt === null || rights === null || source === null || decidedAt === null) return null;
+/** What Mon Bro recorded of each photo when it approved it (T71), folded: its description, why it may be shown, who
+ * approved it, and where it's withdrawn from Mon Bro, which is for its rights or a mistake. */
+function PhotoRecords({
+  photos,
+  when,
+  removal,
+}: {
+  readonly photos: readonly Photo[];
+  readonly when: When;
+  readonly removal: ((id: string) => string) | null;
+}) {
+  const recorded = photos.flatMap(({ id, sizes, alt, rights, source, kind, decidedBy, decidedAt }) =>
+    alt === null || rights === null || source === null || kind === null || decidedAt === null
+      ? []
+      : [{ id, thumb: sizes[0]?.url ?? null, alt, rights, source, kind, decidedBy, decidedAt }],
+  );
+  if (recorded.length === 0) return null;
   return (
     <details className="action">
       <summary>
         {t("catalog.entries.entry.photoRecord")}
         <Icon name="chevron" />
       </summary>
-      <Facts
-        facts={[
-          { label: t("photos.fields.alt"), value: alt, long: true },
-          {
-            label: t("catalog.entries.entry.photoRights"),
-            value:
-              rights === "owned" ? (
-                t("photos.fields.right.owned")
-              ) : (
-                <Lines lines={[t(`photos.fields.right.${rights}`), source]} />
-              ),
-          },
-          {
-            label: t("catalog.entries.entry.photoApproved"),
-            value: t("catalog.entries.entry.photoApprovedBy", {
-              who: decidedBy ?? t("catalog.entries.publishedView.unnamed"),
-              when: when(decidedAt),
-            }),
-          },
-        ]}
-      />
+      <div className="stack">
+        {recorded.map(({ id, thumb, alt, rights, source, kind, decidedBy, decidedAt }, at) => (
+          <div key={id} className="stack">
+            {recorded.length === 1 ? null : <ChoiceImage url={thumb} />}
+            <Facts
+              facts={[
+                { label: t("photos.fields.alt"), value: alt, long: true },
+                { label: t("catalog.entries.entry.photoShows"), value: t(`photos.fields.shows.${kind}`) },
+                {
+                  label: t("catalog.entries.entry.photoRights"),
+                  value:
+                    rights === "owned" ? (
+                      t("photos.fields.right.owned")
+                    ) : (
+                      <Lines lines={[t(`photos.fields.right.${rights}`), source]} />
+                    ),
+                },
+                {
+                  label: t("catalog.entries.entry.photoApproved"),
+                  value: t("catalog.entries.entry.photoApprovedBy", {
+                    who: decidedBy ?? t("catalog.entries.publishedView.unnamed"),
+                    when: when(decidedAt),
+                  }),
+                },
+              ]}
+            />
+            {removal === null ? null : (
+              <Link className="link-button" href={removal(id)} prefetch={false}>
+                <span>
+                  {t("photos.fields.withdraw")}
+                  {recorded.length === 1 ? null : (
+                    <span className="visually-hidden"> · {t("photos.list.number", { number: at + 1 })}</span>
+                  )}
+                </span>
+              </Link>
+            )}
+          </div>
+        ))}
+      </div>
     </details>
   );
 }
@@ -422,12 +481,6 @@ export function EntryHistory({
                     )}
                   </>
                 ),
-              },
-          entry.equivalence_key === undefined
-            ? null
-            : {
-                label: t("catalog.entries.entry.equivalence"),
-                value: <span className="reference">{entry.equivalence_key}</span>,
               },
           entry.merged_into === undefined
             ? null

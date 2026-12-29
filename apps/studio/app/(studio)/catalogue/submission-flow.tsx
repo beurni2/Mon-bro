@@ -510,7 +510,7 @@ function Prepare({ id, prepared }: { readonly id: string; readonly prepared: Pre
   if (prepared?.kind === "draft") {
     return (
       <>
-        <p role="status">{t("catalog.decide.preparedDraft", { id: prepared.id })}</p>
+        <p role="status">{t("catalog.decide.preparedDraft")}</p>
         <Link
           className="secondary-button"
           href={`/catalogue/produits/${encodeURIComponent(prepared.id)}?${proposal}`}
@@ -523,13 +523,7 @@ function Prepare({ id, prepared }: { readonly id: string; readonly prepared: Pre
   }
   return (
     <>
-      {prepared === null ? (
-        <p>{t("catalog.decide.prepare")}</p>
-      ) : (
-        <p role="status">
-          {t(PREPARED[prepared.kind], { id: prepared.kind === "ready" ? prepared.choice.id : prepared.id })}
-        </p>
-      )}
+      {prepared === null ? <p>{t("catalog.decide.prepare")}</p> : <p role="status">{t(PREPARED[prepared.kind])}</p>}
       <Link className="secondary-button" href={newProductHref({ proposal: id })} prefetch={false}>
         {t("catalog.decide.openEditor")}
       </Link>

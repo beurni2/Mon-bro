@@ -379,8 +379,8 @@ export function AttachProof({
           problem={fileWrong === null ? null : t(FILE_WORDS[fileWrong])}
           help={t("cases.proofs.fileHelp")}
           disabled={busy}
-          onChoose={(chosen) => {
-            setPicked(chosen);
+          onChoose={([chosen]) => {
+            setPicked(chosen ?? null);
             setFileWrong(null);
           }}
         />
