@@ -3,7 +3,7 @@
 // checked, the version raised by each save, `profile_complete` once there's a name, a city and an
 // open zone, the closed city and zones refused. `world` is its state, which each test sets up;
 // `installFakeApi` and `removeFakeApi` go in `beforeEach` and `afterEach`.
-import { holdsContactAddress, holdsPhoneNumber } from "@monbro/domain/text";
+import { holdsContactAddress, holdsLink, holdsPhoneNumber } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
@@ -5510,7 +5510,7 @@ export function holdDetails(branchId: string, variantId: string, condition: stri
 type SentDetails = { note?: string; recording_id?: string };
 /** Why a save's details can't be kept, or null. */
 function detailsRefused(branchId: string, sent: SentDetails, had: OwnDetailsHeld | undefined): Response | null {
-  if (sent.note !== undefined && holdsContactAddress(sent.note))
+  if (sent.note !== undefined && holdsLink(sent.note))
     return refusal(422, "INVALID_REQUEST", { param: "details.note" });
   if (sent.recording_id === undefined) return null;
   const param = "details.recording_id";

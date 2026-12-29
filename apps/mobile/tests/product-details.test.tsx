@@ -348,10 +348,33 @@ test("a recording the server refuses is said under it, and nothing else is saved
 
 test("a link or an e-mail address in the note is refused before anything is sent", async () => {
   await openProduct();
-  await fireEvent.changeText(screen.getByTestId("products-note"), "Écrivez-moi : awa@exemple.bf");
-  await press("products-save");
-  expect(screen.getByText(tp("products.page.details.address"))).toBeOnTheScreen();
+  for (const text of [
+    "Écrivez-moi : awa@exemple.bf",
+    "wa.me/22670000000",
+    "Tout est sur www.awa-tele.com",
+    "awa-tele.bf",
+  ]) {
+    await fireEvent.changeText(screen.getByTestId("products-note"), text);
+    expect(screen.queryByText(tp("products.page.details.address"))).toBeNull();
+    await press("products-save");
+    expect(screen.getByText(tp("products.page.details.address"))).toBeOnTheScreen();
+  }
   expect(saves()).toEqual([]);
+  // A full stop typed without its space is no link.
+  await fireEvent.changeText(screen.getByTestId("products-note"), "Bon état.Ci dessous les tailles");
+  await press("products-save");
+  expect(saves()).toMatchObject([{ details: { note: "Bon état.Ci dessous les tailles" } }]);
+});
+
+test("a note goes as buyers read it: its empty lines are one, and one that shows nothing isn't a note", async () => {
+  await openProduct();
+  await fireEvent.changeText(screen.getByTestId("products-note"), " Garantie 1 an.\n\n\n\nSupport\u200B offert. ");
+  await press("products-save");
+  await open(`${PAGE}&etat=new`);
+  expect(saves()).toMatchObject([{ details: { note: "Garantie 1 an.\n\nSupport offert." } }]);
+  await fireEvent.changeText(screen.getByTestId("products-note"), "\u200B \n");
+  await press("products-save");
+  expect(saves()[1]).toMatchObject({ details: {} });
 });
 
 test("a phone number in the note is said, and stays as written (FQ157)", async () => {

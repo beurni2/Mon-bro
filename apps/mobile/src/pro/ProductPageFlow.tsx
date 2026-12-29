@@ -14,7 +14,7 @@
 //   (src/pro/ownVoice.ts), whose recording goes up at the save, just before it, and never on its own.
 // - Offline nothing is sent (T52), and a save whose answer was lost keeps its key for the next press (T54).
 import { formatAmount } from "@monbro/domain/format";
-import { holdsContactAddress, holdsPhoneNumber } from "@monbro/domain/text";
+import { holdsLink, holdsPhoneNumber, tidyNote } from "@monbro/domain/text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -213,13 +213,14 @@ function Item({
       typed.count !== null &&
       typed.count !== shown.count &&
       (counted === null || counted !== unitsOf(shown.count));
-    const note = noteText.trim();
+    // As the server keeps it, so what's compared with it is what it would hold.
+    const note = tidyNote(noteText);
     const renoted = typed.note !== null && note !== (own?.note ?? "");
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
       ...(recount && counted === null ? { count: tp("stock.errors.counted") } : {}),
-      ...(renoted && holdsContactAddress(note) ? { note: tp("products.page.details.address") } : {}),
+      ...(renoted && holdsLink(note) ? { note: tp("products.page.details.address") } : {}),
     };
     setErrors(wrong);
     if (line === null || Object.keys(wrong).length > 0) return;

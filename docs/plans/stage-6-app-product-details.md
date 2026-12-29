@@ -18,9 +18,8 @@ Go's modules); T71, T72 (an offer keeps what it was sent with); T73 (every shop 
   30 seconds at most. Both optional; the page's one button saves everything.
 - The recording is listened to, recorded again or taken away before it's kept. Nothing leaves the phone before « Enregistrer »;
   the copy on the phone is deleted once it's saved, replaced, taken away, or the page left.
-- A link or an e-mail address is refused in the note, by the server and, for what `holdsContactAddress` knows (an e-mail
-  address, a messaging or social link), before it's sent: buyers find the shop in Mon Bro. The server's `holdsLink`, for every
-  other link, takes its place in the app once it's in `packages/domain`.
+- A link or an e-mail address is refused in the note, by the server and, before it's sent, by the page, with the same
+  `holdsLink` of `packages/domain`: buyers find the shop in Mon Bro. The note goes as the server keeps it (`tidyNote`).
 - What looks like a phone number is said under the note, « tout le monde pourra le lire », and stays as written (FQ157).
 - A new note or recording takes the place of the old. What's left out of a save that touches them is taken away; a save that
   changes neither says nothing of them, so the price is still saved while the server doesn't take them yet.
