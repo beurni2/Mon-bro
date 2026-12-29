@@ -183,7 +183,7 @@
     "photos": "Photos du produit",
     "priceTitle": "Le prix",
     "from": "dès {count} acheteurs",
-    "fromOne": "maximum",
+    "maximum": "maximum",
     "fromSpoken": "prix maximum, {from}",
     "neverMore": "Tu ne paieras jamais plus cher.",
     "neverMoreFees": "Tu ne paieras jamais plus cher, frais à part.",
@@ -233,11 +233,12 @@
     "terms": {
       "maximum": {
         "title": "Le maximum",
-        "body": "Tu ne paieras jamais plus de {amount} pour ce produit."
+        "body": "Tu ne paieras jamais plus de {amount} pour ce produit.",
+        "bodyFees": "Tu ne paieras jamais plus de {amount} pour ce produit, frais à part."
       },
       "starting": {
         "title": "Prix de départ",
-        "body": "C’est le prix de la boutique pour un article seul, sans le plan. Personne ne le paie ici."
+        "body": "C’est le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
       },
       "price": {
         "title": "Le prix",

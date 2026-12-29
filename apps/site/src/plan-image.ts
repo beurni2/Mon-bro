@@ -59,10 +59,10 @@ function paidNow({ kind, feesXof, totalXof }: Plan["payment"]): string {
 }
 
 /** The picture has no line of its own for « jamais plus cher »: below the minimum, its label says the maximum (T28). */
-function imageLabel({ provisional, mostXof, minimum: count }: PriceSaid): string {
+function imageLabel({ provisional, mostXof, from: count }: PriceSaid): string {
   if (provisional) return t("plan.image.now");
-  if (mostXof !== null) return t("plan.image.from", { count });
-  return count === 1 ? t("plan.image.most") : t("plan.image.mostFrom", { count });
+  if (count === null) return t("plan.image.most");
+  return t(mostXof === null ? "plan.image.mostFrom" : "plan.image.from", { count });
 }
 
 function panelOf(plan: Plan): PlanImage["panel"] {

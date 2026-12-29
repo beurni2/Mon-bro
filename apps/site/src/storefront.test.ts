@@ -487,7 +487,7 @@ describe("the shop's plans", () => {
         condition: "new",
         price: {
           xof: 13_500,
-          minimum: 10,
+          from: 10,
           provisional: true,
           mostXof: 15_000,
           lowestXof: 10_000,
@@ -500,6 +500,13 @@ describe("the shop's plans", () => {
         opensAt: null,
         closesAt: "2026-12-04T18:00:00Z",
       },
+    ]);
+  });
+
+  it("says no number of buyers for the maximum of a plan paid in full, which may be one no success brings (ADR-085)", () => {
+    const full = { upfront: { kind: "full", amount_xof: 15_000, fees_xof: 0, total_xof: 15_000 } };
+    expect(plans(fan({ ...full, confirmed: 3, provisional_xof: 15_000 }))).toMatchObject([
+      { price: { xof: 15_000, from: null, provisional: false } },
     ]);
   });
 

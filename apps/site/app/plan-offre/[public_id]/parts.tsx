@@ -283,7 +283,7 @@ export function Terms({ plan }: { readonly plan: Plan }) {
   const canLeave = !over && Date.parse(plan.cancelBefore) > Date.parse(plan.serverTime);
   const rises = canLeave && plan.priceXof !== null && plan.priceXof < (plan.steps[0]?.priceXof ?? 0);
   // Until enough have paid, the price is what that many bring.
-  const from = price !== null && !price.provisional && price.minimum > 1;
+  const from = price === null || price.provisional ? null : price.from;
   const paid = kind === "deposit" ? "plan.terms.deposit" : moves ? "plan.terms.full" : ("plan.terms.fullOne" as const);
   return (
     <details className="terms">
@@ -291,7 +291,12 @@ export function Terms({ plan }: { readonly plan: Plan }) {
       <dl>
         <Term title={t("plan.terms.maximum.title")}>
           <p>
-            <Amount words={(amount) => t("plan.terms.maximum.body", { amount })} xof={plan.maximumXof} />
+            <Amount
+              words={(amount) =>
+                t(feesXof === 0 ? "plan.terms.maximum.body" : "plan.terms.maximum.bodyFees", { amount })
+              }
+              xof={plan.maximumXof}
+            />
           </p>
           {over ? null : (
             <p>
@@ -310,16 +315,13 @@ export function Terms({ plan }: { readonly plan: Plan }) {
             <p>{t("plan.terms.starting.body")}</p>
           </Term>
         )}
-        {price === null || !(falls || rises || from) ? null : (
+        {price === null || !(falls || rises || from !== null) ? null : (
           <Term title={t(price.provisional ? "plan.terms.price.titleNow" : "plan.terms.price.title")}>
-            {from ? (
+            {from === null ? null : (
               <p>
-                <Amount
-                  words={(amount) => t("plan.terms.price.from", { amount, count: price.minimum })}
-                  xof={price.xof}
-                />
+                <Amount words={(amount) => t("plan.terms.price.from", { amount, count: from })} xof={price.xof} />
               </p>
-            ) : null}
+            )}
             {falls || rises ? (
               <p>
                 {falls ? t("plan.terms.price.falls") : null} {rises ? t("plan.terms.price.rises") : null}

@@ -249,7 +249,12 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
         upfront: { kind: "full", amount_xof: 5_700, fees_xof: 0, total_xof: 5_700 },
         closes_at: "2026-12-06T18:00:00Z",
       }),
-      plan("pl_marmite", "Marmite en aluminium 10 L", { suspended: true, closes_at: "2026-12-07T18:00:00Z" }),
+      plan("pl_marmite", "Marmite en aluminium 10 L", {
+        // Paid in full, at its maximum.
+        upfront: { kind: "full", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 },
+        suspended: true,
+        closes_at: "2026-12-07T18:00:00Z",
+      }),
     ]),
     reviews: NO_REVIEWS,
   },

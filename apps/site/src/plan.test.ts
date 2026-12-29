@@ -323,10 +323,11 @@ describe("priceSaid", () => {
     lowestXof: 10_000,
     startingXof: null,
     feesXof: 0,
+    successXof: 15_000,
   };
   const AT_MOST = {
     xof: 15_000,
-    minimum: 10,
+    from: 10,
     provisional: true,
     mostXof: null,
     lowestXof: 10_000,
@@ -359,6 +360,9 @@ describe("priceSaid", () => {
       provisional: false,
       mostXof: null,
     });
+    // Where the API doesn't say it, nor from how many buyers the maximum holds.
+    expect(priceSaid({ ...before, successXof: null })).toMatchObject({ xof: 15_000, from: null, mostXof: null });
+    expect(priceSaid({ ...before, minimum: 1, confirmed: 0 }).from).toBeNull();
     // Nor promises something lower when the price at the minimum is the last one.
     expect(priceSaid({ ...before, successXof: 10_000 }).lowestXof).toBeNull();
   });

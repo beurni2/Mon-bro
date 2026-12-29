@@ -334,8 +334,9 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
 /** The price a plan says in large before its decision, with what goes with it (T28). */
 export interface PriceSaid {
   readonly xof: number;
-  /** From how many buyers the plan can succeed: « dès 3 acheteurs ». */
-  readonly minimum: number;
+  /** « dès 3 acheteurs »: how many buyers bring the price. Null when one is enough, or where it isn't known: the price
+   * is then said « maximum ». */
+  readonly from: number | null;
   /** Whether that many have paid: the price is the one of the moment, « prix provisoire ». */
   readonly provisional: boolean;
   /** The most anyone pays, when it's above the price in large; null when it's that price. */
@@ -360,9 +361,9 @@ interface Priced extends Pick<Plan, "state" | "closedToNew" | "confirmed" | "min
   readonly priceXof: number;
   readonly lowestXof: number | null;
   readonly feesXof: number;
-  /** The price at the minimum. A shop's list leaves it out: it's the maximum, but for a plan published before
-   * ADR-085, whose maximum may be a price that no success brings. */
-  readonly successXof?: number;
+  /** The price at the minimum: the maximum, but for a plan paid in full published before ADR-085, whose maximum may be
+   * a price that no success brings. Null where the API doesn't say it. */
+  readonly successXof: number | null;
 }
 
 /** Below the minimum and before the opening, the price at the minimum: the plan has no other to promise. */
@@ -373,7 +374,7 @@ export function priceSaid(plan: Priced): PriceSaid {
   const falls = state !== "verifying" && closedToNew !== "stopped" && lowestXof !== null && lowestXof < xof;
   return {
     xof,
-    minimum,
+    from: successXof === null || minimum === 1 ? null : minimum,
     provisional,
     mostXof: maximumXof > xof ? maximumXof : null,
     lowestXof: falls ? lowestXof : null,
@@ -452,6 +453,8 @@ export function pickedShopPlan(value: unknown, storage: string | null): ShopPlan
       lowestXof,
       startingXof,
       feesXof: upfront.feesXof,
+      // The list doesn't say the plan's prices.
+      successXof: upfront.kind === "full" ? null : maximumXof,
     }),
     confirmed,
     places,

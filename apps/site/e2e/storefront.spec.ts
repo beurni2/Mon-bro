@@ -329,6 +329,8 @@ test("W03 / Plans d'offre: each open plan's photograph, its price with its maxim
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeVisible();
   await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux acheteurs pour le moment")).toBeVisible();
   expect((await response?.text()) ?? "").not.toContain(SENTINEL);
+  await expect(rows.nth(3)).toContainText(/13\s500\sF.*maximum/u);
+  await expect(rows.nth(3)).not.toContainText(/dès|provisoire/u);
   // The whole line opens the plan, its price too: the link lies over it, which a plain click would refuse.
   await fan.locator(".amount").click({ force: true });
   await expect(page).toHaveURL(/\/plan-offre\/pl_ventilateur$/u);

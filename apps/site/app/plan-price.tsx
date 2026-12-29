@@ -30,8 +30,8 @@ function NeverMore({ mostXof, fees }: Pick<PriceSaid, "mostXof" | "fees">) {
 /** « prix provisoire » once enough have paid; before, « dès 3 acheteurs », since with fewer the plan brings nothing. */
 function About({ price, asMost }: { readonly price: PriceSaid; readonly asMost: boolean }) {
   if (price.provisional && !asMost) return <p>{t("plan.price.now")}</p>;
-  if (price.minimum === 1) return <p>{t("plan.fromOne")}</p>;
-  const from = t("plan.from", { count: price.minimum });
+  if (price.from === null) return <p>{t("plan.maximum")}</p>;
+  const from = t("plan.from", { count: price.from });
   return <p>{asMost ? <Said shown={from} spoken={t("plan.fromSpoken", { from })} /> : from}</p>;
 }
 

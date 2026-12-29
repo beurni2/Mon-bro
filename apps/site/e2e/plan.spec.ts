@@ -195,6 +195,7 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
   expect(fees).toMatch(/ À payer : 12 500 F CFA \+ 150 F CFA de frais /u);
   // « Jamais plus cher » is said of the price alone.
   expect(fees).toMatch(/ Tu ne paieras jamais plus cher, frais à part\. /u);
+  expect(fees).toMatch(/ Tu ne paieras jamais plus de 12 500 F CFA pour ce produit, frais à part\. /u);
   expect(await whole(page, "fees_lowest")).toMatch(/ Tu ne paieras jamais plus de 12 500 F, frais à part\. /u);
   // What comes back never includes them once a place is confirmed (spec §13), said before anyone pays.
   expect(fees).toMatch(/Une fois ta place confirmée, les frais ne reviennent pas\./u);
@@ -258,7 +259,7 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
   await shoot(page, "W01-prix-de-depart");
 
   expect(await whole(page, "starting_reached")).toMatch(
-    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Prix de départ C’est le prix de la boutique pour un article seul, sans le plan\. Personne ne le paie ici\./u,
+    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Prix de départ C’est le prix de la boutique pour un article seul, sans le plan\. Dans ce plan, personne ne le paie\./u,
   );
   // It stays on a plan that takes nobody new: its price can still move.
   await open(page, "starting_stopped");
@@ -267,7 +268,9 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
   expect(await shown(page)).toMatch(/Prix final 10 000 F 30 acheteurs/u);
   await expect(main(page)).not.toContainText("départ");
   // Struck out while the last payments are checked too, and explained there as well.
-  expect(await whole(page, "starting_verifying")).toMatch(/ Prix de départ : 15 000 F .* Personne ne le paie ici\./u);
+  expect(await whole(page, "starting_verifying")).toMatch(
+    / Prix de départ : 15 000 F .* Dans ce plan, personne ne le paie\./u,
+  );
 });
 
 test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palier atteint, Pas encore ouvert: the highest price until the plan can succeed, then the price of the moment (T28, T31)", async ({
