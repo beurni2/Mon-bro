@@ -4,8 +4,8 @@
 // - `CompareOffers` (handoff 0's F03, handoff 3's part 1 F31, handoff 4's part 3 F25 and F26): the
 //   request's product and quantity, the buyer's own budget (T8: theirs alone), then one short card per
 //   offer, the whole card its way in, with the same fields in the same order and no ranking (T73): the
-//   branch and its zone, the product with its photo (on every card, or once over them all), the total in large on the
-//   price's ground, and « Neuf · garantie 12 mois · en stock », in the look of the founder's mockups (ADR-088);
+//   branch and its zone, the product with its photo (on every card, or once over them all), the total in large, and
+//   « Neuf · garantie 12 mois · en stock », in the look of the founder's mockups (ADR-088);
 //   a state's badge when it isn't active, « Alternative » when it is one (T28). The offers for an
 //   earlier version stand apart, after "Ta recherche a changé". From three offers, the order shown on
 //   an outlined button that opens « Trier les offres » in a sheet. Offline over the last answer, the
@@ -56,7 +56,6 @@ import { Sheet } from "../ui/Sheet.tsx";
 import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
-import { Panel } from "./PlanParts.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
@@ -102,15 +101,15 @@ function MatchCard({ view, onOpen, held }: { view: MatchCardView; onOpen: (id: s
           </View>
           {held ? null : <Icon name="forward" color={color.ink} />}
         </View>
-        <Panel>
+        <View>
           <Txt variant="sub">{view.totalLabel}</Txt>
           <Txt variant="amount" testID={`compare-total-${view.id}`}>
             {view.total.text}
           </Txt>
-        </Panel>
-        <Txt variant="sub" testID={`compare-facts-${view.id}`}>
-          {view.facts}
-        </Txt>
+          <Txt variant="sub" testID={`compare-facts-${view.id}`}>
+            {view.facts}
+          </Txt>
+        </View>
       </Card>
     </Pressable>
   );

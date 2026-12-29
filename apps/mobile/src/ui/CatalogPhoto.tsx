@@ -209,7 +209,8 @@ const styles = StyleSheet.create({
   // size), at least 128 tall, 8 points over and 4 beside the words.
   photoSmall: { minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
-  photoCard: { alignSelf: "stretch", padding: 0 },
+  // On white to both edges, as most products are photographed, whatever the photo's own shape.
+  photoCard: { alignSelf: "stretch", padding: 0, backgroundColor: color.surface },
   corner: { position: "absolute", right: 0, bottom: 0 },
   dashed: {
     minHeight: 72,

@@ -34,7 +34,6 @@ import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./Day
 import { EntryPhotos, severalPhotos } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 import { PackTile } from "./PackTile.tsx";
-import { Panel } from "./PlanParts.tsx";
 
 /** What stands in place of the page. */
 export type DayStopped =
@@ -301,8 +300,7 @@ export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string 
   );
 }
 
-/** One shop's price on its card: whose it is, the amount and the hour it was confirmed on the price's ground, then the
- * one way on. */
+/** One shop's price on its card: whose it is, the amount in large, the hour it was confirmed, then the one way on. */
 function PriceCard({
   price,
   onShop,
@@ -310,12 +308,10 @@ function PriceCard({
 }: { price: DayPriceView } & Pick<DayPricesProps, "onShop" | "onReserve">) {
   return (
     <Card testID={`day-price-${price.id}`}>
-      <View accessible accessibilityLabel={price.spoken} style={styles.offered} testID={`day-price-${price.id}-words`}>
+      <View accessible accessibilityLabel={price.spoken} testID={`day-price-${price.id}-words`}>
         <Txt variant="strong">{price.shop}</Txt>
-        <Panel>
-          <Txt variant="amount">{price.amount}</Txt>
-          <Txt variant="sub">{price.says}</Txt>
-        </Panel>
+        <Txt variant="amount">{price.amount}</Txt>
+        <Txt variant="sub">{price.says}</Txt>
       </View>
       {price.reservable ? (
         <Button
@@ -456,5 +452,4 @@ const styles = StyleSheet.create({
   // Two cards to a row, as tall as one another.
   pair: { flexDirection: "row", gap: 12 },
   half: { flex: 1 },
-  offered: { gap: 8 },
 });
