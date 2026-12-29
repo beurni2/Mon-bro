@@ -149,11 +149,15 @@ class Server {
       }
       case "saveCatalogVersion": {
         if (entry === undefined) return refusal(404, "NOT_FOUND");
-        const photo = this.images.get(String((body["image"] as Fields)["image_id"]));
-        const exact = (photo?.["exact_for"] as Fields | undefined)?.["id"];
-        if (photo === undefined || (exact !== undefined && exact !== id))
-          return refusal(422, "INVALID_REQUEST", "image");
-        entry.draft = { ...entry.draft, number: 2, image: { id: photo["id"], kind: photo["kind"] } };
+        const images: { readonly id: unknown; readonly kind: unknown }[] = [];
+        for (const one of body["image_ids"] as readonly string[]) {
+          const photo = this.images.get(one);
+          const exact = (photo?.["exact_for"] as Fields | undefined)?.["id"];
+          if (photo === undefined || (exact !== undefined && exact !== id))
+            return refusal(422, "INVALID_REQUEST", "image_ids");
+          images.push({ id: photo["id"], kind: photo["kind"] });
+        }
+        entry.draft = { ...entry.draft, number: 2, image: images[0], images };
         entry.version += 1;
         return ok({ ...entry });
       }
@@ -236,14 +240,15 @@ const ASKED: NewProduct = {
     model: "32EX1",
     attributes: { ecran_pouces: "32" },
   },
-  photo: { id: "img_new", copy: "img_copy", words: EXACT },
+  photos: [{ id: "img_new", words: EXACT }],
+  copy: "img_copy",
   publish: true,
 };
 /** The same one in the general product there is. */
 const IN_ONE: NewProduct = {
   ...ASKED,
   family: { id: "prd_smart_tv_43" },
-  photo: { id: "img_new", copy: null, words: EXACT },
+  copy: null,
 };
 
 let server: Server;
@@ -307,8 +312,8 @@ describe("a product added in one press", () => {
   });
 
   it("puts the same photo on both when it shows a product like it", async () => {
-    const like = { id: "img_new", copy: null, words: { ...EXACT, kind: "representative" } } as const;
-    expect(await whole({ ...ASKED, photo: like })).toMatchObject({ kind: "made" });
+    const like = { id: "img_new", words: { ...EXACT, kind: "representative" } } as const;
+    expect(await whole({ ...ASKED, photos: [like], copy: null })).toMatchObject({ kind: "made" });
     expect(server.entries.get("prd_new_1")?.published).toMatchObject({
       image: { id: "img_new", kind: "representative" },
     });
@@ -316,6 +321,25 @@ describe("a product added in one press", () => {
       image: { id: "img_new", kind: "representative" },
     });
     expect(count("decideCatalogImage")).toBe(1);
+  });
+
+  it("puts up to five photos on the product, the first its main one, and the main one alone on its general product (ADR-084)", async () => {
+    const others = [2, 3, 4, 5].map((number) => ({
+      id: `img_${String(number)}`,
+      words: { ...EXACT, alt: `Téléviseur Écranor 32EX1, photo ${String(number)}` },
+    }));
+    for (const { id } of others) server.photo(id);
+    expect(await whole({ ...ASKED, photos: [...ASKED.photos, ...others] })).toMatchObject({
+      kind: "made",
+      id: "var_new_2",
+    });
+    expect(server.entries.get("var_new_2")?.published).toMatchObject({
+      images: [{ id: "img_new" }, { id: "img_2" }, { id: "img_3" }, { id: "img_4" }, { id: "img_5" }],
+    });
+    expect(server.images.get("img_5")).toMatchObject({ alt_text: "Téléviseur Écranor 32EX1, photo 5" });
+    expect(server.entries.get("prd_new_1")?.published).toMatchObject({
+      images: [{ id: "img_copy", kind: "representative" }],
+    });
   });
 
   it("adds it to a general product there is, whose values it states, and leaves that one as it was", async () => {
@@ -345,7 +369,11 @@ describe("a product added in one press", () => {
     server = new Server();
     server.photo("img_own", "approved");
     server.images.set("img_own", { ...server.images.get("img_own"), ...APPROVED });
-    server.entry("prd_en_attente", "family", { ...bare, image: { id: "img_own", kind: "representative" } });
+    server.entry("prd_en_attente", "family", {
+      ...bare,
+      image: { id: "img_own", kind: "representative" },
+      images: [{ id: "img_own", kind: "representative" }],
+    });
     expect(await whole(inDraft)).toMatchObject({ kind: "made" });
     expect(server.entries.get("prd_en_attente")).toMatchObject({
       state: "published",
@@ -362,8 +390,7 @@ describe("a product added in one press", () => {
     server = new Server();
     server.entry("prd_en_attente", "family", bare);
     // A page that read it with a photo sent none for it: the product waits in draft, its own page says for what.
-    const none = { id: "img_new", copy: null, words: EXACT };
-    expect(await whole({ ...inDraft, photo: none, values: { ...inDraft.values, model: "32EX2" } })).toMatchObject({
+    expect(await whole({ ...inDraft, copy: null, values: { ...inDraft.values, model: "32EX2" } })).toMatchObject({
       kind: "made",
     });
     expect(server.entries.get("prd_en_attente")).toMatchObject({ state: "draft" });
@@ -449,7 +476,10 @@ describe("a product added in one press", () => {
     expect(server.entries.get("var_new_2")).toMatchObject({ state: "draft", draft: { image: { id: "img_new" } } });
     server = new Server();
     called.mockClear();
-    expect(await run({ ...ASKED, photo: null, publish: false })).toMatchObject({ kind: "made", id: "var_new_2" });
+    expect(await run({ ...ASKED, photos: [], copy: null, publish: false })).toMatchObject({
+      kind: "made",
+      id: "var_new_2",
+    });
     expect(sent()).toEqual(["listStudioCategories", "createCatalogFamily", "createCatalogVariant"]);
   });
 });
@@ -459,9 +489,13 @@ describe("a press that stops", () => {
     server.photo("img_new", "checking");
     expect(await run()).toMatchObject({ kind: "waiting" });
     server.images.set("img_new", { ...server.images.get("img_new"), state: "refused", refusal: "dimensions" });
-    expect(await run()).toMatchObject({ kind: "file", refusal: "dimensions" });
+    expect(await run()).toMatchObject({ kind: "file", photo: "img_new", refusal: "dimensions" });
+    // Said before another that's only waited for.
+    server.photo("img_side", "checking");
+    const several = { ...ASKED, photos: [{ id: "img_side", words: EXACT }, ...ASKED.photos] };
+    expect(await run(several)).toMatchObject({ kind: "file", photo: "img_new" });
     server.images.delete("img_new");
-    expect(await run()).toMatchObject({ kind: "lost" });
+    expect(await run()).toMatchObject({ kind: "lost", photo: "img_new" });
     expect(new Set(sent())).toEqual(new Set(["getStudioCatalogImage"]));
   });
 
@@ -564,11 +598,11 @@ describe("a press that stops", () => {
   });
 
   it("takes back from the browser only its own keys and ids Studio would open", () => {
-    expect(addStateOf({ keys: KEYS, family: "prd_x", product: "../x", familyPhoto: 3 })).toEqual({
+    expect(addStateOf({ keys: KEYS, family: "prd_x", product: "../x", familyPhotos: 3 })).toEqual({
       keys: KEYS,
       family: "prd_x",
-      familyPhoto: {},
-      photo: {},
+      familyPhotos: {},
+      photos: {},
     });
     expect(addStateOf({ keys: { family: KEYS.family, product: KEYS.family } })).toBeNull();
     expect(addStateOf({ keys: { family: "x", product: KEYS.product } })).toBeNull();

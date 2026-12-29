@@ -37,9 +37,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (read.kind === "unavailable") {
     return { title: t("unavailable.title"), robots: { index: false, follow: false } };
   }
-  const { title: product, shop, simulated } = read.value;
+  const { title: product, shop, simulated, steps } = read.value;
   const title = t("plan.title", { name: titleWords(product), shop: shop.name, zone: shop.zone });
-  const plain = t("plan.description");
+  const plain = t(steps.length === 1 ? "plan.descriptionOnePrice" : "plan.description");
   // A messenger shows these words, not the page's: they say it too when no money is real (T44).
   const description = simulated ? t("plan.descriptionSimulated", { description: plain }) : plain;
   const address = ownAddress(await headers());

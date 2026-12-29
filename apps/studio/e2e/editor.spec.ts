@@ -256,10 +256,10 @@ test("a product's photo isn't among its fields: it's on its own page; and one wh
   });
   await page.goto(EDITOR);
   await expect(
-    page.getByText("Sa photo a été retirée. Ajoutez-en une autre, puis revenez changer le reste."),
+    page.getByText("Ce produit n’a plus de photo depuis un retrait. Ajoutez-en une, puis revenez changer le reste."),
   ).toBeVisible();
   await expect(fields(page)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Ajouter une photo" })).toHaveAttribute("href", `${ENTRY}/photo`);
+  await expect(page.getByRole("link", { name: "Ajouter des photos" })).toHaveAttribute("href", `${ENTRY}/photo`);
   await accessible(page);
   await shoot(page, "S02-modifier-photo-retiree", ["390", "1280"]);
 
@@ -270,7 +270,7 @@ test("a product's photo isn't among its fields: it's on its own page; and one wh
   await resetSeen();
   await save(page);
   const refused = page.getByRole("alert", { name: "Brouillon non enregistré" });
-  await expect(refused).toContainText("Sa photo a été retirée");
+  await expect(refused).toContainText("Ce produit n’a plus de photo depuis un retrait");
   const [sentBody] = await sent(DRAFT, "PUT");
   expect(Object.keys(sentBody?.body ?? {})).toEqual(["aliases", "ready_for_review"]);
   await expect(fields(page).getByRole("textbox", { name: "Autres noms" })).toHaveValue(

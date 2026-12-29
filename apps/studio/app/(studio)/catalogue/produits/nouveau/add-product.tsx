@@ -1,6 +1,6 @@
 "use client";
 // "Ajouter un produit", whole on one page (ADR-083; cat §2.1, §2.2, §3.2; studio §6.3; FQ53; T14, T54, T64, T71): its
-// category; the general product a buyer asks for without a brand, chosen or created with it; what it is; its photo;
+// category; the general product a buyer asks for without a brand, chosen or created with it; what it is; its photos;
 // then one press, which publishes it or keeps it for later (./steps.ts). Its name is written from what's typed until
 // another is given, and what its general product already says isn't asked again.
 // - A press after a stop takes up where it stopped. While a send is in doubt, or once the product is made, everything
@@ -38,19 +38,15 @@ import {
   type NewProduct,
   type OfferedFamily,
 } from "../../../../../src/new-product.ts";
-import { approvalBody, CONTENT_TYPES, type WordField } from "../../../../../src/photos.ts";
 import { t, type StringKey } from "../../../../../src/strings.ts";
-import { fileProblem } from "../../../../../src/upload.ts";
 import { Icon } from "../../../../icons.tsx";
 import { useHydrated } from "../../../../use-hydrated.ts";
 import { Leave } from "../../../leave.tsx";
 import { useLiveForm } from "../../../live-form.tsx";
 import { Refused } from "../../../refused.tsx";
-import { askedUntil, sendFile, unsentFile, type SendEnd, type SentFile } from "../../../send-file.ts";
+import { askedUntil } from "../../../send-file.ts";
 import { StatusPanel } from "../../../status.tsx";
-import { NO_WORDS, PhotoFields, wordsOf, type FileWrong } from "../../photo-fields.tsx";
-import { ProductPhoto } from "../../photo-square.tsx";
-import { ticketStep } from "../[id]/photo/actions.ts";
+import { firstLacking, PhotoList, usePhotoList, type Unsent } from "../../photo-list.tsx";
 import { AttributeField, PackFields, placed, TextField, Ticks } from "../entry-fields.tsx";
 import { NEW_PRODUCT, proposalHref } from "../links.ts";
 import { addStep } from "./actions.ts";
@@ -74,9 +70,6 @@ const STOPS = {
   fields: "catalog.entries.new.refused",
   maybe: "catalog.entries.new.maybe",
 } as const satisfies Readonly<Record<string, StringKey>>;
-
-/** What the worker found wrong with the file, as its field says it. */
-const REFUSED = { type: "type", size: "size", dimensions: "small", unreadable: "unreadable" } as const;
 
 /** How the last press ended, when the page stays. */
 type End =
@@ -124,11 +117,6 @@ export function AddProduct({
   const [values, setValues] = useState<FormValues>(proposal?.start ?? EMPTY);
   const [named, setNamed] = useState(false);
   const [packed, setPacked] = useState(() => !byPiece(values));
-  const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [wrong, setWrong] = useState<FileWrong | null>(null);
-  const [words, setWords] = useState(NO_WORDS);
-  const [missing, setMissing] = useState<readonly WordField[]>([]);
 
   const [busy, setBusy] = useState<"sending" | "adding" | null>(null);
   const [end, setEnd] = useState<End | null>(null);
@@ -183,17 +171,6 @@ export function AddProduct({
   // A general product still in draft is published with the product, and shows its photo when it has none.
   const drafted = chosen !== undefined && chosen.draft !== null ? chosen : null;
 
-  // A file chosen before the page's scripts ran.
-  useEffect(() => {
-    const before = input.current?.files?.[0];
-    if (before === undefined) return;
-    setFile(before);
-    setWrong(fileProblem(before, CONTENT_TYPES));
-  }, []);
-
-  const [first] = useState(() => ({ photo: unsentFile(), copy: unsentFile() }));
-  const sentPhoto = useRef<SentFile>(first.photo);
-  const sentCopy = useRef<SentFile>(first.copy);
   const here = useRef(true);
   const unsettled = useRef(false);
   useEffect(() => {
@@ -205,6 +182,7 @@ export function AddProduct({
     };
   }, [router]);
   const left = () => !here.current;
+  const list = usePhotoList([], { own: title.trim(), like: general.title.trim() }, left);
   const holds = (inDoubt: boolean) => {
     unsettled.current = inDoubt;
     setDoubt(inDoubt);
@@ -219,8 +197,7 @@ export function AddProduct({
       document.getElementById("result-title")?.focus();
       return;
     }
-    const bad = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    const field = bad?.matches("fieldset") === true ? bad.querySelector("input") : bad;
+    const field = firstLacking(form.current);
     const folded = field?.closest("details");
     if (folded != null) folded.open = true;
     field?.focus();
@@ -229,34 +206,14 @@ export function AddProduct({
     setEnd(how);
     setFocus({ on: "end" });
   };
-  const wrongFile = (what: FileWrong) => {
-    setWrong(what);
-    // The same file may be chosen again, once put right.
-    if (input.current !== null) input.current.value = "";
-    setFocus({ on: "field" });
-  };
-
-  /** A file sent: its photo's id, or null once the page says why not. */
-  function arrivedOf(how: SendEnd): string | null {
-    switch (how.kind) {
-      case "arrived":
-        return how.id;
-      case "left":
-        return null;
-      case "file":
-        wrongFile(how.problem);
-        return null;
-      case "ended":
-        router.replace(how.to);
-        return null;
-      case "forbidden":
-        ends({ ...how, operation: "createStudioCatalogUpload" });
-        return null;
-      case "refused":
-      case "stop":
-        ends(how);
-        return null;
-    }
+  /** Whether a file was sent; else the page says why not. */
+  function went(how: string | Unsent | null): how is string {
+    if (typeof how === "string") return true;
+    if (left()) return false;
+    if (how === null) setFocus({ on: "field" });
+    else if (how.end.kind === "ended") router.replace(how.end.to);
+    else ends(how.end.kind === "forbidden" ? { ...how.end, operation: "createStudioCatalogUpload" } : how.end);
+    return false;
   }
 
   async function put(sent: NewProduct): Promise<void> {
@@ -318,13 +275,11 @@ export function AddProduct({
         ends({ kind: "stop", why: "fields" });
         return;
       case "file":
-        sentPhoto.current = unsentFile();
-        sentCopy.current = unsentFile();
-        wrongFile(REFUSED[outcome.refusal]);
+        list.refuse(outcome.photo, outcome.refusal);
+        setFocus({ on: "field" });
         return;
       case "lost":
-        sentPhoto.current = unsentFile();
-        sentCopy.current = unsentFile();
+        list.lose(outcome.photo);
         ends({ kind: "stop", why: "lost" });
         return;
       case "refused":
@@ -350,9 +305,8 @@ export function AddProduct({
       (chosen === undefined
         ? { title: familyName, attributes: common }
         : { id: chosen.id, ...(chosen.draft === null ? {} : { draft: chosen.draft }) });
-    const said = wordsOf(words, title, false);
-    // Kept for later, the product goes without a file that can't be used: its page says it has no photo.
-    const chosenFile = wrong !== null && !publishing ? null : file;
+    // Kept for later, the product goes without the files that can't be used.
+    const rows = publishing ? list.rows : list.rows.filter((row) => row.wrong === null);
     if (!held) {
       const fields = lacking({
         category,
@@ -365,34 +319,36 @@ export function AddProduct({
         written: !named,
         publish: publishing,
       });
-      const built = chosenFile === null ? { missing: [] } : approvalBody(said, "new");
-      const lacks = "missing" in built ? built.missing : [];
-      const fileWrong = file === null ? (publishing ? "none" : null) : wrong;
       setRefused({ fields, values: now });
-      setMissing(lacks);
-      setWrong(fileWrong);
-      if (Object.keys(fields).length > 0 || lacks.length > 0 || (publishing && fileWrong !== null)) {
+      const ready = list.ready(rows, publishing);
+      if (Object.keys(fields).length > 0 || !ready) {
         setFocus({ on: "field" });
         return;
       }
     }
-    let photo: NewProduct["photo"] = null;
-    if (chosenFile !== null) {
-      setBusy("sending");
-      // Held, it has arrived: the file is read no more.
-      const id =
-        (held ? sentPhoto.current.arrived : null) ?? arrivedOf(await sendFile(sentPhoto, chosenFile, ticketStep, left));
-      if (id === null || left()) return;
-      const twice = said.kind === "exact" && ("title" in asks || (publishing && drafted !== null && !drafted.pictured));
-      const copy = twice
-        ? ((held ? sentCopy.current.arrived : null) ??
-          arrivedOf(await sendFile(sentCopy, chosenFile, ticketStep, left)))
-        : null;
-      if ((twice && copy === null) || left()) return;
-      photo = { id, copy, words: said };
+    const [main] = rows;
+    if (main !== undefined) setBusy("sending");
+    const photos = await list.send(rows, held);
+    if (photos === null || "end" in photos) {
+      went(photos);
+      return;
     }
+    // Its general product, new or without a photo, takes the main one, as a product of the same kind.
+    const twice =
+      main !== undefined &&
+      list.shared.kind === "exact" &&
+      ("title" in asks || (publishing && drafted !== null && !drafted.pictured));
+    const copy = twice ? await list.sendCopy(main, held) : null;
+    if ((twice && !went(copy)) || left()) return;
     setBusy("adding");
-    await put({ category, family: asks, values: now, photo, publish: publishing });
+    await put({
+      category,
+      family: asks,
+      values: now,
+      photos,
+      copy: typeof copy === "string" ? copy : null,
+      publish: publishing,
+    });
   }
   const run = (publishing: boolean) => {
     if (busy !== null) return;
@@ -706,37 +662,7 @@ export function AddProduct({
               </section>
               <section className="stack" aria-labelledby="photo">
                 <h2 id="photo">{t("catalog.entries.new.photo")}</h2>
-                <PhotoFields
-                  file={file}
-                  field={input}
-                  wrong={wrong}
-                  words={words}
-                  missing={missing}
-                  shown={<ProductPhoto photo={null} />}
-                  family={false}
-                  title={title}
-                  busy={busy !== null}
-                  held={held}
-                  kept={held}
-                  onFile={(next) => {
-                    sentPhoto.current = unsentFile();
-                    sentCopy.current = unsentFile();
-                    setFile(next);
-                    // What was said of the last one says nothing of this one.
-                    setWords(NO_WORDS);
-                    setMissing([]);
-                    // Said at once, not at the press.
-                    setWrong(next === null ? null : fileProblem(next, CONTENT_TYPES));
-                  }}
-                  onWrong={(what) => {
-                    // What its facts already say stands.
-                    setWrong((before) => before ?? what);
-                  }}
-                  onWords={(next) => {
-                    setWords(next);
-                    setMissing([]);
-                  }}
-                />
+                <PhotoList list={list} family={false} busy={busy !== null || !hydrated} held={held} />
               </section>
               <div className="stack">
                 <p>{t("catalog.entries.new.submitHelp")}</p>

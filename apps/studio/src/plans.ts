@@ -236,8 +236,8 @@ export const pickPlanPage = (value: unknown, list: PlanList) => {
   return page?.items.every(({ state }) => isRunning(state) === (list === "running")) === true ? page : null;
 };
 
-/** Every price, from one buyer to the last place, each lower than the one before (T31). */
-function pickPrices(value: unknown, { places, state, confirmed, finalXof }: PlanLine): readonly PlanPrice[] {
+/** Every price, from one buyer or from the plan's minimum to the last place, each lower than the one before (T31). */
+function pickPrices(value: unknown, { places, minimum, state, confirmed, finalXof }: PlanLine): readonly PlanPrice[] {
   const prices = each(value, (item) => {
     const tier = record(item);
     return {
@@ -247,7 +247,8 @@ function pickPrices(value: unknown, { places, state, confirmed, finalXof }: Plan
       current: must(tier["current"], flag),
     };
   });
-  agree(prices.length > 0 && prices[0]?.from === 1 && prices.at(-1)?.to === places);
+  const first = prices[0]?.from;
+  agree(first !== undefined && (first === 1 || first === minimum) && prices.at(-1)?.to === places);
   for (const [index, one] of prices.entries()) {
     const before = prices[index - 1];
     agree(one.to >= one.from);
@@ -255,8 +256,8 @@ function pickPrices(value: unknown, { places, state, confirmed, finalXof }: Plan
   }
   const held = prices.filter(({ current }) => current);
   agree(held.length === (isRunning(state) || state === "successful" ? 1 : 0));
-  // The price that holds is the one for the payments counted (T36, T37): the first while there are none.
-  for (const { from, to } of held) agree(from <= Math.max(confirmed, 1) && confirmed <= to);
+  // The price that holds is the one for the payments counted (T36, T37): the first until its number is there.
+  for (const { from, to } of held) agree(from <= Math.max(confirmed, first ?? 1) && confirmed <= to);
   if (finalXof !== null) agree(held[0]?.priceXof === finalXof);
   return prices;
 }

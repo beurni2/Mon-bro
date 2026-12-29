@@ -10,7 +10,15 @@ import { redirect } from "next/navigation";
 
 import { call, type CatalogEntryBody, type StudioCategoryListBody } from "../../../../../../src/api.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
-import { entryHref, entryIdOf, entryPlaceOf, kindWords, latest, titleOf } from "../../../../../../src/entries.ts";
+import {
+  entryHref,
+  entryIdOf,
+  entryPlaceOf,
+  kindWords,
+  latest,
+  titleOf,
+  withdrawnIn,
+} from "../../../../../../src/entries.ts";
 import { fixedOf, schemaOf, startOf } from "../../../../../../src/entry-form.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/page-strings.ts";
@@ -19,7 +27,6 @@ import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { StatusPanel } from "../../../../status.tsx";
 import { newProductHref } from "../../links.ts";
-import { readPhoto } from "../read-photo.ts";
 import { EditorFlow } from "./flow.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.edit.titleNew") };
@@ -107,8 +114,6 @@ export default async function EditEntryPage({
   const schema = schemaOf(categories.data.items, entry.category_id);
   const listed = new Set(schema.map((attribute) => attribute.key));
   const archived = entry.state === "archived";
-  // A photo withdrawn since the version named it: the API refuses a draft that keeps it (cat §4.3).
-  const photo = archived || version.image === undefined ? null : await readPhoto(version.image.id, { token, mock });
   return (
     <EditorFlow
       // Only what the form is made from: nothing else of the entry, its operators least of all.
@@ -126,7 +131,8 @@ export default async function EditEntryPage({
       }}
       schema={schema}
       family={family}
-      withdrawn={photo !== null && photo.state !== "approved"}
+      // The API refuses a draft whose photos are all withdrawn (cat §4.3).
+      withdrawn={!archived && withdrawnIn(version)}
       head={head}
       place={place}
       another={

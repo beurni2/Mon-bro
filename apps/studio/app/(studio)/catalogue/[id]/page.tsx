@@ -177,7 +177,14 @@ export default async function ProposalPage({
           // Back from the editor with a variant, to a proposal that doesn't wait for Studio now, and
           // whose decision doesn't name it.
           preparedId === null || waiting || proposal.variant?.id === preparedId ? null : (
-            <p role="status">{t("catalog.proposal.preparedLeft", { id: preparedId })}</p>
+            <>
+              <p role="status">{t("catalog.proposal.preparedLeft")}</p>
+              <p>
+                <Link href={`/catalogue/produits/${encodeURIComponent(preparedId)}`} prefetch={false}>
+                  {t("catalog.decide.openPrepared")}
+                </Link>
+              </p>
+            </>
           )
         }
         outcome={

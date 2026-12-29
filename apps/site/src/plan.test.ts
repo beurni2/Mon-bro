@@ -10,7 +10,24 @@ type Body = Record<string, unknown>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
 
-const answer = (name = "deposit", more: Body = {}): Body => ({ ...EXAMPLES[name]?.value, ...more });
+/** The fan's prices, 17 of its 30 places paid, said here: the amounts of the contract's examples may change. */
+const FAN: Body = {
+  maximum_xof: 15_000,
+  provisional_xof: 13_500,
+  tiers: [
+    { from: 1, to: 9, unit_xof: 15_000, current: false },
+    { from: 10, to: 19, unit_xof: 13_500, current: true },
+    { from: 20, to: 29, unit_xof: 12_000, current: false },
+    { from: 30, to: 30, unit_xof: 10_000, current: false },
+  ],
+  next: { missing: 3, unit_xof: 12_000 },
+  balance: { now_xof: 10_500, most_xof: 12_000 },
+};
+const answer = (name = "deposit", more: Body = {}): Body => ({
+  ...EXAMPLES[name]?.value,
+  ...(name === "deposit" ? FAN : {}),
+  ...more,
+});
 const pick = (body: unknown) => pickedPlan(body, STORAGE);
 function plan(name = "deposit", more: Body = {}): Plan {
   const picked = pick(answer(name, more));
@@ -60,23 +77,17 @@ describe("pickedPlan", () => {
   });
 
   it("reads every one of the contract's examples, each price where its state gives one", () => {
-    const prices = Object.keys(EXAMPLES).map((name) => {
-      const { state, priceXof } = plan(name);
-      return [name, state, priceXof];
-    });
-    expect(prices).toEqual([
-      ["deposit", "open", 13_500],
-      ["full_payment", "open", 12_500],
-      ["leave_earlier", "open", 75_000],
-      ["first_buyers", "open", 15_000],
-      ["full_for_now", "open", 12_000],
-      ["lowest", "open", 10_000],
-      ["suspended", "open", 13_500],
-      ["scheduled", "scheduled", 85_000],
-      ["verifying", "verifying", 12_000],
-      ["successful", "successful", 10_000],
-      ["unsuccessful", "unsuccessful", null],
-      ["cancelled", "cancelled", null],
+    const decided = { successful: "final_xof", unsuccessful: null, cancelled: null } as const;
+    for (const [name, { value }] of Object.entries(EXAMPLES)) {
+      const { state } = value as { state: Plan["state"] };
+      const key = isRunning(state) ? "provisional_xof" : decided[state as keyof typeof decided];
+      const { state: shown, priceXof, steps } = pick(value) ?? {};
+      expect([shown, priceXof], name).toEqual([state, key === null ? null : value[key]]);
+      expect(steps?.[0]?.priceXof, name).toBe(value["maximum_xof"]);
+    }
+    expect(Object.keys(EXAMPLES)).toEqual([
+      ...["deposit", "full_payment", "leave_earlier", "first_buyers", "full_for_now", "lowest", "suspended"],
+      ...["scheduled", "verifying", "successful", "unsuccessful", "cancelled"],
     ]);
   });
 
@@ -110,7 +121,7 @@ describe("pickedPlan", () => {
       ["a step for no number of buyers", { tiers: tiers.with(-1, last).toSpliced(-1, 0, empty) }],
       ["a ladder that starts later", { tiers: step(0, { from: 2 }) }],
       ["a ladder that ends before the last place", { places: 31 }],
-      ["a single price", { tiers: tiers.slice(0, 1) }],
+      ["a single price that stops before the last place", { tiers: tiers.slice(0, 1) }],
       ["a final price before the close", { final_xof: 13_500 }],
       [
         "an amount that isn't whole",
@@ -150,6 +161,45 @@ describe("pickedPlan", () => {
     expect(pick(answer("cancelled", { final_xof: 15_000 })), "a final price for a cancelled plan").toBeNull();
     const { places } = answer("cancelled");
     expect(pick(answer("cancelled", { confirmed: Number(places) + 1 })), "more buyers than places").toBeNull();
+  });
+
+  it("reads a ladder that starts at the plan's minimum, its first price until that many have paid (T31)", () => {
+    const { places, minimum } = plan();
+    const ladder = (current: number) => [
+      { from: minimum, to: 19, unit_xof: 13_500, current: current === 0 },
+      { from: 20, to: places, unit_xof: 12_000, current: current === 1 },
+    ];
+    const paid = {
+      maximum_xof: 13_500,
+      provisional_xof: 13_500,
+      balance: { now_xof: 0, most_xof: 10_500 },
+      tiers: ladder(0),
+    };
+    for (const confirmed of [0, minimum - 1, minimum, 19]) {
+      const next = { missing: 20 - confirmed, unit_xof: 12_000 };
+      expect(plan("deposit", { ...paid, confirmed, next }), String(confirmed)).toMatchObject({
+        steps: [{ from: minimum, current: true }, { from: 20 }],
+        priceXof: 13_500,
+        next: { missing: next.missing, priceXof: 12_000 },
+        payment: { leftAtMostXof: 10_500 },
+      });
+    }
+    // One price from the minimum to the last place: nothing lower to reach.
+    const alone = [{ from: minimum, to: places, unit_xof: 13_500, current: true }];
+    expect(plan("deposit", { ...paid, tiers: alone, confirmed: 0, next: undefined })).toMatchObject({
+      steps: [{ from: minimum, to: places, priceXof: 13_500 }],
+      next: null,
+    });
+    for (const [why, more] of [
+      ["a lower price before its number is there", { tiers: ladder(1), confirmed: 3, provisional_xof: 12_000 }],
+      [
+        "one price that starts below the minimum",
+        { tiers: [{ from: 1, to: places, unit_xof: 13_500, current: true }], confirmed: 3 },
+      ],
+      ["a start that isn't the minimum", { tiers: ladder(0), confirmed: 3, minimum: minimum + 1 }],
+    ] as const) {
+      expect(pick(answer("deposit", { ...paid, next: undefined, ...more })), why).toBeNull();
+    }
   });
 
   it("refuses an outcome its count contradicts, and a state its hours contradict (T1, T36)", () => {

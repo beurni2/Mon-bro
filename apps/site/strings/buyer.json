@@ -159,6 +159,7 @@
     "context": "Plan d’offre",
     "title": "{name} · {shop}, {zone}",
     "description": "Plan d’offre : plus il y a d’acheteurs, moins chacun paie.",
+    "descriptionOnePrice": "Plan d’offre : le même prix pour tous.",
     "descriptionSimulated": "Simulation — aucun argent réel. {description}",
     "simulated": "Simulation — aucun argent réel",
     "photoNone": "Pas de photo",
@@ -181,8 +182,7 @@
     "full": "Toutes les places sont prises pour le moment.",
     "stopped": "Ce plan ne prend pas de nouveaux participants pour le moment.",
     "ladder": "Prix selon le nombre d’acheteurs",
-    "bandFirst": "1 à {to} acheteurs",
-    "bandFirstOne": "1 acheteur",
+    "bandFirst": "{from} à {to} acheteurs",
     "band": "{from} à {to}",
     "bandOne": "{from}",
     "mark": {

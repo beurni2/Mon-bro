@@ -443,7 +443,7 @@ export const PAGES: readonly Shown[] = [
   // The photo's file needs the page's scripts: its button waits for them.
   {
     path: "/catalogue/produits/var_telesahel_43ts/photo",
-    heading: "Changer la photo",
+    heading: "Modifier les photos",
     forms: 1,
     choices: {
       getStudioCatalogEntry: "example=web-entry-telesahel-photo",
@@ -451,8 +451,8 @@ export const PAGES: readonly Shown[] = [
     },
   },
   {
-    path: "/catalogue/produits/var_telesahel_43ts/photo/retirer",
-    heading: "Retirer la photo",
+    path: "/catalogue/produits/var_telesahel_43ts/photo/retirer?photo=img_telesahel_43ts",
+    heading: "Retirer la photo de Mon Bro",
     forms: 1,
     choices: {
       getStudioCatalogEntry: "example=web-entry-telesahel-photo",

@@ -5,6 +5,7 @@
 // takes part is named.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
+import { contractExample } from "../src/contract-examples.ts";
 import {
   accessible,
   BASE,
@@ -18,6 +19,21 @@ import {
   studioSession,
   wayBack,
 } from "./helpers.ts";
+
+/** The amounts are read from the contract's example that the page shows: they may change there. */
+interface Example {
+  readonly tiers: readonly {
+    readonly from: number;
+    readonly to: number;
+    readonly unit_xof: number;
+    readonly current: boolean;
+  }[];
+  readonly maximum_xof: number;
+  readonly back_xof?: number;
+}
+const example = (name: string) => contractExample("getStudioCampaign", name) as unknown as Example;
+/** « 15 000 », its spaces plain. */
+const figures = (xof: number | undefined) => String(xof).replace(/\B(?=(\d{3})+$)/gu, " ");
 
 const LIST = "/assistance/marche/plans-offre";
 const PLAN = `${LIST}/pl_ventilateur_boutique_a`;
@@ -197,12 +213,13 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
     "Places libres: 3",
     "En tout: 30",
   ]);
-  await expect(rows(page, "Prix")).toHaveText([
-    /^1 à 9 acheteurs\s*15\s+000\s+F\s+CFA$/u,
-    /^10 à 19 acheteurs\s*13\s+500\s+F\s+CFA$/u,
-    /^20 à 29 acheteurs\s*12\s+000\s+F\s+CFA\s*Prix provisoire$/u,
-    /^30 acheteurs\s*10\s+000\s+F\s+CFA$/u,
-  ]);
+  await expect(rows(page, "Prix")).toHaveText(
+    example("running").tiers.map(({ from, to, unit_xof, current }) => {
+      const band = from === to ? String(from) : `${String(from)} à ${String(to)}`;
+      const price = figures(unit_xof).replace(" ", "\\s+");
+      return new RegExp(`^${band} acheteurs\\s*${price}\\s+F\\s+CFA${current ? "\\s*Prix provisoire" : ""}$`, "u");
+    }),
+  );
   expect(await facts(page, "Stock du plan")).toEqual(["Pièces gardées: 30"]);
   for (const absent of ["Fin du plan", "Annulation", "Retraits", "Décisions de Mon Bro"]) {
     await expect(part(page, absent)).toHaveCount(0);
@@ -259,7 +276,8 @@ test("S06 / Fermé aux nouveaux acheteurs: every reason, and what it leaves as i
   ]);
   const said = await facts(page, "Conditions du plan");
   expect(said).toContain("État du produit: D’occasion");
-  expect(said).toContain("À payer en ligne: 15 000 F CFA, le prix le plus haut en entier Frais : 150 F CFA");
+  const most = figures(example("running").maximum_xof);
+  expect(said).toContain(`À payer en ligne: ${most} F CFA, le prix le plus haut en entier Frais : 150 F CFA`);
   expect(said).toContain("Un acheteur peut annuler: Jusqu’au 4 décembre à 12 h");
 
   await mock(context, { getStudioCampaign: "example=stopped" });
@@ -389,7 +407,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
     "Places prises à la fin: 13",
     "Acheteurs comptés: 12",
     "Places non comptées: Paiement non abouti : 1",
-    "Argent qui revient aux acheteurs: 72 000 F CFA",
+    `Argent qui revient aux acheteurs: ${figures(example("unsuccessful").back_xof)} F CFA`,
   ]);
   await expect(page.getByText(/Prix final|Prix provisoire/u)).toHaveCount(0);
   await accessible(page);

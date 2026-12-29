@@ -468,7 +468,8 @@ describe("the shop's plans", () => {
     openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
       .value.campaigns;
   const plans = (...campaigns: unknown[]) => pickedStorefront(view({}, { campaigns }), STORAGE)?.plans;
-  const fan = (fields: Record<string, unknown> = {}) => ({ ...FAN, ...fields });
+  // Its highest price is said here: the amounts of the contract's examples may change.
+  const fan = (fields: Record<string, unknown> = {}) => ({ ...FAN, maximum_xof: 15_000, ...fields });
 
   it("keeps what its line says, and no other field", () => {
     expect(plans(fan({ buyers: [SENTINEL], being_paid: 2 }))).toEqual([

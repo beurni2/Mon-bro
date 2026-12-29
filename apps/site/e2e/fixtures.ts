@@ -100,6 +100,8 @@ const [FAN] =
     .value.campaigns;
 const plan = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
   ...FAN,
+  // Said here: the amounts of the contract's examples may change.
+  maximum_xof: 15_000,
   id,
   product: { ...FAN?.product, variant: { ...FAN?.product.variant, id: SENTINEL, title } },
   shop: { ...FAN?.shop, name: SENTINEL },

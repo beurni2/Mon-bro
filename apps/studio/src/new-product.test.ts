@@ -201,7 +201,8 @@ describe("what its server takes from the browser", () => {
     category: "cat_televiseurs",
     family: { title: "Smart TV 32 pouces", attributes: { ecran_pouces: "32" } },
     values: complete(),
-    photo: { id: "img_new", copy: "img_copy", words },
+    photos: [{ id: "img_new", words }],
+    copy: "img_copy",
     publish: true,
   };
   function complete() {
@@ -211,15 +212,16 @@ describe("what its server takes from the browser", () => {
   it("takes what the page sends as it is", () => {
     expect(newProductOf(JSON.parse(JSON.stringify(sent)))).toEqual(sent);
     for (const family of [{ id: TV.id }, { id: TV.id, draft: 3 }]) {
-      expect(newProductOf({ ...sent, family, photo: null })).toEqual({ ...sent, family, photo: null });
+      const bare = { ...sent, family, photos: [], copy: null };
+      expect(newProductOf(bare)).toEqual(bare);
     }
   });
 
   it("takes a second file for a new general product only beside this very product's photo", () => {
-    expect(newProductOf({ ...sent, photo: { ...sent.photo, copy: null } })).toBeNull();
-    expect(newProductOf({ ...sent, photo: { ...sent.photo, copy: "img_new" } })).toBeNull();
-    const like = { id: "img_new", copy: null, words: { ...words, kind: "representative" } };
-    expect(newProductOf({ ...sent, photo: like })).toMatchObject({ photo: { id: "img_new", copy: null } });
+    expect(newProductOf({ ...sent, copy: null })).toBeNull();
+    expect(newProductOf({ ...sent, copy: "img_new" })).toBeNull();
+    const like = { ...sent, photos: [{ id: "img_new", words: { ...words, kind: "representative" } }], copy: null };
+    expect(newProductOf(like)).toEqual(like);
   });
 
   it("refuses an id Studio wouldn't open, and what isn't a product", () => {
@@ -228,8 +230,15 @@ describe("what its server takes from the browser", () => {
     expect(newProductOf({ ...sent, family: { id: "../x" } })).toBeNull();
     expect(newProductOf({ ...sent, family: { id: TV.id, draft: "3" } })).toBeNull();
     expect(newProductOf({ ...sent, family: null })).toBeNull();
-    expect(newProductOf({ ...sent, photo: { ...sent.photo, id: "../x" } })).toBeNull();
-    expect(newProductOf({ ...sent, photo: "img_new" })).toBeNull();
+    for (const photos of [
+      [{ id: "../x", words }],
+      ["img_new"],
+      null,
+      [...sent.photos, ...sent.photos],
+      ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, words })),
+    ]) {
+      expect(newProductOf({ ...sent, photos })).toBeNull();
+    }
   });
 
   it("keeps no field, nor key, the form hasn't, and cuts what's longer than it takes", () => {

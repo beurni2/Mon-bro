@@ -1,7 +1,7 @@
-// S02 / La photo d'un produit (cat §3.2, §4.1; ADR-082; T6, T7, T9, T71): from its page's « Ajouter une photo » or
-// « Changer la photo », for an administrator. It reads the product (getStudioCatalogEntry), for its name and the photo
-// it names now, and the approved photos (listStudioCatalogImages, the newest 100) for those it may take. The steps are
-// in ./flow.tsx. An id Studio wouldn't send, a product the API doesn't show, or an archived one leads to the product's
+// S02 / Les photos d'un produit (cat §3.2, §4.1; ADR-082, ADR-084; T6, T7, T9, T71): from its page's « Ajouter des
+// photos » or « Modifier les photos », for an administrator. It reads the product (getStudioCatalogEntry), for its name
+// and the photos it shows now, and the approved photos (listStudioCatalogImages, the newest 100) for those it may take.
+// The steps are in ./flow.tsx. An id Studio wouldn't send, a product the API doesn't show, or an archived one leads to the product's
 // own page, which says so; a session the API no longer takes (401) is signed out at /deconnexion.
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -9,23 +9,27 @@ import { redirect } from "next/navigation";
 import { call, type CatalogEntryBody, type CatalogImagePageBody } from "../../../../../../src/api.ts";
 import { storageOrigin } from "../../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
-import { entryHref, entryIdOf, entryPlaceOf, latest, photoAlone, titleOf } from "../../../../../../src/entries.ts";
-import { t } from "../../../../../../src/page-strings.ts";
 import {
-  APPROVED_QUERY,
-  choicesFor,
-  pickPhotoPage,
-  shownPhoto,
-  type ShownPhoto,
-} from "../../../../../../src/photos.ts";
+  entryHref,
+  entryIdOf,
+  entryPlaceOf,
+  imagesOf,
+  latest,
+  photoAlone,
+  titleOf,
+  type EntryVersion,
+} from "../../../../../../src/entries.ts";
+import { t } from "../../../../../../src/page-strings.ts";
+import { APPROVED_QUERY, choicesFor, pickPhotoPage, sameOrder, shownPhoto } from "../../../../../../src/photos.ts";
 import { allows } from "../../../../../../src/roles.ts";
-import { environmentOf, viewerRoles } from "../../../../../../src/viewer.ts";
+import { viewerRoles } from "../../../../../../src/viewer.ts";
 import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
+import type { KeptPhoto } from "../../../photo-list.tsx";
 import { readPhoto } from "../read-photo.ts";
 import { PhotoFlow } from "./flow.tsx";
 
-export const metadata: Metadata = { title: t("catalog.entries.entry.photo") };
+export const metadata: Metadata = { title: t("catalog.entries.entry.photos") };
 
 export default async function ProductPhotoPage({
   params,
@@ -41,7 +45,7 @@ export default async function ProductPhotoPage({
   const token = session.access_token;
   const mock = await mockCookie();
   const entryId = entryIdOf(id);
-  const [result, listed, roles, environment] = await Promise.all([
+  const [result, listed, roles] = await Promise.all([
     entryId === null
       ? null
       : call<CatalogEntryBody>("getStudioCatalogEntry", {
@@ -57,7 +61,6 @@ export default async function ProductPhotoPage({
       mock,
     }),
     viewerRoles(),
-    environmentOf(),
   ]);
   if ([result, listed].some((one) => one?.ok === false && one.kind === "error" && one.error.code === "UNAUTHENTICATED"))
     redirect("/deconnexion?motif=session");
@@ -78,23 +81,25 @@ export default async function ProductPhotoPage({
     );
   }
   const { draft, published } = entry;
-  // The photo its latest version names, which the press replaces, and the one buyers see.
   const version = latest(entry);
-  const named = version?.image?.id ?? null;
-  const seen = (published ?? version)?.image?.id ?? null;
   const approved = listed.ok ? pickPhotoPage(listed.data, storageOrigin()) : null;
-  // Each among those approved, or read on its own. One withdrawn since is no photo any more; one that couldn't be read
-  // is still there, as far as Studio knows: its box says it isn't available.
-  const read = async (one: string | null): Promise<ShownPhoto | null> => {
-    if (one === null) return null;
-    const photo = approved?.items.find((item) => item.id === one) ?? (await readPhoto(one, { token, mock }));
-    if (photo === null) return { square: null, preparing: false };
-    return photo.state === "approved" ? shownPhoto(photo) : null;
-  };
-  const [shown, next] = await Promise.all([read(seen), named === seen ? null : read(named)]);
-  const adds = shown === null && next === null;
+  // The photos its latest version shows, each among those approved, or read on its own. One that couldn't be read is
+  // still there, as far as Studio knows: its line says it isn't available.
+  const own = await Promise.all(
+    (version === undefined ? [] : imagesOf(version)).map(async ({ id: one, kind }): Promise<KeptPhoto> => {
+      const photo = approved?.items.find((item) => item.id === one) ?? (await readPhoto(one, { token, mock }));
+      return {
+        id: one,
+        kind,
+        alt: photo?.alt ?? titleOf(entry),
+        thumb: photo?.sizes[0]?.url ?? null,
+        preparing: photo !== null && shownPhoto(photo).preparing,
+      };
+    }),
+  );
+  const idsIn = (one: EntryVersion) => imagesOf(one).map((image) => image.id);
   const alone = published !== undefined && (draft === undefined || photoAlone(published, draft));
-  const heading = t(adds ? "photos.fields.addTitle" : "photos.fields.changeTitle");
+  const heading = t(own.length === 0 ? "photos.fields.addTitle" : "photos.fields.changeTitle");
   return (
     <>
       {head(heading)}
@@ -102,19 +107,16 @@ export default async function ProductPhotoPage({
         heading={heading}
         entryId={entry.id}
         family={entry.kind === "family"}
-        title={titleOf(entry)}
+        titles={{ own: titleOf(entry), like: entry.kind === "family" ? titleOf(entry) : (entry.family?.title ?? "") }}
         place={place}
-        named={named}
-        photo={shown}
-        latest={named === seen ? shown : next}
-        choices={
-          approved === null ? null : choicesFor(entry.id, approved.items).filter((choice) => choice.id !== named)
+        own={own}
+        draft={draft !== undefined}
+        apart={
+          own.length > 0 && published !== undefined && draft !== undefined && !sameOrder(idsIn(published), idsIn(draft))
         }
+        choices={approved === null ? null : choicesFor(entry.id, approved.items)}
         more={(approved?.next ?? null) !== null}
-        placeholder={environment === "dev" && version?.placeholder !== true}
-        note={t(
-          alone ? (shown === null ? "photos.fields.noteAdd" : "photos.fields.noteChange") : "photos.fields.noteDraft",
-        )}
+        note={t(alone ? "photos.fields.noteNow" : "photos.fields.noteDraft")}
       />
     </>
   );

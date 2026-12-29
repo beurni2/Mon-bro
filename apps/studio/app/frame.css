@@ -881,21 +881,55 @@ a.primary {
   border-style: dashed;
 }
 
-/* The one a draft holds in its place, small, and what it is. */
-.photo-next {
+/* A product's other photos, small and side by side. */
+.photo-thumbs {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--mon_bro-space-2) var(--mon_bro-space-3);
+  gap: var(--mon_bro-space-2);
+  padding: 0;
+  list-style: none;
 }
 
-.photo-next > p {
-  flex: 1 1 8rem;
+/* A photo that can't be drawn keeps its square. */
+.photo-thumbs > li {
+  display: flex;
 }
 
-/* What's typed of it needs more room: on a phone it always goes under. */
-.photo-fields > :last-child {
-  flex-basis: 16rem;
+.photo-thumbs .thumb {
+  width: 64px;
+  height: 64px;
+}
+
+/* A product's photos in their order: each in a small square, beside what's said of it and what's done with it. Those go
+   under it where there's no room for both. */
+.photo-list {
+  padding: 0;
+  list-style: none;
+}
+
+.photo-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-4);
+  padding: var(--mon_bro-space-3) 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.photo-list > li:last-child {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.photo-list > li > :is(.photo-shown, .square-image) {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  overflow: hidden;
+}
+
+.photo-list > li > :last-child {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
 /* A list past a few: it scrolls by itself, under its search. */

@@ -195,7 +195,7 @@ export const FORMS: readonly Form[] = [
   },
   {
     name: "a photo to withdraw",
-    path: `${PRODUCTS}/var_telesahel_43ts/photo/retirer`,
+    path: `${PRODUCTS}/var_telesahel_43ts/photo/retirer?photo=img_telesahel_43ts`,
     answers: {
       getStudioCatalogEntry: "example=web-entry-telesahel-photo",
       getStudioCatalogImage: "example=web-photo-approved",
