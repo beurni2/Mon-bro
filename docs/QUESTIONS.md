@@ -46,16 +46,13 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Why: the app uses only the system's encryption (HTTPS through iOS, the keychain through `expo-secure-store`) and integrity checks (`expo-updates`); `expo-crypto` serves only `randomUUID`. Apple calls the system's own encryption exempt ("Complying with Encryption Export Regulations", read 8 December 2026).
     - It reopens if a library with encryption of its own arrives. Build 2.1, uploaded before the key, still needs the answer by hand in App Store Connect ("None of the algorithms mentioned above").
     - Apple's year-end self-classification report, which an app using exempt encryption "might alternatively be required to submit": for counsel, with FQ22.
+- **FQ7. The count on a Plan d'offre.**
+    - Decided by the founder on 29 December 2026, in their two mockups of the redesigned Plans d'offre: « 0 sur 10 acheteurs confirmés » (ADR-086). A buyer's pages and the public page say « acheteurs confirmés », whatever the payment model; a shop's own plan (M14) keeps « paiements confirmés », since it's the money it follows there.
+    - The sources disagreed, « paiements confirmés » (ux §10, §11, and B16's render) or « acomptes confirmés » (the Home and B15 renders, spec §3), and the default was « paiements confirmés ».
+    - What is counted doesn't change: the payments the partner confirmed (T30).
 
 ## Open
 
-- **FQ7. The count on a Plan d'offre.**
-    - The sources disagree for a deposit campaign:
-        - "paiements confirmés": the B16 render and ux §11's text ("show '17/30 paiements confirmés'"), and ux §10 ("The count on an offering plan measures confirmed payments");
-        - "acomptes confirmés": the Home and B15 renders, spec §3 ("24/30 confirmed deposits") and the offering plan's share template.
-    - **Default:** "paiements confirmés" on every Plan d'offre, whatever its payment model. It's the UI/UX spec's explicit text, which governs copy (ADR-017), and it's true of deposits and prepayments alike.
-    - The other reading would say "acomptes confirmés" for deposit campaigns and "paiements confirmés" for full prepayment.
-    - Needed by: Stage 6.
 - **FQ8. Founder Studio's menu.**
     - ux §01 lists Studio's destinations as Marchés, Catalogue, Boutiques, Demandes et offres, Finances, Litiges, Paramètres. The S10 render's rail has Vue d'ensemble, Marchés, Catalogue, Plans d'offre, Paiements, Remboursements, Règlements, Litiges. Spec §19 organizes the work as seven queues.
     - **Default:** ux §01's list, with each queue of spec §19 and each screen S01 to S14 placed under it. Handoff 0 asks Claude Design to propose the rail within ux §01 and §19.
