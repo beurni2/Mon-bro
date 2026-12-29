@@ -623,7 +623,7 @@ test("published, but the product went out of stock meanwhile: the page says buye
   say.mockClear();
   Object.assign(world.prices.get(BRANCH)?.[0] ?? {}, { outOfStock: true });
   await press("publish-send");
-  const words = "Les acheteurs ne le voient pas : indisponible dans Mes produits.";
+  const words = "Les acheteurs ne le voient pas : stock épuisé.";
   expect(says("asked-retail")).toBe(`Prix en boutique : 14 500 F CFA. ${words}`);
   // Heard as the page closes, too.
   expect(say.mock.calls.map(([text]) => plain(text))).toContain(`Prix en boutique : 14500 francs CFA. ${words}`);

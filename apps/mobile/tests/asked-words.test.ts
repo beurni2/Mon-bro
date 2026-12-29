@@ -128,7 +128,7 @@ test("publishing for everyone is offered only while it would show buyers a price
     return typeof line === "object" && plain(line?.shown.text);
   };
   expect(hidden("product_unavailable")).toBe(
-    "Prix en boutique : 14 500 F CFA. Les acheteurs ne le voient pas : indisponible dans Mes produits.",
+    "Prix en boutique : 14 500 F CFA. Les acheteurs ne le voient pas : stock épuisé.",
   );
   expect(hidden("no_free_unit")).toBe(
     "Prix en boutique : 14 500 F CFA. Les acheteurs ne le voient pas : aucune unité libre dans votre stock.",

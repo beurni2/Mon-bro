@@ -1097,8 +1097,8 @@ test("Boutique's Stock de la boutique with nothing sold yet says to add products
   const add = screen.getByTestId("stock-add");
   expect(add).toHaveTextContent(tp("products.add"));
   await fireEvent.press(add);
-  expect(await screen.findByTestId("products-types")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/types");
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/recherche");
   await act(() => {
     navigation.back();
   });
@@ -1226,10 +1226,9 @@ test("offline, the stock shows what was read with the older of its two reads' ti
   registered(BRANCH, HISENSE);
   signIn();
   // Mes produits was answered three hours before the numbers.
-  reply(`GET /v1/branches/${BRANCH}/products`, (next) => {
-    const answer = next();
-    answer.headers.set("date", new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toUTCString());
-    return Promise.resolve(answer);
+  reply(`GET /v1/branches/${BRANCH}/products`, async (next) => {
+    const body = (await next().json()) as object;
+    return json(200, { ...body, server_time: new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toISOString() });
   });
   const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
   expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();

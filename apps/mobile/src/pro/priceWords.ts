@@ -15,7 +15,8 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import type { HiddenReason, OwnPrice, PriceChange } from "../api/prices.ts";
+import type { OwnPrice, PriceChange } from "../api/prices.ts";
+import type { HiddenReason, PriceSaid } from "../api/priceSaid.ts";
 import { tp } from "../copy/index.ts";
 import { grouped } from "./catalogWords.ts";
 import { cardLine } from "./productWords.ts";
@@ -35,7 +36,7 @@ export type PriceState =
   | "shown";
 
 /** `now`: the server's time, in milliseconds (`useServerNow`). */
-export function priceStateOf(price: OwnPrice, now: number): PriceState {
+export function priceStateOf(price: PriceSaid, now: number): PriceState {
   if (price.reason === "product_unavailable") return "inProducts";
   if (price.last === undefined) return "never";
   if (price.last.availability === "unavailable") return "unavailable";

@@ -68,6 +68,7 @@ import {
   failureOf,
   HOME,
   mayRegister,
+  PRODUCT,
   PROPOSAL,
   PROPOSE,
   staleOf,
@@ -157,7 +158,7 @@ export function checkProposal(
   const errors: Record<string, string> = {};
   if (clean(fields.product) === "") errors.product = tp("proposals.errors.name");
   if (!fields.category) errors.category = tp("proposals.errors.category");
-  if (fields.condition === null) errors.condition = tp("products.variant.conditionError");
+  if (fields.condition === null) errors.condition = tp("products.page.conditionError");
   if (Object.keys(errors).length > 0 || !fields.category || fields.condition === null) return { errors, body: null };
   const brand = clean(fields.brand);
   return {
@@ -205,14 +206,14 @@ type Lost = { key: string; sent: ProposalCreate; going: number; doubt: boolean }
 export const typedProposalKey = (branchId: string, ...door: string[]) =>
   keys.branch(branchId, "proposal-typed", ...door);
 /** F12 opened by itself, with nothing searched and nothing proposed before. */
-const PLAIN = JSON.stringify(["", "", ""]);
+const PLAIN = JSON.stringify(["", ""]);
 
 /** F12 for the active branch; another branch chosen meanwhile closes it (T20). */
 export function ProposeFlow() {
   const context = useProContext();
   const header = useProHeader(context);
   const client = useQueryClient();
-  const { nom, categorie, depuis } = useLocalSearchParams<{ nom?: string; categorie?: string; depuis?: string }>();
+  const { nom, depuis } = useLocalSearchParams<{ nom?: string; depuis?: string }>();
   const branchId = context.active?.branch.id ?? "";
   const opened = useOpenedFor(branchId);
   const gate = useGate(context, "propose-waiting");
@@ -224,11 +225,10 @@ export function ProposeFlow() {
   const merchantId = context.active.branch.merchant_id;
   const again = depuis ? keptCopy(client, merchantId, depuis)?.data : undefined;
   const words = typeof nom === "string" ? nom.trim().slice(0, 80) : "";
-  const category = typeof categorie === "string" && categorie !== "" ? categorie : null;
   // What the person just searched beats the branch's kept draft, which stays kept, untouched.
-  const kept = again || words !== "" || category !== null ? null : keptProposal(branchId);
-  const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words, category });
-  const door = JSON.stringify([words, category ?? "", depuis ?? ""]);
+  const kept = again || words !== "" ? null : keptProposal(branchId);
+  const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words });
+  const door = JSON.stringify([words, depuis ?? ""]);
   return (
     <ProposeForm
       key={branchId}
@@ -822,7 +822,7 @@ function ProposalScreen() {
       onChoose:
         here && variant
           ? () => {
-              router.push({ pathname: "/pro/boutique/produits/variante", params: { id: variant.id } });
+              router.push({ pathname: PRODUCT, params: { id: variant.id } });
             }
           : undefined,
     },

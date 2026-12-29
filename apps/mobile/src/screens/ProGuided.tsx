@@ -7,11 +7,10 @@
 // - « Ce que Mon Bro a compris », each value the session understood that waits for the shop, with
 //   « À confirmer » dashed, « Confirmer » with its tick and « Retirer » (FQ99's default; ai §11.2;
 //   T67, T70), as B05's rows (F03) and M06's (F27) draw them; no frame of its own;
-// - « Quels produits vendez-vous ? », the session's products as today's result cards, nothing
-//   ticked (T65, T67): « Je vends ce produit » opens F06 as a search's result does;
+// - « Quel produit vendez-vous ? », the session's products as the search's lines, nothing chosen for the
+//   shop (T65, T67): a press opens the product's own page (ADR-089);
 // - the waiting line with « Annuler », the lost answer's « Réessayer », the server's wait;
-// - « Chercher moi-même dans le catalogue », today's search by the words, with its subcategories,
-//   brands and pages (ai §3, §15.1).
+// - « Chercher moi-même dans le catalogue », today's search by the words (ai §3, §15.1).
 // Nothing here draws a word the session wrote: only keys and ids it gave, through the app's strings
 // and the catalog's own titles and labels (T67). The flow (src/pro/ProductsFlow.tsx) holds every
 // piece of state; these screens only draw it.
@@ -22,17 +21,15 @@ import { MOST_MESSAGE } from "../api/guidance.ts";
 import type { SelectionAnswerBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import type { ProPending, ProPendingRow, ProQuestion } from "../pro/guided.ts";
-import { counted } from "../pro/productWords.ts";
 import { numberOf } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
-import { CheckRow } from "../ui/Choice.tsx";
+import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { ShelfLine, type ShelfView } from "./MyProducts.tsx";
 import { Dock } from "./Pro.tsx";
-import { CardHead, type ResultView } from "./Products.tsx";
 import { proVoice, WordsField, type VoiceFrame, type VoiceSlot } from "./Voice.tsx";
 
 /** What M07 shows of the guidance around the products. */
@@ -64,19 +61,16 @@ export type ProGuidedProps = {
   pending: readonly ProPendingRow[];
   /** The session's version: a new question starts with nothing typed. */
   turn: number;
-  /** The session's products, as today's result cards. */
-  results: readonly ResultView[];
+  /** The session's products, as the search's lines. */
+  results: readonly ShelfView[];
   /** No product matches the words (`no_match`). */
   none: boolean;
   onCancel: () => void;
   onRetry: () => void;
   onAnswer: (body: SelectionAnswerBody) => void;
-  onTick: (id: string) => void;
-  selected: number;
-  /** The selection holds the most one registration sends. */
-  full: boolean;
-  onReview: () => void;
-  /** "Mon produit n'est pas dans le catalogue", for a role that may propose one. */
+  /** A product's own page, to add it or to change it. */
+  onOpen: (variant: string) => void;
+  /** « Mon produit n'est pas dans la liste », for a role that may propose one. */
   onNotListed?: (() => void) | undefined;
   /** « Chercher moi-même dans le catalogue »: today's search by the words. */
   onBrowse: () => void;
@@ -271,35 +265,13 @@ function PendingCard({
   );
 }
 
-/** The selection's count and « Vérifier ma sélection », as F05 and F21. */
-function SelectionDock({ selected, onReview }: { selected: number; onReview: () => void }) {
-  return (
-    <Dock>
-      <Txt variant="strong" testID="products-selected">
-        {counted("products.search.selectedOne", "products.search.selectedMany", selected)}
-      </Txt>
-      <Button
-        label={tp("products.search.review")}
-        onPress={onReview}
-        disabled={selected === 0}
-        testID="products-review"
-      />
-    </Dock>
-  );
-}
-
-/** M07 / Recherche guidée: the words, the step's question and the products to tick. */
+/** M07 / Recherche guidée: the words, the step's question and the products it found. */
 export function ProGuidedSearch(props: ProGuidedProps) {
   const { status, results } = props;
   const waiting = status.kind === "waiting";
   const listed = !waiting && results.length > 0;
   return (
-    <Screen
-      testID="products-guided"
-      tabbed
-      header={props.header}
-      dock={<SelectionDock selected={props.selected} onReview={props.onReview} />}
-    >
+    <Screen testID="products-guided" tabbed header={props.header}>
       <WordsField
         words={props.words}
         onWords={props.onWords}
@@ -353,43 +325,20 @@ export function ProGuidedSearch(props: ProGuidedProps) {
       {listed ? (
         <>
           <Txt variant="title" accessibilityRole="header">
-            {tp("products.search.title")}
+            {tp("products.find.title")}
           </Txt>
-          {props.full ? <Notice icon="warning">{tp("products.search.full")}</Notice> : null}
-          {results.map((result) => (
-            <Card key={result.id} testID={`products-result-${result.id}`}>
-              <CardHead card={result} />
-              {result.registered.length > 0 ? (
-                <Txt variant="sub" testID={`products-registered-${result.id}`}>
-                  {tp("products.search.registered", { condition: result.registered.join(", ") })}
-                </Txt>
-              ) : null}
-              <CheckRow
-                label={tp("products.search.sell")}
-                spoken={tp("products.search.sellOn", { title: result.named })}
-                checked={result.picked}
-                onPress={() => {
-                  props.onTick(result.id);
-                }}
-                disabled={props.full && !result.picked}
-                testID={`products-sell-${result.id}`}
-              />
-            </Card>
+          {results.map((line) => (
+            <ShelfLine key={line.line_id} line={line} onOpen={props.onOpen} />
           ))}
         </>
       ) : null}
       {status.kind === "ready" && props.none ? (
         <StatusCard icon="search" title={tp("products.search.noneTitle")} testID="products-guide-none">
-          <Txt>{tp("products.search.noneBody")}</Txt>
+          <Txt>{tp("products.find.noneBody")}</Txt>
         </StatusCard>
       ) : null}
       {(listed || (status.kind === "ready" && props.none)) && props.onNotListed ? (
-        <Link
-          label={tp("products.search.notListed")}
-          onPress={props.onNotListed}
-          chevron
-          testID="products-not-listed"
-        />
+        <Link label={tp("products.find.notListed")} onPress={props.onNotListed} chevron testID="products-not-listed" />
       ) : null}
       {status.kind !== "opening" ? (
         <Link label={tp("products.guide.browse")} onPress={props.onBrowse} chevron testID="products-guide-browse" />

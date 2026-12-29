@@ -2192,24 +2192,12 @@
     "reference": "design/reference/screens/M07-aucun-produit.png"
   },
   {
-    "id": "M07-type-de-boutique",
-    "reference": "design/reference/screens/M07-type-de-boutique.png"
-  },
-  {
     "id": "M07-recherche",
     "reference": "design/reference/screens/M07-recherche.png"
   },
   {
     "id": "M07-recherche-bas",
     "reference": "design/reference/screens/M07-recherche.png"
-  },
-  {
-    "id": "M07-recherche-marques",
-    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R04-M07-recherche-marques.png"
-  },
-  {
-    "id": "M07-recherche-marques-erreur",
-    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R05-M07-recherche-marques-erreur.png"
   },
   {
     "id": "M07-recherche-guidee",
@@ -2247,11 +2235,22 @@
     "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R06-M07-variante-etat-deja-enregistre.png"
   },
   {
+    "id": "M07-variante-deja-enregistree-bas"
+  },
+  {
+    "id": "M07-produit-change-entre-temps"
+  },
+  {
+    "id": "M07-produit-en-pause"
+  },
+  {
     "id": "M07-variante-photos"
   },
   {
-    "id": "M07-verifier-la-selection",
-    "reference": "design/reference/screens/M07-verifier-la-selection.png"
+    "id": "M07-produit-occasion"
+  },
+  {
+    "id": "M07-produit-vendeur"
   },
   {
     "id": "M07-enregistrement-a-reprendre",

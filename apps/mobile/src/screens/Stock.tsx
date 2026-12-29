@@ -106,7 +106,7 @@ function Recorded({ counts, testID }: { counts: StockCounts; testID: string }) {
 /** F38's "Vérification nécessaire": promised units are missing (or will be, `ahead`, once what's
  * typed is saved), so the line's new reservations pause until a count settles it, and the Mon Bro team
  * handles the orders already made (spec §9). */
-function CheckPanel({ missing, ahead, id }: { missing: number; ahead?: boolean; id: string }) {
+export function CheckPanel({ missing, ahead, id }: { missing: number; ahead?: boolean; id: string }) {
   return (
     <FailurePanel
       tone="stopped"

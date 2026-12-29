@@ -1773,7 +1773,7 @@ describe("M07 and M11 (slice 6)", () => {
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
     });
 
-    // Mes produits' card heads: beside the photo, "Photo du catalogue" broke mid-word at 200 %; F38
+    // A product's card head (M13's first page): beside the photo, "Photo du catalogue" broke mid-word at 200 %; F38
     // puts the photo under the title.
     test.each([
       [390, 2, "stacks", false],
@@ -1782,10 +1782,23 @@ describe("M07 and M11 (slice 6)", () => {
       [320, 1, "keeps the photo beside the title", true],
     ])("%i points at text ×%d, a product card's head %s", async (width, fontScale, _what, row) => {
       Dimensions.set({ window: { ...window, width, fontScale } });
-      await show("M07-variante-et-etat");
-      const head = screen.getByTestId(`products-head-${labProducts.cards.tcl.id}`);
+      await show("M13-produit-et-stock");
+      const head = screen.getByTestId(/^products-head-/u);
       const style = StyleSheet.flatten(head.props.style as StyleProp<ViewStyle>);
       expect(style?.flexDirection ?? "column").toBe(row ? "row" : "column");
+    });
+
+    // Mes produits and the search: the name, the price and what's left, before a photo they have no room beside.
+    test.each([
+      ["M07-mes-produits", 390, 2, 0],
+      ["M07-recherche", 390, 2, 0],
+      ["M07-mes-produits", 320, 1, 4],
+      ["M07-recherche", 390, 1.3, 4],
+    ])("%s, %i points at text ×%d: %i photos beside the products' names", async (id, width, fontScale, photos) => {
+      Dimensions.set({ window: { ...window, width, fontScale } });
+      await show(id);
+      expect(screen.queryAllByText(tp("products.photoNone"), { includeHiddenElements: true })).toHaveLength(photos);
+      expect(screen.getAllByTestId(/^products-item-/u)).toHaveLength(4);
     });
 
     // B05 / Corriger l'extraction: beside the photo, « Famille du catalogue » broke letter by letter at

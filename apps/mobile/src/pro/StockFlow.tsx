@@ -66,7 +66,7 @@ import {
 } from "../screens/Stock.tsx";
 import { grouped, promisedUnits, settleFirst, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { earliest, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
+import { earliest, FIND, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -263,7 +263,7 @@ export function StockListFlow() {
         // Mes produits stands beneath, as when a product is added from it: its end and Back lead there,
         // then here.
         router.push(PRODUCTS);
-        router.push("/pro/boutique/produits/types");
+        router.push(FIND);
       }}
       offline={!online}
     />

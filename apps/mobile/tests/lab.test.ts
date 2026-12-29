@@ -112,12 +112,10 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
     ["M07-mes-produits", "M07-mes-produits"],
     ["M07-mes-produits-bas", "M07-mes-produits"],
     ["M07-aucun-produit", "M07-aucun-produit"],
-    ["M07-type-de-boutique", "M07-type-de-boutique"],
     ["M07-recherche", "M07-recherche"],
     ["M07-recherche-bas", "M07-recherche"],
     ["M07-aucun-resultat", "M07-aucun-resultat"],
     ["M07-variante-et-etat", "M07-variante-et-etat"],
-    ["M07-verifier-la-selection", "M07-verifier-la-selection"],
     ["M07-enregistrement-a-reprendre", "M07-enregistrement-a-reprendre"],
     ["M07-produits-enregistres", "M07-produits-enregistres"],
     ["M07-mettre-en-pause", "M07-mettre-en-pause"],
@@ -129,7 +127,7 @@ test("Mes produits' states each sit beside their own frame of handoff 3 (app/st2
   expect(STATES.find((s) => s.id === "M07-mes-produits-hors-connexion")?.reference).toBeUndefined();
 });
 
-test("M07's proposals and withdrawal sit beside handoff 4's part 6 F24 to F28; the brands and the product already registered beside its references R04 to R06 (app/st2a-frames-pro-products)", () => {
+test("M07's proposals and withdrawal sit beside handoff 4's part 6 F24 to F28; the product already registered beside its reference R06 (app/st2a-frames-pro-products)", () => {
   const screens = "design/reference/screens";
   const references = "design/reference/claude-design/handoff-4/part-6/png/references";
   const framed: [string, string][] = [
@@ -139,8 +137,6 @@ test("M07's proposals and withdrawal sit beside handoff 4's part 6 F24 to F28; t
     ["M07-proposition-rejetee", `${screens}/M07-proposition-rejetee.png`],
     ["M07-proposition-retiree", `${screens}/M07-proposition-retiree.png`],
     ["M07-retirer-proposition", `${screens}/M07-retirer-proposition.png`],
-    ["M07-recherche-marques", `${references}/R04-M07-recherche-marques.png`],
-    ["M07-recherche-marques-erreur", `${references}/R05-M07-recherche-marques-erreur.png`],
     ["M07-variante-deja-enregistree", `${references}/R06-M07-variante-etat-deja-enregistre.png`],
   ];
   for (const [id, file] of framed) expect(STATES.find((s) => s.id === id)?.reference).toBe(file);

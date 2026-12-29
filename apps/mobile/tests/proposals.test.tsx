@@ -51,7 +51,6 @@ import {
   type Branch,
   type Proposal,
   type Reply,
-  fillCatalog,
 } from "./fake-api.ts";
 import { nextPhoto } from "./files.ts";
 
@@ -191,18 +190,14 @@ function withProposal(more: Partial<Proposal> = {}, zones = [gounghin]) {
 const openProposal = (id = "cpr_tv") =>
   renderRouter(app, { initialUrl: `/pro/boutique/produits/proposition?id=${id}` });
 
-test("F11's “not in the list” opens F12 with the search's words and subcategory: five fields, nothing chosen for the shop, and what sending does", async () => {
-  // More than a page of products: the search shows its filters.
-  fillCatalog();
+test("F11's “not in the list” opens F12 with the search's words: five fields, nothing chosen for the shop, and what sending does", async () => {
   const router = await openAs("/pro/boutique/produits/recherche");
   await fireEvent.changeText(await screen.findByTestId("products-search-field"), "Smart TV 50");
-  await pick("products-subcategory", "cat_tv");
   await settle();
   await fireEvent.press(await screen.findByTestId("products-not-listed"));
   expect(await screen.findByTestId("propose")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
   expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV 50");
-  expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
   // The consent is what the page says before its button (cat §6.2; ADR-089).
   expect(screen.getByTestId("propose-then")).toHaveTextContent("Mon Bro le vérifie, puis l’ajoute à votre boutique.");
   expect([checked("propose-condition-new"), checked("propose-condition-used")]).toEqual([false, false]);
@@ -244,7 +239,7 @@ test("F12 checks the name, the category and the condition on the phone, and send
   await fireEvent.press(await screen.findByTestId("propose-send"));
   expect(screen.getByText(tp("proposals.errors.name"))).toBeTruthy();
   expect(screen.getByTestId("propose-category-error")).toHaveTextContent(tp("proposals.errors.category"));
-  expect(screen.getByTestId("propose-condition-error")).toHaveTextContent(tp("products.variant.conditionError"));
+  expect(screen.getByTestId("propose-condition-error")).toHaveTextContent(tp("products.page.conditionError"));
   await fireEvent.changeText(screen.getByTestId("propose-product"), "Ciment blanc, sac de 25 kg");
   await pick("propose-category", "cat_tv");
   await fireEvent.press(screen.getByTestId("propose-send"));
@@ -659,9 +654,10 @@ test("too many tries judge nothing: after a try nobody knows the end of, a withd
   expect(screen.getByTestId("proposal-retry")).toBeTruthy();
 
   await act(() => {
-    navigation.replace("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
+    navigation.replace("/pro/boutique/produits/proposer?nom=Smart%20TV");
   });
   await fireEvent.press(await screen.findByTestId("propose-condition-new"));
+  await pick("propose-category", "cat_tv");
   reply(`POST ${PROPOSALS}`, lost, limited());
   await fireEvent.press(screen.getByTestId("propose-send"));
   await fireEvent.press(await screen.findByTestId("propose-retry"));
@@ -775,8 +771,8 @@ test("F15 not registered says why, and offers the product for the shop unless th
   expect(await screen.findByText(card.line)).toBeTruthy();
   expect(within(screen.getByTestId("proposal-summary")).getByText(card.title)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("proposal-choose"));
-  expect(await screen.findByTestId("products-variant")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/variante");
+  expect(await screen.findByTestId("products-page-title")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/produit");
 
   Object.assign(world.proposals[0] ?? {}, { registration: { outcome: "not_registered", reason: "not_authorized" } });
   await act(async () => {
@@ -997,10 +993,11 @@ test("the words just searched beat the branch's kept draft, which stays kept whe
       },
     }),
   );
-  await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV&categorie=cat_tv");
+  await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("Smart TV");
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   await fireEvent.press(await screen.findByTestId("propose-condition-new"));
+  await pick("propose-category", "cat_tv");
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
@@ -1063,7 +1060,7 @@ test("F02 shows the active branch's proposals: another branch chosen shows its o
 describe("a proposal left as typed (T52)", () => {
   const PRODUCTS = "/pro/boutique/produits";
   const FORM = `${PRODUCTS}/proposer`;
-  const FOUND = `${FORM}?nom=Smart%20TV&categorie=cat_tv`;
+  const FOUND = `${FORM}?nom=Smart%20TV`;
   const kept = () =>
     queryClient
       .getQueryCache()

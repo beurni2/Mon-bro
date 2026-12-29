@@ -9,6 +9,7 @@ Counted in the code, for one product with its price and its quantity: Mes produi
 ## The new way
 
 1. **Mes produits.** Each product on a card: its photo, its name, Neuf or D'occasion, its price while it counts, how many are left. One filled button, « Ajouter un produit ». A press on a card opens the product's page, to change it.
+   Past ten products, one field looks through their names.
 2. **« Quel produit vendez-vous ? »** One field. The catalog's products with their photos; « Dans votre boutique » on those already there. No tick, no type of shop, no filter. « Mon produit n'est pas dans la liste » under them.
 3. **The product's page.** Its photo, its name, Neuf or D'occasion when it's sold both ways, « Votre prix », « Combien en avez-vous ? », « Ajouter à ma boutique ». Then Mes produits again, which says « Le ciment Bâtifort est dans votre boutique. ».
 
@@ -20,11 +21,13 @@ Counted in the code, for one product with its price and its quantity: Mes produi
 | --- | --- |
 | Nothing is registered without the shop's own press (cat §5.1, §5.2; T65) | One product, its page, one button. The page is the summary the specification asks for |
 | Price and quantity stay optional (cat §5.1) | Left empty, nothing is said about them. Mes produits then says « Ajoutez votre prix » |
-| A price counts 24 hours (T2) | « Montré aux acheteurs pendant 24 heures. » under the field; past it, « Prix à confirmer » on the card |
+| A price counts 24 hours (T2) | « Montré aux acheteurs pendant 24 heures. » under the field; while buyers see it, « Il est visible jusqu’à demain à 08:10. Enregistrez pour le montrer encore 24 heures. »; past it, « Prix à confirmer » on the card. Every « Enregistrer » with a price in its field confirms it for 24 hours more, which is why the line says so |
 | Private prices stay private (T4, T28) | This is the shop's public price, and the page says so. An offer's price is never read or proposed here |
-| Who may do what (FQ35, T20) | The owner and a manager see both fields; a sales clerk the price alone, with « En stock » or « Épuisé » in place of the count; anyone else reads the list |
-| Stock moves through the ledger (T22) | The quantity is a count, at the version read |
+| Who may do what (FQ35, T20) | The owner and a manager see both fields; a sales clerk the price alone, with « En stock » or « Stock épuisé » in place of the count, and, once it was counted at none, who to ask for a new count; anyone else reads the list, with no price |
+| Stock moves through the ledger (T22) | The quantity is a count, at the version read, sent only when it's another number than the one shown. At none, no price goes with it: « Un produit épuisé n’est pas montré avec son prix. »; Mes produits keeps the last price beside « Stock épuisé » while its 24 hours run |
 | One command a write (T54) | One key for the page's button until the server has answered; a lost answer keeps the page as typed and the same key |
+| Changed meanwhile (T54) | The page stands on the read it opened with; a refused version reads it again, says « Ce produit a changé entre-temps. », keeps what was typed, and gives what the price or the stock has become under its field |
+| Prices kept on the phone (T14, T20) | Mes produits' copy now holds the shop's own prices: it ages as the other price copies do, and goes when the right to give prices is lost |
 
 ## When there's no price field
 
@@ -35,6 +38,13 @@ Le Prix du Jour compares new goods, and only those exact enough for two prices t
 - A price for a product Studio doesn't follow yet.
 - One command: the registration, the first price, the count, all or nothing.
 - Mes produits' price and quantity with its list, so a weak connection makes one read.
+
+## The words that changed with it
+
+- « Vos produits neufs apparaîtront ici, avec leur prix. » (an empty Prix), in place of « Mon Bro suit le prix de certains produits neufs… »
+- « Stock épuisé », wherever a page said « Indisponible dans Mes produits » (Prix, a price asked for).
+- « Ajoutez votre prix et votre stock dans Mes produits. » once a proposed product is approved.
+- « Avant d'envoyer votre offre, indiquez dans Mes produits que vous en avez. »
 
 ## What goes
 
