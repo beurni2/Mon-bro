@@ -2749,8 +2749,8 @@ export async function plantWorld(
     await readyUpload(tx, uploads.photo, merchant, staffUsers["staff.owner"], "branch_photo");
     await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
              VALUES (${uploads.photo}, ${merchant}, ${branch}, 0, ${AT})`;
-    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
-             VALUES (${uploads.photo}, ${firstCopyKey}, 1, 1, 1200, 900, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, small, width, height, taken_at, updated_at)
+             VALUES (${uploads.photo}, ${firstCopyKey}, 2, 1, 2, 1200, 900, ${AT}, ${AT})`;
   });
 
   // The owner's second merchant, ready to submit: a category, a branch in the open zone with its
@@ -3702,7 +3702,7 @@ export async function plantWorld(
       }
       // The requests place's storefront photos, each with its public copy as the worker records it
       // (services/api/src/branch-photo-jobs.ts): the one taken off still live, its withdrawal not yet run;
-      // the waiting one with number 2 taken and none live.
+      // the waiting one with numbers 1 and 2 taken and none live.
       for (const [photo, position, attached, live] of [
         [ownPhotos.shown, 0, true, 1],
         [ownPhotos.gone, 0, false, 1],
@@ -3713,9 +3713,9 @@ export async function plantWorld(
           INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at, detached_at)
           VALUES (${photo.id}, ${own.merchant}, ${own.branch}, ${position}, ${AT}, ${attached ? null : AT})`;
         await tx`
-          INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
-          VALUES (${photo.id}, ${photo.key}, 2, ${live}, ${live === null ? null : 1200},
-                  ${live === null ? null : 900}, ${AT}, ${AT})`;
+          INSERT INTO app.branch_photo_copy (photo_id, key, made, live, small, width, height, taken_at, updated_at)
+          VALUES (${photo.id}, ${photo.key}, 2, ${live}, ${live === null ? null : 2},
+                  ${live === null ? null : 1200}, ${live === null ? null : 900}, ${AT}, ${AT})`;
       }
       // The archived variant, archived as archiveCatalogEntry does it, after the branch registered it.
       await tx`UPDATE app.catalog_entry SET archived_at = ${AT}, version = version + 1, updated_at = ${AT}
