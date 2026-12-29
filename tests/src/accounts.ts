@@ -382,10 +382,10 @@ async function removeImages(tx: TransactionSql, images: PendingQuery<Row[]>): Pr
   await tx`ALTER TABLE app.catalog_index_job DISABLE TRIGGER catalog_index_job_not_deleted`;
   await tx`
     DELETE FROM app.catalog_index_job j USING app.catalog_version v
-    WHERE v.image_id = ANY(${ids}) AND j.entry_id = v.entry_id AND j.number = v.number`;
+    WHERE (v.image_id = ANY(${ids}) OR v.more_image_ids && ${ids}::text[]) AND j.entry_id = v.entry_id AND j.number = v.number`;
   await tx`ALTER TABLE app.catalog_index_job ENABLE TRIGGER catalog_index_job_not_deleted`;
   await tx`ALTER TABLE app.catalog_version DISABLE TRIGGER catalog_version_not_deleted`;
-  await tx`DELETE FROM app.catalog_version WHERE image_id = ANY(${ids})`;
+  await tx`DELETE FROM app.catalog_version WHERE image_id = ANY(${ids}) OR more_image_ids && ${ids}::text[]`;
   await tx`ALTER TABLE app.catalog_version ENABLE TRIGGER catalog_version_not_deleted`;
   await tx`DELETE FROM app.job WHERE kind IN ('catalog_image.derive', 'catalog_image.withdraw') AND subject_id = ANY(${ids})`;
   // One statement: an image and those revoked for it go together, the foreign key checked at its end.

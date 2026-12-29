@@ -38,7 +38,7 @@ export interface CheckFacts {
   readonly placeholderAllowed: boolean;
   /**
    * Whether the library image the draft names is allowed on the entry now: approved, representative
-   * or exact for this entry (../catalog-images.ts `imageAllowed`); false for a draft naming none.
+   * or exact for this entry (./catalog-images.ts `imagesAllowed`); false for a draft naming none.
    */
   readonly imageAllowed: boolean;
   /** A variant's family (null for a family, or a variant whose family isn't there). */

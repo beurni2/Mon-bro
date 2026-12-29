@@ -7,7 +7,7 @@ import Type from "typebox";
 
 import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { CatalogVariantRef, CatalogVariantSummary } from "./catalog.ts";
+import { CatalogVariantRef, CatalogVariantSummary, productImages } from "./catalog.ts";
 
 const confirmedAt = (what: string) => instant(`When ${what}, by the server's clock (T1).`);
 const expiresAt = () =>
@@ -107,6 +107,7 @@ export const DailyPriceComparison = named(
   "One exact pack's current prices in the zones asked (B11; spec §6). Another brand, grade or pack is another comparison (T64; CAT-07). `shops`, `range` and `prices` are read together, so they agree.",
   Type.Object({
     variant: CatalogVariantSummary,
+    images: productImages("The pack's:", "variant.image"),
     variant_version: Type.Integer({ minimum: 1, description: "The entry's published version (T64)." }),
     followed: Type.Boolean({
       description:

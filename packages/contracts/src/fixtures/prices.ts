@@ -1,5 +1,6 @@
 // Le Prix du Jour as the mock serves it (B10, B11, M08; the ux renders of B11 and M08): Wednesday
-// 2 December 2026 at 9:10 in Ouagadougou, the rice's three shops, and Alimentation Wend's own list. Everything is synthetic (T60), and no pack has a photograph (FQ19).
+// 2 December 2026 at 9:10 in Ouagadougou, the rice's three shops, and Alimentation Wend's own list. Everything is synthetic (T60), and a pack has photographs in the example `photos` alone (FQ19).
+import { exactImage } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { branches, zones } from "./world.ts";
 
@@ -38,6 +39,12 @@ export const briseCard = {
   pack: { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
   attributes: [],
 };
+
+/** The broken rice's photographs, its main one first (ADR-084). */
+const brisePhotos = [
+  exactImage("img_riz_brise_25kg", "Sac de riz brisé de 25 kg, vu de face"),
+  exactImage("img_riz_brise_25kg_dos", "Sac de riz brisé de 25 kg, vu de dos"),
+];
 
 export const farineCard = {
   id: "var_farine_ble_50kg",
@@ -194,6 +201,20 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
       summary: "The broken rice: one shop",
       value: {
         variant: briseCard,
+        variant_version: 1,
+        followed: true,
+        shops: 1,
+        range: range(16_500, 16_500),
+        prices: [briseComptoir],
+        counted_until: briseComptoir.expires_at,
+        server_time: READ,
+      },
+    },
+    photos: {
+      summary: "The broken rice, with two photographs, the first its card's (ADR-084)",
+      value: {
+        variant: { ...briseCard, image: brisePhotos[0] },
+        images: brisePhotos,
         variant_version: 1,
         followed: true,
         shops: 1,

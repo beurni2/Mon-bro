@@ -5,9 +5,10 @@ import { randomUUID } from "node:crypto";
 import { fakeEmbedding, workOnce } from "@monbro/api/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Counter, idOf, keyed, made } from "../counter/counter.ts";
-import { call, Places, uid } from "../geography/places.ts";
+import { call, operator, Places, uid } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
+import { nextVersion } from "./campaign-rows.ts";
 import { answered, Planning, said, SIMULATED, type Ready } from "./planning.ts";
 import { patchBranch, verify } from "./shops.ts";
 
@@ -83,6 +84,7 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       },
       full_for_now: false,
       suspended: false,
+      images: [((own["product"] as Json)["variant"] as Json)["image"]],
       lowest_xof: 10_000,
       balance: { now_xof: 12_000, most_xof: 12_000 },
       server_time: planning.now(),
@@ -95,6 +97,39 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
         ...page,
         server_time: planning.now(),
       });
+  });
+
+  it("shows every photograph of the version it sells, whatever the catalogue shows since (ADR-084, T72)", async () => {
+    const [first, second, third] = [await planning.photo(), await planning.photo(), await planning.photo()];
+    const own = await counter.variant({ image: { source: "library", image_id: first } });
+    const admin = await operator(kit, "admin");
+    const now = async (photos: readonly string[]) =>
+      kit.sql.begin((tx) =>
+        nextVersion(tx, idOf(own), {
+          by: admin.id,
+          at: "2026-12-02T08:45:00Z",
+          ...{ imageId: photos[0] ?? "", moreImageIds: photos.slice(1) },
+        }),
+      );
+    await now([first, second, third]);
+    const at = await planning.ready(38, own);
+    const plan = idOf(await planning.published(at));
+    const shown = async () => (await open(plan))["images"] as Json[];
+    expect((await shown()).map(idOf)).toEqual([first, second, third]);
+    await now([third]);
+    expect((await shown()).map(idOf)).toEqual([first, second, third]);
+    expect((await shown())[0]).toEqual((((await open(plan))["product"] as Json)["variant"] as Json)["image"]);
+    // One withdrawn leaves it too, and the next is the main one, on the page and on a list's card.
+    await kit.sql`
+      UPDATE app.catalog_image SET decision = 'revoked', reason = 'Droits retirés', decided_by = ${admin.id},
+             decided_at = ${planning.now()}, version = version + 1, updated_at = ${planning.now()}
+      WHERE id = ${first}`;
+    expect((await shown()).map(idOf)).toEqual([second, third]);
+    expect((await shown())[0]).toEqual((((await open(plan))["product"] as Json)["variant"] as Json)["image"]);
+    // Never on a list's card.
+    expect(items(answered(await listed([planning.zone]))).find((item) => idOf(item) === plan)).not.toHaveProperty(
+      "images",
+    );
   });
 
   it("leaves nothing to pay at pickup when the whole price is paid online (T32)", async () => {

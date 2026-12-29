@@ -13,11 +13,14 @@
 // Locks (ADR-054, after T24's catalog entry, version and category): an approval of an exact image
 // takes its variant's entry `FOR SHARE`, then the image `FOR NO KEY UPDATE`; a revocation takes the
 // image and its replacement in code-point order, the replacement `FOR SHARE`. A save or publication of
-// an entry reads its image without a lock (./catalog-entries.ts, ./catalog-publish.ts), and the
-// database's trigger takes it `FOR SHARE` after the version's write, so a revocation committed
+// an entry reads its images without a lock (./catalog-entries.ts, ./catalog-publish.ts), and the
+// database's trigger takes them `FOR SHARE`, in code-point order, after the version's write, so a revocation committed
 // meanwhile refuses the write. The revocation itself writes no version (T64): every read resolves a
-// version's image as it reads it (`app.image_shown`), so an entry shows the replacement or the
-// labelled placeholder from the revocation's commit.
+// version's images as it reads them (`app.images_shown`), so an entry shows the replacement, its other
+// images or the labelled placeholder from the revocation's commit.
+//
+// A version names one to five images, in the order buyers see them, the first the main one (ADR-084;
+// db/migrations/0103).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -102,10 +105,10 @@ const titleOf = (sql: Sql, entry: postgres.PendingQuery<postgres.Row[]>) => sql`
    ORDER BY t.state = 'draft' DESC, t.state = 'published' DESC, t.number DESC LIMIT 1)`;
 
 /**
- * The entries whose draft or latest published version shows image `image` (a column) now, archived
- * ones included (their card stays readable): those naming it, or naming an image whose revocation
- * named it as replacement, in turn (`app.image_shown`). None for an image not approved. By current
- * title in French order, then id.
+ * The entries whose draft or latest published version shows image `image` (a column) now, as its main
+ * one or after it (ADR-084), archived ones included (their card stays readable): those naming it, or
+ * naming an image whose revocation named it as replacement, in turn (`app.images_shown`). None for an
+ * image not approved. The versions are found by the image first, each way by its own index.
  */
 const shownBy = (sql: Sql, image: postgres.PendingQuery<postgres.Row[]>) => sql`
   WITH RECURSIVE named (id) AS (
@@ -116,13 +119,17 @@ const shownBy = (sql: Sql, image: postgres.PendingQuery<postgres.Row[]>) => sql`
   )
   SELECT e.id, e.kind, ${titleOf(sql, sql`e.id`)} AS title
   FROM app.catalog_entry e
-  WHERE EXISTS (
-    SELECT 1 FROM app.catalog_version v
-    WHERE v.entry_id = e.id AND v.image_id IN (SELECT id FROM named)
-      AND (v.state = 'draft'
+  WHERE e.id IN (
+    SELECT v.entry_id
+    FROM (SELECT w.entry_id, w.number FROM named JOIN app.catalog_version w ON w.image_id = named.id
+          UNION
+          SELECT w.entry_id, w.number FROM named
+          JOIN app.catalog_version w ON w.more_image_ids OPERATOR(pg_catalog.@>) ARRAY[named.id]) naming
+    JOIN app.catalog_version v ON v.entry_id = naming.entry_id AND v.number = naming.number
+    WHERE (v.state = 'draft'
            OR v.number = (SELECT max(p.number) FROM app.catalog_version p
-                          WHERE p.entry_id = e.id AND p.state = 'published'))
-      AND app.image_shown(v.image_id, v.entry_id) = ${image})`;
+                          WHERE p.entry_id = v.entry_id AND p.state = 'published'))
+      AND ${image} = ANY (app.images_shown(v.image_id, v.more_image_ids, v.entry_id)))`;
 
 /** The images as Studio reads them, with `where` on `i` (the image) and `u` (its upload). */
 const imageRows = (
@@ -189,7 +196,10 @@ export function sizesOf(
     }));
 }
 
-/** The image a version shows, as `app.image_shown` resolved it with its squares made (./catalog-entries.ts). */
+/**
+ * An image a version shows, as `app.images_shown` resolved it (./catalog-entries.ts); its squares are made once
+ * `derivatives` isn't 0.
+ */
 export interface ShownImage {
   readonly id: string;
   readonly kind: ImageKind;
@@ -199,14 +209,29 @@ export interface ShownImage {
 }
 
 /**
- * The SQL of the image a version `v` shows on a public card, as JSON (`ShownImage`), or null: the
- * image it names, or the replacement its revocation named, followed (`app.image_shown`), approved,
- * fitting the version's entry (representative, or exact for it) and with its squares made. Never a rejected or revoked image's squares, which the worker withdraws.
+ * The SQL of the images a version `v` shows now, in Studio's order, as JSON (`ShownImage[]`): each one it names, or the
+ * replacement its revocation named, followed (`app.images_shown`), approved and fitting the version's entry
+ * (representative, or exact for it). Never a rejected or revoked image, whose squares the worker withdraws. One whose
+ * squares aren't made yet is among them, for Studio; what a buyer reads goes through `readyImages` or `mainImage`.
  */
-export const shownImageSql = (sql: Sql) => sql`
-  (SELECT pg_catalog.jsonb_build_object('id', t.id, 'kind', t.kind, 'alt_text', t.alt_text,
-                                        'derivatives', t.derivatives, 'sides', t.sides)
-   FROM app.catalog_image t WHERE t.id = app.image_shown(v.image_id, v.entry_id) AND t.derivatives > 0)`;
+export const shownImagesSql = (sql: Sql) => sql`
+  (SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', t.id, 'kind', t.kind, 'alt_text', t.alt_text,
+                                                                      'derivatives', t.derivatives, 'sides', t.sides)
+                                        ORDER BY shown.place), '[]'::jsonb)
+   FROM pg_catalog.unnest(app.images_shown(v.image_id, v.more_image_ids, v.entry_id)) WITH ORDINALITY AS shown (id, place)
+   JOIN app.catalog_image t ON t.id = shown.id)`;
+
+/** What `shownImagesSql` answered for a version. */
+interface Showing {
+  readonly shown_images: readonly ShownImage[];
+}
+
+/** The images a buyer sees of a version, in order: those whose squares are made (ADR-084). */
+export const readyImages = (version: Showing): ShownImage[] =>
+  version.shown_images.filter((image) => image.derivatives > 0);
+
+/** The one image a card, a list or a plan shows of a version: the first a buyer sees, or null for the placeholder. */
+export const mainImage = (version: Showing): ShownImage | null => readyImages(version)[0] ?? null;
 
 /** The contract's CatalogImage for a public card, from the image a version shows. */
 export function catalogImageOf(storage: Pick<StorageAdapter, "publicUrl">, shown: ShownImage): Record<string, unknown> {
@@ -539,7 +564,6 @@ interface Locked {
   readonly kind: ImageKind | null;
   readonly exact_for: string | null;
   readonly status: string;
-  readonly derivatives: number;
   readonly version: number;
 }
 
@@ -547,7 +571,7 @@ interface Locked {
 async function lockImage(tx: Tx, imageId: string, mode: "change" | "share"): Promise<Locked | undefined> {
   const strength = mode === "change" ? tx`FOR NO KEY UPDATE OF i` : tx`FOR SHARE OF i`;
   const [row] = await tx<Locked[]>`
-    SELECT i.decision, i.kind, i.exact_for, u.status, i.derivatives, i.version
+    SELECT i.decision, i.kind, i.exact_for, u.status, i.version
     FROM app.catalog_image i JOIN app.upload u ON u.id = i.upload_id
     WHERE i.id = ${imageId} ${strength}`;
   return row;
@@ -664,6 +688,24 @@ export async function decideCatalogImage(
 }
 
 /**
+ * The main image each entry's card shows now, by entry, none for the placeholder: its latest published version's, or its
+ * draft's before the first publication. One whose squares aren't made yet isn't shown (its approval's job makes them).
+ */
+async function cardImages(tx: Tx, entryIds: readonly string[]): Promise<Map<string, string>> {
+  const rows = await tx<{ entry_id: string; shown_images: ShownImage[] }[]>`
+    SELECT v.entry_id, ${shownImagesSql(tx)} AS shown_images
+    FROM (SELECT DISTINCT ON (x.entry_id) x.entry_id, x.image_id, x.more_image_ids FROM app.catalog_version x
+          WHERE x.entry_id = ANY (${[...entryIds]}::text[]) AND x.state <> 'discarded'
+          ORDER BY x.entry_id, x.state = 'published' DESC, x.number DESC) v`;
+  return new Map(
+    rows.flatMap((row) => {
+      const main = mainImage(row);
+      return main === null ? [] : [[row.entry_id, main.id] as const];
+    }),
+  );
+}
+
+/**
  * Withdraws an approved image (revokeCatalogImage; S02 / Photo retirée; cat §4.3; ADR-046; T64): the
  * receipt; the policy before the locks; the image `FOR NO KEY UPDATE` and its replacement `FOR SHARE`, in
  * code-point order (ADR-054); the clock; the policy again; NOT_FOUND; `If-Match`; an image not
@@ -671,7 +713,8 @@ export async function decideCatalogImage(
  * every entry that shows the image now (an exact one only when they're all its own variant),
  * INVALID_REQUEST naming `replacement_image_id`. Then the revocation, with its reason and replacement;
  * the worker's `catalog_image.withdraw` job; the audit and outbox events. No version changes (T64):
- * from this commit every read shows each entry listed with the replacement, or the placeholder.
+ * from this commit every read shows each entry listed with the replacement in its place, or without
+ * it: its next image is the main one, and the placeholder stands when none is left (ADR-084).
  */
 export async function revokeCatalogImage(
   deps: Deps,
@@ -753,6 +796,10 @@ export async function revokeCatalogImage(
       now,
       payload: { image_id: imageId, ...(replacementId === null ? {} : { replacement_image_id: replacementId }) },
     });
+    const shows = await cardImages(
+      tx,
+      entries.map((entry) => entry.id),
+    );
     return {
       ok: {
         status: 201,
@@ -760,14 +807,13 @@ export async function revokeCatalogImage(
         schema: "CatalogImageRevocation",
         value: {
           image: await readBack(deps, tx, imageId),
-          entries: entries.map((entry) => ({
-            entry: { id: entry.id, kind: entry.kind, title: entry.title },
-            // What a card shows from this commit: the replacement once its squares are made (its
-            // approval's job makes them), the placeholder until then.
-            ...(replacementId !== null && replacement !== undefined && replacement.derivatives > 0
-              ? { now_shows: "image", image_id: replacementId }
-              : { now_shows: "placeholder" }),
-          })),
+          entries: entries.map((entry) => {
+            const main = shows.get(entry.id);
+            return {
+              entry: { id: entry.id, kind: entry.kind, title: entry.title },
+              ...(main === undefined ? { now_shows: "placeholder" } : { now_shows: "image", image_id: main }),
+            };
+          }),
           revoked_at: contractInstant(now.epochMicroseconds),
           server_time: contractInstant(now.epochMicroseconds),
         },
@@ -791,19 +837,26 @@ export function imageRefused(error: unknown): boolean {
   );
 }
 
+/** An image a version names, with its classification (the contract's StudioCatalogImageRef). */
+export interface NamedImage {
+  readonly id: string;
+  readonly kind: ImageKind;
+}
+
 /**
- * Whether `imageId` may be named by a version of entry `entryId` (null for an entry not made yet):
- * an approved image, representative, or exact for that entry itself (cat §4.1; T71). Read without a
- * lock (ADR-054): the database's trigger checks it again under a share lock as the version is written.
+ * The images `ids`, in their order, when a version of entry `entryId` (null for an entry not made yet) may name every one:
+ * approved, and representative or exact for that entry itself (cat §4.1; T71); null when one of them may not. Read without
+ * a lock (ADR-054): the database's trigger checks them again under a share lock as the version is written.
  */
-export async function imageAllowed(
+export async function imagesAllowed(
   sql: Sql,
-  imageId: string,
+  ids: readonly string[],
   entryId: string | null,
-): Promise<{ readonly kind: ImageKind } | null> {
-  const [image] = await sql<{ decision: Decision | null; kind: ImageKind | null; exact_for: string | null }[]>`
-    SELECT decision, kind, exact_for FROM app.catalog_image WHERE id = ${imageId}`;
-  if (image?.decision !== "approved" || image.kind === null) return null;
-  if (image.kind === "exact" && (entryId === null || image.exact_for !== entryId)) return null;
-  return { kind: image.kind };
+): Promise<NamedImage[] | null> {
+  const rows = await sql<NamedImage[]>`
+    SELECT id, kind FROM app.catalog_image
+    WHERE id = ANY (${[...ids]}::text[]) AND decision = 'approved' AND (kind = 'representative' OR exact_for = ${entryId})`;
+  const allowed = new Map(rows.map((row) => [row.id, row]));
+  const named = ids.flatMap((id) => allowed.get(id) ?? []);
+  return named.length === ids.length ? named : null;
 }

@@ -801,7 +801,8 @@ export interface PlantedWorld extends World {
    * id and reason planted the same way: no public card may name it); `deciding`'s, each waiting for
    * review at version 1; `revoking`'s, each approved with its squares at version 2. `showing` is a
    * published family showing `approved`, `showingRevoking` one showing `revoking.fresh`, and
-   * `showedRevoked` one whose published version names `revoked` (T64), its card without an image.
+   * `showedRevoked` one whose published version names `revoked` (T64), its card without an image. `showingSeveral`
+   * names three, `revoked` first, then `approved`, then one `approved` replaced: its page shows `approved` alone, once.
    */
   readonly images: {
     readonly uploading: string;
@@ -814,6 +815,7 @@ export interface PlantedWorld extends World {
     readonly showing: string;
     readonly showingRevoking: string;
     readonly showedRevoked: string;
+    readonly showingSeveral: string;
     /** The upload of `review`: its checked original, the one `createCatalogImageReadUrl` may sign. */
     readonly reviewUpload: string;
     /** An image whose file the worker's check refused (`dimensions`). */
@@ -6204,6 +6206,7 @@ export async function plantWorld(
       showing: random("prd"),
       showingRevoking: random("prd"),
       showedRevoked: random("prd"),
+      showingSeveral: random("prd"),
       refused: random("img"),
       replaced: random("img"),
       showingReplaced: random("prd"),
@@ -6255,17 +6258,17 @@ export async function plantWorld(
           WHERE id = ${id}`;
         await tx`UPDATE app.catalog_image SET derivatives = 1, sides = '{160,320,640,1200}' WHERE id = ${id}`;
       };
-      /** A published family showing `imageId`. */
-      const family = async (id: string, imageId: string) => {
+      /** A published family showing `imageId`, then `more`. */
+      const family = async (id: string, imageId: string, more: readonly string[] = []) => {
         await tx`INSERT INTO app.catalog_entry (id, kind, category_id, family_id, version, created_at, updated_at)
                  VALUES (${id}, 'family', ${category}, NULL, 1, ${AT}, ${AT})`;
         await tx`
           INSERT INTO app.catalog_version (entry_id, kind, category_id, number, state, ready_for_review, schema_version,
                                            title, attributes, required_attribute_keys, aliases, image_id, image_kind,
-                                           placeholder, saved_at, saved_by)
+                                           more_image_ids, placeholder, saved_at, saved_by)
           VALUES (${id}, 'family', ${category}, 1, 'draft', false, 1, ${`Téléviseur ${ids.word} ${letters(4)}`},
                   ${tx.json(screen)},
-                  '{ecran_pouces}', '{}', ${imageId}, 'representative', false, ${AT}, ${by})`;
+                  '{ecran_pouces}', '{}', ${imageId}, 'representative', ${[...more]}, false, ${AT}, ${by})`;
         await tx`UPDATE app.catalog_version SET state = 'published', published_at = ${AT}, published_by = ${by}
                  WHERE entry_id = ${id} AND state = 'draft'`;
       };
@@ -6287,6 +6290,7 @@ export async function plantWorld(
       await family(ids.showingRevoking, ids.revoking.fresh);
       await family(ids.showedRevoked, ids.revoked);
       await family(ids.showingReplaced, ids.replaced);
+      await family(ids.showingSeveral, ids.revoked, [ids.approved, ids.replaced]);
       // Revoked after the family published it (T64): the version still names it.
       await tx`
         UPDATE app.catalog_image

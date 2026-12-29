@@ -8,7 +8,7 @@ import Type from "typebox";
 
 import { amountXof, count, displayText, id, input, instant, serverTime, timedPage } from "../common.ts";
 import { named, opt } from "../registry.ts";
-import { CatalogVariantSummary, ItemCondition } from "./catalog.ts";
+import { CatalogVariantSummary, ItemCondition, productImages } from "./catalog.ts";
 import { PickupPlace } from "./pro.ts";
 import { currency, PaymentKind, PaymentState, RefundState, simulated } from "./payments.ts";
 import { DailyPriceShop } from "./prices.ts";
@@ -146,6 +146,7 @@ export const Campaign = named(
   "A plan's page, the same for everyone (B16, B20, B21, W01): what's sold, by which shop, every price, what is paid when, until when. Never a buyer, a place being paid, or the shop's stock (T9, T10).",
   Type.Object({
     ...cardFields,
+    images: productImages("Its product's, by the version the plan sells (T72):", "product.variant.image"),
     warranty_months: Type.Integer({ minimum: 0, description: "0 for none." }),
     lowest_xof: amountXof("The lowest price it can reach. Never shown as one it will (T28).", 1),
     tiers: Type.Array(CampaignTier, {
