@@ -39,6 +39,7 @@ import {
   PAYOUT_CASES,
   SHOP_CASES,
   PRICE_CHECK,
+  STUDIO_DETAILS,
   STUDIO_MODERATION,
   inS05,
   SUSPENDED_BRANCH_STAFF,
@@ -51,6 +52,7 @@ import {
   type MessageOf,
   type MoneyCaseOf,
   type OfferShop,
+  type DetailsOf,
   type PersonRole,
   type PaymentOf,
   type CorrectionOf,
@@ -778,6 +780,32 @@ function uploadRequest(
     return { body, headers };
   };
 }
+
+/** A recording to send for the branch the path names (createShopRecording), as `kind` names it (`uploadRequest`). */
+function recordingRequest(kind: "fresh" | "replay" | "keyless") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const body = { content_type: "audio/mp4", byte_size: 120_000 };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && isPerson(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${planted(world).shops.branch}/recordings`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+    }
+    return { body, headers };
+  };
+}
+
+/** A recording of a branch's (the first, unless named), for the path. */
+const soundAt =
+  (
+    recording: (w: ReturnType<typeof planted>) => string,
+    branch: (w: ReturnType<typeof planted>) => string = (w) => w.shops.branch,
+  ) =>
+  (world: World) => ({ branch_id: branch(planted(world)), recording_id: recording(planted(world)) });
 
 /**
  * A change to a branch (the first, unless named): a new landmark for `readers`, at `version`, or a
@@ -3532,32 +3560,39 @@ function priceBatch(
  * followed from the start at its versions now, with an amount drawn for this cell, readable by `readers` alone;
  * `opening`, the same of a new pack nobody follows, listed by this save; the same key and body sent just before by a
  * caller who may (`replay`); a price at a version it hasn't reached (`stale`); a new product and its count, without a
- * price (`counted`); or without a key.
+ * price (`counted`); a new product and what the shop says of it, without a price, a note drawn for this cell and a
+ * recording of the caller's own (the revoked manager's, for a caller who may not send one), for the first branch's
+ * staff to read (`said`); or without a key.
  */
 function productSave(
-  kind: "priced" | "opening" | "replay" | "stale" | "counted" | "keyless",
+  kind: "priced" | "opening" | "replay" | "stale" | "counted" | "said" | "keyless",
   at: (w: ReturnType<typeof planted>) => string,
   readers: readonly ActiveRole[],
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const branchId = at(w);
-    const fresh = kind === "opening" || kind === "counted" || kind === "replay";
+    const fresh = kind !== "priced" && kind !== "stale" && kind !== "keyless";
     const variantId = fresh ? await w.dailyPacks.followable() : w.dailyPacks.shown;
     const versions = await w.productVersions(branchId, variantId);
     const amount = priceSentinel("a price a save sends", readers);
+    const note = nameSentinel(`what ${role} writes of a product`, FIRST_BRANCH_STAFF);
+    const own =
+      kind === "said" && isPerson(role) ? await w.details.recorded(role, branchId, FIRST_BRANCH_STAFF) : undefined;
     const body = {
       variant_id: variantId,
       condition: "new",
       expected_version: versions.product,
       ...(kind === "counted"
         ? { count: { counted_on_hand: 3, expected_version: versions.count } }
-        : {
-            price: {
-              amount_xof: amount.amount,
-              expected_version: kind === "stale" ? versions.price + 5 : versions.price,
-            },
-          }),
+        : kind === "said"
+          ? { details: { note: note.name, recording_id: own?.id ?? w.details.revoked } }
+          : {
+              price: {
+                amount_xof: amount.amount,
+                expected_version: kind === "stale" ? versions.price + 5 : versions.price,
+              },
+            }),
     };
     const { key, headers } = keyed(kind === "keyless");
     if (kind === "replay" && credentials && readers.includes(role)) {
@@ -3569,9 +3604,59 @@ function productSave(
         as: { role, audience: "branch" },
       });
     }
-    return { body, headers, sentinels: [amount] };
+    return {
+      body,
+      headers,
+      sentinels: [amount, ...(kind === "said" ? [note] : []), ...(own === undefined ? [] : [own])],
+    };
   };
 }
+
+/** What a shop says of a product (`PlantedWorld["details"]`), for the path, with its recording for the scanner. */
+const detailsAt = (which: DetailsOf) => (world: World) => {
+  const { id, recording } = planted(world).details[which];
+  return { details_id: id, upload_id: recording };
+};
+
+/** A buyer's report of what a shop says, for the path, with the recording it's about for the scanner (S04). */
+const detailsReportAt = (which: "open" | "decided") => (world: World) => {
+  const { details } = planted(world);
+  return { report_id: details.reports[which], upload_id: details[which === "open" ? "counted" : "hidden"].recording };
+};
+
+/**
+ * A report of what a shop says, by the cell's caller (reportShopDetails; B09, B11): a fresh one, the same key and body
+ * sent just before (`replay`), or without a key; its note Studio's alone, in S04's reports (T13). Each account first set
+ * to `taken` of its 20 reports in ten minutes (`details_reports`).
+ */
+function detailsReport(kind: "fresh" | "replay" | "keyless", which: DetailsOf, taken = 0) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    if (isPerson(role)) await w.readLimit(role, taken, "details_reports");
+    const note = {
+      ...nameSentinel(`what ${role} writes reporting a shop's words (${kind})`, []),
+      alsoTo: STUDIO_DETAILS,
+    };
+    const body = { reason: "contact_details", note: note.name };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && isPerson(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/product-details/${w.details[which].id}/reports`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "self" },
+      });
+    }
+    return { body, headers, sentinels: [note] };
+  };
+}
+
+/** Everyone signed in to the app may report what a shop says, but its own staff (`shop`), who are refused. */
+const reporterCells = (reported: Cell, shop: readonly Role[]): Record<ActiveRole, Cell> => ({
+  ...byKind(UNAUTHENTICATED, reported, UNAUTHENTICATED),
+  ...Object.fromEntries(shop.map((role) => [role, self(403, "FORBIDDEN")])),
+});
 
 /** A price asked for (getPriceInquiry), for the path. */
 const inquiryAt = (which: "owners" | "others" | "ended" | "taken" | "unheld") => (world: World) => ({
@@ -4311,9 +4396,9 @@ function familyCreateRequest(kind: "fresh" | "replay" | "mismatch" | "keyless" |
 /**
  * An exact variant the cell's caller creates in the world's published family (S02), its alias planted
  * for Studio's admin alone, after the admin's same key and body before (`replay`); or in a family that
- * isn't there, or one discarded before any publication (`archived`); or without its model (FQ53).
+ * isn't there, or one discarded before any publication (`archived`); or with a model and no brand (FQ158).
  */
-function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" | "unmodelled") {
+function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" | "unbranded") {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const alias = nameSentinel(`a new variant's alias (${kind})`, ["studio.admin"]);
@@ -4321,8 +4406,8 @@ function variantCreateRequest(kind: "fresh" | "replay" | "unknown" | "archived" 
     const body = {
       family_id: familyId,
       title: random("Variante"),
-      brand: random("Marque"),
-      ...(kind === "unmodelled" ? {} : { model: random("Modele") }),
+      ...(kind === "unbranded" ? {} : { brand: random("Marque") }),
+      model: random("Modele"),
       generic: false,
       pack: { count: 1 },
       attributes: STATED,
@@ -5133,14 +5218,14 @@ function reportAt(of: "reviews" | "messages", which: "open" | "decided") {
 
 /**
  * Studio's decision on a report by the cell's caller (decideStudioReviewReport, decideStudioMessageReport; S04;
- * spec §19, §20): `outcome`, with a reason Studio's support and admin read in S04's reports alone (T13), with a
- * key unless `keyless`.
+ * spec §19, §20): `outcome`, with a reason Studio's support and admin read in S04's reports alone (`readers`; T13), with
+ * a key unless `keyless`. And on a shop's words (decideStudioDetailsReport).
  */
-function moderating(outcome: "kept" | "hidden", keyless = false) {
+function moderating(outcome: "kept" | "hidden", keyless = false, readers = STUDIO_MODERATION) {
   return ({ role }: CellContext): Promise<Prepared> => {
     const reason = {
       ...nameSentinel(`the reason ${role} gives deciding a report (${outcome}${keyless ? ", keyless" : ""})`, []),
-      alsoTo: STUDIO_MODERATION,
+      alsoTo: readers,
     };
     return Promise.resolve({
       body: { outcome, reason: reason.name },
@@ -7550,6 +7635,94 @@ export const MATRIX: readonly Row[] = [
         name: "an upload that doesn't exist",
         database: "answers",
         params: () => ({ upload_id: random("upl") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // Where to put a recording for a product (M07; ADR-092; T7, T15, T20, T54): whoever may list one at the branch, by
+    // the same receipt and the same signed address as an upload's.
+    operationId: "createShopRecording",
+    states: [
+      {
+        name: "a recording for the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: recordingRequest("fresh"),
+        cells: proposerCells(self(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: recordingRequest("replay"),
+        cells: proposerCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: recordingRequest("keyless"),
+        cells: proposerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a recording for the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: recordingRequest("fresh"),
+        cells: shopCells({ "seller.competing_branch": self(201) }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: recordingRequest("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A recording's state, for whoever sent it, while they may still list a product at that branch (T7, T14); never an
+    // address to hear it.
+    operationId: "getShopRecordingUpload",
+    states: [
+      {
+        name: "the manager's, not checked yet",
+        database: "answers",
+        params: soundAt((w) => w.details.waiting),
+        cells: shopCells({ "staff.manager": self(200) }),
+      },
+      {
+        name: "the owner's, checked, a product's since",
+        database: "answers",
+        params: soundAt((w) => w.details.own.recording),
+        cells: shopCells({ "staff.owner": self(200) }),
+      },
+      {
+        name: "the owner's, asked for at another branch",
+        database: "answers",
+        params: soundAt(
+          (w) => w.details.own.recording,
+          (w) => w.shops.otherBranch,
+        ),
+        cells: shopCells({}),
+      },
+      {
+        name: "the revoked manager's",
+        database: "answers",
+        params: soundAt((w) => w.details.revoked),
+        cells: shopCells({}),
+      },
+      {
+        name: "the owner's photo, no recording",
+        database: "answers",
+        params: soundAt((w) => w.shops.uploads.ownerReady),
+        cells: shopCells({}),
+      },
+      {
+        name: "a recording that doesn't exist",
+        database: "answers",
+        params: soundAt(() => unknownId("upl")),
         cells: shopCells({}),
       },
     ],
@@ -10437,6 +10610,16 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
       {
+        // Its note and its recording's id are the branch's staff's alone (ADR-092): no price that counts shows them. A
+        // colleague's recording answers NOT_FOUND naming `details.recording_id`, as an unknown one does, which the
+        // database suite compares (tests/src/catalog/shop-details.test.ts): a body's id isn't the path's.
+        name: "a new product there with what its shop says of it, written and recorded",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: productSave("said", (w) => w.shops.branch, []),
+        cells: proposerCells(ofBranch(201)),
+      },
+      {
         name: "a save without a key",
         database: "answers",
         params: leadAt("place"),
@@ -11570,9 +11753,9 @@ export const MATRIX: readonly Row[] = [
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
       {
-        name: "a brand without a model",
+        name: "a model without a brand",
         database: "answers",
-        request: variantCreateRequest("unmodelled"),
+        request: variantCreateRequest("unbranded"),
         cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
       },
     ],
@@ -17661,6 +17844,107 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Public (B09, B11; ADR-092; T7, T8, T9, T14, T27): the address of a recording at the press, for whoever an answer
+    // gives those details now, and for nobody else, their shop's staff included once Studio took them off.
+    operationId: "getShopRecording",
+    states: [
+      {
+        name: "beside the price that counts",
+        database: "answers",
+        params: detailsAt("counted"),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "sent with an offer, off the product since: its buyer's and its shop's",
+        database: "answers",
+        params: detailsAt("offered"),
+        cells: {
+          ...everyRole(everyone(404, "NOT_FOUND")),
+          "buyer.owner": everyone(200),
+          "seller.eligible_branch": everyone(200),
+        },
+      },
+      {
+        name: "on a product without a price that counts: its branch's staff's",
+        database: "answers",
+        params: detailsAt("own"),
+        cells: {
+          ...everyRole(everyone(404, "NOT_FOUND")),
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, everyone(200)])),
+        },
+      },
+      {
+        name: "taken off by Studio",
+        database: "answers",
+        params: detailsAt("hidden"),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "details that aren't there",
+        database: "answers",
+        params: () => ({ details_id: unknownId("pdt") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Reporting what a shop says (B09, B11; ADR-092; spec §19; T7, T13, T54): anyone signed in to the app, but its shop's
+    // staff at any branch, refused as theirs; ones Studio took off are missing to everyone.
+    operationId: "reportShopDetails",
+    states: [
+      {
+        name: "beside the price that counts",
+        database: "answers",
+        params: detailsAt("counted"),
+        request: detailsReport("fresh", "counted"),
+        cells: reporterCells(self(201), ["seller.eligible_branch"]),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: detailsAt("counted"),
+        request: detailsReport("replay", "counted"),
+        cells: reporterCells(self(201), ["seller.eligible_branch"]),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: detailsAt("counted"),
+        request: detailsReport("keyless", "counted"),
+        cells: reporterCells(self(422, "INVALID_REQUEST"), ["seller.eligible_branch"]),
+      },
+      {
+        name: "on the first branch's product",
+        database: "answers",
+        params: detailsAt("own"),
+        request: detailsReport("fresh", "own"),
+        cells: reporterCells(self(201), [...FIRST_BRANCH_STAFF, "cashier.other_branch", "staff.suspended_branch"]),
+      },
+      {
+        name: "taken off by Studio",
+        database: "answers",
+        params: detailsAt("hidden"),
+        request: detailsReport("fresh", "hidden"),
+        cells: reporterCells(self(404, "NOT_FOUND"), []),
+      },
+      {
+        name: "details that aren't there",
+        database: "answers",
+        params: () => ({ details_id: unknownId("pdt") }),
+        request: detailsReport("fresh", "counted"),
+        cells: reporterCells(self(404, "NOT_FOUND"), []),
+      },
+      {
+        // Last: each account at its 20 reports in ten minutes, refused before anything is looked up (T7).
+        name: "past the account's limit of reports",
+        database: "answers",
+        params: detailsAt("counted"),
+        request: detailsReport("fresh", "counted", 20),
+        cells: byKind(UNAUTHENTICATED, { ...self(429, "RATE_LIMITED"), beforeLookup: true }, UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // Public (W03, B31; spec §18; T16): the same PublicStorefront as the preview, for anyone alike, once its
     // merchant is published; missing to everyone until then, its own staff included, as an id nobody holds
     // (T7). Its photos are their public copies (ADR-056): the world's planted copy of the place's photo
@@ -19420,6 +19704,111 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: reportAt("messages", "open"),
         request: moderating("hidden"),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // S04's reports of what shops say of their products (ADR-092; spec §19; T9, T13): support's and admin's, open first,
+    // each with the details as they are, never an account; finance FORBIDDEN. The world's two, and those that
+    // `reportShopDetails`' rows made.
+    operationId: "listStudioDetailsReports",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the decided ones",
+        database: "answers",
+        request: queried({ state: "decided" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One of them by its id (S04; T7, T13): as the queue lists it; finance FORBIDDEN before anything is looked up.
+    operationId: "getStudioDetailsReport",
+    states: [
+      {
+        name: "the buyer's open report",
+        database: "answers",
+        params: detailsReportAt("open"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the report Studio decided by taking them off",
+        database: "answers",
+        params: detailsReportAt("decided"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("drp") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The reported recording, heard at the press (S04; T7, T14), hidden details' included.
+    operationId: "getStudioDetailsRecording",
+    states: [
+      {
+        name: "the buyer's open report's",
+        database: "answers",
+        params: detailsReportAt("open"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "the decided report's, of details taken off",
+        database: "answers",
+        params: detailsReportAt("decided"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "an unknown report's",
+        database: "answers",
+        params: () => ({ report_id: unknownId("drp") }),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Deciding one (S04; spec §19; T13, T54): the admin's, once, with every open report of those details; support and
+    // finance FORBIDDEN before anything is looked up; a decided one STATE_CONFLICT. Last: the details taken off, and with
+    // them their place beside the price.
+    operationId: "decideStudioDetailsReport",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: detailsReportAt("open"),
+        request: moderating("hidden", true, STUDIO_DETAILS),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown report",
+        database: "answers",
+        params: () => ({ report_id: unknownId("drp") }),
+        request: moderating("hidden", false, STUDIO_DETAILS),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the report Studio decided already",
+        database: "answers",
+        params: detailsReportAt("decided"),
+        request: moderating("kept", false, STUDIO_DETAILS),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the buyer's open report, the details taken off",
+        database: "answers",
+        params: detailsReportAt("open"),
+        request: moderating("hidden", false, STUDIO_DETAILS),
         cells: ADMIN_ONLY(studio(201)),
       },
     ],

@@ -35,6 +35,7 @@ export const SECONDS: Readonly<Record<string, number>> = {
   "src/money/payments.test.ts": 22,
   "src/db/upgrade.test.ts": 21,
   "src/money/give-back.test.ts": 21,
+  "src/catalog/shop-details.test.ts": 20,
   "src/pro/campaign-admit.test.ts": 20,
 };
 /** The others take four on average. */

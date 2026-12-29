@@ -22,7 +22,8 @@
 //   recording it names
 //   (`recording_id`, at `voice/`); a branch photo's `url` for those who read the branch or its dossier, a
 //   signed read URL of that photo's checked copy (its `id`), and for the storefront, of a checked copy (the
-//   storefront shows no id);
+//   storefront shows no id); a shop's own recording on a product (ADR-092), createShopRecording's `upload_url`
+//   for its maker, and the `url` its press is answered, a signed read URL of that recording's checked copy;
 //   a catalog proposal's photo's `url` for the branch's staff or Studio's admin, the same way;
 //   a document's read URL for Studio, of the document the path names, with its download name;
 //   createStudioCatalogUpload's `upload.upload_url` for the admin, of the pending object it names, and
@@ -104,6 +105,12 @@ const SCANNED_VARIANT_CARD = {
   CatalogVariantSummary: ["id", "title", "attributes", "image", "brand", "model", "grade", "generic", "pack"],
   CatalogImage: ["id", "kind", "alt_text", "width", "height", "sizes"],
   CatalogImageSize: ["width", "url"],
+} as const;
+
+/** What a shop says of its product, to those who read it beside its price or its offer (ADR-092). */
+const SCANNED_SHOP_DETAILS = {
+  ShopDetails: ["id", "note", "voice"],
+  ShopRecording: ["seconds"],
 } as const;
 
 /** A catalog entry's public card, for everyone and for Studio's preview of a publication. */
@@ -460,8 +467,11 @@ const AUDIENCES: Readonly<
       "counted_until",
       "server_time",
     ],
-    // Its shop's own words on the product (ADR-092) aren't here before the server sends them: found, they're a leak.
-    ComparedPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable"],
+    // With what its shop says of the product (ADR-092): its note, and its recording by its length alone, never its id or
+    // an address. The address, asked for at the press, is an answer of its own.
+    ComparedPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable", "details"],
+    ...SCANNED_SHOP_DETAILS,
+    ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
     ...SCANNED_PLAN_PAGE,
@@ -619,6 +629,10 @@ const AUDIENCES: Readonly<
     "UploadTicket.headers": ["name", "value"],
     Upload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
     BuyerUpload: ["id", "purpose", "content_type", "status", "rejection", "created_at", "ready_at"],
+    // Their own recording for a product's details (ADR-092), as an upload of theirs: where to put it, and its state.
+    ShopRecordingTicket: ["recording_id", "upload_url", "headers", "expires_at", "server_time"],
+    "ShopRecordingTicket.headers": ["name", "value"],
+    ShopRecordingUpload: ["id", "status", "rejection", "seconds", "created_at", "ready_at", "server_time"],
     // The buyer's own requests (spec §4; T8, T14): the budget, here alone; the product as its revision
     // names it; the zones; the photos by URLs signed for the buyer; a count of branches, naming none (T73).
     IntentPreview: ["eligible_branches", "server_time"],
@@ -688,6 +702,7 @@ const AUDIENCES: Readonly<
       "valid_until",
       "warranty_months",
       "note",
+      "details",
       "thread_id",
       "server_time",
       "photos",
@@ -697,6 +712,7 @@ const AUDIENCES: Readonly<
       "revised_at",
       "previous",
     ],
+    ...SCANNED_SHOP_DETAILS,
     OfferVersion: [
       "version",
       "product",
@@ -1201,9 +1217,12 @@ const AUDIENCES: Readonly<
     // `plantPrices`), and its count, for the branch's own staff (ADR-090; T20).
     BranchListedProductPage: ["items", "prices_hidden_reason", "next_cursor", "server_time"],
     BranchProductSheet: ["branch", "variant", "lines", "prices_hidden_reason", "server_time"],
-    BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason"],
+    // With its shop's own details on it, a recording by its id too, and when Studio took them off (ADR-092).
+    BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason", "details"],
+    BranchProductDetails: ["id", "note", "voice", "saved_at", "taken_off_at"],
+    BranchProductRecording: ["recording_id", "seconds"],
     BranchProductStanding: ["id", "version", "state", "availability"],
-    BranchProductSaved: ["product", "prices_hidden_reason", "server_time"],
+    BranchProductSaved: ["product", "prices_hidden_reason", "server_time", "details"],
     BranchProductPrice: [
       "version",
       "availability",
@@ -1628,6 +1647,7 @@ const AUDIENCES: Readonly<
       "valid_until",
       "warranty_months",
       "note",
+      "details",
       "thread_id",
       "server_time",
       "photo_ids",
@@ -1636,6 +1656,7 @@ const AUDIENCES: Readonly<
       "accepted_at",
       "previous",
     ],
+    ...SCANNED_SHOP_DETAILS,
     OfferVersion: [
       "version",
       "product",
@@ -1747,6 +1768,7 @@ const AUDIENCES: Readonly<
       "ai_spending",
       "finance",
       "late_since",
+      "details_reports",
       "server_time",
     ],
     // What Mon Bro does by itself and hasn't done, for administrators alone: counts and times.
@@ -2466,6 +2488,27 @@ const AUDIENCES: Readonly<
       "received_at",
       "decision",
     ],
+    // S04's reported details of a shop's (ADR-092): what was read or heard, never who saved them, who reported them, nor
+    // the recording's id.
+    StudioDetailsReportPage: ["items", "next_cursor", "server_time"],
+    StudioDetailsReport: [
+      "id",
+      "state",
+      "details_id",
+      "branch",
+      "variant",
+      "shop_note",
+      "voice",
+      "saved_at",
+      "shown",
+      "hidden",
+      "reason",
+      "note",
+      "received_at",
+      "decision",
+    ],
+    ShopRecording: ["seconds"],
+    ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     // Payments, for finance and administration alone (S01, S09; T7, T13, T34, T43, T56): the partner's word and its
     // reference beside ours, each step's operator, and the shop's share with what holds it. The buyer by their account's
     // reference; never a name, a number, or a message as it came.
@@ -3057,6 +3100,12 @@ const branchOfferUrls: SignedPlace[] = [
 ];
 const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createUpload: [{ audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } }],
+  createShopRecording: [
+    { audience: "self", path: ["upload_url"], kind: "upload", object: { sibling: "recording_id" } },
+  ],
+  // A recording heard at the press, of those very details: the matrix names its upload beside the path's id.
+  getShopRecording: [{ audience: "everyone", path: ["url"], kind: "read", object: { param: "upload_id" } }],
+  getStudioDetailsRecording: [{ audience: "studio", path: ["url"], kind: "read", object: { param: "upload_id" } }],
   createBranch: [BRANCH_PHOTOS],
   getBranch: [BRANCH_PHOTOS],
   updateBranch: [BRANCH_PHOTOS],

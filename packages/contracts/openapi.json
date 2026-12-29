@@ -28417,7 +28417,7 @@
       "get": {
         "operationId": "searchCatalog",
         "summary": "Search the catalog",
-        "description": "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. In a list of variants alone (`kind` `variant`, a `brand` or a `family_id`), a variant answers to its family's words too, while the family is in search: \"savon\" finds a soap whose own title doesn't say so. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, labelled exact or representative, or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
+        "description": "Published families and variants in their current version, in three steps (cat §3.3, ADR-041): an exact identifier (a model reference, spaces and dashes aside, or a verified barcode) first; then every word of the query starting a word of the title, Studio's aliases, the brand, the model or the grade; then the French words' stems; accents, case and punctuation aside. In a list of variants alone (`kind` `variant`, a `brand` or a `family_id`), a variant answers to its family's words too, while the family is in search: \"savon\" finds a soap whose own title doesn't say so. Never a draft, a submission, a request, an offer or a shop (FQ52); a result proposes and decides nothing (T65). Each carries its approved image, exact, or representative and then labelled so (ADR-091), or none for the labelled placeholder (T71). The query's text is never logged (T68). Public.",
         "security": [],
         "parameters": [
           {
@@ -76258,7 +76258,7 @@
       "post": {
         "operationId": "createCatalogVariant",
         "summary": "Create a variant",
-        "description": "A new variant, as a draft, in a family (cat §2.1; FQ53): its attributes follow the category's published schema; an unknown key or a value of the wrong type answers INVALID_REQUEST naming `attributes`. A generic entry states every attribute the schema requires, checked again before publishing. Studio roles: admin.",
+        "description": "A new variant, as a draft, in a family (cat §2.1; FQ53, FQ158): its attributes follow the category's published schema; an unknown key or a value of the wrong type answers INVALID_REQUEST naming `attributes`. A variant without a model, branded or generic, states every attribute the schema requires, checked again before publishing. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -115331,7 +115331,7 @@
         }
       },
       "CatalogImage": {
-        "description": "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
+        "description": "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, which bears no label, or representative for a family or a look-alike, labelled so (ADR-091). It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
         "type": "object",
         "required": [
           "id",
@@ -116666,7 +116666,7 @@
         ]
       },
       "CatalogVariantCreate": {
-        "description": "A new variant, as a draft, in a family: exact, with a brand and a model (one missing answers INVALID_REQUEST naming it), or generic, with neither, stating every attribute its category requires (FQ53). Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
+        "description": "A new variant, as a draft, in a family: exact, with a brand, and a model when the goods have one (without its brand it answers INVALID_REQUEST naming `brand`, a model or none), or generic, with neither (FQ53, FQ158). Without a model, it states every attribute its category requires, else INVALID_REQUEST names `attributes`; and the pack says its size if shops are to give it a price of the day, since it can't be added once published. Once published, a materially different model, pack or specification is another variant, never an edit (T64; CAT-07).",
         "type": "object",
         "required": [
           "family_id",
@@ -116701,7 +116701,7 @@
             "minLength": 1,
             "maxLength": 60,
             "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
-            "description": "The model reference."
+            "description": "The model reference, when the goods have one (FQ158)."
           },
           "grade": {
             "type": "string",
@@ -116803,7 +116803,7 @@
           },
           "model": {
             "type": "string",
-            "description": "The model reference; absent for a generic entry."
+            "description": "The model reference; absent for a generic entry, and for branded goods that have none (FQ158)."
           },
           "grade": {
             "type": "string",
@@ -116914,7 +116914,7 @@
           },
           "model": {
             "type": "string",
-            "description": "The model reference; absent for a generic entry."
+            "description": "The model reference; absent for a generic entry, and for branded goods that have none (FQ158)."
           },
           "grade": {
             "type": "string",
@@ -116930,7 +116930,7 @@
         }
       },
       "CatalogVersionChange": {
-        "description": "Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those. Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.",
+        "description": "Save the entry's next version as its draft, starting from its draft when it has one, else from its published version: the fields given replace those, and none is emptied. Until the entry's first publication every field may change, a variant staying what `CatalogVariantCreate` says, else INVALID_REQUEST names `brand`, `model` or `attributes`. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model (one left out can't be added), the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.",
         "type": "object",
         "properties": {
           "title": {

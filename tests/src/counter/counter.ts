@@ -16,7 +16,7 @@ const ACTIVITIES = ["answer_requests", "confirm_daily_prices", "offer_plans"];
 /** A budget no other number in these tests holds, to find it wherever it leaks (T8). */
 export const BUDGET = 271_846;
 export const PRICE = 150_000;
-const FEE = { label: "Livraison", amount_xof: 2_500 };
+export const FEE = { label: "Livraison", amount_xof: 2_500 };
 export const TOTAL = PRICE + FEE.amount_xof;
 const RECEIPT_NUMBER = "Reçu 0042";
 
@@ -154,6 +154,7 @@ export class Counter {
     lock: (tx: TransactionSql) => Promise<unknown>,
     first: () => Promise<A>,
     second: () => Promise<B>,
+    meanwhile?: () => void,
   ): Promise<[A, B]> {
     let firstDone: Promise<A> | undefined;
     let secondDone: Promise<B> | undefined;
@@ -164,6 +165,7 @@ export class Counter {
       const waiting = await this.waitingOn([me?.pid ?? 0], 1);
       secondDone = second();
       await this.waitingOn([me?.pid ?? 0, ...waiting], 2);
+      meanwhile?.();
     });
     if (firstDone === undefined || secondDone === undefined) throw new Error("counter: the requests didn't start");
     return Promise.all([firstDone, secondDone]);

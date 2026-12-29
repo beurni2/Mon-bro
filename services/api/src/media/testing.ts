@@ -122,7 +122,7 @@ export interface M4aOptions {
   readonly moovLast?: boolean;
   /** The track's handler: `soun` (default), or another (`vide`), and then the file has no audio track. */
   readonly handler?: string;
-  /** Bytes of (silent) audio data in `mdat` (default 64). */
+  /** Bytes of (silent) audio data in `mdat` (default 64, or one for each frame that `ms` makes when there are more). */
   readonly audioBytes?: number;
   /** A fragmented file: `mvex` in `moov`, then a `moof` before `mdat`. */
   readonly fragmented?: boolean;
@@ -225,11 +225,14 @@ function sampleEntry(options: M4aOptions, rate: number): Uint8Array {
   return box(options.codec ?? "mp4a", sound, box("esds", new Uint8Array(4), es));
 }
 
+/** How many frames `ms` makes: what `stsz` lists unless `frames` says otherwise. */
+const framesIn = (ms: number) => Math.max(1, Number((BigInt(ms) * 48_000n) / 1000n / 1024n));
+
 /** One audio track: `mdhd` and `hdlr`, then `minf` > `stbl` with its sample description and tables. */
 function audioTrack(options: M4aOptions, version: 0 | 1, ms: number): Uint8Array {
   const rate = options.rate ?? 48_000;
   const units = (BigInt(ms) * 48_000n) / 1000n;
-  const frames = options.frames ?? Math.max(1, Number(units / 1024n));
+  const frames = options.frames ?? framesIn(ms);
   // Every frame 1 024 units, the last taking what `ms` leaves, unless the frames are given.
   const last = options.frames === undefined ? Number(units) - (frames - 1) * 1024 : 1024;
   const times = frames > 1 ? words(2, frames - 1, 1024, 1, Math.max(1, last)) : words(1, 1, Math.max(1, last));
@@ -274,13 +277,20 @@ export function plainM4a(options: M4aOptions = {}): Uint8Array {
   const moovs = Array.from({ length: options.moovs ?? 1 }, () => moov);
   const ftyp = box("ftyp", ascii("M4A "), new Uint8Array(4), ascii("M4A isommp42"));
   const moof = options.fragmented === true ? [box("moof", box("mfhd", new Uint8Array(8)))] : [];
-  const mdat = box("mdat", new Uint8Array(options.audioBytes ?? 64));
+  const mdat = box("mdat", new Uint8Array(options.audioBytes ?? Math.max(64, framesIn(ms))));
   const parts = options.moovLast === true ? [ftyp, ...moof, mdat, ...moovs] : [ftyp, ...moovs, ...moof, mdat];
   const file = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let at = 0;
+  let sound = 0;
   for (const part of parts) {
     file.set(part, at);
+    if (part === mdat) sound = at + 8;
     at += part.length;
+  }
+  // The one chunk of each track's frames starts where the audio does.
+  const name = ascii("stco");
+  for (let place = file.indexOf(name[0] ?? 0); place !== -1; place = file.indexOf(name[0] ?? 0, place + 1)) {
+    if (name.every((byte, i) => file[place + i] === byte)) new DataView(file.buffer).setUint32(place + 12, sound);
   }
   return file;
 }

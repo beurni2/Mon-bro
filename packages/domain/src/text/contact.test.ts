@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holdsContactAddress, holdsContactDetails, REMOVED, withoutContactDetails } from "./contact.ts";
+import { holdsContactAddress, holdsContactDetails, holdsLink, REMOVED, withoutContactDetails } from "./contact.ts";
 
 describe("contact details in text a buyer writes (T14, T68)", () => {
   it("finds a phone number, as holdsPhoneNumber does; an address alone never does", () => {
@@ -143,6 +143,63 @@ describe("the words a model may read (T68)", () => {
       expect(holdsContactDetails(cleaned), JSON.stringify(text)).toBe(false);
       // Cleaning again changes nothing: the API cleans before the catalog's search, and again in the context.
       expect(withoutContactDetails(cleaned), JSON.stringify(text)).toBe(cleaned);
+    }
+  });
+});
+
+describe("an address on the web, in a shop's own words on a product (ADR-092; FQ157)", () => {
+  it("finds one with its scheme, with www., with a path, or by an ending no sentence begins with", () => {
+    for (const text of [
+      "https://www.awa-boutique.com/tv",
+      "Voir http://awa.example",
+      "www.tiktok.com/@awa",
+      "WWW.Awa-Boutique.BF",
+      "awa-boutique.com",
+      "Va sur awa.shop, c’est moins cher",
+      "boutique-awa.ci",
+      "awa226.bf",
+      "226awa.com, ouvert",
+      "Écris à 70.awa.fr",
+      "linktr.ee/awa",
+      "@awa.com",
+      "maps.app.goo.gl/AbC",
+      "youtu.be/x1y2",
+      "bit.ly/3abc",
+      "awa.net/tv",
+      "ａｗａ．com",
+      "a\u200Bwa.c\u200Bom",
+      "whatsapp://send?text=x",
+      "wa.me/22670123456",
+      "awa@example.com",
+    ]) {
+      expect(holdsLink(text), text).toBe(true);
+    }
+  });
+
+  it("leaves a shop's own words alone, a missing space after a full stop too", () => {
+    for (const text of [
+      "Neuf, garanti 6 mois. Livré avec 2 piles.",
+      "Très propre.Net et brillant",
+      "Il marche bien.Ca se voit",
+      "Bien.Ci-joint la photo",
+      "Bon état.Ci dessous les tailles",
+      "Garantie 6 mois.Ci après les couleurs",
+      "Rideaux neufs.Store enrouleur",
+      "Prix fixe.Me demander au comptoir",
+      "Smart.TV 43 pouces",
+      "Taille S/M.ME",
+      "Sac de 2.5kg/carton de 12",
+      "Écran 1.80/2.10",
+      "Bleu/noir, 220V/50Hz",
+      "Réf. AB.12/3",
+      "15.000 F.CFA",
+      "Prix 5000.fr",
+      "15.000.fr le sac",
+      "30.cm/40.cm",
+      "Flacon 250.ml/bouteille",
+      "Marque : L.G.",
+    ]) {
+      expect(holdsLink(text), text).toBe(false);
     }
   });
 });

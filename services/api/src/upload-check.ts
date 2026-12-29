@@ -7,7 +7,9 @@
 // - processing: the file is checked (./media/check.ts); the stripped copy is put at `checked/<id>`, with a
 //   private photo's small one at `small/<id>` (T52), then
 //   the upload is `ready`, with the copy's SHA-256 (from migration 0017); or it's `rejected` with the
-//   kind. A catalog photograph (ADR-046) is refused as `dimensions` under LIBRARY_MIN_SIDE. A check that killed the worker MAX_CRASHES
+//   kind. A shop's recording (ADR-092) is read by ./media/sound.ts instead, which writes it again with its sound
+//   alone; one shorter than SOUND_MIN_MS or longer than SOUND_MAX_MS is refused as `length`.
+//   A catalog photograph (ADR-046) is refused as `dimensions` under LIBRARY_MIN_SIDE. A check that killed the worker MAX_CRASHES
 //   times is not tried again: the upload is `rejected`, `unreadable`. Then, as for ready:
 // - ready or rejected (or discarded since, ./upload-retention.ts): the pending object is removed, so a refused file is never readable and the
 //   original, with its metadata, never outlives the check. The signed URL may still work for a while,
@@ -19,8 +21,9 @@
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
 import { finishJob, waitJob, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
-import { checkFile, type DeclaredType } from "./media/check.ts";
+import { checkFile, type Checked, type DeclaredType } from "./media/check.ts";
 import { fitted, SMALL_SIDE, type Fitted } from "./media/fitted.ts";
+import { soundAlone } from "./media/sound.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
 import { pgInstant } from "./time/instants.ts";
 import { checkedPath, pendingPath, smallPath, URL_LIFE_US } from "./uploads.ts";
@@ -37,6 +40,9 @@ export const MAX_CRASHES = 3;
  * or more; 320 is the smallest card that still reads). Its squares are made from it (./media/squares.ts).
  */
 export const LIBRARY_MIN_SIDE = 320;
+/** A shop's recording lasts a second at least, and 30 at most, with the second a recorder takes to stop (0108). */
+export const SOUND_MIN_MS = 1_000;
+export const SOUND_MAX_MS = 31_000;
 /**
  * The photos read as the contract's PrivatePhoto, several on a page: each gets a small copy (T52). A branch's
  * photo has its public one (./branch-photo-jobs.ts), a catalog photograph its squares.
@@ -57,9 +63,33 @@ type Status = "pending" | "processing" | "ready" | "rejected" | "discarded";
 interface UploadFacts {
   status: Status;
   purpose: string;
-  content_type: DeclaredType;
+  content_type: DeclaredType | "audio/mp4";
   byte_size: number;
 }
+
+/** What the check found: a file to keep, its facts with it (a recording's length), or why it's refused. */
+type Found = (Extract<Checked, { ok: true }> & { readonly ms?: number }) | { readonly ok: false; rejection: Refusal };
+type Refusal = Extract<Checked, { ok: false }>["rejection"] | "length";
+
+/** A shop's recording: exactly the size said, one track of sound, alone in the copy, of a length it may have. */
+function checkSound(bytes: Uint8Array, byteSize: number): Found {
+  if (bytes.length !== byteSize) return { ok: false, rejection: "size" };
+  const sound = soundAlone(bytes);
+  if (sound === null) return { ok: false, rejection: "type" };
+  return sound.ms < SOUND_MIN_MS || sound.ms > SOUND_MAX_MS
+    ? { ok: false, rejection: "length" }
+    : { ok: true, bytes: sound.bytes, ms: sound.ms };
+}
+
+/** The file, read whole, as its declared type has it checked. */
+const checkRead = (bytes: Uint8Array, upload: UploadFacts): Promise<Found> | Found =>
+  upload.content_type === "audio/mp4"
+    ? checkSound(bytes, upload.byte_size)
+    : checkFile(bytes, {
+        contentType: upload.content_type,
+        byteSize: upload.byte_size,
+        ...(upload.purpose === "catalog_image" ? { minShortSide: LIBRARY_MIN_SIDE } : {}),
+      });
 
 interface LockedUpload {
   status: Status;
@@ -163,14 +193,8 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
   // Decided meanwhile, by another worker that took the job after this one's lease ran out.
   if (!moved) return sweep(deps, job);
 
-  const checked =
-    read.kind === "too_large"
-      ? ({ ok: false, rejection: "size" } as const)
-      : await checkFile(read.bytes, {
-          contentType: upload.content_type,
-          byteSize: upload.byte_size,
-          ...(upload.purpose === "catalog_image" ? { minShortSide: LIBRARY_MIN_SIDE } : {}),
-        });
+  const checked: Found =
+    read.kind === "too_large" ? { ok: false, rejection: "size" } : await checkRead(read.bytes, upload);
   const small = checked.ok && SMALL_COPIED.has(upload.purpose) ? await smallOf(checked.bytes) : undefined;
   if (checked.ok) {
     const put = (path: string, bytes: Uint8Array, contentType: string) =>
@@ -191,6 +215,7 @@ export async function checkUpload(deps: WorkerDeps, job: ClaimedJob): Promise<Ch
         UPDATE app.upload
         SET status = 'ready', ready_at = ${at}, ready_byte_size = ${checked.bytes.length},
             width = ${checked.width ?? null}, height = ${checked.height ?? null}, small_copy = ${small !== undefined},
+            sound_ms = ${checked.ms ?? null},
             checksum = ${createHash("sha256").update(checked.bytes).digest("hex")}, updated_at = ${at}
         WHERE id = ${job.subjectId}
       `;

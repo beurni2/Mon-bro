@@ -1,10 +1,11 @@
 // What a catalog entry's version may hold and what a later version may change (cat §2.2, §8.2,
-// §11.2; T64; CAT-07; FQ53; docs/plans/stage-2-catalog.md part 2).
+// §11.2; T64; CAT-07; FQ53, FQ158; docs/plans/stage-2-catalog.md part 2).
 import { describe, expect, it } from "vitest";
 import type { Attribute } from "./category-schema.ts";
 import {
   attributesFit,
   frenchNumber,
+  identified,
   kindProblem,
   materialChange,
   requiredKeysFit,
@@ -88,7 +89,7 @@ describe("the attributes an entry states", () => {
     expect(attributesFit([{ type: "number", key: "ecran_pouces", value: Number.NaN }], schema)).toBe(false);
   });
 
-  it("state every required attribute, for a generic entry (FQ53)", () => {
+  it("state every attribute the schema requires, or leave one out", () => {
     expect(requiredStated(tv.attributes, schema)).toBe(true);
     expect(requiredStated([{ type: "boolean", key: "wifi", value: true }], schema)).toBe(false);
     expect(requiredStated([], [wifi, resolution])).toBe(true);
@@ -101,17 +102,29 @@ describe("the attributes an entry states", () => {
   });
 });
 
-describe("a variant before its first publication (FQ53)", () => {
-  it("is exact, with a brand and a model, or generic, with neither", () => {
+describe("a variant before its first publication (FQ53, FQ158)", () => {
+  it("is exact, with a brand and a model or none, or generic, with neither", () => {
     expect(kindProblem(tv)).toBeNull();
+    expect(kindProblem(without(tv, "model"))).toBeNull();
     expect(kindProblem({ ...without(tv, "brand", "model"), generic: true })).toBeNull();
   });
 
   it("names the field that's missing, or that a generic entry holds", () => {
-    expect(kindProblem(without(tv, "model"))).toBe("model");
     expect(kindProblem(without(tv, "brand"))).toBe("brand");
+    expect(kindProblem(without(tv, "brand", "model"))).toBe("brand");
+    expect(kindProblem({ ...without(tv, "model"), brand: "—" })).toBe("brand");
+    expect(kindProblem({ ...tv, model: "—" })).toBe("model");
     expect(kindProblem({ ...tv, generic: true })).toBe("brand");
     expect(kindProblem({ ...without(tv, "brand"), generic: true })).toBe("model");
+  });
+
+  it("says which goods it is by its model, or by every attribute the schema requires", () => {
+    const less: Content = { ...tv, attributes: [fullHd] };
+    expect(identified(less, schema)).toBe(true);
+    expect(identified(without(less, "model"), schema)).toBe(false);
+    expect(identified(without(tv, "model"), schema)).toBe(true);
+    expect(identified({ ...without(less, "brand", "model"), generic: true }, schema)).toBe(false);
+    expect(identified({ ...without(tv, "brand", "model"), generic: true }, schema)).toBe(true);
   });
 });
 
