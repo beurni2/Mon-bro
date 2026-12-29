@@ -3817,7 +3817,9 @@ describe("B09's comparison and one offer, each thing said once", () => {
     "%s: the product, the shop and the total once; what happened to the offer first",
     async (id) => {
       await show(id);
-      const amount = texts(screen.getByTestId("offer-total-amount")).join("");
+      const amount = texts(screen.getByTestId("offer-total-amount"))
+        .filter((one) => one !== ROOM)
+        .join("");
       expect(count(amount)).toBe(1);
       const [title, place] = texts(screen.getByTestId("offer-head")).filter((one) => one !== ROOM);
       for (const words of [title, place]) expect(count(String(words).trim())).toBe(1);
