@@ -87,13 +87,16 @@ export type OtherBranch = { publicId: string; name: string; zone: string; standi
  * stock (T2). */
 export type FrontPrice = { id: string; entry: BuyerEntry; amount: number; confirmedAt: string; expiresAt: string };
 
+/** A shop's public photo: the copy its page draws, a small one once the server has made it (T52), and the one that opens. */
+export type FrontPhoto = { small: string; large: string };
+
 /** B31's page: the branch's projection, its prices of the day (the latest confirmed first; none before the
  * server gives them), its Plans d'offre that run (the soonest to close first; none before the server gives them), the
  * other branches, and the server's time (T1). */
 export type Shop = {
   front: PublicFront;
   /** The branch's public photos, their addresses alone (T14), in the shop's order. */
-  photos: string[];
+  photos: FrontPhoto[];
   prices: FrontPrice[];
   plans: PlanCard[];
   others: OtherBranch[];
@@ -103,7 +106,10 @@ export type Shop = {
 export const shopOf = (body: StorefrontBody): Shop => ({
   front: publicFront(body.storefront),
   // One this version can't draw is left out, and the page stays.
-  photos: body.storefront.photos.filter(isPublicPhoto).map(({ url }) => url),
+  photos: body.storefront.photos.filter(isPublicPhoto).map(({ url, small_url: small }) => ({
+    small: typeof small === "string" && small.startsWith("https://") ? small : url,
+    large: url,
+  })),
   prices: (body.prices ?? []).map((one) => ({
     id: one.id,
     entry: buyerVariant(one.variant),

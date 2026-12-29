@@ -1438,7 +1438,7 @@ const awaGounghinShop = {
 };
 const awaShop = {
   front: awaFront,
-  photos: [] as string[],
+  photos: [] as { small: string; large: string }[],
   prices: [],
   plans: [],
   others: [awaPissyShop],

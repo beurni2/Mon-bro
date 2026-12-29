@@ -6,7 +6,7 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { Period } from "../api/pro.ts";
 import { ASPECTS } from "../api/receipt.ts";
-import type { PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
+import type { FrontPhoto, PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
 import { frontPricesOf, type HomePackView } from "../daily/dayWords.ts";
 import { planLineOf, type PlanLineView } from "../plans/planWords.ts";
@@ -21,7 +21,7 @@ export type ShopView = {
   place: string;
   standing: Standing;
   /** Its photos, public; empty: « Pas de photo ». None of a shop that welcomes no buyer for now, as on W03 (F59). */
-  photos: readonly string[];
+  photos: readonly FrontPhoto[];
   /** Null when the shop gave none: its zone stands under its name already. */
   address: string | null;
   landmark: string | null;

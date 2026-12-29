@@ -105,9 +105,8 @@ function Photos({ view }: { view: ShopView }) {
     );
   return (
     <ProductPhotos
-      photos={photos.map((url) => ({
-        small: url,
-        large: url,
+      photos={photos.map((photo) => ({
+        ...photo,
         kind: null,
         spoken: tb("shop.photoOf", { name: view.name }),
       }))}

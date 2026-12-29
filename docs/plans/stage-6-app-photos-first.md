@@ -41,3 +41,12 @@ An alert (B25) and a question to the shops (B12) keep the small photo beside the
 - `tests/product-photos.test.tsx`: B11's photos, one or several, opened and closed.
 - The Lab's states of B09, B10 and B11 at 390 and 320 points and at 200 % text, beside `main`'s.
 - Not in the session: real photos on a phone, and how long two cards to a row take on a weak connection. Each card loads the small copy, as the list did.
+
+## Afterwards: a shop's page draws the small copy of its photos
+
+Since B31 leads with the shop's photos (`docs/plans/stage-6-app-reservations.md`), its page loaded each one at up to 1,200 pixels a side. The server now makes a small public copy too, at most 640 a side (`StorefrontPhoto.small_url`, the api lane's PR #566, `docs/plans/stage-6-small-shop-photos.md`). Branch `app/st6-small-shop-photos`:
+
+- **The page draws the small copy; the large one loads when the photo is opened** (T52), as for a product's photos. `src/api/storefront.ts` keeps both addresses (`FrontPhoto`), and nothing else of the photo (T9).
+- **Without a small copy,** or with one that isn't an https address, the page draws the large one, as before: the server names none until its worker has made it.
+- Nothing new is kept on the phone: a shop's page is held in memory alone (T14), so the saved copies' number doesn't move.
+- `tests/shop-words.test.ts`: both addresses, none yet, one that isn't https. `tests/shop.test.tsx`: the image on the page is the small one, the sheet's the large one.
