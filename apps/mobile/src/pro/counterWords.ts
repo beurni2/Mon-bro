@@ -13,6 +13,7 @@ import type { CounterPurchase, PlanSale, ShopPurchase } from "../api/purchases.t
 import { tp } from "../copy/index.ts";
 import { countText } from "../requests/terms.ts";
 import { waitText } from "../screens/failures.ts";
+import type { SaleCardView } from "../screens/SaleCard.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
 
@@ -62,30 +63,8 @@ const amountRow = (label: string, amount: number): AmountView => ({
   spoken: tp("reservations.amountSpoken", { label, amount: spokenAmount(amount) }),
 });
 
-/** One card of M16's board. */
-export type BoardCardView = {
-  id: string;
-  /** It says a sum, in the simulated partner's money (T44): said over the cards, or in this one. */
-  simulated: boolean;
-  filter: CounterFilter;
-  /** À remettre, Remis: the state's badge above the title. Contestés: F32's sale card's badge. */
-  badge: string;
-  title: string;
-  line: string;
-  reference: Said;
-  amount: AmountView | null;
-  time: Said | null;
-  /** Contestés: the case holds it, nothing is handed over until it's decided. */
-  held: string | null;
-  /** Contestés: F32's head card above the sale's, « Réservation R3K8-4TXD », « Hisense · quantité 1 »,
-   * and what a screen reader hears for it; the sale's card then says its own words alone. */
-  head: { line: string; spoken: string } | null;
-  /** The link's words and what a screen reader hears for it. */
-  open: { label: string; spoken: string };
-  /** The card read as one; `spokenStateSaid` without its state, where the page's title says it. */
-  spoken: string;
-  spokenStateSaid: string;
-};
+/** One card of M16's board, or of the cashier's Accueil: its filter or its page's title says its state. */
+export type BoardCardView = SaleCardView & { filter: CounterFilter };
 
 /** What the variant's card names, then its condition: « Taille M · coton · Neuf », or « Neuf ». */
 function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition">) {
@@ -98,8 +77,7 @@ function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes"
 const productLine = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition" | "quantity">) =>
   tp("reservations.line", { details: detailsOf(purchase), count: countText(purchase.quantity) });
 
-/** The same after the product's title: « Polo en coton · Taille M · coton · Neuf · quantité 1 » (a
- * contested sale's card, an order's card). */
+/** The same after the product's title: « Polo en coton · Taille M · coton · Neuf · quantité 1 » (an order's card). */
 const titled = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition" | "quantity">) =>
   tp("counter.receipt.line", {
     title: purchase.title,
@@ -107,23 +85,22 @@ const titled = (purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | 
     count: countText(purchase.quantity),
   });
 
-/** « Échéance · 12 décembre à 18 h », or « Dernier jour passé · … » for a plan's, which waits all the same. */
+/** « Retrait avant le 12 décembre à 18 h », or « Dernier jour passé le … » for a plan's, which waits all the same. */
 export function deadlineSaid(purchase: Dated, now: number): Said {
-  const words = isLate(purchase, now) ? (["counter.late", "counter.lateSpoken"] as const) : DEADLINE;
+  const words = isLate(purchase, now) ? "counter.late" : "reservations.deadline";
   return {
-    text: tp(words[0], { date: at(purchase.deadline, now) }),
-    spoken: tp(words[1], { date: formatFullDateTime(purchase.deadline) }),
+    text: tp(words, { date: at(purchase.deadline, now) }),
+    spoken: tp(words, { date: formatFullDateTime(purchase.deadline) }),
   };
 }
-const DEADLINE = ["reservations.deadline", "reservations.deadlineSpoken"] as const;
 
-export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView | null {
+/** A sale's card. `alone`: the search's answer, under no filter or title that says where it stands, so its label does. */
+export function boardCardOf(purchase: ShopPurchase, now: number, alone = false): BoardCardView | null {
   const state = boardStateAt(purchase, now);
   if (state === "ended") return null;
   const reference = referenceLine(purchase.reference);
   const line = productLine(purchase);
-  const badge = tp(`counter.badges.${state}`);
-  const amount = state === "collected" ? null : amountRow(tp("reservations.due"), purchase.amountDue);
+  const amount = state === "collected" ? null : { ...amountRow(tp("reservations.due"), purchase.amountDue), due: true };
   const time: Said | null =
     state === "ready"
       ? deadlineSaid(purchase, now)
@@ -133,42 +110,30 @@ export function boardCardOf(purchase: ShopPurchase, now: number): BoardCardView 
             spoken: tp("counter.handedOver", { date: formatFullDateTime(purchase.handedOverAt) }),
           }
         : null;
-  const held = state === "held" ? tp("reservations.held") : null;
-  const head =
-    state === "held"
-      ? {
-          line: titled(purchase),
-          spoken: tp("counter.headSpoken", { reference: reference.spoken, line: titled(purchase) }),
-        }
-      : null;
-  const facts = [line, reference.spoken, amount?.spoken, time?.spoken];
-  const open =
-    state === "collected"
-      ? {
-          label: tp("counter.openReceipt"),
-          spoken: tp("counter.openReceiptLabel", { reference: spokenReference(purchase.reference) }),
-        }
-      : {
-          label: tp("reservations.open"),
-          spoken: tp("reservations.openLabel", { reference: spokenReference(purchase.reference) }),
-        };
+  const held = state === "held" ? { title: tp("counter.suspended.title"), body: tp("reservations.held") } : null;
   return {
     id: purchase.id,
     simulated: amount !== null && (purchase.plan?.simulated ?? false),
     filter: state,
-    badge,
+    photo: purchase.image ?? null,
     title: purchase.title,
     line,
     reference,
     amount,
     time,
     held,
-    head,
-    open,
-    spoken: head
-      ? asOne([badge, amount?.spoken, held])
-      : asOne([tp("reservations.cardSpoken", { title: purchase.title, state: badge }), ...facts]),
-    spokenStateSaid: asOne([purchase.title, ...facts]),
+    opens: tp(state === "collected" ? "counter.openReceipt" : "reservations.open"),
+    spoken: asOne([
+      alone
+        ? tp("reservations.cardSpoken", { title: purchase.title, state: held?.title ?? tp(`counter.filters.${state}`) })
+        : purchase.title,
+      line,
+      reference.spoken,
+      amount?.spoken,
+      time?.spoken,
+      alone ? null : held?.title,
+      held?.body,
+    ]),
   };
 }
 

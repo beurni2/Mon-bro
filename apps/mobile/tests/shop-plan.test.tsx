@@ -8,7 +8,7 @@
 // - no buyer, network or reference in anything read (T9, T10); another branch's plan never shown (T7, T20); nothing of
 //   it on the phone.
 import openapi from "@monbro/contracts/openapi.json";
-import { formatAmount } from "@monbro/domain/format";
+import { formatAmountShort } from "@monbro/domain/format";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo, Share } from "react-native";
@@ -170,8 +170,9 @@ describe("Offres", () => {
     expect(page.indexOf(tp("plans.own.section"))).toBeLessThan(page.indexOf(tp("plans.own.private")));
     expect(page.lastIndexOf("shop-plans-item-")).toBeLessThan(page.indexOf("offers-item-"));
     // Its price never goes without its maximum (T28), and both are the simulated partner's (T44).
-    expect(says("12 000 F CFA")).toBe(1);
-    expect(says("24/30 paiements confirmés")).toBe(1);
+    expect(says("12 000 F")).toBe(1);
+    expect(says("24/30")).toBe(1);
+    expect(screen.getAllByText("paiements confirmés", { exact: false }).length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("simulated")).toHaveLength(1);
     await press("shop-plans-older");
     expect(order()).toContain("pl_quatre");
@@ -307,7 +308,8 @@ describe("Offres", () => {
     world.planDesk.published[0] = example("unsuccessful");
     await settle(30_000);
     expect(reads(PLANS)).toBe(first + 1);
-    expect(says(tp("plans.own.states.unsuccessful"))).toBe(1);
+    // Drawn on its card, and heard with it.
+    expect(says(tp("plans.own.states.unsuccessful"))).toBe(2);
     await settle(95_000);
     expect(reads(PLANS)).toBe(first + 1);
   });
@@ -338,21 +340,22 @@ describe("the plan's page", () => {
     const words = shown();
     for (const line of [
       "Prix provisoire",
-      "12 000 F CFA",
+      "12 000 F",
       // The contract's own figure: the highest price of a plan is the server's to say.
-      `Maximum · ${plain(formatAmount(Number(example("running").maximum_xof)))}`,
+      `Maximum : ${plain(formatAmountShort(Number(example("running").maximum_xof)))}`,
       "Acompte · 3 000 F CFA",
-      "24/30 paiements confirmés",
-      "3 paiements en cours",
-      "3 places libres",
-      "Encore 6 pour passer à 10 000 F CFA",
+      "24/30",
+      "paiements confirmés",
+      "3 paiements en cours · 3 places libres",
+      "Encore 6 pour passer à 10 000 F",
       "Jusqu’au vendredi 4 décembre à 18 h",
     ])
       expect(words).toContain(line);
     // Its price without the plan: its amount alone is crossed out (T49, ADR-087).
-    const start = formatAmount(Number(example("running").starting_xof));
-    expect(screen.getByTestId("shop-plan-start")).toHaveTextContent(plain(`Prix de départ · ${start}`));
-    expect(screen.getByText(start)).toHaveStyle({ textDecorationLine: "line-through" });
+    const start = formatAmountShort(Number(example("running").starting_xof));
+    expect(words).toContain("Prix de départ :");
+    expect(plain(String(screen.getByTestId("shop-plan-start").props.children))).toBe(plain(start));
+    expect(screen.getByTestId("shop-plan-start")).toHaveStyle({ textDecorationLine: "line-through" });
     expect(words).not.toContain("Prix final");
   });
 
@@ -389,6 +392,11 @@ describe("the plan's page", () => {
     expect(words).not.toContain("provisoire");
     expect(screen.queryByTestId("shop-plan-cancel")).toBeNull();
     expect(screen.queryByTestId("shop-plan-again")).toBeNull();
+    // Its one filled button: the counter's list of what this plan has to hand over.
+    expect(screen.queryByTestId("shop-plan-share")).toBeNull();
+    await press("shop-plan-sales");
+    expect(screen).toHavePathname("/pro/offres/retraits");
+    expect(screen).toHaveSearchParams({ id: FAN });
   });
 
   test("read again every half-minute in front, at its end, and not under another page (T1)", async () => {
@@ -399,7 +407,7 @@ describe("the plan's page", () => {
     paid(25);
     await settle(30_000);
     expect(reads(PLAN)).toBe(first + 1);
-    expect(says("25/30 paiements confirmés")).toBe(1);
+    expect(says("25/30")).toBe(1);
     await act(() => {
       void testRouter.push("/pro/offres/creer");
     });
@@ -723,7 +731,7 @@ describe("« Annuler le plan »", () => {
     await pressBack();
     await settle();
     expect(reads(PLANS)).toBeGreaterThan(first);
-    expect(says(tp("plans.own.states.cancelled"))).toBe(1);
+    expect(says(tp("plans.own.states.cancelled"))).toBe(2);
   });
 
   test("a lost answer is said at once, while the plan is still being read again", async () => {
@@ -851,7 +859,7 @@ describe("after « Publier »", () => {
     await press("plan-send");
     await press("plan-see");
     expect(screen).toHavePathname("/pro/offres/plan");
-    expect(says("0/30 paiements confirmés") + says("0/30 paiement confirmé")).toBe(1);
+    expect(says("0/30")).toBe(1);
     expect(await pressBack()).toBe(true);
     await settle();
     expect(screen).toHavePathname("/pro/offres");

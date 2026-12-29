@@ -2391,7 +2391,7 @@ const cannot = (more: Partial<ComponentProps<typeof CannotSupply>> = {}) => {
     />,
   );
 };
-const counterFound = boardCardOf(labCounter.found, counterNow);
+const counterFound = boardCardOf(labCounter.found, counterNow, true);
 /** « Ma réservation » (docs/plans/simple-reservation.md): by its state as of `at`, its code before the
  * check, shown, or masked offline. */
 const reservationPage = (

@@ -117,6 +117,12 @@ export function ownCard(summary: Summary): OwnCard {
   };
 }
 
+/** What a card says of a piece reserved or sold, beside its title: its attributes and its photo. */
+export function soldCard(summary: Summary): Pick<OwnCard, "attributes"> & { image?: OwnImage } {
+  const { attributes, image } = ownCard(summary);
+  return { attributes, ...(image ? { image } : {}) };
+}
+
 const ownProduct = (product: BranchProductBody): OwnProduct => ({
   id: product.id,
   variant: ownCard(product.variant),

@@ -1,12 +1,9 @@
 // The counter, Espace Pro's Ventes (ux §16; spec §14, §18; docs/plans/stage-2-app-counter.md, part 8b),
 // as handoff 3's part 2 and handoff 0 draw it:
-// - M16 (F30 to F32): « Ventes », the filters « À remettre », « Remis », « Contestés ». À
-//   remettre's cards: « À remettre », the title, « Quantité 1 », « Réservation R3K8-4TXD », « À
-//   encaisser au comptoir » and the amount, « Échéance · … », « Ouvrir cette réservation ». Remis':
-//   « Remise confirmée », « Remis le … », « Ouvrir le reçu ». Contestés': F32's head card (the
-//   reference, the title and the quantity) above the sale's card, « Vente · Remise suspendue », the
-//   amount and why it waits. Then « Réservations de la boutique » (M12), and the dock:
-//   « Rechercher une réservation ».
+// - M16: « Ventes », the filters « À remettre », « Remis », « Contestés », and what the filter keeps, each on its card
+//   (src/screens/SaleCard.tsx; the founder's mockups, ADR-088; docs/plans/stage-6-app-pro-pages.md): the photo, the
+//   product, its reference, what's to collect in large, until when. The whole card opens it: the handover, the receipt,
+//   or why it waits. Then « Réservations de la boutique » (M12), and the dock: « Rechercher une réservation ».
 // - M17 (F21, F33, F34, F37): « Confirmer la remise », the order, the amount to collect on forest
 //   beside what was paid online, the code the buyer presents (one field, the digits shown as typed),
 //   the shop's receipt number when money is due, the acknowledgement unticked, « Une fois la remise
@@ -43,108 +40,19 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { TimeLine } from "./Leads.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline } from "./Register.tsx";
+import { SaleCard } from "./SaleCard.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
-
-/** One card of M16's board (F30, F31), or Contestés' two (F32). */
-export function BoardCard({
-  card,
-  onOpen,
-  stateSaid = false,
-  simulationSaid = false,
-}: {
-  card: BoardCardView;
-  onOpen: (card: BoardCardView) => void;
-  /** The page's title says its state: no badge (the cashier's « Réservations à remettre »). */
-  stateSaid?: boolean;
-  /** « Simulation » is over the cards, for them all (T44). */
-  simulationSaid?: boolean;
-}) {
-  const id = `counter-card-${card.id}`;
-  const open = (
-    <Button
-      kind="text"
-      label={card.open.label}
-      spoken={card.open.spoken}
-      onPress={() => {
-        onOpen(card);
-      }}
-      testID={`${id}-open`}
-    />
-  );
-  const amount = card.amount ? (
-    <AmountRow label={card.amount.label} amount={card.amount.text} testID={`${id}-amount`} />
-  ) : null;
-  const simulated = card.simulated && !simulationSaid ? <Simulated /> : null;
-  if (card.head)
-    return (
-      <View style={styles.section} testID={id}>
-        <Card testID={`${id}-head`}>
-          <View style={styles.stack} accessible accessibilityLabel={card.head.spoken}>
-            <Txt variant="section">{card.reference.text}</Txt>
-            <Txt>{card.head.line}</Txt>
-          </View>
-        </Card>
-        <Card testID={`${id}-sale`}>
-          {simulated}
-          <View style={styles.stack} accessible accessibilityLabel={card.spoken} testID={`${id}-words`}>
-            <View style={styles.badges}>
-              <Badge label={card.badge} testID={`${id}-state`} />
-            </View>
-            {amount}
-            {card.held ? (
-              <View style={styles.ruled}>
-                <Txt testID={`${id}-held`}>{card.held}</Txt>
-              </View>
-            ) : null}
-          </View>
-          {open}
-        </Card>
-      </View>
-    );
-  return (
-    <Card testID={id}>
-      {simulated}
-      <View
-        style={styles.stack}
-        accessible
-        accessibilityLabel={stateSaid ? card.spokenStateSaid : card.spoken}
-        testID={`${id}-words`}
-      >
-        {stateSaid ? null : (
-          <View style={styles.badges}>
-            <Badge label={card.badge} testID={`${id}-state`} />
-          </View>
-        )}
-        <Txt variant="strong">{card.title}</Txt>
-        <Txt variant="sub">{card.line}</Txt>
-        <Txt variant="sub" testID={`${id}-reference`}>
-          {card.reference.text}
-        </Txt>
-        {amount}
-        {card.time ? (
-          <View style={amount ? styles.ruled : styles.stack}>
-            <TimeLine bare when={card.time} testID={`${id}-time`} />
-          </View>
-        ) : null}
-      </View>
-      {open}
-    </Card>
-  );
-}
 
 /** The board's cards one after the other, wherever a page lists them. */
 export function BoardCards({
   cards,
   onOpen,
-  stateSaid = false,
 }: {
   cards: readonly BoardCardView[];
   onOpen: (card: BoardCardView) => void;
-  stateSaid?: boolean;
 }) {
   const simulated = allSimulated(cards);
   return (
@@ -152,11 +60,17 @@ export function BoardCards({
       {simulated ? <Simulated /> : null}
       <Growing total={cards.length}>
         {(shown) =>
-          cards
-            .slice(0, shown)
-            .map((card) => (
-              <BoardCard key={card.id} card={card} onOpen={onOpen} stateSaid={stateSaid} simulationSaid={simulated} />
-            ))
+          cards.slice(0, shown).map((card) => (
+            <SaleCard
+              key={card.id}
+              card={card}
+              simulationSaid={simulated}
+              onOpen={() => {
+                onOpen(card);
+              }}
+              testID={`counter-card-${card.id}`}
+            />
+          ))
         }
       </Growing>
     </>
@@ -708,7 +622,7 @@ export function PlanSalesList(props: PlanSalesListProps) {
           {tp("counter.none.ready")}
         </Txt>
       ) : null}
-      <BoardCards cards={props.cards} onOpen={props.onOpen} stateSaid />
+      <BoardCards cards={props.cards} onOpen={props.onOpen} />
     </Screen>
   );
 }
@@ -786,17 +700,14 @@ export function CounterSearch(props: CounterSearchProps) {
       />
       <Offline offline={props.offline} />
       {props.found === "none" ? <Notice testID="counter-search-none">{tp("counter.search.none")}</Notice> : null}
-      {props.found && props.found !== "none" ? <BoardCard card={props.found} onOpen={props.onOpen} /> : null}
+      {props.found && props.found !== "none" ? <BoardCards cards={[props.found]} onOpen={props.onOpen} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 4 },
-  section: { gap: 12 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
   online: { borderBottomWidth: 1, borderBottomColor: hairline.row },
   due: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },

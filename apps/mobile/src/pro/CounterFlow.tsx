@@ -668,7 +668,7 @@ function Search({ context }: { context: ProContextState }) {
   const shown = hit !== null && hit !== "none" ? hit : null;
   // The card found moves on with the server's time (T1): past its deadline it leaves, as on the board.
   const now = useServerNow(shown?.serverTime, shown?.receivedAt ?? 0, shown ? [shown.purchase.deadline] : []);
-  const card = shown ? boardCardOf(shown.purchase, now) : null;
+  const card = shown ? boardCardOf(shown.purchase, now, true) : null;
   const found: BoardCardView | "none" | null = hit === "none" ? "none" : card;
   // The answer comes under the field: said once for each search (ux §22). A refusal is the field's own.
   const answered = busy ? null : hit === "none" ? tp("counter.search.none") : (card?.spoken ?? null);

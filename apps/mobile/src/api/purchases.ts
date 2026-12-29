@@ -4,8 +4,9 @@
 //   card's own fields (`shopPurchase`) so the counter reads them offline with the time of their last
 //   refresh (T52): the reference, the state, the product's title, the attributes its card names and its
 //   condition (the api lane's PR #198), the quantity, the amount to collect, whether a case holds it,
-//   the deadline and when it was handed over. Never a code, a buyer's name or phone (T13; FQ48): the
-//   answer carries none, and nothing else is kept, the product's photo included.
+//   the deadline, when it was handed over and, since Stage 6 (ADR-088), the catalog's photo of its product: one
+//   public address with its words and kind (`soldCard`). Never a code, a buyer's name or phone (T13; FQ48): the
+//   answer carries none, and nothing else is kept.
 // - The counter's search: the branch's purchase with the reference the buyer shows (spec §14: looked up
 //   without the secret), in memory only.
 // - M17: one purchase read at the counter (`getBranchPurchase`), in memory only, read before any action
@@ -15,7 +16,7 @@
 //   never in a key, a query, a log or the cache (T13).
 import { commandHeaders } from "./commands.ts";
 import { isSimulated } from "./payments.ts";
-import { ownCard, type OwnAttribute } from "./products.ts";
+import { ownCard, soldCard, type OwnAttribute, type OwnImage } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
@@ -62,6 +63,8 @@ export type ShopPurchase = {
   title: string;
   /** What the variant's card names (« Taille M », « coton ») and its condition, as reserved (T72). */
   attributes: OwnAttribute[];
+  /** Its catalog photo, which a hand at the counter finds it by; none without one. */
+  image?: OwnImage;
   condition: "new" | "used";
   quantity: number;
   /** What the counter collects now: 0 once handed over or ended. */
@@ -86,7 +89,7 @@ export const shopPurchase = (body: SummaryBody): ShopPurchase => ({
   reference: body.reference,
   state: body.state,
   title: body.title,
-  attributes: ownCard(body.product.variant).attributes,
+  ...soldCard(body.product.variant),
   condition: body.product.condition,
   quantity: body.quantity,
   amountDue: body.amount_due_xof,

@@ -7,7 +7,7 @@
 // stays out of the cache, and so off the phone.
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
-import { ownCard, type OwnAttribute } from "./products.ts";
+import { soldCard, type OwnAttribute, type OwnImage } from "./products.ts";
 import type { Send } from "./session.ts";
 import {
   isBranchPriceList,
@@ -27,7 +27,7 @@ export type HiddenReason = NonNullable<BranchPriceListBody["hidden_reason"]>;
 export type Withdrawal = NonNullable<LineBody["withdrawal"]>["reason"];
 
 export type OwnPrice = {
-  variant: { id: string; title: string; attributes: OwnAttribute[] };
+  variant: { id: string; title: string; attributes: OwnAttribute[]; image?: OwnImage };
   /** Sent back to confirm the line; 0 until its first price. */
   version: number;
   /** The last the shop said of it, kept once it no longer counts; none until its first price. */
@@ -38,10 +38,10 @@ export type OwnPrice = {
 };
 
 export const ownPrice = (line: LineBody): OwnPrice => {
-  const { id, title, attributes } = ownCard(line.variant);
+  const { id, title } = line.variant;
   const { availability, amount_xof, expires_at } = line;
   return {
-    variant: { id, title, attributes },
+    variant: { id, title, ...soldCard(line.variant) },
     version: line.version,
     ...(availability === undefined || amount_xof === undefined || expires_at === undefined
       ? {}

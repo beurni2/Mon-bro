@@ -27,7 +27,8 @@ const TODOS: readonly { kind: TodoKind; needs: readonly string[] }[] = [
 const holds = (capabilities: readonly string[], needs: readonly string[]) =>
   needs.some((need) => hasCapability(capabilities, need));
 
-export type Todo = { kind: TodoKind; label: string };
+/** `count` and `what` are its label in two: how many, large, then what waits. */
+export type Todo = { kind: TodoKind; label: string; count: string; what: string };
 
 /** « 2 réservations à remettre », one line for each count above zero. A no-break space holds the number to its
  * word (T51). */
@@ -35,8 +36,9 @@ export const todosOf = (counts: ShopCounts, capabilities: readonly string[]): To
   TODOS.flatMap(({ kind, needs }) => {
     const count = counts[kind];
     if (!count || !holds(capabilities, needs)) return [];
-    const words = tp(count === 1 ? `home.todos.${kind}One` : `home.todos.${kind}`, { count: grouped(count) });
-    return [{ kind, label: words.replace(" ", "\u00a0") }];
+    const number = grouped(count);
+    const words = tp(count === 1 ? `home.todos.${kind}One` : `home.todos.${kind}`, { count: number });
+    return [{ kind, label: words.replace(" ", "\u00a0"), count: number, what: words.replace(number, "").trim() }];
   });
 
 /** What every branch counts once the right is held. Le Prix du Jour's two aren't among them: neither is sent

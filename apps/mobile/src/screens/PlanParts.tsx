@@ -124,12 +124,19 @@ export function Progress({
 }
 
 /** « Plus on est nombreux, moins on paie »: each step of a plan that succeeds, the best one on sunshine. */
-export function Steps({ tiers }: { tiers: readonly TierView[] }) {
+export function Steps({
+  tiers,
+  title = tb("plan.tiersTitle"),
+}: {
+  tiers: readonly TierView[];
+  /** Its shop's own words, on its page (M14). */
+  title?: string;
+}) {
   const stacked = useStacked();
   return (
     <View style={styles.block}>
       <Txt variant="section" accessibilityRole="header">
-        {tb("plan.tiersTitle")}
+        {title}
       </Txt>
       <View style={styles.steps} testID="plan-tiers">
         {tiers.map((tier, index) => (

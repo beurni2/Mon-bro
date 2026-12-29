@@ -272,45 +272,55 @@ test("M12's card says what the counter collects while reserved, what was planned
   const due = shopCardOf(shop(), now);
   expect(due.amount?.label).toBe("À encaisser au comptoir");
   expect(due.amount?.text).toBe(formatAmount(7_500));
-  expect(plain(due.time?.text)).toBe("Échéance · 9 décembre à 14 h");
+  expect(plain(due.time?.text)).toBe("Retrait avant le 9 décembre à 14 h");
   expect(due.reference.text).toBe(`Réservation ${shownReference("R3K8-4TXD")}`);
-  expect(due.openLabel).toBe("Ouvrir la réservation R 3 K 8, 4 T X D");
+  expect(due.reference.spoken).toBe("Réservation R 3 K 8, 4 T X D");
   // F28's line: what the variant's card names, the condition, the quantity.
-  expect(due.line).toBe("Taille M · coton · Neuf · quantité 1");
-  expect(shopCardOf(shop({ attributes: [], condition: "used", quantity: 2 }), now).line).toBe(
+  expect(plain(due.line)).toBe("Taille M · coton · Neuf · quantité 1");
+  expect(plain(shopCardOf(shop({ attributes: [], condition: "used", quantity: 2 }), now).line)).toBe(
     "D’occasion · quantité 2",
   );
-  expect(due.opens).toBe(true);
+  expect(due.opens).toBe("Ouvrir cette réservation");
+  expect([due.amount?.due, due.photo]).toEqual([true, null]);
+  const image = { kind: "exact" as const, alt: "Polo en coton", url: "https://images.example/polo.jpg" };
+  expect(shopCardOf(shop({ image }), now).photo).toEqual(image);
   const held = shopCardOf(shop({ onHold: true, deadline: "2026-12-09T07:00:00.000Z" }), now);
-  expect([held.badge, held.time, held.held !== null]).toEqual(["Réservée", null, true]);
+  expect([held.time, held.held !== null]).toEqual([null, true]);
+  expect(held.spoken).toContain(", Réservée. ");
   const lapsed = shopCardOf(shop({ deadline: "2026-12-09T07:00:00.000Z", stockException: true }), now);
-  expect([lapsed.badge, lapsed.amount?.label, plain(lapsed.time?.text), lapsed.opens]).toEqual([
-    "Expirée",
+  expect([lapsed.amount?.label, lapsed.amount?.due, plain(lapsed.time?.text), lapsed.opens !== null]).toEqual([
     "Montant prévu",
-    "Échéance passée · 9 décembre à 7 h",
+    false,
+    "Délai passé le 9 décembre à 7 h",
     true,
   ]);
+  expect(lapsed.spoken).toContain(", Expirée. ");
   // A stock exception only matters while it can still be collected.
   expect(lapsed.stockException).toBeNull();
   const cancelled = shopCardOf(shop({ state: "cancelled" }), now);
-  expect([cancelled.amount?.label, cancelled.time, cancelled.opens]).toEqual(["Montant prévu", null, true]);
+  expect([cancelled.amount?.label, cancelled.time, cancelled.opens !== null]).toEqual(["Montant prévu", null, true]);
   const collected = shopCardOf(shop({ state: "collected", amountDue: 0 }), now);
-  expect([collected.badge, collected.amount, collected.time, collected.opens]).toEqual(["Retirée", null, null, false]);
+  expect([collected.amount, collected.time, collected.opens]).toEqual([null, null, null]);
+  expect(collected.spoken).toContain(", Retirée. ");
   expect(due.amount?.spoken).toBe(`À encaisser au comptoir\u00a0: ${spokenAmount(7_500)}`);
 });
 
-test("M12 / Libérée is only for one released: its units back once, and when, for one that expired", () => {
+test("M12 / Libérée is only for one released: its card as the list has it, which opens nothing, and its units back once", () => {
   const now = at(SERVER);
   expect(releasedOf(shop(), now)).toBeNull();
   expect(releasedOf(shop({ state: "collected" }), now)).toBeNull();
   const expired = releasedOf(shop({ deadline: "2026-12-09T07:00:00.000Z", quantity: 3 }), now);
-  expect(expired?.line).toBe("Polo en coton · Taille M · coton · Neuf · quantité 3");
+  expect([expired?.card.title, plain(expired?.card.line), expired?.card.opens]).toEqual([
+    "Polo en coton",
+    "Taille M · coton · Neuf · quantité 3",
+    null,
+  ]);
   expect(expired?.units).toBe("3 unités sont de nouveau libres");
-  expect(plain(expired?.recordedAt?.text)).toBe("Libération enregistrée le 9 décembre à 7 h");
+  expect(plain(expired?.card.time?.text)).toBe("Délai passé le 9 décembre à 7 h");
   expect(expired?.cancelled).toBeNull();
   const cancelled = releasedOf(shop({ state: "cancelled", condition: "used" }), now);
-  expect(cancelled?.line).toBe("Polo en coton · Taille M · coton · D’occasion · quantité 1");
+  expect(plain(cancelled?.card.line)).toBe("Taille M · coton · D’occasion · quantité 1");
   expect(cancelled?.units).toBe("1 unité est de nouveau libre");
-  expect([cancelled?.passed, cancelled?.recordedAt]).toEqual([null, null]);
+  expect(cancelled?.card.time).toBeNull();
   expect(cancelled?.cancelled).toBe("L’acheteur a annulé cette réservation.");
 });

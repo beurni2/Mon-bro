@@ -17,6 +17,7 @@ import {
 
 import type { HiddenReason, OwnPrice, PriceChange } from "../api/prices.ts";
 import { tp } from "../copy/index.ts";
+import type { PhotoView } from "../screens/Products.tsx";
 import { grouped } from "./catalogWords.ts";
 import { cardLine } from "./productWords.ts";
 
@@ -90,6 +91,7 @@ export const sameBranchDay = (one: number, now: number) => sameDay(at(one), now)
 
 export type PriceLine = {
   id: string;
+  photo: PhotoView;
   title: string;
   /** What tells it from another line of the same title (T4): its card's line, only then. */
   detail?: string | undefined;
@@ -113,6 +115,7 @@ export function priceLineOf(price: OwnPrice, now: number, shared: boolean, hidde
   const says = saysOf(price, state, now, hidden);
   return {
     id: price.variant.id,
+    photo: price.variant.image ?? null,
     title,
     ...(detail === "" ? {} : { detail }),
     price: amount,

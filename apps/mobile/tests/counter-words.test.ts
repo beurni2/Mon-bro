@@ -66,34 +66,38 @@ test("M16's three filters keep their own cards in the server's order, and an end
 
 test("a card to hand over names the amount to collect and its deadline; a handed-over one when, and opens its receipt", () => {
   const toHand = boardCardOf(ready, now);
-  expect(toHand?.badge).toBe(tp("counter.badges.ready"));
-  expect(toHand?.line).toBe("Taille M · coton · Neuf · quantité 1");
+  expect(toHand?.title).toBe(ready.title);
+  expect(toHand?.photo).toBeNull();
+  expect(toHand?.line).toBe(`Taille M · coton · Neuf · quantité${NBSP}1`);
   expect(toHand?.amount?.text).toBe(formatAmount(2_500));
-  expect(toHand?.time?.text).toBe(`Échéance · 3${NBSP}décembre à 14${NBSP}h`);
-  expect(toHand?.open.label).toBe(tp("reservations.open"));
-  expect(toHand?.head).toBeNull();
+  expect(toHand?.time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
+  // What the counter collects is what counts most on it.
+  expect(toHand?.amount?.due).toBe(true);
+  expect(toHand?.opens).toBe(tp("reservations.open"));
   expect(toHand?.held).toBeNull();
 
   const done = boardCardOf(collected, now);
-  expect(done?.badge).toBe(tp("counter.badges.collected"));
+  expect(done?.filter).toBe("collected");
   expect(done?.amount).toBeNull();
   expect(done?.time?.text).toBe(`Remis le 2${NBSP}décembre à 14:10`);
   expect(done?.time?.spoken).toBe("Remis le mercredi 2\u00a0décembre\u00a02026 à 14:10");
-  expect(done?.open.label).toBe(tp("counter.openReceipt"));
+  expect(done?.opens).toBe(tp("counter.openReceipt"));
   // Handed over without its time in the answer: no line rather than a guessed one.
   expect(boardCardOf({ ...collected, handedOverAt: null }, now)?.time).toBeNull();
 });
 
-test("a held card is F32's: the reference and product on its head card, the case's words on the sale's, said once", () => {
+test("a card has its product's catalog photo, when it has one", () => {
+  const image = { kind: "exact" as const, alt: "Polo en coton", url: "https://images.example/polo.jpg" };
+  expect(boardCardOf({ ...ready, image }, now)?.photo).toEqual(image);
+});
+
+test("a held card says what it is as the others do, then why it waits, each once (F32)", () => {
   const card = boardCardOf(held, now);
-  expect(card?.badge).toBe(tp("counter.badges.held"));
-  expect(card?.held).toBe(tp("reservations.held"));
+  expect(card?.held).toEqual({ title: tp("counter.suspended.title"), body: tp("reservations.held") });
   expect(card?.time).toBeNull();
-  expect(card?.head?.line).toBe("Polo en coton · Taille S · coton · Neuf · quantité 1");
-  expect(card?.head?.spoken).toContain(held.title);
-  // The sale's card says the badge, the amount and the case, not the title a second time.
-  expect(card?.spoken).not.toContain(held.title);
-  expect(card?.spoken).toContain(tp("reservations.held"));
+  expect(card?.line).toBe(`Taille S · coton · Neuf · quantité${NBSP}1`);
+  for (const words of [held.title, tp("counter.suspended.title"), tp("reservations.held")])
+    expect(card?.spoken.split(words)).toHaveLength(2);
 });
 
 test("the code is the six digits typed or pasted, whatever else comes with them", () => {
@@ -117,7 +121,7 @@ test("M17's handover names what to collect, what was paid online, and asks the r
     tp("counter.handover.head", {
       reference: shownReference("R3K8-4TXD"),
       title: labCounter.ready.title,
-      line: "Taille M · coton · Neuf · quantité 1",
+      line: `Taille M · coton · Neuf · quantité${NBSP}1`,
     }),
   );
   expect(view.due.text).toBe(formatAmount(2_500));
@@ -194,9 +198,9 @@ describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
     // An ordinary reservation is never late: it has ended.
     expect(isLate(ready, passed + 1)).toBe(false);
     const card = boardCardOf(line, passed);
-    expect(card?.time?.text).toBe(`Dernier jour passé · 3${NBSP}décembre à 14${NBSP}h`);
+    expect(card?.time?.text).toBe(`Dernier jour passé le 3${NBSP}décembre à 14${NBSP}h`);
     expect(card?.time?.spoken).toContain("Dernier jour passé le jeudi 3");
-    expect(boardCardOf(line, passed - 1)?.time?.text).toBe(`Échéance · 3${NBSP}décembre à 14${NBSP}h`);
+    expect(boardCardOf(line, passed - 1)?.time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
     // Those still expected come first, or one nobody came for would stand before the day's own for good.
     const next = { ...ready, id: "pur_next", deadline: "2026-12-04T14:00:00.000Z" };
     expect(boardOf([line, next], passed, "ready").cards.map((one) => one.id)).toEqual([next.id, line.id]);

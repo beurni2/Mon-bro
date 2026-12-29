@@ -345,10 +345,10 @@ test("the cashier reads « Réservations à remettre »: the next ones and the s
   const cards = screen.getAllByTestId(/^counter-card-pur_[a-z0-9]+$/u).map((one) => String(one.props.testID));
   expect(cards).toEqual(["counter-card-pur_2", "counter-card-pur_1"]);
   expect(screen.getAllByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1")).toHaveLength(2);
-  // The title says they're to hand over: no badge says it on each, and no way to more when all are there.
+  // The title says they're to hand over: no card says it again, and no way to more when all are there.
   expect(screen.queryByTestId("counter-card-pur_2-state")).toBeNull();
-  expect(String(screen.getByTestId("counter-card-pur_2-words").props.accessibilityLabel)).not.toContain(
-    tp("counter.badges.ready"),
+  expect(String(screen.getByTestId("counter-card-pur_2-open").props.accessibilityLabel)).not.toContain(
+    tp("counter.filters.ready"),
   );
   expect(screen.queryByTestId("pro-home-more")).toBeNull();
   expect(sent("GET", DASHBOARD)).toHaveLength(0);

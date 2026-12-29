@@ -1,9 +1,9 @@
 // M08 · Confirmer mes prix, in Espace Pro's Boutique tab (ux §16: "Select, update and confirm prices.
 // Treat unavailable variants and per-row conflicts separately."; spec §6; cat §9.2; ADR-067;
-// docs/plans/stage-3-shop-prices.md), as handoff 6 draws it, its differences in
-// docs/design/handoff-6/check.md:
-// - M08 / Confirmer mes prix (F14): one list without cards, a rule between its lines. Each has its product,
-//   the last price, one short line and « Modifier »; a box to tick when confirming it again is all there
+// docs/plans/stage-3-shop-prices.md), from handoff 6 (its differences in docs/design/handoff-6/check.md),
+// drawn again from the founder's mockups (ADR-088; docs/plans/stage-6-app-pro-pages.md):
+// - M08 / Confirmer mes prix (F14): each price on its card: the product's photo, its name, the last price in
+//   large, one short line and « Modifier »; a box to tick when confirming it again is all there
 //   is to do, none for the others. « Tout sélectionner » above, and one button, which counts what's
 //   ticked, in the bar above the tabs (D1), so it's in reach from any line; what the last confirmation did
 //   stands over it.
@@ -19,17 +19,17 @@ import { tp } from "../copy/index.ts";
 import type { PriceLine } from "../pro/priceWords.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Growing } from "../ui/Growing.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField, TextField } from "../ui/TextField.tsx";
-import { hairline } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { CURRENCY } from "./Offers.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline } from "./Register.tsx";
+import { photoHeard, QuietPhoto } from "./SaleCard.tsx";
 
 export type PriceLineView = PriceLine & {
   /** Null for a line with nothing to tick. */
@@ -93,16 +93,25 @@ const WAYS = {
 
 /** The product, its price and where it stands. */
 function Words({ line }: { line: PriceLineView }) {
+  const { width, fontScale } = useWindowDimensions();
+  // Beside a box to tick, the photo leaves a narrow phone's line to the product's name.
+  const wide = width / fontScale >= SIDE_BY_SIDE;
   return (
-    <View style={styles.words}>
-      <Txt variant="strong">{line.title}</Txt>
-      {line.detail ? <Txt variant="sub">{line.detail}</Txt> : null}
-      <Txt>{line.price}</Txt>
-      {line.says ? (
-        <Txt variant="sub" {...(line.critical ? { tone: "critical" as const } : {})}>
-          {line.says}
+    <View style={styles.head}>
+      {wide ? <QuietPhoto photo={line.photo} /> : null}
+      <View style={styles.words}>
+        <Txt variant="strong">{line.title}</Txt>
+        {line.detail ? <Txt variant="sub">{line.detail}</Txt> : null}
+        <Txt variant={line.state === "never" ? "body" : "section"} accessibilityRole="text">
+          {line.price}
+          <Room />
         </Txt>
-      ) : null}
+        {line.says ? (
+          <Txt variant="sub" {...(line.critical ? { tone: "critical" as const } : {})}>
+            {line.says}
+          </Txt>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -112,15 +121,16 @@ function Line({ line, form, props }: { line: PriceLineView; form: PriceForm | nu
   const way = line.way === null ? null : WAYS[line.way];
   const link = useRef<ComponentRef<typeof Pressable>>(null);
   useFocusOnClose(form !== null, link);
+  const heard = [line.spoken, photoHeard(line.photo)].filter(Boolean).join(". ");
   return (
-    <View style={styles.line} testID={`price-${line.id}`}>
+    <Card style={styles.line} testID={`price-${line.id}`}>
       {line.ticked === null ? (
-        <View accessible accessibilityLabel={line.spoken} testID={`price-line-${line.id}`}>
+        <View accessible accessibilityLabel={heard} testID={`price-line-${line.id}`}>
           <Words line={line} />
         </View>
       ) : (
         <CheckRow
-          label={line.spoken}
+          label={heard}
           checked={line.ticked}
           onPress={() => {
             props.onTick(line.id);
@@ -149,11 +159,12 @@ function Line({ line, form, props }: { line: PriceLineView; form: PriceForm | nu
               if (line.way) props.onWay(line.id, line.way);
             }}
             disabled={held && line.way !== "products"}
+            style={styles.way}
             testID={`price-${line.way}-${line.id}`}
           />
         ) : null}
       </View>
-    </View>
+    </Card>
   );
 }
 
@@ -294,7 +305,7 @@ export function Prices(props: PricesProps) {
         />
       ) : null}
       {lines.length > 0 ? (
-        <View>
+        <View style={styles.lines}>
           <Growing total={lines.length} least={lines.findIndex(({ id }) => id === form?.id) + 1}>
             {(shown) =>
               lines
@@ -319,9 +330,11 @@ export function Prices(props: PricesProps) {
 const SIDE_BY_SIDE = 350;
 
 const styles = StyleSheet.create({
-  // F14's lines: 16 above and under, a rule after each.
-  line: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: hairline.row },
-  words: { gap: 2 },
+  line: { gap: 4, paddingHorizontal: 12, paddingVertical: 8 },
+  lines: { gap: 12 },
+  head: { flexDirection: "row", alignItems: "center", gap: 12 },
+  words: { flex: 1, gap: 2 },
+  way: { alignSelf: "flex-end" },
   // Under the words, past the box (26) and its gap (14).
   under: { marginLeft: 40 },
   form: { gap: 12, paddingVertical: 8 },

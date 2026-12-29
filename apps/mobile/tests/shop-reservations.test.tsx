@@ -1,6 +1,6 @@
 // Slice 7c (docs/plans/stage-2-app-reservations.md): M12 · Réservations, the branch's reservations for
 // its staff, over Expo Router's testing library and the fake API in tests/fake-api.ts, which plants in
-// every reservation what M12 never keeps (the total, the catalog photo):
+// every reservation what M12 never keeps (the total, the catalog photo's id):
 // - a role holding `confirm_pickups` reads the active branch's reservations by state, in the server's
 //   order, with F28's filters and counts; each card's words; one reserved past its deadline reads
 //   expired at that instant, by the server's clock (T1); a case or a stock exception says so;
@@ -57,6 +57,7 @@ const OTHER = "brn_mer_1_2";
 const LIST = `/v1/branches/${BRANCH}/reservations`;
 const TITLE = "Hisense 43″ Smart TV Wi-Fi";
 const PHOTO = "https://storage.example/catalog/photo-sentinel-m12.jpg";
+const ALT = "Téléviseur Hisense vu de face";
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -82,7 +83,7 @@ function at(branchId: string, more: Partial<FakeReservation> = {}) {
   const intent = published({ offers_received: 1, state: "reserved" });
   const offer = theirOffer(intent, { state: "reserved", branch });
   const product = offer.product as { variant: Record<string, unknown> };
-  const image = { id: "img_sentinel", kind: "exact", alt_text: "", sizes: [{ width: 480, url: PHOTO }] };
+  const image = { id: "img_sentinel", kind: "exact", alt_text: ALT, sizes: [{ width: 480, url: PHOTO }] };
   return reservation(offer, { product: { ...product, variant: { ...product.variant, image } }, ...more });
 }
 
@@ -107,12 +108,12 @@ const text = (testID: string) => {
   return Array.isArray(children) ? children.join("") : String(children);
 };
 
-/** A badge's words (src/ui/Card.tsx `Badge`: its pill holds them, a short word kept to the next by a
- * no-break space, and room after them). */
-const badge = (testID: string) =>
-  String((screen.getByTestId(testID).props.children as { props: { children: unknown } }).props.children)
-    .replace(/\s+/gu, " ")
-    .trim();
+/** The section a card stands in: its heading says its state. */
+const sectionOf = (testID: string) =>
+  ["reserved", "expired", "cancelled", "collected", "resolved"].find((state) => {
+    const section = screen.queryByTestId(`shop-reservations-${state}`);
+    return section !== null && within(section).queryByTestId(testID) !== null;
+  });
 
 /** The test ids, in the order the screen draws them. */
 const drawn = () =>
@@ -164,52 +165,55 @@ test("a cashier reads the branch's reservations by state, in the server's order,
 
   // To collect: its words, the amount the counter collects and the deadline.
   const id = `shop-reservation-${sooner.id}`;
-  expect(badge(`${id}-state`)).toBe(tp("reservations.badges.reserved"));
+  expect(sectionOf(id)).toBe("reserved");
   expect(screen.getAllByText(TITLE).length).toBe(6);
   expect(screen.getAllByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2")).toHaveLength(1);
   expect(text(`${id}-reference`)).toBe(`Réservation ${shownReference(sooner.reference)}`);
   expect(screen.getByTestId(`${id}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(250_000)}`);
-  expect(screen.getByTestId(`${id}-time`)).toHaveTextContent("Échéance · 9 décembre à 10 h");
+  expect(screen.getByTestId(`${id}-time`)).toHaveTextContent("Retrait avant le 9 décembre à 10 h");
   expect(screen.getByTestId(`${id}-open`)).toBeTruthy();
   expect(screen.queryByTestId(`${id}-held`)).toBeNull();
   expect(screen.queryByTestId(`${id}-stock`)).toBeNull();
-  expect(screen.getByTestId(`${id}-words`).props.accessibilityLabel).toBe(
+  expect(screen.getByTestId(`${id}-open`).props.accessibilityLabel).toBe(
     [
+      tp("reservations.open"),
       `${TITLE}, Réservée`,
-      "43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2",
+      "43 pouces · Smart TV · Wi-Fi · Neuf · quantité\u00a02",
       `Réservation ${spokenReference(sooner.reference)}`,
       tp("reservations.amountSpoken", { label: tp("reservations.due"), amount: spokenAmount(250_000) }),
-      tp("reservations.deadlineSpoken", { date: formatFullDateTime("2026-12-09T10:00:00.000Z") }),
+      tp("reservations.deadline", { date: formatFullDateTime("2026-12-09T10:00:00.000Z") }),
+      // The photo drawn on it, with its kind (T71).
+      tp("products.photoSpokenOf", { alt: ALT, kind: tp("products.photoKind.exact") }),
     ].join(". "),
   );
   // The deadline is heard once, with the card: no node of its own (Android focuses one apart).
   expect(screen.getByTestId(`${id}-time`).props.accessible).toBeUndefined();
   // Expired: what was planned, when its deadline passed, and a way to M12 / Libérée.
   const expired = `shop-reservation-${lapsed.id}`;
-  expect(badge(`${expired}-state`)).toBe(tp("reservations.badges.expired"));
+  expect(sectionOf(expired)).toBe("expired");
   expect(screen.getByTestId(`${expired}-amount`)).toHaveTextContent(
     `${tp("reservations.planned")}${formatAmount(125_000)}`,
   );
-  expect(screen.getByTestId(`${expired}-time`)).toHaveTextContent("Échéance passée · 9 décembre à 7 h");
+  expect(screen.getByTestId(`${expired}-time`)).toHaveTextContent("Délai passé le 9 décembre à 7 h");
   expect(screen.getByTestId(`${expired}-open`)).toBeTruthy();
   // Cancelled: what was planned, no time, a way to M12 / Libérée.
   const gone = `shop-reservation-${cancelled.id}`;
-  expect(badge(`${gone}-state`)).toBe(tp("reservations.badges.cancelled"));
+  expect(sectionOf(gone)).toBe("cancelled");
   expect(screen.getByTestId(`${gone}-amount`)).toHaveTextContent(
     `${tp("reservations.planned")}${formatAmount(125_000)}`,
   );
   expect(screen.queryByTestId(`${gone}-time`)).toBeNull();
-  expect(screen.getByTestId(`${gone}-open`).props.accessibilityLabel).toBe(
-    `Ouvrir la réservation ${spokenReference(cancelled.reference)}`,
+  expect(screen.getByTestId(`${gone}-open`).props.accessibilityLabel).toContain(
+    `Réservation ${spokenReference(cancelled.reference)}`,
   );
   // Handed over: its state alone, nothing to collect and nowhere to go yet.
   const done = `shop-reservation-${collected.id}`;
-  expect(badge(`${done}-state`)).toBe(tp("reservations.badges.collected"));
+  expect(sectionOf(done)).toBe("collected");
   expect(screen.queryByTestId(`${done}-amount`)).toBeNull();
   expect(screen.queryByTestId(`${done}-open`)).toBeNull();
   // Closed by a case: its state alone (the case may have released or handed over its units).
   const closed = `shop-reservation-${resolved.id}`;
-  expect(badge(`${closed}-state`)).toBe(tp("reservations.badges.resolved"));
+  expect(sectionOf(closed)).toBe("resolved");
   expect(screen.queryByTestId(`${closed}-amount`)).toBeNull();
   expect(screen.queryByTestId(`${closed}-open`)).toBeNull();
 });
@@ -248,7 +252,7 @@ test("a reservation reserved past its deadline reads expired at that instant, by
   await act(async () => {
     await jest.advanceTimersByTimeAsync(9_000);
   });
-  expect(badge(`shop-reservation-${due.id}-state`)).toBe(tp("reservations.badges.reserved"));
+  expect(sectionOf(`shop-reservation-${due.id}`)).toBe("reserved");
   await act(async () => {
     await jest.advanceTimersByTimeAsync(1_000);
   });
@@ -257,8 +261,8 @@ test("a reservation reserved past its deadline reads expired at that instant, by
   expect(chip("expired")).toBe("Expirées, 2");
   // The one that just lapsed heads Expirées, as the server would put it at the next read.
   expect(cardOrder()).toEqual([due, old].map((one) => `shop-reservation-${one.id}`));
-  expect(badge(`shop-reservation-${due.id}-state`)).toBe(tp("reservations.badges.expired"));
-  expect(screen.getByTestId(`shop-reservation-${due.id}-time`)).toHaveTextContent("Échéance passée · 9 décembre à 8 h");
+  expect(sectionOf(`shop-reservation-${due.id}`)).toBe("expired");
+  expect(screen.getByTestId(`shop-reservation-${due.id}-time`)).toHaveTextContent("Délai passé le 9 décembre à 8 h");
   expect(screen.getByTestId(`shop-reservation-${due.id}-open`)).toBeTruthy();
 });
 
@@ -270,12 +274,12 @@ test("one held by a case says so, without a deadline, and never lapses; a stock 
   await open();
   const id = `shop-reservation-${held.id}`;
   expect(await screen.findByTestId(id)).toBeTruthy();
-  expect(badge(`${id}-state`)).toBe(tp("reservations.badges.reserved"));
+  expect(sectionOf(id)).toBe("reserved");
   expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("counter.suspended.title"))).toBeTruthy();
   expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("reservations.held"))).toBeTruthy();
   expect(screen.queryByTestId(`${id}-time`)).toBeNull();
   expect(screen.getByTestId(`${id}-amount`)).toBeTruthy();
-  expect(screen.getByTestId(`${id}-words`).props.accessibilityLabel).toContain(tp("reservations.held"));
+  expect(screen.getByTestId(`${id}-open`).props.accessibilityLabel).toContain(tp("reservations.held"));
   const other = `shop-reservation-${short.id}`;
   expect(text(`${other}-stock`)).toBe(tp("reservations.stockException"));
   expect(screen.getByTestId(`${other}-time`)).toBeTruthy();
@@ -293,19 +297,16 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   expect(await screen.findByTestId("shop-reservation-released")).toBeTruthy();
   expect(screen.getByText(tp("reservations.released.title"))).toBeTruthy();
   expect(screen.getByText(`Réservation ${shownReference(lapsed.reference)}`)).toBeTruthy();
-  expect(screen.getByText(`${TITLE} · 43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2`)).toBeTruthy();
-  expect(screen.getByTestId("shop-reservation-amount")).toHaveTextContent(
+  expect(screen.getByText(TITLE)).toBeTruthy();
+  expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2")).toBeTruthy();
+  // Its card, as the list has it: on its own page it opens nothing.
+  expect(screen.queryByTestId("shop-reservation-card-open")).toBeNull();
+  expect(screen.getByTestId("shop-reservation-card-amount")).toHaveTextContent(
     `${tp("reservations.planned")}${formatAmount(250_000)}`,
   );
-  expect(screen.getByTestId("shop-reservation-passed")).toHaveTextContent("Échéance passée · 9 décembre à 7 h");
+  expect(screen.getByTestId("shop-reservation-card-time")).toHaveTextContent("Délai passé le 9 décembre à 7 h");
   expect(screen.queryByTestId("shop-reservation-cancelled")).toBeNull();
   expect(screen.getByText("2 unités sont de nouveau libres")).toBeTruthy();
-  expect(screen.getByTestId("shop-reservation-recorded")).toHaveTextContent(
-    "Libération enregistrée le 9 décembre à 7 h",
-  );
-  expect(screen.getByTestId("shop-reservation-recorded").props.accessibilityLabel).toBe(
-    tp("reservations.released.recordedAt", { date: formatFullDateTime(lapsed.deadline) }),
-  );
   expect(proBranch()).toBe("Gounghin");
   // Nothing is sent: a shop never ends a buyer's reservation (FQ45).
   expect(world.calls.filter((call) => call.method !== "GET")).toEqual([]);
@@ -346,8 +347,7 @@ test("a cancelled one opens M12 / Libérée without a time; a cashier has no way
   expect(await screen.findByTestId("shop-reservation-released")).toBeTruthy();
   expect(text("shop-reservation-cancelled")).toBe(tp("reservations.released.cancelled"));
   expect(screen.getByText(tp("reservations.released.unitsOne"))).toBeTruthy();
-  expect(screen.queryByTestId("shop-reservation-passed")).toBeNull();
-  expect(screen.queryByTestId("shop-reservation-recorded")).toBeNull();
+  expect(screen.queryByTestId("shop-reservation-card-time")).toBeNull();
   expect(screen.queryByTestId("shop-reservation-movement")).toBeNull();
   await press("shop-reservation-back");
   expect(screen).toHavePathname("/pro/ventes/reservations");
@@ -376,7 +376,7 @@ test("a link to a reservation the list doesn't hold says it isn't there; one sti
   expect(screen.queryByTestId("shop-reservation-gone")).toBeNull();
 });
 
-test("the list is kept by its cards' fields alone, its purchase's id included: never the total or the photo (T9, T13)", async () => {
+test("the list is kept by its cards' fields alone, its purchase's id included: never the total; of the photo, one address and its kind (T9, T13)", async () => {
   awa();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   await open();
@@ -388,6 +388,7 @@ test("the list is kept by its cards' fields alone, its purchase's id included: n
       "condition",
       "deadline",
       "id",
+      "image",
       "onHold",
       "purchaseId",
       "quantity",
@@ -402,9 +403,11 @@ test("the list is kept by its cards' fields alone, its purchase's id included: n
   expect(saved).toContain(due.reference);
   // Its purchase's id opens M17 from the card (slice 8b): an id, never a code (T13).
   expect(saved).toContain(RESERVATION_SENTINELS.purchase);
-  for (const planted of [PHOTO, "img_sentinel", "total_xof"])
+  for (const planted of ["img_sentinel", "total_xof"])
     expect([planted, saved.includes(planted)]).toEqual([planted, false]);
-  expect(JSON.stringify(screen.toJSON())).not.toContain(PHOTO);
+  // The catalog's own photograph, which anyone may see (cat §4.2, T71): its kind, its words and one address.
+  expect(kept()?.data.items[0]?.image).toEqual({ kind: "exact", alt: ALT, url: PHOTO });
+  expect(JSON.stringify(screen.toJSON())).toContain(PHOTO);
 });
 
 test("offline, the list kept shows with the time of its last refresh; Réessayer reads it again", async () => {

@@ -167,7 +167,7 @@ describe("Handing it over", () => {
     sale({ ...ORDINARY, deadline: PASSED }, "pur_reserved");
     await open("/pro/ventes");
     expect(screen.queryByTestId("counter-card-pur_reserved")).toBeNull();
-    expect(screen.getByTestId("counter-card-pur_plan-time")).toHaveTextContent(/^Dernier jour passé · 8\sdécembre/u);
+    expect(screen.getByTestId("counter-card-pur_plan-time")).toHaveTextContent(/^Dernier jour passé le 8\sdécembre/u);
     await press("counter-card-pur_plan-open");
     expect(screen.getByTestId("handover-late")).toHaveTextContent(tp("counter.handover.late"), { exact: false });
     await type("handover-code", PICKUP_CODE);
