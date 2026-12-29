@@ -26,7 +26,7 @@ export const ERRORS = {
   ],
   VERSION_CONFLICT: [
     409,
-    "`If-Match` names an older version: someone changed the record since it was read. `current_version` is the record's version now; nothing was written (T54).",
+    "`If-Match` names an older version: someone changed the record since it was read. `current_version` is the record's version now, absent when there's none left; nothing was written (T54). `param` names the part, where a request sends a version for each.",
   ],
   IDEMPOTENCY_MISMATCH: [
     409,
@@ -38,7 +38,7 @@ export const ERRORS = {
   ],
   STATE_CONFLICT: [
     409,
-    "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. A preview's own refusals have their codes below.",
+    "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. `param` names the part refused, where a request sends several. A preview's own refusals have their codes below.",
   ],
   PREVIEW_STALE: [
     409,
@@ -209,7 +209,9 @@ export const ApiError = named(
           "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`).",
       }),
     ),
-    current_version: opt(version("With VERSION_CONFLICT: the record's version now.")),
+    current_version: opt(
+      version("With VERSION_CONFLICT: the record's version now; absent when it's gone, or never was: read it again."),
+    ),
     attempts_left: opt(count("With CODE_INVALID and TOTP_INVALID: the tries left.")),
     retry_after_seconds: opt(
       Type.Integer({ minimum: 1, maximum: 86_400, description: "With RATE_LIMITED: the seconds to wait." }),
