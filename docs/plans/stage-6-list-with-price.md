@@ -28,7 +28,7 @@ Both reasons are for those who hold `confirm_prices`, as M08's are.
 
 ## The save
 
-1. The policy before any lock; then the variant, shared, or whole when this price would start following it, so that two first prices don't both start it; the pack, shared; the registration, made or locked; the count's line, when a count is sent; the price; the staff's grants; then the clock (T1, T24).
+1. The policy before any lock; then the variant, shared, or whole when this price would start following it, so that two first prices don't both start it, and when the save lists a product with a price or a count, so that no count or delivery passes beside it unseen; the pack, shared; the registration, made or locked; the count's line, when a count is sent; the price; the staff's grants; then the clock (T1, T24).
 2. Each version is compared with what's there now. One part refused refuses the whole save, and `param` names it; a role's refusal names nothing, as everywhere.
 3. It writes the registration, the count by the ledger's own function (T22), the follow, the price, and the events of each.
 
@@ -40,7 +40,7 @@ Both reasons are for those who hold `confirm_prices`, as M08's are.
 | a price alone | `available`; `unavailable` when the stock says none is there, and the price's `not_current_reason` says so |
 | neither | as it was; `unknown` for a new one |
 
-So that a delivery isn't forgotten, units received in M11, or a count above 0 there, put a product marked `unavailable` back to `available`, and a count of 0 there marks it `unavailable`.
+So that a delivery isn't forgotten, units received in M11, or a count above 0 there, put a product marked `unavailable` back to `available`, and a count of 0 there marks it `unavailable`. An archived product's registration is left alone: it only waits to be removed.
 
 ## Migration 0106
 
@@ -51,6 +51,6 @@ So that a delivery isn't forgotten, units received in M11, or a count above 0 th
 - `packages/contracts/src/contract.test.ts`: each new answer's fields, whole; Studio's list without price or count.
 - `services/api/src/daily-packs` and `tests/src/db/daily-packs.test.ts`: a start by a branch, its shape, none after a stop, two at once.
 - `tests/src/catalog/product-page.test.ts` (new): the page of a product in each state above, for each role; each save; each refusal, with its `param` and nothing written; two people at once on the registration, the price and the count; the same key again; the 24 hours to the second, before and after; a request that reaches the shop after a save, and none after a count of 0.
-- `tests/src/pro/daily-prices` and `tests/src/requests/daily-prices.test.ts`: buyers read the first price of a pack nobody followed, and Studio reads who started it.
-- `tests/src/catalog/stock.test.ts`: units received, and each count, put the product's availability right.
+- The same file: buyers read the first price of a pack nobody followed, and Studio reads who started it (`tests/src/catalog/daily-packs.test.ts` too); units received, and each count, put the product's availability right (`tests/src/stock/pools.test.ts`: not an archived one's).
+- `tests/src/studio/shops.test.ts`: Studio's list of a shop's products has neither price nor count.
 - The privacy matrix and world: both operations for every role, and Mes produits' price and count for the branch's own staff alone (T9, T20).

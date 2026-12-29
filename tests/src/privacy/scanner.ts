@@ -1194,9 +1194,25 @@ const AUDIENCES: Readonly<
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
     // Mes produits (M07): the branch's registrations, each with its variant's card, condition, state
     // and availability; never who registered or changed one. A batch's rows as sent, each with its
-    // registration or its reason.
-    BranchListedProductPage: ["items", "next_cursor", "server_time"],
-    // Its price and its count (ADR-090) aren't here before the server sends either: found, they're a leak.
+    // registration or its reason. In the list, on a product's own page and after its save, its price too,
+    // for whoever may give one there (each amount, time and end planted is read by those alone: world.ts
+    // `plantPrices`), and its count, for the branch's own staff (ADR-090; T20).
+    BranchListedProductPage: ["items", "prices_hidden_reason", "next_cursor", "server_time"],
+    BranchProductSheet: ["branch", "variant", "lines", "prices_hidden_reason", "server_time"],
+    BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason"],
+    BranchProductStanding: ["id", "version", "state", "availability"],
+    BranchProductSaved: ["product", "prices_hidden_reason", "server_time"],
+    BranchProductPrice: [
+      "version",
+      "availability",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "current",
+      "not_current_reason",
+      "withdrawal",
+    ],
+    BranchProductStock: ["counts", "version"],
     BranchListedProduct: [
       "id",
       "branch",
@@ -1209,6 +1225,8 @@ const AUDIENCES: Readonly<
       "version",
       "registered_at",
       "updated_at",
+      "price",
+      "stock",
     ],
     BranchProduct: [
       "id",
@@ -2161,7 +2179,8 @@ const AUDIENCES: Readonly<
     // The packs Le Prix du Jour compares (S02; cat §9.3): whether one is followed and what it lacks to be, by
     // its category's own attribute; what rests on one in counts, never a shop, a buyer or a target (T8); a
     // change with its reason and operator.
-    StudioDailyPack: ["followed", "followed_since", "gaps"],
+    // Who follows a pack is « a shop » or « Studio », never which shop (ADR-090).
+    StudioDailyPack: ["followed", "followed_since", "followed_by", "stopped_at", "gaps"],
     DailyPackGap: ["kind", "attribute_key"],
     DailyPackUse: ["registrations", "prices", "price_inquiries", "price_alerts"],
     DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
@@ -3100,6 +3119,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // Mes produits' cards (M07): each registration's variant's squares.
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
+  // A product's own page there shows it as its catalog page does; its save answers its line in the list.
+  getBranchProduct: productSquares("branch", "variant"),
+  saveBranchProduct: [squares("branch", "product", "variant", "image")],
   // What a shop's search for its products finds (M07; ai §19): each entry's squares and its variants'.
   createProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
   getProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),

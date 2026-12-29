@@ -727,6 +727,11 @@ export interface PlantedWorld extends World {
    * world's first branch, the competitor's or the requests place's.
    */
   priceVersion(branchId: string): Promise<number>;
+  /** What a branch's product, sold new, stands at now: its registration, its price and its count, 0 for one it hasn't. */
+  productVersions(
+    branchId: string,
+    variantId: string,
+  ): Promise<Readonly<Record<"product" | "price" | "count", number>>>;
   /**
    * Two new active variants in the world's category, for a merge (S02): the duplicate, with units on
    * hand at the first branch, and the target.
@@ -842,6 +847,8 @@ export interface PlantedWorld extends World {
     readonly countedWord: string;
     readonly following: Readonly<Record<"fresh" | "replay" | "mismatch" | "refused", string>>;
     followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
+    /** A new pack nobody follows yet, exact enough to be: a shop's first price starts it (ADR-090). */
+    followable(): Promise<string>;
     /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
     foreignStopPreview(): Promise<{ readonly preview: string; readonly sentinel: Sentinel }>;
   };
@@ -8788,6 +8795,17 @@ export async function plantWorld(
       if (!row) throw new Error("privacy: the branch has no price planted");
       return row.version;
     },
+    async productVersions(branchId, variantId) {
+      const [row] = await sql<{ product: number; price: number; count: number }[]>`
+        SELECT COALESCE((SELECT version FROM app.branch_product WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId} AND condition = 'new' AND state <> 'removed'), 0) AS product,
+               COALESCE((SELECT version FROM app.retail_quote WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId}), 0) AS price,
+               COALESCE((SELECT version FROM app.branch_stock WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId} AND condition = 'new'), 0) AS count`;
+      if (!row) throw new Error("privacy: a product's versions weren't read");
+      return row;
+    },
     mergeable: plantPair,
     archivable: plantArchivable,
     dailyPacks: {
@@ -8797,6 +8815,7 @@ export async function plantWorld(
       countedWord,
       shown: shown.variant,
       following,
+      followable: plantFollowable,
       async followed() {
         const { variant, sentinel } = await plantFollowed();
         return { variant, sentinel };

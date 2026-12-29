@@ -115,6 +115,10 @@ export interface EntryRow {
   readonly index_status: "current" | "pending" | "failed" | "suspended" | null;
   /** Since when Le Prix du Jour follows it, null when it doesn't (./daily-packs.ts). */
   readonly followed_us: string | null;
+  /** With `followed_us`: whether a shop's first price started it, not Studio (ADR-090). */
+  readonly followed_by_shop: boolean | null;
+  /** When Studio stopped it, while that's the last thing said of it. */
+  readonly stopped_us: string | null;
   /** The attributes its category's latest published schema requires, in its order. */
   readonly required_keys: string[];
 }
@@ -202,6 +206,37 @@ export const mergedInto = (sql: Sql, variant: postgres.PendingQuery<postgres.Row
           ORDER BY t.number DESC LIMIT 1) AS merged_title
   FROM became b ORDER BY b.hops DESC LIMIT 1`;
 
+/** What says whether entry `e` is or can be followed in Le Prix du Jour, beside its published version and its archive. */
+const followFacts = (sql: Sql) => sql`
+           (SELECT (EXTRACT(EPOCH FROM d.followed_since) * 1000000)::int8::text
+            FROM app.daily_pack d WHERE d.variant_id = e.id) AS followed_us,
+           (SELECT CASE WHEN c.change = 'stopped' THEN (EXTRACT(EPOCH FROM c.changed_at) * 1000000)::int8::text END
+            FROM app.daily_pack_change c WHERE c.variant_id = e.id ORDER BY c.number DESC LIMIT 1) AS stopped_us,
+           ARRAY(SELECT a.item ->> 'key'
+                 FROM (SELECT cs.attributes FROM app.category_schema cs
+                       WHERE cs.category_id = e.category_id AND cs.state = 'published'
+                       ORDER BY cs.number DESC LIMIT 1) AS latest,
+                      pg_catalog.jsonb_array_elements(latest.attributes) WITH ORDINALITY AS a (item, at)
+                 WHERE (a.item ->> 'required')::boolean
+                 ORDER BY a.at) AS required_keys`;
+
+/** The part of an entry's row that Le Prix du Jour judges it on (./daily-packs.ts). */
+export type PackRow = Pick<
+  EntryRow,
+  "id" | "kind" | "archived_us" | "published" | "followed_us" | "stopped_us" | "required_keys"
+>;
+
+/** That part alone, of the entries of `ids` that exist: a shop's own list asks for a page of them at once. */
+export async function packRows(sql: Sql, ids: readonly string[]): Promise<PackRow[]> {
+  return sql<PackRow[]>`
+    SELECT e.id, e.kind, (EXTRACT(EPOCH FROM e.archived_at) * 1000000)::int8::text AS archived_us,
+           published.version AS published, ${followFacts(sql)}
+    FROM app.catalog_entry e
+    LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
+    WHERE e.id = ANY(${[...ids]}::text[])
+  `;
+}
+
 /**
  * The entries as Studio reads them, by id, one statement so an entry's version and its versions come
  * from one snapshot. A variant's family by its current title (its draft's, else its published
@@ -225,15 +260,9 @@ export async function entriesById(sql: Sql, ids: readonly string[]): Promise<Map
               AND (p.variant_id = e.id
                    OR p.variant_id IN (SELECT c.id FROM app.catalog_entry c WHERE c.family_id = e.id))) AS registrations,
            ${indexStatusSql(sql)} AS index_status,
-           (SELECT (EXTRACT(EPOCH FROM d.followed_since) * 1000000)::int8::text
-            FROM app.daily_pack d WHERE d.variant_id = e.id) AS followed_us,
-           ARRAY(SELECT a.item ->> 'key'
-                 FROM (SELECT cs.attributes FROM app.category_schema cs
-                       WHERE cs.category_id = e.category_id AND cs.state = 'published'
-                       ORDER BY cs.number DESC LIMIT 1) AS latest,
-                      pg_catalog.jsonb_array_elements(latest.attributes) WITH ORDINALITY AS a (item, at)
-                 WHERE (a.item ->> 'required')::boolean
-                 ORDER BY a.at) AS required_keys
+           (SELECT c.branch_id IS NOT NULL FROM app.daily_pack d JOIN app.daily_pack_change c ON c.id = d.change_id
+            WHERE d.variant_id = e.id) AS followed_by_shop,
+           ${followFacts(sql)}
     FROM app.catalog_entry e
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "published")}) published ON true
     LEFT JOIN LATERAL (${versionOf(sql, sql`e.id`, "draft")}) draft ON true
@@ -361,7 +390,7 @@ function stateOf(row: EntryRow): "draft" | "review" | "published" | "archived" {
 }
 
 /** What a variant lacks to be followed in Le Prix du Jour (./daily-pack-rules.ts), judged as published. */
-export const entryGaps = (row: EntryRow): PackGap[] =>
+export const entryGaps = (row: Pick<PackRow, "archived_us" | "published" | "required_keys">): PackGap[] =>
   packGaps({
     published: row.published === null ? null : contentOf(row.published),
     archived: row.archived_us !== null,
@@ -371,8 +400,17 @@ export const entryGaps = (row: EntryRow): PackGap[] =>
 /** The contract's StudioDailyPack; one followed has nothing to show as missing, whatever its category requires since. */
 const dailyPackOf = (row: EntryRow): Record<string, unknown> =>
   row.followed_us === null
-    ? { followed: false, gaps: entryGaps(row) }
-    : { followed: true, followed_since: instant(row.followed_us), gaps: [] };
+    ? {
+        followed: false,
+        ...(row.stopped_us === null || row.archived_us !== null ? {} : { stopped_at: instant(row.stopped_us) }),
+        gaps: entryGaps(row),
+      }
+    : {
+        followed: true,
+        followed_since: instant(row.followed_us),
+        followed_by: row.followed_by_shop === true ? "shop" : "studio",
+        gaps: [],
+      };
 
 /** The contract's StudioCatalogEntry. Registrations come with slice 2c. */
 function studioEntryOf(row: EntryRow): Record<string, unknown> {

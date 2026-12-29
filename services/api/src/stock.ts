@@ -4,7 +4,8 @@
 // The branch's staff read its lines and their history (`decide`'s `branch.read`: the owner, and
 // anyone whose grant is at that branch); whoever holds `adjust_stock` there (the owner, a manager)
 // records a movement, through the ledger (./stock-ledger.ts), as one command (T54): the receipt; the
-// branch; the variant shared, then the line locked; the clock; the policy; the line's reservations past
+// branch; the variant shared, then what the branch registered of it when units are counted or arrive, then the line
+// locked; the clock; the policy; the line's reservations past
 // their deadline released (./reservation-holds.ts); then the movement. A line reads the units such a
 // reservation still holds as its release will give them back (T1): covering the line's uncovered units
 // first, then free.
@@ -18,7 +19,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person, StaffRole } from "./authz/actor.ts";
 import { CAPABILITIES_BY_ROLE } from "./authz/capabilities.ts";
-import { namedEntries, stockConditionAllowed } from "./branch-products.ts";
+import { type By, lockRegistration, namedEntries, stockConditionAllowed, stockSays } from "./branch-products.ts";
 import { idempotencyKey, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
@@ -97,6 +98,52 @@ function cursorLine(cursor: string): { variantId: string; condition: Condition }
 }
 
 /**
+ * The lines `rest` selects, as they read at `now`: a fragment after `WHERE`, on the line `s` and its variant `v`, then any
+ * order and limit. What lapsed reservations hold comes back as their release will give it: covering first, then free.
+ */
+function stockRows(tx: postgres.TransactionSql, now: ServerNow, rest: postgres.PendingQuery<postgres.Row[]>) {
+  const lapsed = lapsedUnits(
+    tx,
+    { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
+    pgInstant(now.epochMicroseconds),
+  );
+  return tx<LineRow[]>`
+    SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free + l.units - LEAST(l.units, s.uncovered) AS free,
+           s.reserved - l.units AS reserved, s.pooled, s.uncovered - LEAST(l.units, s.uncovered) AS uncovered,
+           s.version, (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
+    FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
+    CROSS JOIN LATERAL (SELECT ${lapsed} AS units) AS l
+    WHERE ${rest}
+  `;
+}
+
+/** A line's count beside its product (the contract's BranchProductStock). */
+export interface StockSaid extends Record<string, unknown> {
+  readonly counts: Record<string, number>;
+  readonly version: number;
+}
+
+/** What names a line among a branch's: its variant and its condition. */
+export const lineKey = (variantId: string, condition: Condition): string => `${variantId} ${condition}`;
+
+/** The branch's counts of these variants, by `lineKey`: none for a line no movement was ever recorded of. */
+export async function stockSaid(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  variantIds: readonly string[],
+  now: ServerNow,
+): Promise<Map<string, StockSaid>> {
+  const rows = await stockRows(
+    tx,
+    now,
+    tx`s.branch_id = ${branchId} AND s.variant_id = ANY(${variantIds as string[]}) AND s.version >= 1`,
+  );
+  return new Map(
+    rows.map((row) => [lineKey(row.variant_id, row.condition), { counts: counts(row), version: row.version }]),
+  );
+}
+
+/**
  * A branch's lines (listBranchStock; M11), by variant label in French order, then by variant id, then
  * by condition, new first (ADR-052). A line shows while its variant is active, or while it holds
  * units or promises them (on hand or uncovered, spec §9): a merged duplicate's emptied line goes, its
@@ -122,27 +169,18 @@ export async function listBranchStock(deps: Deps, request: FastifyRequest, reply
       if (!from) return { invalid: "cursor" };
       after = { label: from.label, id: line.variantId, condition: line.condition };
     }
-    const lapsed = lapsedUnits(
+    const rows = await stockRows(
       tx,
-      { branch: tx`s.branch_id`, variant: tx`s.variant_id`, condition: tx`s.condition` },
-      pgInstant(who.now.epochMicroseconds),
-    );
-    // What lapsed reservations hold comes back as their release will give it: covering first, then free.
-    const rows = await tx<LineRow[]>`
-      SELECT s.variant_id, v.label, s.condition, s.on_hand, s.free + l.units - LEAST(l.units, s.uncovered) AS free,
-             s.reserved - l.units AS reserved, s.pooled, s.uncovered - LEAST(l.units, s.uncovered) AS uncovered,
-             s.version, (EXTRACT(EPOCH FROM s.updated_at) * 1000000)::int8::text AS updated_us
-      FROM app.branch_stock s JOIN app.variant v ON v.id = s.variant_id
-      CROSS JOIN LATERAL (SELECT ${lapsed} AS units) AS l
-      WHERE ${shown}
+      who.now,
+      tx`${shown}
         AND (${query.variant_id === undefined} OR s.variant_id = ${query.variant_id ?? ""})
         AND (${query.condition === undefined} OR s.condition = ${query.condition ?? "new"})
         AND (${after === null}
              OR (v.label COLLATE app.fr, v.id, s.condition)
                 > (${after?.label ?? ""} COLLATE app.fr, ${after?.id ?? ""}::text, ${after?.condition ?? "new"}::text))
       ORDER BY v.label COLLATE app.fr, v.id, s.condition
-      LIMIT ${limit + 1}
-    `;
+      LIMIT ${limit + 1}`,
+    );
     return { rows };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
@@ -397,6 +435,38 @@ async function inAPlan(
 }
 
 /**
+ * Records what the shop counted of a line it locked, as `recordStockMovement`'s count does, for the product's own page
+ * (./branch-product-page.ts): the refusal it meets, or the units now on hand.
+ */
+export async function countLine(
+  tx: postgres.TransactionSql,
+  locked: Line,
+  counted: { readonly on_hand: number; readonly expected_version: number },
+  by: By & { readonly person: Person; readonly branch: { id: string; merchantId: string }; readonly key: string },
+): Promise<{ readonly onHand: number } | Refused> {
+  const line = await releaseLapsed(tx, locked, by.now);
+  const body = {
+    reason: "count",
+    variant_id: line.variantId,
+    counted_on_hand: counted.on_hand,
+    expected_version: counted.expected_version,
+  } as const;
+  const delta = deltaOf(body, line, await movedOnHandSince(tx, line, counted.expected_version));
+  if ("refusal" in delta) return delta;
+  const grantId = await grantFor(tx, by.person, by.branch, by.now);
+  if (grantId === null) throw new Error("stock: the policy allowed a movement no grant gives");
+  const done = await move(tx, line, {
+    reason: "count",
+    delta,
+    recorder: { source: "branch", personId: by.personId, grantId },
+    key: by.key,
+    requestId: by.requestId,
+    now: by.now,
+  });
+  return { onHand: done.line.on_hand };
+}
+
+/**
  * The movement's deltas from the line, or the refusal it meets (after the policy, so nothing is said to
  * others). `versionMoved`: for a count, a movement of units on hand landed since the version it started
  * from (./stock-ledger.ts `movedOnHandSince`: a reservation's reserve or release, or a plan's units, move none); for another,
@@ -476,7 +546,8 @@ export async function recordStockMovement(
     // branch; it decides again below, at the clock after the locks (T54).
     const first = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in first || branch === null) return "refusal" in first ? first : { refusal: "NOT_FOUND" };
-    // The locks (./stock-ledger.ts): the variant shared, then the line in the condition named (new
+    // The locks (./stock-ledger.ts): the variant shared, the branch's registration of it for what a count or a
+    // delivery says of the product (ADR-090), then the line in the condition named (new
     // when none is, ADR-052), made empty if it isn't there. The condition, named or read as new as
     // Stage 1's movements were, must be one the variant's latest published catalog version allows (new
     // alone for a variant never published), as a registration's must. A branch may hold a
@@ -493,6 +564,10 @@ export async function recordStockMovement(
     const said = body.reason === "count" || body.reason === "discrepancy";
     const open =
       variant?.status === "active" || (variant?.status === "archived" && said && (await inAPlan(tx, wanted)));
+    // What a count finds, or a delivery brings, also says whether the product the branch registered is in stock (ADR-090):
+    // of one still sold. An archived one's registration only waits to be removed (0018).
+    const tells = body.reason === "count" || body.reason === "received";
+    const registered = variant?.status === "active" && allowedHere && tells ? await lockRegistration(tx, wanted) : null;
     const locked = open && allowedHere ? await lockLine(tx, wanted) : null;
     const who = await mayAdjust(deps, tx, request, branch);
     if ("refusal" in who) return who;
@@ -519,6 +594,11 @@ export async function recordStockMovement(
       note: body.note,
       recorder: { source: "branch", personId: who.person.userId, grantId },
       key,
+      requestId: request.id,
+      now: who.now,
+    });
+    await stockSays(tx, registered, done.line.on_hand, {
+      personId: who.person.userId,
       requestId: request.id,
       now: who.now,
     });

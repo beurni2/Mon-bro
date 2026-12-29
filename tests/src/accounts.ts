@@ -146,6 +146,20 @@ export async function removePaidOrders(
 }
 
 /**
+ * What 0049 keeps of these variants: the packs followed among them, then their starts and ends with the previews of a
+ * stop, which name each other: one statement, the foreign keys checked at its end.
+ */
+async function removePacks(tx: TransactionSql, variants: PendingQuery<Row[]>): Promise<void> {
+  await tx`LOCK TABLE app.daily_pack, app.daily_pack_change, app.daily_pack_stop_preview IN ACCESS EXCLUSIVE MODE`;
+  await tx`DELETE FROM app.daily_pack WHERE variant_id IN (${variants})`;
+  await tx`ALTER TABLE app.daily_pack_change DISABLE TRIGGER daily_pack_change_kept`;
+  await tx`
+    WITH previews AS (DELETE FROM app.daily_pack_stop_preview WHERE variant_id IN (${variants}))
+    DELETE FROM app.daily_pack_change WHERE variant_id IN (${variants})`;
+  await tx`ALTER TABLE app.daily_pack_change ENABLE TRIGGER daily_pack_change_kept`;
+}
+
+/**
  * Removes the merchants `merchantIds` with their branches, categories, verification and staff
  * grants, and every other grant the accounts `userIds` hold. Grants, branch photos, submitted
  * documents, the verification's history, catalog proposals with their photos and exchanges, staff
@@ -330,6 +344,8 @@ export async function removeMerchants(
   await tx`ALTER TABLE app.branch_stock DISABLE TRIGGER branch_stock_kept`;
   await tx`DELETE FROM app.branch_stock WHERE branch_id IN (${branches})`;
   await tx`ALTER TABLE app.branch_stock ENABLE TRIGGER branch_stock_kept`;
+  // The packs their first prices followed (0106), with all that was said of them since.
+  await removePacks(tx, tx`SELECT variant_id FROM app.daily_pack_change WHERE branch_id IN (${branches})`);
   await removeSwitches(tx, [], merchants);
   await tx`DELETE FROM app.branch WHERE merchant_id = ANY(${merchants})`;
   await tx`DELETE FROM app.merchant WHERE id = ANY(${merchants})`;
@@ -558,15 +574,7 @@ export async function removeCatalog(tx: TransactionSql, categoryIds: readonly st
   await tx`
     DELETE FROM app.variant_merge_preview
     WHERE source_variant_id IN (${variants}) OR target_variant_id IN (${variants})`;
-  // What 0049 keeps: the packs followed among them, then their starts and ends with the previews of a stop,
-  // which name each other: one statement, the foreign keys checked at its end.
-  await tx`LOCK TABLE app.daily_pack, app.daily_pack_change, app.daily_pack_stop_preview IN ACCESS EXCLUSIVE MODE`;
-  await tx`DELETE FROM app.daily_pack WHERE variant_id IN (${variants})`;
-  await tx`ALTER TABLE app.daily_pack_change DISABLE TRIGGER daily_pack_change_kept`;
-  await tx`
-    WITH previews AS (DELETE FROM app.daily_pack_stop_preview WHERE variant_id IN (${variants}))
-    DELETE FROM app.daily_pack_change WHERE variant_id IN (${variants})`;
-  await tx`ALTER TABLE app.daily_pack_change ENABLE TRIGGER daily_pack_change_kept`;
+  await removePacks(tx, variants);
   await tx`ALTER TABLE app.variant DISABLE TRIGGER variant_kept`;
   await tx`
     DELETE FROM app.variant WHERE product_id IN (SELECT id FROM app.product WHERE category_id = ANY(${categories}))`;

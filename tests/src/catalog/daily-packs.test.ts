@@ -153,7 +153,7 @@ describe("following a pack (followDailyPack)", () => {
     expect(after).toMatchObject({
       version: versionOf(rice) + 1,
       updated_at: change["changed_at"],
-      daily_pack: { followed: true, followed_since: change["changed_at"], gaps: [] },
+      daily_pack: { followed: true, followed_since: change["changed_at"], followed_by: "studio", gaps: [] },
     });
     // What the entry states, and its published version, are as they were (T64).
     expect(after["published"]).toEqual(rice["published"]);
@@ -311,7 +311,7 @@ describe("stopping a pack (previewDailyPackStop, stopDailyPack)", () => {
     expect((await stop(shown["preview_id"] as string, { key })).body).toBe(done.body);
     expect(await read(id)).toMatchObject({
       version: versionOf(rice) + 2,
-      daily_pack: { followed: false, gaps: [] },
+      daily_pack: { followed: false, stopped_at: change["changed_at"], gaps: [] },
       registrations: 2,
     });
     expect(refusalOf(await stop(shown["preview_id"] as string))).toEqual([409, "PREVIEW_STALE"]);

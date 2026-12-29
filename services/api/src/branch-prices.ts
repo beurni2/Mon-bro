@@ -96,12 +96,17 @@ export const priceRows = (
     ORDER BY l.title COLLATE app.fr, l.variant_id COLLATE "C"
   `;
 
-/** A line as the branch's staff read it (the contract's BranchPrice). */
-export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
+/** What the shop last said of a line, and whether it counts now. */
+export type PriceSaid = Omit<PriceRow, "variant_id" | "title" | "published" | "standing"> & {
+  /** Null for a product the branch doesn't sell now: its price counts for nobody, and nothing is wrong with it. */
+  readonly standing: PriceStanding | null;
+};
+
+/** What a line says of its price, beside its product (the contract's BranchProductPrice). */
+export function priceSaid(row: PriceSaid): Record<string, unknown> {
   const confirmed = fromMicros(row.confirmed_us);
   const withdrawn = fromMicros(row.withdrawn_us);
   return {
-    variant: variantCard(row.variant_id, row.published, deps.storage),
     version: row.version ?? 0,
     ...(confirmed === null || row.availability === null || row.amount_xof === null
       ? {}
@@ -112,11 +117,40 @@ export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
           expires_at: contractInstant(quoteExpiresAt(confirmed)),
         }),
     current: row.standing === "current",
-    ...(row.standing === "current" ? {} : { not_current_reason: row.standing }),
+    ...(row.standing === "current" || row.standing === null ? {} : { not_current_reason: row.standing }),
     ...(withdrawn === null || row.withdrawn_for === null
       ? {}
       : { withdrawal: { reason: row.withdrawn_for, withdrawn_at: contractInstant(withdrawn) } }),
   };
+}
+
+/** A line as the branch's staff read it (the contract's BranchPrice). */
+export function priceLine(deps: Deps, row: PriceRow): Record<string, unknown> {
+  return { variant: variantCard(row.variant_id, row.published, deps.storage), ...priceSaid(row) };
+}
+
+/**
+ * What the branch last said of its price for each of these variants, sold new, whether it sells them now or not
+ * (./branch-product-page.ts): one it sells with where its price stands at `now`. Of a pack nobody compares yet, the
+ * branch has said nothing, so its line has no standing either: the caller knows that its first price is awaited.
+ */
+export async function pricesSaid(
+  tx: Tx,
+  branchId: string,
+  variantIds: readonly string[],
+  now: ServerNow,
+): Promise<Map<string, PriceSaid>> {
+  const lines = { branches: tx`ARRAY[${branchId}]`, variants: tx`${variantIds as string[]}` };
+  const rows = await tx<(PriceSaid & { variant_id: string })[]>`
+    SELECT asked.id AS variant_id, l.standing, q.version, q.availability, q.amount_xof::int4 AS amount_xof,
+           (EXTRACT(EPOCH FROM q.confirmed_at) * 1000000)::int8::text AS confirmed_us,
+           w.outcome AS withdrawn_for, (EXTRACT(EPOCH FROM w.recorded_at) * 1000000)::int8::text AS withdrawn_us
+    FROM pg_catalog.unnest(${variantIds as string[]}::text[]) AS asked (id)
+    LEFT JOIN ${priceLines(tx, lines, now)} l ON l.variant_id = asked.id
+    LEFT JOIN app.retail_quote q ON q.branch_id = ${branchId} AND q.variant_id = asked.id
+    LEFT JOIN app.price_check w ON w.price_id = q.id AND w.withdrawn_version = q.version
+  `;
+  return new Map(rows.map((row) => [row.variant_id, row]));
 }
 
 /** The caller as the policy judges them for the branch's prices, at the clock now. A missing branch NOT_FOUND (T7). */
@@ -224,13 +258,23 @@ type Change =
     }
   | { readonly availability: "unavailable"; readonly variant_id: string; readonly expected_version: number };
 
-interface Quote {
+/** The branch's price of a pack as its row holds it, under the caller's lock. */
+export interface Quote {
   readonly id: string;
   readonly variant_id: string;
   readonly version: number;
   readonly amount_xof: number;
   readonly amount_version: number;
 }
+
+/** The branch's prices of these packs, locked whole, in id order (ADR-071). */
+export const lockQuotes = (tx: Tx, branchId: string, variantIds: readonly string[]) =>
+  tx<Quote[]>`
+    SELECT id, variant_id, version, amount_xof::int4 AS amount_xof, amount_version FROM app.retail_quote
+    WHERE branch_id = ${branchId} AND variant_id = ANY(${variantIds as string[]})
+    ORDER BY id COLLATE "C"
+    FOR UPDATE
+  `;
 
 /** What a shop says of a line: the change sent, the price it had, and the catalog version it's confirmed on. */
 interface Said {
@@ -243,7 +287,7 @@ interface Said {
  * Writes what the shop says of these lines now: each line, its version, for good, and the events of those in
  * stock. A statement for each, whatever their number: a buyer reserving one of these products waits meanwhile.
  */
-async function say(
+export async function say(
   tx: Tx,
   branchId: string,
   lines: readonly Said[],
@@ -362,12 +406,7 @@ export async function confirmBranchPrices(
       ORDER BY id COLLATE "C"
       FOR NO KEY UPDATE
     `;
-    const quotes = await tx<Quote[]>`
-      SELECT id, variant_id, version, amount_xof::int4 AS amount_xof, amount_version FROM app.retail_quote
-      WHERE branch_id = ${branchId} AND variant_id = ANY(${variantIds})
-      ORDER BY id COLLATE "C"
-      FOR UPDATE
-    `;
+    const quotes = await lockQuotes(tx, branchId, variantIds);
     const who = await mayPrice(deps, tx, request, branchId, true);
     if ("refusal" in who) return who;
     if ((await pricesHidden(tx, branchId)) !== null) return { refusal: "STATE_CONFLICT" };

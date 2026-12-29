@@ -1,5 +1,6 @@
 // Le Prix du Jour (B10, B11, M08, S02, W03; spec §6; ux §08; cat §9; ADR-045; T2, T4, T11, T64):
-// the prices branches confirmed in the last 24 hours for one exact pack, new, that Studio follows.
+// the prices branches confirmed in the last 24 hours for one exact pack, new, that
+// Le Prix du Jour follows, from Studio's choice or a shop's first price (ADR-090).
 // A price counts or it doesn't, in one place: the API's own rule, at the server's time, on every
 // read (T1, T2). Nothing here is a private offer, a private price answer or a campaign's price
 // (T11, T66; FQ51), and no answer gives a buyer an old price.
@@ -278,7 +279,7 @@ export const BranchPriceResults = named(
   }),
 );
 
-// The packs Studio follows (S02; cat §9.3).
+// The packs Le Prix du Jour follows, as Studio reads them (S02; cat §9.3; ADR-090).
 
 export const DailyPackGap = named(
   "DailyPackGap",

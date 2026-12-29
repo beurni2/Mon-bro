@@ -21167,7 +21167,7 @@
       "post": {
         "operationId": "recordStockMovement",
         "summary": "Record a stock movement",
-        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. Free stock never goes below zero (T23): a shelf sale past it answers STOCK_CONFLICT with the free stock now, and a discrepancy past the units on hand STOCK_CONFLICT with the units on hand, each moving nothing; a count or a discrepancy that finds fewer units than reservations hold records what it found and leaves the rest of the promises `uncovered` (spec §9: nothing cancelled, nothing new reserved from the line until they're covered). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published), or none for a variant that doesn't allow new, answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052).",
+        "description": "For the owner or a manager there (spec §18: managers adjust inventory). One idempotent movement of the branch's ledger, under its lock (T22, T24, T54). A count, and a movement queued offline, carry the line's version: one that would overwrite or repeat a movement it didn't see answers VERSION_CONFLICT. Free stock never goes below zero (T23): a shelf sale past it answers STOCK_CONFLICT with the free stock now, and a discrepancy past the units on hand STOCK_CONFLICT with the units on hand, each moving nothing; a count or a discrepancy that finds fewer units than reservations hold records what it found and leaves the rest of the promises `uncovered` (spec §9: nothing cancelled, nothing new reserved from the line until they're covered). A merged or archived variant answers STATE_CONFLICT. A `condition` its latest published catalog version doesn't allow (new alone for a variant never published), or none for a variant that doesn't allow new, answers INVALID_REQUEST naming `condition`. A branch may hold a variant new and used, each its own line (ADR-052). A count of 0 marks the product the branch registered `unavailable`; units received, or a count above 0, put one marked so back to `available` (ADR-090).",
         "parameters": [
           {
             "name": "branch_id",
@@ -109833,7 +109833,7 @@
             "items": {
               "$ref": "#/components/schemas/BranchProductLine"
             },
-            "description": "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has. Of an archived variant, those the branch registered: they can only be removed."
+            "description": "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has registered. Of an archived variant, those the branch registered: they can only be removed."
           },
           "prices_hidden_reason": {
             "$ref": "#/components/schemas/PricesHiddenReason"
