@@ -314,6 +314,7 @@ test("a plan of one price has no steps, and no best price to reach", () => {
   ]);
   const all = planViewOf({ ...one, lowest: 14_000, confirmed: 10 }, TELE);
   expect([all.offer?.next, all.offer?.reached, all.price?.lower, all.price?.most]).toEqual([null, true, null, null]);
+  expect([all.price?.label, all.price?.beside]).toEqual(["Prix maximum", "maximum"]);
 });
 
 test("on a card, a plan that ends at midnight ends on its last day; its page says the hour", () => {
@@ -527,26 +528,45 @@ test("« Prix final » is said of a plan that succeeded, and in no other state (
     expect([stage, /prix\s+final/iu.test(words)]).toEqual([stage, stage === "successful"]);
     expect([stage, /provisoire/iu.test(words)]).toEqual([
       stage,
-      // Not of one nobody has paid for yet: its price is said to be from its fewest buyers.
-      ["running", "full", "suspended", "verifying"].includes(stage),
+      // Not of one nobody has paid for yet, whose price is from its fewest buyers; nor of one still at its highest whose
+      // last payments alone are checked, which says « maximum ».
+      ["running", "full", "suspended"].includes(stage),
     ]);
   }
 });
 
-test("a provisional price is the maximum, or has it under it; how low it can go, only while it can (T28)", () => {
-  for (const [plan, now] of [...Object.values(STATES), [teleReached, TELE], [teleLower, TELE]] as const) {
+test("a provisional price never stands without its maximum; how low it can go, only while it can (T28)", () => {
+  const lowered = (plan: TheirPlan) => ({ ...plan, confirmed: 20, price: 12_000 });
+  for (const [plan, now] of [
+    ...Object.values(STATES),
+    [teleReached, TELE],
+    [teleLower, TELE],
+    [lowered(labPlans.suspended), NOW],
+    [lowered(labPlans.verifying), AFTER],
+  ] as const) {
     const view: PlanView = planViewOf(plan, now);
-    if (/provisoire/iu.test(view.price?.label ?? ""))
+    if (/provisoire/iu.test(view.price?.label ?? "")) {
+      expect(view.price?.lower ?? view.price?.most).not.toBeNull();
       expect([plain(view.price?.amount.text), plain(view.price?.most?.text ?? "")]).toEqual(
         plan.price === plan.maximum
           ? [plain(formatAmountShort(plan.maximum)), ""]
           : [plain(formatAmountShort(plan.price ?? 0)), `Maximum : ${plain(formatAmountShort(plan.maximum))}`],
       );
+    }
     const open = ["scheduled", "running", "full"].includes(stageAt(plan, now, plan.serverTime));
     const falls = open && plan.price !== null && plan.lowest !== null && plan.price > plan.lowest;
     expect([plan.id, now, view.price?.lower != null]).toEqual([plan.id, now, falls]);
     if (view.price === null || view.final) expect(view.tiers).toEqual([]);
   }
+  // Its price can't fall any more, and hasn't: it's the maximum, and says so.
+  for (const [plan, now] of [STATES.suspended, STATES.verifying] as const) {
+    const { price } = planViewOf(plan, now);
+    expect([price?.beside, price && plain(priceSpoken(price))]).toEqual(["maximum", "Prix maximum, 13500 francs CFA"]);
+  }
+  const suspended = planViewOf(lowered(labPlans.suspended), NOW).price;
+  expect(suspended && plain(priceSpoken(suspended))).toBe(
+    "Prix provisoire, 12000 francs CFA. Maximum, 13500 francs CFA",
+  );
 });
 
 test("the price set on another day than the plan's last says which one (T4)", () => {
@@ -568,6 +588,12 @@ test("with fees, the most they pay is the product's: the fees come on top (T38)"
     ["12 500 F, frais à part", ""],
     ["12 500 F, frais à part", ""],
     ["12 500 F", "Maximum : 14 000 F, frais à part"],
+  ]);
+  // Nor is it left out where neither line is: a price that can't fall.
+  const only = planViewOf({ ...teleReached, upfront, suspended: true }, TELE).price;
+  expect([only?.beside, plain(only?.amount.spoken)]).toEqual([
+    "maximum, frais à part",
+    "14000 francs CFA, frais à part",
   ]);
   // A card says it of the maximum alone.
   const onCard = (plan: TheirPlan) => planLineOf({ ...plan, upfront }, TELE, tele.serverTime)?.price;

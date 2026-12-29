@@ -199,6 +199,9 @@ test("others pay meanwhile: the page is read again every half minute, until the 
   expect(price()).toBe(
     "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA",
   );
+  expect(screen.getByTestId("plan-price")).toHaveTextContent(
+    /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,
+  );
   expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
     "20 acheteurs confirmés sur 30. Encore 10 acheteurs pour passer à 10000 francs CFA.",
   );
@@ -232,8 +235,8 @@ test("the server's word on it follows: the last payments being checked, then the
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
   await pass(61_000);
   expect(status()).toHaveTextContent(new RegExp(tb("plan.verifying.title"), "u"));
-  // The price of those who have paid so far: nothing promises a lower one.
-  expect(price()).toBe("Prix provisoire, 13500 francs CFA");
+  // Nothing promises a lower price any more: the one of those who have paid so far is the maximum.
+  expect(price()).toBe("Prix maximum, 13500 francs CFA");
   fan.ended = "unsuccessful";
   fan.confirmed = 7;
   await pass(31_000);
@@ -324,6 +327,9 @@ test("others pay meanwhile: the list in front is read again every half minute (T
   expect(sent("GET", "/v1/campaigns")).toHaveLength(before + 1);
   expect(plain(screen.getByTestId(`plan-${fan.id}`).props.accessibilityLabel)).toContain(
     "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA. 20 acheteurs",
+  );
+  expect(screen.getByTestId(`plan-${fan.id}`)).toHaveTextContent(
+    /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,
   );
 });
 

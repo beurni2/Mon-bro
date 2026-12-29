@@ -1,9 +1,9 @@
 // B16 · Un Plan d'offre, « Ma participation » (B20) and « Les conditions du plan », as the founder's mockups of 29 December
 // 2026 draw them (ADR-086; docs/plans/stage-6-app-redesign.md; ux §11; spec §10.3), and what they don't draw from the same
 // parts (src/screens/PlanParts.tsx):
-// - Its photo, its name, its shop; one price with the most a buyer can pay; how many have paid, with a bar and what the next
-//   buyers bring; the steps down to the best price; its end and the collection; what comes back, and the conditions,
-//   on a page of their own.
+// - Its photo, its name, its shop; one price, how low it can still go and, once it's below it, its maximum; how many have
+//   paid, with a bar and what the next buyers bring; the steps down to the best price; its end and the collection; what
+//   comes back, and the conditions, on a page of their own.
 // - What stops a plan is said first; what no longer holds goes with it.
 // - « Je participe » in the bar at the foot, beside what is paid to take part, for whoever may. « Partager » is in the bar
 //   at the top; for a buyer who takes part, it's the button at the foot too.
