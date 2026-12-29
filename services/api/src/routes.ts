@@ -16,7 +16,8 @@ import {
 import { submitBranchCheck } from "./branch-checks.ts";
 import { answerPriceInquiry, listBranchPriceInquiries, withdrawPriceAnswer } from "./branch-inquiries.ts";
 import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
-import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
+import { getBranchProduct, listBranchProducts, saveBranchProduct } from "./branch-product-page.ts";
+import { registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import {
   cancelBranchCampaign,
   getBranchCampaign,
@@ -394,6 +395,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   answerPriceInquiry,
   withdrawPriceAnswer,
   listBranchProducts,
+  getBranchProduct,
+  saveBranchProduct,
   registerBranchProducts,
   updateBranchProducts,
   countCatalogRegistrations,
@@ -643,10 +646,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-6-api.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  getBranchProduct: "api/st6-list-with-price",
-  saveBranchProduct: "api/st6-list-with-price",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {
