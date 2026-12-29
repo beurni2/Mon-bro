@@ -17,8 +17,9 @@ const PHOTO_COLUMN = 126;
 const NONE_COLUMN = 92;
 
 /** `small` in a head's photo column, `wide` across a card, `row` before a line's words (handoff 6's B10):
- * one width with a photo or without, so the words of every line start together. */
-export type PhotoSize = "small" | "wide" | "row";
+ * one width with a photo or without, so the words of every line start together; `card` over a plan's words, on its card
+ * and its page (the founder's mockups of 29 December 2026), with its kind in the photo's corner. */
+export type PhotoSize = "small" | "wide" | "row" | "card";
 
 /** The photo's kind on its pill (handoff 4's `.imagekind`): the control edge on the surface, in
  * the head's 12 points beside a title, never broken mid-word. */
@@ -55,7 +56,8 @@ export function CatalogPhoto({
 }) {
   const { fontScale } = useWindowDimensions();
   const [failedUri, setFailedUri] = useState<string | null>(null);
-  const small = size !== "wide";
+  const card = size === "card";
+  const small = size !== "wide" && !card;
   const row = size === "row";
   // The column is 126 points at the phone's own text size and grows with it, so the pill's word
   // keeps its line at 130 % (past that the head stacks, `useStacked`).
@@ -65,7 +67,9 @@ export function CatalogPhoto({
       ? { width: Math.round(NONE_COLUMN * Math.max(1, fontScale)), padding: 0 }
       : small
         ? [styles.photoSmall, { width: Math.round(PHOTO_COLUMN * Math.max(1, fontScale)) }]
-        : styles.photoWide,
+        : card
+          ? styles.photoCard
+          : styles.photoWide,
   ];
   if (photo && photo.uri !== failedUri)
     return (
@@ -73,7 +77,7 @@ export function CatalogPhoto({
         <Image
           source={{ uri: photo.uri }}
           resizeMode="contain"
-          style={row ? styles.imageRow : small ? styles.imageSmall : styles.imageWide}
+          style={row ? styles.imageRow : small ? styles.imageSmall : card ? styles.imageCard : styles.imageWide}
           onError={() => {
             setFailedUri(photo.uri);
           }}
@@ -82,8 +86,12 @@ export function CatalogPhoto({
         />
         {/* The photo's label says its kind already: the pill isn't read twice. */}
         {words.kind ? (
-          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <KindTag label={words.kind} small={small} />
+          <View
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={card ? styles.corner : undefined}
+          >
+            <KindTag label={words.kind} small={small || card} />
           </View>
         ) : null}
       </View>
@@ -139,6 +147,8 @@ const styles = StyleSheet.create({
   // size), at least 128 tall, 8 points over and 4 beside the words.
   photoSmall: { minHeight: 128, paddingVertical: 8, paddingHorizontal: 4 },
   photoWide: { alignSelf: "stretch", minHeight: 150 },
+  photoCard: { alignSelf: "stretch", padding: 0 },
+  corner: { position: "absolute", right: 0, bottom: 0 },
   dashed: {
     minHeight: 72,
     borderWidth: 1,
@@ -159,5 +169,7 @@ const styles = StyleSheet.create({
   kindSmall: { paddingVertical: 1, paddingHorizontal: 4 },
   imageSmall: { width: 92, height: 92, borderRadius: radius.control },
   imageRow: { width: 80, height: 80, borderRadius: radius.control },
+  // As tall as the mockups draw it, whatever the photo's own shape.
+  imageCard: { width: "100%", aspectRatio: 16 / 10, borderRadius: radius.control },
   imageWide: { width: "100%", aspectRatio: 4 / 3, borderRadius: radius.control },
 });

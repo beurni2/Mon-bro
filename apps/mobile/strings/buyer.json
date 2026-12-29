@@ -188,11 +188,18 @@
     "noZones": "Choisis tes zones pour voir les Plans d’offre des boutiques."
   },
   "join": {
-    "title": "Vérifier et payer",
+    "title": "Confirmer ma participation",
     "now": "À payer maintenant",
     "left": "À payer au retrait",
-    "leftNow": "Au prix provisoire",
-    "leftMost": "Au maximum",
+    "leftMost": "Reste à payer au maximum",
+    "price": {
+      "final": {
+        "rest": "Le reste dépend du prix final.",
+        "deposit": "Ton acompte est déduit du prix final, ou te revient si le plan n’atteint pas {count} acheteurs.",
+        "depositAlways": "Ton acompte est déduit du prix final."
+      }
+    },
+    "pickup": "{days} · {zone}",
     "nothingLeft": "Rien à payer au retrait.",
     "fees": "Frais",
     "was": "Avant · {amount}",
@@ -206,6 +213,7 @@
     "acceptFees": "J’accepte de payer {amount} au maximum, {fees} de frais, et",
     "conditions": "les conditions du plan.",
     "pay": "Payer {amount}",
+    "payDeposit": "Payer mon acompte",
     "changed": {
       "amount": {
         "title": "Un montant a changé",
@@ -237,7 +245,14 @@
     "failed": "Impossible de charger ce Plan d’offre",
     "gone": "Ce Plan d’offre n’est plus disponible.",
     "others": "Voir les autres plans",
-    "join": "Je participe · {amount}",
+    "open": "Voir le plan",
+    "join": "Je participe",
+    "joinAgain": "Participer de nouveau",
+    "mine": "Ma participation",
+    "upfront": {
+      "deposit": "Acompte : {amount}",
+      "full": "À payer : {amount}"
+    },
     "joinOffline": "Tu pourras participer quand la connexion reviendra.",
     "participation": {
       "confirmed": {
@@ -246,10 +261,10 @@
         "short": "Tu participes"
       },
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
-      "depositPaid": "Acompte déjà payé",
+      "depositPaid": "Acompte payé",
       "fullPaid": "Déjà payé",
       "payment": "Voir mon paiement",
-      "refund": "Suivre le remboursement",
+      "refund": "Suivre mon remboursement",
       "pickup": "Voir mon retrait",
       "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
       "collected": "Produit retiré."
@@ -257,31 +272,44 @@
     "condition": "{condition} · {warranty}",
     "price": {
       "provisional": "Prix collectif provisoire",
-      "final": "Prix final"
+      "final": "Prix final",
+      "short": "prix provisoire"
     },
-    "maximum": "Maximum",
+    "most": "Prix max. si le plan réussit",
+    "mostShort": "max. si le plan réussit",
+    "atMost": "{amount} au maximum",
+    "isMost": "C’est le maximum",
+    "lower": "Peut baisser à",
     "marks": {
-      "current": "Actuel",
-      "objective": "Objectif"
+      "current": "Prix actuel",
+      "best": "Meilleur prix"
     },
-    "count": "{count}/{places} paiements confirmés",
-    "countOne": "{count}/{places} paiement confirmé",
-    "countSpoken": "{count} paiements confirmés sur {places}",
-    "countOneSpoken": "{count} paiement confirmé sur {places}",
-    "next": "Encore {count} pour atteindre {amount}",
-    "nextSpoken": "Encore {count} acheteurs pour atteindre {amount}",
-    "nextOneSpoken": "Encore {count} acheteur pour atteindre {amount}",
+    "count": "{count} sur {places}",
+    "countWhat": "acheteurs confirmés",
+    "countSpoken": "{count} acheteurs confirmés sur {places}",
+    "countOneSpoken": "{count} acheteur confirmé sur {places}",
+    "next": "Encore {count} acheteurs pour atteindre {amount}.",
+    "nextOne": "Encore {count} acheteur pour atteindre {amount}.",
+    "unlock": "Encore {count} acheteurs pour débloquer le plan.",
+    "unlockOne": "Encore {count} acheteur pour débloquer le plan.",
+    "best": "Le meilleur prix est atteint.",
+    "reached": "Minimum atteint",
+    "tiersTitle": "Plus on est nombreux, moins on paie",
     "tierRange": "{from} à {to}",
     "tierBuyers": "{range} acheteurs",
     "tierSpoken": "De {from} à {to} acheteurs",
-    "tierAloneSpoken": "{from} acheteurs",
     "tierOne": "1 acheteur",
-    "until": "Jusqu’au {when}",
+    "ends": "Fin le {when}",
+    "dayTime": "{day} à {time}",
     "opens": "Ouvre le {when}",
     "fullShort": "Complet pour le moment",
     "pickup": "Retrait du {from} au {until}",
-    "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
-    "minimumFees": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
+    "pickupDay": "Retrait le {day}",
+    "back": {
+      "deposit": "Moins de {count} acheteurs à la fin : ton acompte te revient.",
+      "full": "Moins de {count} acheteurs à la fin : ton argent te revient.",
+      "fees": "Moins de {count} acheteurs à la fin : ce que tu as payé pour le produit te revient."
+    },
     "difference": "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
     "full": {
       "title": "Toutes les places sont prises pour le moment",
@@ -337,7 +365,9 @@
       "balance": {
         "title": "Au retrait",
         "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
-        "none": "Rien à payer."
+        "most": "Il te reste {most} à payer au maximum.",
+        "none": "Rien à payer.",
+        "when": "Du {from} au {until}."
       },
       "end": {
         "title": "La fin du plan",
@@ -356,6 +386,30 @@
       },
       "paidBack": "Ce que tu as payé te revient en entier.",
       "productBack": "Ce que tu as payé pour le produit te revient en entier."
+    },
+    "over": {
+      "title": "Participation annulée",
+      "amount": "Montant à rembourser",
+      "state": "Remboursement",
+      "refund": {
+        "due": {
+          "line": "Ton remboursement va partir.",
+          "state": "À venir"
+        },
+        "in_progress": {
+          "line": "Ton remboursement est en cours.",
+          "state": "En cours"
+        },
+        "to_verify": {
+          "line": "Mon Bro vérifie ton remboursement.",
+          "state": "À vérifier"
+        },
+        "confirmed": {
+          "line": "Ton argent est revenu sur ton moyen de paiement.",
+          "state": "Confirmé",
+          "amount": "Montant remboursé"
+        }
+      }
     }
   },
   "me": {

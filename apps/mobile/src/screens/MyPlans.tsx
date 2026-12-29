@@ -1,45 +1,16 @@
 // The running plans a buyer takes part in (Stage 6, slice 5; ux §04, §10; docs/plans/stage-6-app-participation.md): the
 // first lines of « Bons plans », and Accueil's « Les bons plans » (B04 / Plan en cours, handoff 8's F01), where others of
-// their zones follow (slice 11; docs/plans/stage-6-app-around.md). Each says its
-// shop, where they stand in it, how many have paid and until when; its page has the price and its maximum (T28). The whole line
-// opens it. The words are src/plans/planWords.ts's, the reads src/plans/PlansFlow.tsx's.
+// their zones follow (slice 11; docs/plans/stage-6-app-around.md), each on its card (src/screens/PlanTile.tsx; ADR-086).
+// The words are src/plans/planWords.ts's, the reads src/plans/PlansFlow.tsx's.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Link } from "../ui/Link.tsx";
-import { RowLink } from "../ui/RowLink.tsx";
-import { Room, Txt } from "../ui/Txt.tsx";
+import { Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
-import { PlanLine } from "./PlanLine.tsx";
-
-export function MyPlanLines({ plans, onOpen }: { plans: readonly MyPlanView[]; onOpen: (id: string) => void }) {
-  return (
-    <View>
-      {plans.map((plan) => (
-        <RowLink
-          key={plan.id}
-          title={plan.title}
-          detail={plan.exact}
-          spoken={plan.spoken}
-          onPress={() => {
-            onOpen(plan.id);
-          }}
-          testID={`my-plan-${plan.id}`}
-        >
-          <Txt variant="sub">{plan.shop}</Txt>
-          <Txt variant="strong" tone="forest">
-            {plan.stands}
-            <Room />
-          </Txt>
-          <Txt>{plan.count}</Txt>
-          <Txt variant="sub">{plan.when}</Txt>
-        </RowLink>
-      ))}
-    </View>
-  );
-}
+import { MyPlanTile, PlanTile } from "./PlanTile.tsx";
 
 export type HomePlansProps = {
   /** Those they take part in, then others anyone may join: two at most, one at least. */
@@ -56,7 +27,7 @@ export type HomePlansProps = {
 /** Accueil's « Les bons plans ». */
 export function HomePlans({ mine, others, simulated, readAt, onAll, onOpen }: HomePlansProps) {
   return (
-    <View testID="home-plans">
+    <View style={styles.block} testID="home-plans">
       <View style={styles.head}>
         <Txt variant="section" accessibilityRole="header">
           {tb("plans.title")}
@@ -74,14 +45,17 @@ export function HomePlans({ mine, others, simulated, readAt, onAll, onOpen }: Ho
           {readAt.text}
         </Txt>
       ) : null}
-      <MyPlanLines plans={mine} onOpen={onOpen} />
-      {others.map((plan) => (
-        <PlanLine key={plan.id} plan={plan} bare onOpen={onOpen} />
+      {mine.map((plan) => (
+        <MyPlanTile key={plan.id} plan={plan} onOpen={onOpen} />
+      ))}
+      {others.map((plan, index) => (
+        <PlanTile key={plan.id} plan={plan} first={index === 0} onOpen={onOpen} />
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  block: { gap: 12 },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
 });

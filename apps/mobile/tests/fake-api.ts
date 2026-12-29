@@ -3898,7 +3898,8 @@ export type FakePlan = {
   confirmed: number;
   minimum: number;
   address?: string;
-  /** From how many buyers, the price of each. The last one's count is the plan's places. */
+  /** From how many buyers, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
+   * plan's places. */
   steps: [from: number, price: number][];
   /** How many it takes, when the last price comes before the last place. */
   places?: number;
@@ -3944,7 +3945,6 @@ export function offered(more: Partial<FakePlan> = {}): FakePlan {
     confirmed: 17,
     minimum: 10,
     steps: [
-      [1, 15_000],
       [10, 13_500],
       [20, 12_000],
       [30, 10_000],
@@ -3965,9 +3965,11 @@ function planStateOf(plan: FakePlan) {
   return now < Date.parse(plan.opensAt) ? "scheduled" : "open";
 }
 
-function planPriceOf({ steps, confirmed }: FakePlan) {
-  const reached = Math.max(1, confirmed);
-  return steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
+/** How many buyers its price is for: the fewest it needs, until more have paid. */
+const reachedOf = ({ steps, confirmed }: FakePlan) => Math.max(steps[0]?.[0] ?? 1, confirmed);
+function planPriceOf(plan: FakePlan) {
+  const reached = reachedOf(plan);
+  return plan.steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
 }
 
 function planCardBody(plan: FakePlan) {
@@ -3988,6 +3990,7 @@ function planCardBody(plan: FakePlan) {
     ...(plan.ended ? {} : { provisional_xof: unit }),
     ...(plan.ended === "successful" ? { final_xof: unit } : {}),
     maximum_xof: plan.steps[0]?.[1] ?? 0,
+    lowest_xof: plan.steps.at(-1)?.[1] ?? 0,
     upfront: {
       kind: plan.upfront.kind,
       amount_xof: plan.upfront.amount,
@@ -4005,12 +4008,11 @@ function planBody(plan: FakePlan) {
   const { steps, confirmed, upfront } = plan;
   const card = planCardBody(plan);
   const unit = card.provisional_xof;
-  const next = steps.find(([from]) => from > Math.max(1, confirmed));
+  const next = steps.find(([from]) => from > reachedOf(plan));
   const live = card.state === "open" || card.state === "scheduled";
   return {
     ...card,
     warranty_months: 6,
-    lowest_xof: steps.at(-1)?.[1] ?? 0,
     tiers: steps.map(([from, price], index) => ({
       from,
       to: (steps[index + 1]?.[0] ?? (plan.places ?? from) + 1) - 1,

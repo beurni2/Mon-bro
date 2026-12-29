@@ -110,7 +110,7 @@ test("« Payer » sends what was read, opens the partner's page once, and waits 
       quote_id: "cqt_1",
       terms_hash: "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
       network_id: "net_a",
-      accepts_maximum_xof: 15_000,
+      accepts_maximum_xof: 13_500,
       accepts_terms: true,
     },
   ]);
@@ -326,7 +326,7 @@ test("terms that moved start nothing: the new figures are read, and ticked again
   await open(fan);
   await accept();
   for (const one of world.placeQuotes.values()) one.expiresAt = world.priceTime;
-  fan.confirmed = 20;
+  fan.fees = 100;
   await press("join-pay");
   expect(world.payments).toHaveLength(0);
   expect(screen.getByTestId("join-changed")).toBeTruthy();
@@ -534,7 +534,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
   test("nobody's: « Je participe » opens the review", async () => {
     const fan = offered();
     await openPlan(fan);
-    expect(spoken("plan-join")).toBe("Je participe · 3000 francs CFA");
+    expect(spoken("plan-join")).toBe("Je participe. Acompte : 3000 francs CFA");
     await press("plan-join");
     expect(screen).toHavePathname(`${page(fan)}/payer`);
   });
@@ -577,7 +577,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
 
   test("all of it paid: said as a payment, with nothing left at the counter", async () => {
     const plan = placed("confirmed", "confirmed");
-    plan.upfront = { kind: "full", amount: 15_000 };
+    plan.upfront = { kind: "full", amount: 13_500 };
     await openPlan(plan);
     expect(screen.getByTestId("plan-place")).toHaveTextContent(/Ton paiement est confirmé\. Tu participes/u);
     expect(screen.queryByTestId("plan-left-0")).toBeNull();
@@ -585,7 +585,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
 
   test("with fees, « Je participe » says what will be asked for (T38)", async () => {
     await openPlan(offered({ fees: 150 }));
-    expect(spoken("plan-join")).toBe("Je participe · 3150 francs CFA");
+    expect(spoken("plan-join")).toBe("Je participe. Acompte : 3000 francs CFA + 150 francs CFA de frais");
   });
 
   test("from the phone's copy: where the place stands, and neither its payment nor its amount (T14, T52)", async () => {
@@ -617,9 +617,9 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
 
   test("confirmed: what was paid, and what's left at the counter", async () => {
     await openPlan(placed("confirmed", "confirmed"));
-    expect(screen.getByTestId("plan-paid")).toHaveTextContent(/Acompte déjà payé/u);
-    expect(spoken("plan-left-0")).toContain("10500");
-    expect(spoken("plan-left-1")).toContain("12000");
+    expect(screen.getByTestId("plan-paid")).toHaveTextContent(/Acompte payé/u);
+    expect(spoken("plan-left-0")).toBe("Reste à payer au maximum, 10500 francs CFA");
+    expect(screen.getByRole("header", { name: tb("plan.mine") })).toBeTruthy();
     expect(screen.queryByTestId("plan-upfront")).toBeNull();
     expect(screen.queryByTestId("plan-join")).toBeNull();
   });

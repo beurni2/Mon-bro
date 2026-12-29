@@ -1,10 +1,7 @@
 // B15 · Les bons plans: the segment between Plans d'offre and Plans d'achat as handoff 0's sheet 11 draws it
 // (selection marked by fill, check and label, T49), then the plans of the buyer's zones, the soonest to close
-// first, as handoff 8's F02 draws them (Stage 6, slice 2; ux §10; docs/plans/stage-6-app.md; its differences in
-// docs/design/handoff-8/check.md): one line each, the whole line opening the plan, with the chevron such lines
-// have (D2) by the title. The price now, its maximum and what is paid now are together on every line (T28); a count is
-// confirmed payments, never people interested (T30).
-// The running plans the buyer takes part in come first, whatever their zones (slice 5; src/screens/MyPlans.tsx).
+// first, each on its card (src/screens/PlanTile.tsx; the founder's mockups of 29 December 2026, ADR-086; ux §10).
+// The running plans the buyer takes part in come first, whatever their zones (slice 5).
 // None in the zones: handoff 2's F07, with the zones under it. « Élargir la recherche » and « Créer un Plan d'achat »
 // (F07, F08) come with what they open: until then the line says what will appear.
 import { Pressable, StyleSheet, View } from "react-native";
@@ -17,9 +14,8 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
-import { MyPlanLines } from "./MyPlans.tsx";
 import { Simulated } from "./Payments.tsx";
-import { PlanLine } from "./PlanLine.tsx";
+import { MyPlanTile, PlanTile } from "./PlanTile.tsx";
 
 export type PlanKind = "offers" | "buying";
 
@@ -87,7 +83,9 @@ export function Plans({
         <>
           {stale ? <Stale stale={stale} failed={tb("plans.failed")} body={null} /> : null}
           {simulated ? <Simulated /> : null}
-          {mine.length > 0 ? <MyPlanLines plans={mine} onOpen={onOpen} /> : null}
+          {mine.map((plan) => (
+            <MyPlanTile key={plan.id} plan={plan} onOpen={onOpen} />
+          ))}
           {mineStopped ? <Stopped stopped={mineStopped} failed={tb("plans.mineFailed")} /> : null}
           {stopped ? (
             <Stopped
@@ -98,11 +96,7 @@ export function Plans({
             />
           ) : null}
           {plans?.length ? (
-            <View>
-              {plans.map((plan) => (
-                <PlanLine key={plan.id} plan={plan} onOpen={onOpen} />
-              ))}
-            </View>
+            plans.map((plan, index) => <PlanTile key={plan.id} plan={plan} first={index === 0} onOpen={onOpen} />)
           ) : plans && mine.length === 0 && !mineStopped ? (
             <StatusCard icon="tag" title={tb("plans.noOffers")}>
               <Txt>{tb("plans.noOffersBody")}</Txt>

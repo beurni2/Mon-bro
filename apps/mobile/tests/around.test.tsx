@@ -394,9 +394,12 @@ describe("« Partager » (ux §11, §21)", () => {
   test("the product, its shop and its public page: no price, no place, nobody (T9)", async () => {
     const fan = joined();
     await open(`/plans-d-offre/${fan.id}`);
-    expect(screen.getByTestId("plan-share")).toHaveTextContent(tb("plan.shareLess"));
+    // In the bar at the top for everyone; for someone who takes part, the page's button too.
+    expect(screen.getByTestId("plan-share").props.accessibilityLabel).toBe(tb("plan.shareLess"));
+    expect(screen.getByTestId("plan-share-first")).toHaveTextContent(tb("plan.shareLess"));
     await press("plan-share");
-    expect(messages()).toEqual([`${WHAT}${fan.id}`]);
+    await press("plan-share-first");
+    expect(messages()).toEqual([`${WHAT}${fan.id}`, `${WHAT}${fan.id}`]);
     expect(messages().join()).not.toMatch(/F CFA|participe|Ben|\d+ paiements/u);
   });
 
@@ -408,24 +411,25 @@ describe("« Partager » (ux §11, §21)", () => {
     expect(messages()).toEqual([`${WHAT}${fan.id}`]);
   });
 
-  test("full for now: someone who isn't in it has it once, a quiet line and no button", async () => {
+  test("full for now: someone who isn't in it has it once, at the top, and no button", async () => {
     const fan = offered({ full: true });
     await open(`/plans-d-offre/${fan.id}`);
     expect(screen.queryByTestId("plan-join")).toBeNull();
     expect(screen.getAllByTestId("plan-share")).toHaveLength(1);
+    expect(screen.queryByTestId("plan-share-first")).toBeNull();
   });
 
   test("the lowest price is reached with places left: « Partager » too (D20)", async () => {
     const fan = joined({ confirmed: 30, places: 40 });
     await open(`/plans-d-offre/${fan.id}`);
-    expect(screen.queryByTestId("plan-next")).toBeNull();
-    expect(screen.getByTestId("plan-share")).toHaveTextContent(tb("plan.share"));
+    expect(screen.getByTestId("plan-count").props.accessibilityLabel).toContain(tb("plan.best"));
+    expect(screen.getByTestId("plan-share-first")).toHaveTextContent(tb("plan.share"));
   });
 
   test("the lowest price is reached: « Partager », which promises nothing", async () => {
     const fan = joined({ confirmed: 30, full: true });
     await open(`/plans-d-offre/${fan.id}`);
-    expect(screen.getByTestId("plan-share")).toHaveTextContent(tb("plan.share"));
+    expect(screen.getByTestId("plan-share-first")).toHaveTextContent(new RegExp(`^${tb("plan.share")}$`, "u"));
   });
 
   test.each([
@@ -442,9 +446,9 @@ describe("« Partager » (ux §11, §21)", () => {
     const fan = joined();
     await open(`/plans-d-offre/${fan.id}`);
     await press("plan-leave");
-    expect(screen.queryByTestId("plan-share")).toBeNull();
+    expect(screen.queryByTestId("plan-share-first")).toBeNull();
     await press("plan-leave-keep");
-    expect(screen.getByTestId("plan-share")).toBeEnabled();
+    expect(screen.getByTestId("plan-share-first")).toBeEnabled();
   });
 
   test("the sheet put away, or refused by the phone: the page stays as it is", async () => {

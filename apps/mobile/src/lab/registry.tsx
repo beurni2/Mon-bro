@@ -2688,7 +2688,7 @@ const join = (
 ) => (
   <Join
     onBack={noop}
-    view={plan && quote && before && joinViewOf({ quote, plan }, { quote: before, plan }, Date.parse(labPlans.now))}
+    view={plan && quote && before && joinViewOf({ quote, plan }, { quote: before, plan }, Date.parse(quote.serverTime))}
     stopped={null}
     ended={null}
     network="net_a"
@@ -2760,6 +2760,7 @@ const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = la
     stopped={null}
     stale={null}
     onTerms={noop}
+    onPlan={noop}
     join={{ onPress: noop, offline: false }}
     onPayment={noop}
     leave={one && leaving(one)}
@@ -3222,7 +3223,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
   "B04-plan-en-cours": () => homePlans(myPlans, planLines([labPlans.rice])),
   // Built from components (Stage 6, slice 11): someone who takes part in none, a guest included.
-  "B04-bons-plans-des-zones": () => homePlans([], planLines([labPlans.fan, labPlans.rice])),
+  "B04-bons-plans-des-zones": () => homePlans([], planLines([labPlans.tele, labPlans.fan])),
   "B04-donnees-anciennes": () =>
     home({
       stale: { refreshedAt: labServerTime, onRetry: noop },
@@ -3853,7 +3854,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-hors-connexion": () => plans({ stale: plansStale }),
   "B16-paliers-acompte": () => plan(labPlans.fan),
   "B16-paiement-integral": () => plan(labPlans.rice),
-  "B16-sous-le-minimum": () => plan(labPlans.below),
+  "B16-sous-le-minimum": () => plan(labPlans.tele, {}, labPlans.tele.serverTime),
+  "B16-minimum-atteint": () => plan(labPlans.teleReached, {}, labPlans.tele.serverTime),
+  "B16-prix-qui-baisse": () => plan(labPlans.teleLower, {}, labPlans.tele.serverTime),
   "B16-complet": () => plan(labPlans.full),
   "B16-suspendu": () => plan(labPlans.suspended),
   "B16-a-venir": () => plan(labPlans.scheduled),
@@ -3894,13 +3897,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale, join: { onPress: noop, offline: true } }),
   "B16-conditions": () => planTerms(labPlans.fan),
   "B16-conditions-paiement-integral": () => planTerms(labPlans.rice),
-  "B17-acompte-consentement-a-donner": () => join(labPlans.fan, labQuotes.fan, { waits: tb("join.wait.box") }),
-  "B17-acompte-consentement-accepte": () => join(labPlans.fan, labQuotes.fan, { accepted: true }),
+  "B17-acompte-consentement-a-donner": () => join(labPlans.tele, labQuotes.tele, { waits: tb("join.wait.box") }),
+  "B17-acompte-consentement-accepte": () => join(labPlans.tele, labQuotes.tele, { accepted: true }),
   "B17-paiement-integral": () =>
     join(labPlans.rice, { ...labQuotes.rice, outside: false }, { waits: tb("join.wait.box") }),
   "B17-avec-frais": () => join(labPlans.fees, labQuotes.fees, { waits: tb("join.wait.box") }),
   "B17-retrait-hors-zone": () => join(labPlans.rice, labQuotes.rice, { waits: tb("join.wait.boxes") }),
-  "B17-offre-modifiee": () => join(labPlans.fan, labQuotes.lower, { waits: tb("join.wait.box") }, labQuotes.fan),
+  "B17-offre-modifiee": () => join(labPlans.fees, labQuotes.feesMoved, { waits: tb("join.wait.box") }, labQuotes.fees),
   "B17-choisir-un-moyen": () => join(labPlans.fan, labQuotes.fan, { network: null, waits: tb("join.wait.network") }),
   "B17-hors-connexion": () => join(labPlans.fan, labQuotes.fan, { accepted: true, waits: tb("join.wait.offline") }),
   "B17-complet": () => join(null, null, { ended: tb("join.full") }),
@@ -3934,7 +3937,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       }),
     ),
   "B20-apres-la-date-limite": () => atEnd(plan({ ...labPlans.joined, cancelBefore: labPlans.now }, { leave: null })),
-  "B20-annulation-en-cours": () => plan(labPlans.left),
+  "B20-annulation-en-cours": () => plan(labPlans.left, {}, labPlans.tele.serverTime),
+  "B20-remboursement-en-cours": () => plan(labPlans.leftInProgress, {}, labPlans.tele.serverTime),
+  "B20-remboursement-confirme": () => plan(labPlans.leftBack, {}, labPlans.tele.serverTime),
+  "B20-participer-de-nouveau": () => plan(labPlans.leftBack, { asPlan: true }, labPlans.tele.serverTime),
   "B29-moi": () => moi(),
   // Built from components (Stage 3, slice 9): once something is kept and something was bought; Stage 4, slice 2:
   // and paid.

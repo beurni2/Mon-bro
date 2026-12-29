@@ -9,7 +9,8 @@
 // three proposals, which the founder approved on 20 December 2026: refresh and message from its
 // proposed-icons/ (design/reference/claude-design/handoff-4/part-3/proposed-icons/), sort from its
 // F25 and F26 (ux §02: "a consistent outline"), and handoff 6's heart (its proposed-icons/), which the founder
-// approved on 24 December 2026: outlined, or filled once something is kept (B26).
+// approved on 24 December 2026: outlined, or filled once something is kept (B26); and the four the founder's own
+// mockups of the Plans d'offre show (29 December 2026, ADR-086), in this same outline.
 // Decorative: the words beside each icon carry the meaning (T49).
 import Svg, { Path } from "react-native-svg";
 
@@ -43,6 +44,14 @@ export const ICONS = {
   sort: "M8 4v16l-3-3 M16 20V4l3 3",
   // A favourite (handoff 6's F03, F11).
   heart: "M12 20.4 4.5 13C.8 9.2 3 4.5 6.8 4.5c2.1 0 3.9 1.2 5.2 3 1.3-1.8 3.1-3 5.2-3 3.8 0 6 4.7 2.3 8.5Z",
+  // « Partager », in the bar at the top.
+  share: "M12 15V3 M8 7l4-4 4 4 M8 10H5v11h14V10h-3",
+  // The day a plan ends.
+  calendar: "M4 5h16v16H4Z M4 10h16 M8 3v4 M16 3v4",
+  // What is collected, and when.
+  box: "m12 3 8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9",
+  // What is paid comes back if the plan doesn't succeed.
+  shield: "M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6Z M8.5 12l2.5 2.5 4.5-4.5",
 } as const;
 
 export type IconName = keyof typeof ICONS;

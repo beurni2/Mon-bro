@@ -1146,3 +1146,20 @@ Alternatives:
 - **One command in the API for all of it:** a new contract operation and its own locks for what six existing ones already do safely, each with its key.
 Consequences: the operator's one tick that they compared the photo with the product stands for the general product's photo too, since it's the same file. A press stopped half-way may leave a general product in draft with no product: it's in the list, chosen next time. To undo: the pages and their tests are in the commit before this one.
 Links: cat §2.1, §2.2, §3.2, §4.1, §6.1; studio §6.3; T7, T9, T14, T15, T54, T64, T71; FQ53, FQ79; ADR-073, ADR-081, ADR-082; `docs/plans/studio-photos-and-search.md`.
+
+## ADR-086 · Plans d'offre sell first: one price, the way it falls, and a page for each moment · 2026-12-29 · approved with its PR
+Context: the founder, 29 December 2026, after their first plan on `dev`: « I want bon plans to be redesigned ». Prices and rules were repeated, the pages read like a form, and a cancelled participation still offered « Je participe ». Two mockups came with the message (`design/reference/screens/founder-plans-d-offre/`). They're the visual direction; the business rules stay.
+Decision:
+- **A card shows what makes someone look:** the photo, the product, the shop and its zone, the highest price of a plan that succeeds, how low it can go, how many have paid, its last day. What is paid now is on the plan's page and at checkout alone. This amends T28 and the inventory's KD1 for cards, on the founder's word: « Payment conditions, deposits, refund policies and individual price tiers belong on the detail screen, not the Home screen. »
+- **One price is large on a page.** Until the plan's minimum has paid, the highest: « Prix max. si le plan réussit ». Then the price now, « Prix collectif provisoire », its maximum right under it (T28). Then « Prix final ».
+- **The steps are drawn from the plan's minimum,** since a plan that has fewer doesn't sell. The last one, « Meilleur prix », is on pale sunshine; sunshine marks an opportunity and no longer the ground of every price.
+- **« Acheteurs confirmés »** replaces « paiements confirmés » (FQ7's default) on a buyer's pages, in the founder's words. It counts what it counted: payments the partner confirmed (T30).
+- **Each moment has its page:** the plan; « Ma participation »; a participation that's gone, with its money; the result. Coming back to a plan one left is « Participer de nouveau », reached from the plan and never offered on the cancelled participation; it goes through a new review, as any joining.
+- **At checkout, what isn't on the page isn't what's agreed to:** the provisional price left it, so it no longer empties the box when others pay. The maximum, the deposit, the fees, the most that's left and every term still do (T33).
+- **« 14 000 F »** for a plan's prices, as the mockups write them; « F CFA » for money paid, to pay now or coming back (T48).
+Alternatives:
+- **Keep the amount paid now on each card, as T28 had it:** true, but it's the first thing the founder asked to take away.
+- **« Je participe » on the cancelled page, with a warning:** the fault itself.
+- **Animate every read of the page:** movement for nothing; only a count or a price that changes moves, and never on a phone that asks for less.
+Consequences: the public page (W01) takes the same words in the web lane's branch. The rules for the rest of the app that came with the message (photos first, one filled button, white grounds, short dates) are applied here first, and proposed for the other pages after. To undo: the pages and their words are in the commit before this one.
+Links: ux §03, §10, §11, §13; spec §10, §11, §13; T28, T30, T33 to T37, T41, T48, T49, T50; ADR-085; FQ7, FQ9; KD1, KD2; `docs/plans/stage-6-app-redesign.md`.

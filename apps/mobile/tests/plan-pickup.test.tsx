@@ -128,7 +128,7 @@ test("what's left, the two parts of its price, and the code; no way to cancel it
   expect(shown()).toContain("Simulation");
   expect(said("reserve-pay")).toBe("À payer au retrait : 7000 francs CFA");
   expect(said("reservation-final")).toBe("Prix final, 10000 francs CFA");
-  expect(said("reservation-paid")).toBe("Acompte déjà payé, 3000 francs CFA");
+  expect(said("reservation-paid")).toBe("Acompte payé, 3000 francs CFA");
   expect(screen.getByTestId("reserve-deadline")).toBeTruthy();
   expect(said("pickup-check")).toContain("7000");
   for (const gone of ["reservation-cancel", "reservation-report", "reservation-conversation", "reservation-payment"])

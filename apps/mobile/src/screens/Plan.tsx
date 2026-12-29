@@ -1,139 +1,154 @@
-// B16 · Un Plan d'offre, and « Les conditions du plan » (Stage 6, slice 2; ux §11; spec §10.3;
-// docs/plans/stage-6-app-offers.md), as handoff 8's F03 and F04 draw it, its differences in
-// docs/design/handoff-8/check.md:
-// - The product with its condition, its warranty and its shop; the price now on sunshine, the count under it
-//   and how many more bring the next price; the ladder, each step's place on it in words (T49); what is paid
-//   now, until when, when to collect, what too few buyers do.
-// - « Les conditions du plan » under them (D17), on a page of its own.
+// B16 · Un Plan d'offre, « Ma participation » (B20) and « Les conditions du plan », as the founder's mockups of 29 December
+// 2026 draw them (ADR-086; docs/plans/stage-6-app-redesign.md; ux §11; spec §10.3), and what they don't draw from the same
+// parts (src/screens/PlanParts.tsx):
+// - Its photo, its name, its shop; one price with how low it can go; how many have paid, with a bar and what the next
+//   buyers bring; the steps down to the best price; its end and the collection; what comes back, and the conditions,
+//   on a page of their own.
 // - What stops a plan is said first; what no longer holds goes with it.
-// - « Je participe » in the bar at the foot, for whoever may; a buyer who has a place reads where it stands instead,
-//   and what they paid and will pay, as F06 draws it (B20).
-// - « Partager » (slice 11): theirs is the bar's button; for anyone else it's a quiet line under the conditions.
+// - « Je participe » in the bar at the foot, beside what is paid to take part, for whoever may. « Partager » is in the bar
+//   at the top; for a buyer who takes part, it's the button at the foot too.
+// - A buyer who takes part reads « Ma participation »: that they do, what they paid and the most that's left to pay.
+//   « Annuler ma participation » is quiet, last; asked in the page, with what comes back.
+// - A place that's gone, with its money, has a page of its own (`Over`): it says that, and follows the money. The plan is
+//   one press away, where « Participer de nouveau » is a choice of its own.
 // - Once it's decided, a buyer who had a place in it reads what it means for them: src/screens/PlanOutcome.tsx (B21).
-// - « Annuler ma participation », quietly, last; asked in the page, with what comes back, as F08 has it and where B22
-//   asks it (D10).
 // Every word comes from src/plans/planWords.ts; the flow is src/plans/PlansFlow.tsx.
-import { useRef, type ComponentRef, type Ref } from "react";
-import { StyleSheet, View, type Pressable } from "react-native";
+import { useRef, type ComponentRef, type Ref, type RefObject } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
-import type { PlaceView, PlanOffer, PlanTerm, PlanView, TierView } from "../plans/planWords.ts";
+import type { OverView, PlaceView, PlanOffer, PlanTerm, PlanView } from "../plans/planWords.ts";
 import type { SharedPlan } from "../plans/share.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { StatusCard, useStacked } from "../ui/Card.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { News, useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, hairline } from "../ui/theme.ts";
+import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
-import { PackHead, Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
+import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
+import { EntryPhoto } from "./Find.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
+import {
+  Fact,
+  MoneyRow,
+  PagePrice,
+  Panel,
+  Pill,
+  ProductRow,
+  Progress,
+  RowAmount,
+  StateHead,
+  Steps,
+} from "./PlanParts.tsx";
 
-/** One step: from how many buyers, the price, its place on the ladder. In a row, or its buyers over the rest at
- * large text (ux §11). */
-function Tier({ tier, stacked }: { tier: TierView; stacked: boolean }) {
+/** « Partager », in the bar at the top. */
+const Share = ({ label, onPress }: { label: string; onPress: () => void }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    hitSlop={4}
+    style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
+    testID="plan-share"
+  >
+    <Icon name="share" color={color.forest} />
+  </Pressable>
+);
+
+/** When it ends, when to collect, what comes back, and the way to the conditions. */
+function Offer({ offer, onTerms }: { offer: PlanOffer; onTerms: () => void }) {
   return (
-    <View
-      accessible
-      accessibilityLabel={tier.spoken}
-      style={stacked ? undefined : styles.tier}
-      testID={`plan-tier-${tier.id}`}
-    >
-      <Txt variant={tier.current ? "strong" : "body"} style={stacked ? undefined : styles.buyers}>
-        {tier.buyers}
-        <Room />
-      </Txt>
-      <View style={stacked ? styles.under : styles.rest}>
-        <Txt variant="strong">
-          {tier.amount}
-          <Room />
-        </Txt>
-        <View style={stacked ? styles.under : styles.marks}>
-          {tier.marks.map((mark) => (
-            <Txt key={mark} variant="strong">
-              {mark}
-              <Room />
-            </Txt>
-          ))}
-        </View>
+    <View style={styles.facts}>
+      <View style={styles.dates}>
+        <Fact icon="calendar" said={offer.ends} />
+        <Fact icon="box" said={offer.pickup} />
       </View>
+      {offer.back.map((line) => (
+        <Fact key={line} icon="shield" said={{ text: line, spoken: line }} />
+      ))}
+      <Link label={tb("plan.termsTitle")} chevron onPress={onTerms} testID="plan-terms" />
     </View>
-  );
-}
-
-function Offer({
-  offer,
-  onTerms,
-  share,
-}: {
-  offer: PlanOffer;
-  onTerms: () => void;
-  share: { label: string; onPress: () => void } | null;
-}) {
-  return (
-    <>
-      <View style={styles.lines}>
-        {offer.upfront ? (
-          <Txt variant="strong" accessibilityLabel={offer.upfront.spoken} testID="plan-upfront">
-            {offer.upfront.text}
-          </Txt>
-        ) : null}
-        {offer.dates.map((one) => (
-          <Txt key={one.text} accessibilityLabel={one.spoken}>
-            {one.text}
-          </Txt>
-        ))}
-        {offer.notes.map((note) => (
-          <Txt key={note} variant="sub">
-            {note}
-          </Txt>
-        ))}
-      </View>
-      <Link label={tb("plan.termsTitle")} onPress={onTerms} testID="plan-terms" />
-      {share ? <Link label={share.label} role="button" onPress={share.onPress} testID="plan-share" /> : null}
-    </>
   );
 }
 
 /** Where this buyer's place stands. */
-function Place({ place, left }: { place: PlaceView | null; left: number | null }) {
-  const block = useRef<ComponentRef<typeof View>>(null);
-  useBroughtUp(left, block);
+function Place({ place }: { place: PlaceView | null }) {
   return place && (place.title ?? place.body) ? (
-    <View ref={block} collapsable={false} style={styles.lines} testID="plan-place">
-      {place.title ? (
-        <Txt variant="strong">
-          {place.title}
-          <Room />
-        </Txt>
-      ) : null}
-      {place.body ? <Txt accessibilityLabel={place.body.spoken}>{place.body.text}</Txt> : null}
-    </View>
+    <Panel testID="plan-place">
+      <View style={styles.place}>
+        <Icon name={place.paid ? "check" : "info"} color={color.forest} />
+        <View style={styles.grow}>
+          {place.title ? (
+            <Txt variant="strong">
+              {place.title}
+              <Room />
+            </Txt>
+          ) : null}
+          {place.body ? <Txt accessibilityLabel={place.body.spoken}>{place.body.text}</Txt> : null}
+        </View>
+      </View>
+    </Panel>
   ) : null;
 }
 
-/** What this buyer paid, and what's left at the counter. */
-function Sums({ place }: { place: PlaceView }) {
-  const row = ({ label, amount }: PlaceView["left"][number], testID: string) => ({
-    label,
-    value: amount.text,
-    spoken: amount.spoken,
-    testID,
-  });
+/** What this buyer paid, and the most that's left to pay at the counter. */
+const Sums = ({ place }: { place: PlaceView }) => (
+  <View testID="plan-sums">
+    {place.paid ? (
+      <MoneyRow label={place.paid.label} spoken={place.paid.amount.spoken} testID="plan-paid">
+        <RowAmount amount={place.paid.amount} />
+      </MoneyRow>
+    ) : null}
+    {place.left.map((one, index) => (
+      <MoneyRow key={one.label} label={one.label} spoken={one.amount.spoken} testID={`plan-left-${String(index)}`}>
+        <RowAmount amount={one.amount} />
+      </MoneyRow>
+    ))}
+  </View>
+);
+
+/** `turn`: the press after which the page says it. Drawn before it too, so that the page that replaces the plan's is
+ * brought to its top. */
+function BroughtUp({ turn, block }: { turn: number | null; block: RefObject<ComponentRef<typeof View> | null> }) {
+  useBroughtUp(turn, block);
+  return null;
+}
+
+/** « Participation annulée »: what became of a place that's gone, and of its money. */
+function Over({
+  view,
+  over,
+  head,
+  onPlan,
+}: {
+  view: PlanView;
+  over: OverView;
+  head: Ref<ComponentRef<typeof View>>;
+  onPlan: () => void;
+}) {
+  const { refund } = over;
   return (
-    <View testID="plan-sums">
-      {place.paid ? <Rows bare plain rows={[row(place.paid, "plan-paid")]} /> : null}
-      {place.left.length > 0 ? (
-        <>
-          <Txt variant="strong" accessibilityRole="header">
-            {tb("join.left")}
-          </Txt>
-          <Rows bare plain rows={place.left.map((one, index) => row(one, `plan-left-${String(index)}`))} />
-        </>
+    <>
+      <View ref={head} collapsable={false}>
+        <StateHead icon={over.icon} title={over.title} line={over.line} testID="plan-place" />
+      </View>
+      {view.simulated ? <Simulated /> : null}
+      {refund ? (
+        <View style={styles.ruled}>
+          <MoneyRow label={refund.label} spoken={refund.amount.spoken} testID="plan-refund">
+            <RowAmount amount={refund.amount} />
+          </MoneyRow>
+          <MoneyRow label={tb("plan.over.state")} spoken={refund.state} testID="plan-refund-state">
+            <Pill label={refund.state} />
+          </MoneyRow>
+        </View>
       ) : null}
-    </View>
+      <ProductRow entry={view.entry} exact={view.exact} shop={view.shop} onPress={onPlan} testID="plan-open" />
+    </>
   );
 }
 
@@ -217,7 +232,11 @@ export type PlanPageProps = {
   outside: string | null;
   stopped: DayStopped | null;
   stale: DayStale | null;
+  /** The plan itself was asked for, from the page of a place that's gone. */
+  asPlan?: boolean;
   onTerms: () => void;
+  /** From that page to the plan. */
+  onPlan: () => void;
   /** « Je participe »; held without a connection. */
   join: { onPress: () => void; offline: boolean } | null;
   onPayment: (paymentId: string) => void;
@@ -230,55 +249,64 @@ export type PlanPageProps = {
   leaveRef?: LeaveRef;
 };
 
-/** B16 · Paliers, Paiement intégral, Sous le minimum, Complet, Clôturé, Annulé. */
-export function PlanPage({
-  onBack,
+/** The bar at the foot: one way on, whatever the plan and the buyer's place have come to; null when there's none. */
+function dockOf({
   view,
-  gone,
-  outside,
-  stopped,
-  stale,
-  onTerms,
+  over,
+  pending,
   join,
+  share,
+  asked,
+  stacked,
   onPayment,
   onPickup,
-  onShare,
-  leave,
-  leaveRef,
-}: PlanPageProps) {
-  const stacked = useStacked();
-  const place = view?.place ?? null;
-  const paymentId = place?.paymentId ?? leave?.payment ?? null;
-  const outcome = view?.outcome ?? null;
-  const shared = view?.share ?? null;
-  const share =
-    shared && onShare
-      ? {
-          label: shared.label,
-          onPress: () => {
-            onShare(shared.plan);
-          },
-        }
-      : null;
-  // The question in the page has the filled button while it's asked (the handoff's D10).
-  const asked = leave !== null && leave.asking && leave.asked !== null;
-  return (
-    <Screen
-      title={tb("plan.title")}
-      onBack={onBack}
-      backLabel={tb("daily.back")}
-      dock={
-        outcome ? (
-          (outcome.pickup ?? outcome.payment) ? (
-            <OutcomeDock outcome={outcome} onPickup={onPickup} onPayment={onPayment} />
-          ) : undefined
-        ) : view?.join && join ? (
-          <>
-            {join.offline ? (
-              <Txt variant="sub" style={styles.waits} testID="plan-join-waits">
-                {tb("plan.joinOffline")}
-              </Txt>
-            ) : null}
+}: Pick<PlanPageProps, "join" | "onPayment" | "onPickup"> & {
+  view: PlanView;
+  over: OverView | null;
+  /** Their payment, while it isn't settled. */
+  pending: string | null;
+  share: { label: string; onPress: () => void } | null;
+  /** « Annuler ma participation ? » is asked in the page: it has the filled button (handoff 8's D10). */
+  asked: boolean;
+  stacked: boolean;
+}) {
+  if (view.outcome) return <OutcomeDock outcome={view.outcome} onPickup={onPickup} onPayment={onPayment} />;
+  const follow = over
+    ? over.follow
+    : pending === null
+      ? null
+      : { paymentId: pending, label: tb("plan.participation.payment") };
+  if (over || (follow && !view.join))
+    return follow ? (
+      <Button
+        label={follow.label}
+        onPress={() => {
+          onPayment(follow.paymentId);
+        }}
+        testID="plan-payment"
+      />
+    ) : null;
+  if (view.join && join)
+    return (
+      <>
+        {join.offline ? (
+          <Txt variant="sub" style={styles.waits} testID="plan-join-waits">
+            {tb("plan.joinOffline")}
+          </Txt>
+        ) : null}
+        <View style={stacked ? styles.joinStacked : styles.join}>
+          {view.offer?.upfront ? (
+            <Txt
+              variant="strong"
+              accessibilityLabel={view.offer.upfront.spoken}
+              style={stacked ? styles.waits : styles.grow}
+              testID="plan-upfront"
+            >
+              {view.offer.upfront.text}
+              <Room />
+            </Txt>
+          ) : null}
+          <View style={stacked ? undefined : styles.joinButton}>
             <Button
               label={view.join.text}
               spoken={view.join.spoken}
@@ -287,13 +315,65 @@ export function PlanPage({
               onPress={join.onPress}
               testID="plan-join"
             />
-          </>
-        ) : share && shared?.first && !asked ? (
-          <Button label={share.label} onPress={share.onPress} testID="plan-share" />
-        ) : undefined
-      }
+          </View>
+        </View>
+      </>
+    );
+  return share && view.share?.first && !asked ? (
+    <Button label={share.label} onPress={share.onPress} testID="plan-share-first" />
+  ) : null;
+}
+
+/** B16 and B20 · Paliers, Paiement intégral, Sous le minimum, Complet, Clôturé, Annulé; Ma participation. */
+export function PlanPage({
+  onBack,
+  view,
+  gone,
+  outside,
+  stopped,
+  stale,
+  asPlan = false,
+  onTerms,
+  onPlan,
+  join,
+  onPayment,
+  onPickup,
+  onShare,
+  leave,
+  leaveRef,
+}: PlanPageProps) {
+  const head = useRef<ComponentRef<typeof View>>(null);
+  const stacked = useStacked();
+  const outcome = view?.outcome ?? null;
+  const over = outcome || asPlan ? null : (view?.over ?? null);
+  // What became of a place that's gone is its page's to say, never the plan's.
+  const place = view?.over ? null : (view?.place ?? null);
+  const paymentId = place?.paymentId ?? leave?.payment ?? null;
+  const pending = place?.paid ? null : paymentId;
+  const shared = view?.share ?? null;
+  const share =
+    shared && onShare && !over
+      ? {
+          label: shared.label,
+          onPress: () => {
+            onShare(shared.plan);
+          },
+        }
+      : null;
+  const asked = leave !== null && leave.asking && leave.asked !== null;
+  const theirs = outcome !== null || over !== null || Boolean(place?.paid);
+  const dock = view ? dockOf({ view, over, pending, join, share, asked, stacked, onPayment, onPickup }) : null;
+  return (
+    <Screen
+      title={tb(theirs ? "plan.mine" : "plan.title")}
+      onBack={onBack}
+      backLabel={tb("daily.back")}
+      plain
+      action={share ? <Share {...share} /> : undefined}
+      dock={dock ?? undefined}
       testID={view ? "plan" : gone ? "plan-gone" : "plan-waiting"}
     >
+      <BroughtUp turn={leave?.left ?? null} block={head} />
       {stale ? <Stale stale={stale} failed={tb("plan.failed")} body={null} /> : null}
       {stopped ? <Stopped stopped={stopped} loading={tb("plan.loading")} failed={tb("plan.failed")} /> : null}
       {gone ? (
@@ -303,13 +383,19 @@ export function PlanPage({
         </>
       ) : null}
       {view && outcome ? <Outcome view={view} outcome={outcome} onPayment={onPayment} /> : null}
-      {view && !outcome ? (
+      {view && over ? <Over view={view} over={over} head={head} onPlan={onPlan} /> : null}
+      {view && !outcome && !over ? (
         <>
           {view.simulated ? <Simulated /> : null}
-          <PackHead entry={view.entry} detail={view.exact} />
-          <View style={styles.lines}>
-            <Txt variant="sub">{view.facts}</Txt>
+          <EntryPhoto entry={view.entry} size="card" />
+          <View>
+            <Txt variant="section">
+              {view.entry.title}
+              <Room />
+            </Txt>
+            {view.exact ? <Txt variant="sub">{view.exact}</Txt> : null}
             <Txt variant="sub">{view.shop}</Txt>
+            <Txt variant="sub">{view.facts}</Txt>
             {outside ? <Txt testID="plan-outside">{outside}</Txt> : null}
           </View>
           {view.status ? (
@@ -322,51 +408,23 @@ export function PlanPage({
               {view.status.body ? <Txt>{view.status.body}</Txt> : null}
             </StatusCard>
           ) : null}
-          <Place place={place} left={leave?.left ?? null} />
+          <Place place={place} />
           {view.price ? (
-            <View style={styles.lines}>
-              <View
-                accessible
-                accessibilityLabel={`${view.price.label}, ${view.price.amount.spoken}`}
-                testID="plan-price"
-              >
-                <Txt>{view.price.label}</Txt>
-                <View style={view.price.now ? styles.sun : undefined}>
-                  <Txt variant="amount">
-                    {view.price.amount.text}
-                    <Room />
-                  </Txt>
-                </View>
-              </View>
+            <PagePrice price={view.price}>
               {view.fixed ? (
                 <Txt variant="sub" accessibilityLabel={view.fixed.spoken} testID="plan-fixed">
                   {view.fixed.text}
                 </Txt>
               ) : null}
-              {view.count ? (
-                <Txt variant="strong" accessibilityLabel={view.count.spoken} testID="plan-count">
-                  {view.count.text}
-                </Txt>
-              ) : null}
-              {view.offer?.next ? (
-                <Txt variant="sub" accessibilityLabel={view.offer.next.spoken} testID="plan-next">
-                  {view.offer.next.text}
-                </Txt>
-              ) : null}
-            </View>
+            </PagePrice>
           ) : null}
-          {view.tiers.length > 0 ? (
-            <View style={styles.tiers} testID="plan-tiers">
-              {view.tiers.map((tier) => (
-                <Tier key={tier.id} tier={tier} stacked={stacked} />
-              ))}
-            </View>
-          ) : null}
-          {view.offer ? <Offer offer={view.offer} onTerms={onTerms} share={view.share?.first ? null : share} /> : null}
+          {view.progress ? <Progress progress={view.progress} next={view.offer?.next ?? null} /> : null}
+          {view.offer?.reached ? <Fact icon="check" said={REACHED()} testID="plan-reached" /> : null}
+          {view.tiers.length > 0 ? <Steps tiers={view.tiers} /> : null}
           {place?.paid ? <Sums place={place} /> : null}
-          {paymentId !== null ? (
+          {view.offer ? <Offer offer={view.offer} onTerms={onTerms} /> : null}
+          {paymentId !== null && (pending === null || view.join) ? (
             <Link
-              // Named by what comes back once that's said above.
               label={tb(place?.refunding ? "plan.participation.refund" : "plan.participation.payment")}
               onPress={() => {
                 onPayment(paymentId);
@@ -380,6 +438,8 @@ export function PlanPage({
     </Screen>
   );
 }
+
+const REACHED = (): Said => ({ text: tb("plan.reached"), spoken: tb("plan.reached") });
 
 /** « Les conditions du plan »: seven short answers, one after the other (ai §10.3); null while they're read. */
 export function PlanTerms({
@@ -422,32 +482,17 @@ export function PlanTerms({
 
 const styles = StyleSheet.create({
   lines: { gap: 4 },
-  // F03: the price's ground is as wide as its words. « Prix final » has none (B21).
-  sun: {
-    alignSelf: "flex-start",
-    backgroundColor: color.sunshine,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    marginVertical: 4,
-  },
-  tiers: { gap: 14 },
-  tier: { flexDirection: "row", alignItems: "baseline", gap: 8 },
-  // At 320 points, both widths are the row's: « 1 à 9 acheteurs », then « 15 000 F CFA » and « Maximum » (160), each on
-  // one line. A wider screen gives half of what it adds to each.
-  buyers: { flexGrow: 1, flexShrink: 1, flexBasis: 118 },
-  // The amounts line up on their left, the marks on the page's right edge; beside a longer amount, the mark goes under
-  // it, never past the edge.
-  rest: {
-    flexGrow: 1,
-    flexBasis: 162,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    alignItems: "baseline",
-    columnGap: 8,
-  },
-  marks: { alignItems: "flex-end" },
-  under: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
+  grow: { flex: 1 },
+  pressed: { opacity: 0.7 },
+  hit: { width: touch, minHeight: touch, alignItems: "center", justifyContent: "center" },
+  facts: { gap: 10, borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 14 },
+  // Side by side where they fit, one under the other on a narrow phone or at large text.
+  dates: { flexDirection: "row", flexWrap: "wrap", columnGap: 20, rowGap: 8 },
+  place: { flexDirection: "row", alignItems: "center", gap: 10 },
+  ruled: { borderTopWidth: 1, borderTopColor: hairline.row },
+  join: { flexDirection: "row", alignItems: "center", gap: 12 },
+  joinStacked: { gap: 6 },
+  joinButton: { flexGrow: 1, flexShrink: 0, maxWidth: "60%" },
   waits: { textAlign: "center" },
   term: { gap: 2, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: hairline.row },
 });

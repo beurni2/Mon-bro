@@ -314,6 +314,7 @@ function useOutside(plan: TheirPlan | null): string | null {
 /** B16 · Plan d'offre. */
 export function PlanScreen() {
   const router = useRouter();
+  const { vue } = useLocalSearchParams<{ vue?: string }>();
   const { planId, plan, now, focused, gone, stopped, stale } = usePlan();
   const guest = useSession().session.status === "guest";
   const online = useOnline();
@@ -333,7 +334,9 @@ export function PlanScreen() {
   // The phone's copy has neither: what replaces it is what was there, not news.
   const outcome = plan?.place?.paymentId ? view?.outcome : null;
   const refund = outcome?.rows.find(({ id }) => id === "refund");
-  const comesBack = refund ? `${refund.label}, ${refund.amount.spoken}` : null;
+  // Out of a plan that goes on, its page says the money's way back: not as they leave, which says it already.
+  const over = vue === "plan" || !view?.over?.refund ? null : view.over.line;
+  const comesBack = refund ? `${refund.label}, ${refund.amount.spoken}` : over;
   useNews(comesBack, comesBack ?? undefined, focused);
   const pickup = outcome?.pickup ?? null;
   useNews(pickup && (pickup.id === null ? "soon" : "there"), tb("plan.participation.pickup"), focused);
@@ -351,6 +354,10 @@ export function PlanScreen() {
       outside={stage && isLive(stage) ? outside : null}
       stopped={gone ? null : stopped}
       stale={stale}
+      asPlan={vue === "plan"}
+      onPlan={() => {
+        router.push({ pathname: "/plans-d-offre/[id]", params: { id: planId, vue: "plan" } });
+      }}
       onTerms={() => {
         router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });
       }}

@@ -1,11 +1,14 @@
 // Plans d'offre in a buyer's words (src/plans/planWords.ts; Stage 6, slice 2): what a line and a page say at an
-// instant of the server's (T1), that a price never goes without its maximum and what is paid now (T28), that
-// « Prix final » belongs to the result alone (T36, T37), and that every figure is the server's (T30, T39).
+// instant of the server's (T1), that a price that can move never goes without its maximum (T28), that « Prix final »
+// belongs to the result alone (T36, T37), and that every figure is the server's (T30, T39). As the founder's mockups of
+// 29 December 2026 say it (ADR-086).
 import { labPlans } from "../fixtures/lab.ts";
 import type { TheirPlan } from "../src/api/plans.ts";
 import {
   endsOfPlan,
   pastOfPlan,
+  myPlanOf,
+  pickupDays,
   planLineOf,
   planNews,
   planTermsOf,
@@ -16,6 +19,8 @@ import {
 
 const NOW = Date.parse(labPlans.now);
 const AFTER = Date.parse(labPlans.after);
+const { tele, teleReached, teleLower } = labPlans;
+const TELE = Date.parse(tele.serverTime);
 const plain = (text: string | undefined | null) => (text ?? "").replace(/\s+/gu, " ");
 const every = (value: unknown): string =>
   typeof value === "string"
@@ -106,59 +111,201 @@ test("a page reads again at each instant that changes what it says", () => {
   expect(pastOfPlan(scheduled, scheduled.serverTime, Date.parse(scheduled.closesAt))).toBe(2);
 });
 
-test("a line: the price with its maximum and what is paid now, the count, until when (T28, T30)", () => {
-  const fan = line(labPlans.fan);
-  expect(plain(fan?.price)).toBe("13 500 F CFA");
-  expect(plain(fan?.maximum)).toBe("15 000 F CFA");
-  expect(plain(fan?.upfront)).toBe("Acompte · 3 000 F CFA");
-  expect(plain(fan?.count)).toBe("17/30 paiements confirmés");
-  expect(fan?.held).toBeNull();
-  expect(plain(fan?.when)).toBe("Jusqu’au vendredi 4 décembre à 18 h");
-  expect(plain(fan?.spoken)).toBe(
-    "Ventilateur sur pied 16 pouces. Boutique A · Gounghin. Prix collectif provisoire, 13500 francs CFA. Maximum, 15000 francs CFA. Acompte · 3000 francs CFA. 17 paiements confirmés sur 30. Jusqu’au vendredi 4 décembre 2026 à 18 h",
+test("a card: one price and how low it goes, who has paid, its last day, and nothing of the money paid now (ADR-086)", () => {
+  const card = planLineOf(tele, TELE, tele.serverTime);
+  expect(card?.shop).toBe("Debby Shop · Gounghin");
+  expect([plain(card?.price.amount.text), card?.price.short]).toEqual(["14 000 F", "max. si le plan réussit"]);
+  expect(plain(card?.price.lower?.text)).toBe("12 500 F");
+  expect([plain(card?.progress.count), card?.progress.what, card?.progress.share]).toEqual([
+    "0 sur 10",
+    "acheteurs confirmés",
+    0,
+  ]);
+  expect(card?.held).toBeNull();
+  expect(plain(card?.when)).toBe("Fin le 1er janv.");
+  // By ear, everything in full, the day with its year and its hour (T4).
+  expect(plain(card?.spoken)).toBe(
+    "Smart TV 43 pouces. Debby Shop · Gounghin. Prix max. si le plan réussit, 14000 francs CFA. Peut baisser à 12500 francs CFA. 0 acheteur confirmé sur 10. Fin le vendredi 1er janvier 2027 à 20 h",
   );
-  expect(plain(line(labPlans.rice)?.upfront)).toBe("Paiement intégral · 14 000 F CFA");
+  expect(every(card)).not.toMatch(/acompte/iu);
   expect(plain(line(labPlans.full)?.held)).toBe("Complet pour le moment");
-  expect(plain(line(labPlans.full)?.spoken)).toContain("Complet pour le moment. Jusqu’au");
+  expect(plain(line(labPlans.full)?.spoken)).toContain("Complet pour le moment. Fin le");
   expect(plain(line(labPlans.suspended)?.held)).toBe("Ce plan ne prend plus de nouveaux acheteurs");
   expect(plain(line(labPlans.scheduled)?.when)).toBe("Ouvre le jeudi 3 décembre à 8 h");
 });
 
-test("the page: the ladder with the price now marked, what's missing, the dates (F03)", () => {
-  const view = planViewOf(labPlans.fan, NOW);
-  expect(plain(view.facts)).toBe("Neuf · garantie 6 mois");
-  expect(view.shop).toBe("Boutique A · Gounghin");
-  expect(plain(view.offer?.next?.text)).toBe("Encore 3 pour atteindre 12 000 F CFA");
-  expect(view.tiers.map((one) => [one.buyers, plain(one.amount), one.marks, one.current])).toEqual([
-    ["1 à 9 acheteurs", "15 000 F CFA", ["Maximum"], false],
-    ["10 à 19", "13 500 F CFA", ["Actuel"], true],
-    ["20 à 29", "12 000 F CFA", [], false],
-    ["30", "10 000 F CFA", ["Objectif"], false],
+test("a price that has gone down is said to be provisional, with its maximum (T28)", () => {
+  const card = planLineOf(teleLower, TELE, tele.serverTime);
+  expect([plain(card?.price.amount.text), card?.price.short, plain(card?.price.most?.text)]).toEqual([
+    "13 000 F",
+    "prix provisoire",
+    "14 000 F au maximum",
   ]);
-  expect(plain(view.tiers[1]?.spoken)).toBe("De 10 à 19 acheteurs, 13500 francs CFA. Actuel");
-  expect(plain(view.tiers[3]?.spoken)).toBe("30 acheteurs, 10000 francs CFA. Objectif");
-  expect(view.offer?.dates.map((one) => plain(one.text))).toEqual([
-    "Jusqu’au vendredi 4 décembre à 18 h",
-    "Retrait du 5 décembre au 11 décembre à 18 h",
-  ]);
-  // By ear, both days in full (T4).
-  expect(plain(view.offer?.dates.at(-1)?.spoken)).toBe(
-    "Retrait du samedi 5 décembre 2026 à 8 h au vendredi 11 décembre 2026 à 18 h",
+  expect(plain(card?.spoken)).toContain(
+    "Prix collectif provisoire, 13000 francs CFA. 14000 francs CFA au maximum. Peut baisser à 12500 francs CFA",
   );
-  expect(view.offer?.notes.map(plain)).toEqual([
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
-  ]);
-  expect(plain(planViewOf(labPlans.rice, NOW).offer?.notes.at(-1))).toBe(
-    "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
-  );
+  // The lowest price, when an older server doesn't say it, isn't made up.
+  expect(planLineOf({ ...tele, lowest: null }, TELE, tele.serverTime)?.price.lower).toBeNull();
 });
 
-test("the maximum stays on the ladder while the price is on its first step (T28)", () => {
-  expect(planViewOf(labPlans.below, NOW).tiers[0]?.marks).toEqual(["Maximum", "Actuel"]);
+test("the page before enough have paid: the highest price, what unlocks the plan, the steps from its minimum (T36)", () => {
+  const view = planViewOf(tele, TELE);
+  expect(plain(view.facts)).toBe("Neuf · garantie 6 mois");
+  expect(view.shop).toBe("Debby Shop · Gounghin");
+  expect([view.price?.label, plain(view.price?.amount.text), plain(view.price?.lower?.text), view.price?.most]).toEqual(
+    ["Prix max. si le plan réussit", "14 000 F", "12 500 F", null],
+  );
+  expect(
+    [view.offer?.next.text, view.offer?.reached].map((one) => (typeof one === "string" ? plain(one) : one)),
+  ).toEqual(["Encore 3 acheteurs pour débloquer le plan.", false]);
+  expect(view.tiers.map((one) => [one.buyers, plain(one.amount), one.current, one.best])).toEqual([
+    ["3 à 6 acheteurs", "14 000 F", false, false],
+    ["7 à 9 acheteurs", "13 000 F", false, false],
+    ["10 acheteurs", "12 500 F", false, true],
+  ]);
+  expect(plain(view.tiers[0]?.spoken)).toBe("De 3 à 6 acheteurs, 14000 francs CFA");
+  expect(plain(view.tiers[2]?.spoken)).toBe("10 acheteurs, 12500 francs CFA. Meilleur prix");
+  expect(plain(view.offer?.upfront?.text)).toBe("Acompte : 2 500 F");
+  expect([plain(view.offer?.ends.text), plain(view.offer?.pickup.text)]).toEqual([
+    "Fin le 1er janv. à 20 h",
+    "Retrait du 2 au 5 janv.",
+  ]);
+  // By ear, both days in full (T4).
+  expect(plain(view.offer?.pickup.spoken)).toBe(
+    "Retrait du samedi 2 janvier 2027 à 8 h au mardi 5 janvier 2027 à 18 h",
+  );
+  expect(view.offer?.back.map(plain)).toEqual(["Moins de 3 acheteurs à la fin : ton acompte te revient."]);
+  expect([view.join?.text, plain(view.join?.spoken)]).toEqual([
+    "Je participe",
+    "Je participe. Acompte : 2500 francs CFA",
+  ]);
+});
+
+test("the page once enough have paid: « Minimum atteint », the price now, and what the next buyers bring", () => {
+  const five = planViewOf(teleReached, TELE);
+  expect([five.offer?.reached, five.price?.label, plain(five.price?.amount.text), five.price?.most?.text]).toEqual([
+    true,
+    "Prix collectif provisoire",
+    "14 000 F",
+    // Never without its maximum (T28), and no figure twice.
+    "C’est le maximum",
+  ]);
+  expect(plain(five.offer?.next.text)).toBe("Encore 2 acheteurs pour atteindre 13 000 F.");
+  expect(five.tiers.map((one) => one.current)).toEqual([true, false, false]);
+  expect(plain(five.tiers[0]?.spoken)).toBe("De 3 à 6 acheteurs, 14000 francs CFA. Prix actuel");
+  const eight = planViewOf(teleLower, TELE);
+  expect([plain(eight.price?.amount.text), plain(eight.price?.most?.text)]).toEqual([
+    "13 000 F",
+    "14 000 F au maximum",
+  ]);
+  const all = planViewOf({ ...teleLower, confirmed: 10, price: 12_500, next: null }, TELE);
+  expect([all.price?.lower, all.offer?.next.text]).toEqual([null, "Le meilleur prix est atteint."]);
+  // One short of the minimum, the plan isn't unlocked and no price is called the price now.
+  const two = planViewOf({ ...tele, confirmed: 2 }, TELE);
+  expect([plain(two.offer?.next.text), two.offer?.reached, two.price?.label]).toEqual([
+    "Encore 1 acheteur pour débloquer le plan.",
+    false,
+    "Prix max. si le plan réussit",
+  ]);
+});
+
+test("steps a server still starts at one buyer start at the fewest the plan needs", () => {
+  const before = {
+    ...tele,
+    tiers: [
+      { from: 1, to: 2, price: 15_000, current: true },
+      { from: 3, to: 6, price: 14_000, current: false },
+      { from: 7, to: 10, price: 13_000, current: false },
+    ],
+  };
+  expect(planViewOf(before, TELE).tiers.map((one) => [one.buyers, one.current])).toEqual([
+    ["3 à 6 acheteurs", false],
+    ["7 à 10 acheteurs", false],
+  ]);
+  const across = planViewOf({ ...before, minimum: 5 }, TELE).tiers;
+  expect(across[0]?.buyers).toBe("5 à 6 acheteurs");
+});
+
+test("paid in full: what is paid now, and that the difference comes back", () => {
+  const { offer } = planViewOf(labPlans.rice, NOW);
+  expect(plain(offer?.upfront?.text)).toBe("À payer : 12 500 F");
+  expect(offer?.back.map(plain)).toEqual([
+    "Moins de 30 acheteurs à la fin : ton argent te revient.",
+    "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
+  ]);
+});
+
+test("the days to collect: the month once, both when they differ, one day alone", () => {
+  const days = (from: string, until: string, short?: boolean) => plain(pickupDays({ from, until }, short).text);
+  expect(days("2027-01-02T08:00:00Z", "2027-01-05T18:00:00Z")).toBe("Retrait du 2 au 5 janv.");
+  expect(days("2027-01-02T08:00:00Z", "2027-01-05T18:00:00Z", false)).toBe("Retrait du 2 au 5 janvier");
+  expect(days("2026-12-30T08:00:00Z", "2027-01-05T18:00:00Z")).toBe("Retrait du 30 déc. au 5 janv.");
+  expect(days("2027-03-02T08:00:00Z", "2027-03-02T18:00:00Z")).toBe("Retrait le 2 mars");
+});
+
+test("a plan they take part in says where they stand, never its price (B04)", () => {
+  const mine = (state: "confirmed" | "paying", checking: boolean) =>
+    myPlanOf({ plan: labPlans.joined, place: { state, checking } }, NOW, labPlans.now);
+  expect(mine("confirmed", false).stands).toBe("Tu participes");
+  expect(mine("paying", true).stands).toBe("Paiement en vérification");
+  expect(plain(mine("confirmed", false).progress.count)).toBe("18 sur 30");
+  expect(every(mine("confirmed", false))).not.toMatch(/\d F\b|francs/u);
+});
+
+test("a place that's gone has its own page: what became of it and of its money, in the partner's word (T34, T35)", () => {
+  const over = (plan: TheirPlan) => planViewOf(plan, TELE).over;
+  const said = (plan: TheirPlan) => {
+    const one = over(plan);
+    return [one?.title, one?.line, one?.refund?.label, plain(one?.refund?.amount.text), one?.refund?.state].map(
+      (text) => (text ? plain(text) : null),
+    );
+  };
+  expect(said(labPlans.left)).toEqual([
+    "Participation annulée",
+    "Ton remboursement va partir.",
+    "Montant à rembourser",
+    "2 500 F CFA",
+    "À venir",
+  ]);
+  expect(said(labPlans.leftInProgress).slice(1)).toEqual([
+    "Ton remboursement est en cours.",
+    "Montant à rembourser",
+    "2 500 F CFA",
+    "En cours",
+  ]);
+  // « Remboursé » once the partner has confirmed it, and never before (T34).
+  expect(said(labPlans.leftBack).slice(1)).toEqual([
+    "Ton argent est revenu sur ton moyen de paiement.",
+    "Montant remboursé",
+    "2 500 F CFA",
+    "Confirmé",
+  ]);
+  for (const plan of [labPlans.left, labPlans.leftInProgress]) {
+    expect(every(over(plan))).not.toMatch(/remboursé|confirmé/iu);
+    expect(over(plan)?.follow).toEqual({ paymentId: "pay_tele", label: "Suivre mon remboursement" });
+  }
+  expect(over(labPlans.leftBack)?.follow?.label).toBe("Voir mon paiement");
+  // Coming back is a choice of its own, in its own words.
+  expect(planViewOf(labPlans.left, TELE).join?.text).toBe("Participer de nouveau");
+  // The plan's own page says it for a payment that failed, a place that stands, or the plan's own end.
+  for (const plan of [
+    labPlans.notPaid,
+    labPlans.joined,
+    labPlans.paying,
+    labPlans.lost,
+    labPlans.stopped,
+    labPlans.fan,
+  ])
+    expect(planViewOf(plan, NOW).over).toBeNull();
+  // The phone's copy knows that they left, and nothing of the money.
+  const { place } = labPlans.left;
+  if (!place) throw new Error("the Lab's cancelled place");
+  const kept = over({ ...labPlans.left, place: { ...place, refund: null, paymentId: null } });
+  expect([kept?.title, kept?.line, kept?.refund, kept?.follow]).toEqual(["Participation annulée", null, null, null]);
 });
 
 test("the partner's fees are said apart, and only when there are any (T38)", () => {
-  expect(plain(planViewOf(labPlans.fees, NOW).offer?.upfront?.text)).toBe("Acompte · 3 000 F CFA + 100 F CFA de frais");
+  expect(plain(planViewOf(labPlans.fees, NOW).offer?.upfront?.text)).toBe("Acompte : 3 000 F + 100 F de frais");
   const says = (planTermsOf(labPlans.fees, NOW) ?? []).map((one) => plain(one.text));
   expect(says[2]).toBe("Tu paies 3 000 F CFA + 100 F CFA de frais maintenant. Au retrait, tu paies le reste.");
   // The product's money comes back; nothing is promised of the fees (spec §13).
@@ -166,9 +313,6 @@ test("the partner's fees are said apart, and only when there are any (T38)", () 
     expect(one).toContain("Ce que tu as payé pour le produit te revient en entier.");
     expect(one).not.toContain("Ce que tu as payé te revient");
   }
-  expect(plain(planViewOf(labPlans.fees, NOW).offer?.notes[0])).toBe(
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
-  );
   expect(every([planViewOf(labPlans.fan, NOW), planTermsOf(labPlans.fan, NOW)])).not.toContain("frais");
 });
 
@@ -191,8 +335,8 @@ test("the hour the price is set: about when before, the real one after (FQ137)",
   const view = planViewOf(labPlans.successful, Date.parse(labPlans.decided));
   expect(plain(view.fixed?.text)).toBe("Prix fixé le 4 décembre à 18:06.");
   expect(plain(view.fixed?.spoken)).toBe("Prix fixé le vendredi 4 décembre 2026 à 18:06.");
-  expect(view.price?.now).toBe(false);
-  expect(plain(view.count?.text)).toBe("30/30 paiements confirmés");
+  expect(view.final).toBe(true);
+  expect(plain(view.progress?.count)).toBe("30 sur 30");
   for (const [plan, now] of [STATES.running, STATES.verifying, STATES.unsuccessful, STATES.cancelled] as const)
     expect(planViewOf(plan, now).fixed).toBeNull();
 });
@@ -208,9 +352,9 @@ test("a minimum of one buyer, and a first step of one, are said in French", () =
     ],
   };
   const view = planViewOf(one, NOW);
-  expect(view.tiers.map((tier) => tier.buyers)).toEqual(["1 acheteur", "2 à 30"]);
-  expect(plain(view.tiers[0]?.spoken)).toBe("1 acheteur, 15000 francs CFA. Maximum");
-  expect(view.offer?.notes).toEqual([]);
+  expect(view.tiers.map((tier) => tier.buyers)).toEqual(["1 acheteur", "2 à 30 acheteurs"]);
+  expect(plain(view.tiers[0]?.spoken)).toBe("1 acheteur, 15000 francs CFA");
+  expect(view.offer?.back).toEqual([]);
   expect(plain(planTermsOf(one, NOW)?.at(-1)?.text)).toBe(
     "Il s’arrête si la boutique l’annule. Ce que tu as payé te revient en entier.",
   );
@@ -234,11 +378,11 @@ test("what no longer can happen is no longer said: a lower price, a place given 
 });
 
 test("one more buyer, and one confirmed payment, are said in the singular", () => {
-  const one = { ...labPlans.fan, confirmed: 1, next: { missing: 1, price: 12_000 } };
+  const one = { ...labPlans.fan, minimum: 1, confirmed: 1, next: { missing: 1, price: 12_000 } };
   const view = planViewOf(one, NOW);
-  expect(plain(view.count?.text)).toBe("1/30 paiement confirmé");
-  expect(plain(view.offer?.next?.spoken)).toBe("Encore 1 acheteur pour atteindre 12000 francs CFA");
-  expect(plain(planViewOf({ ...one, confirmed: 0 }, NOW).count?.spoken)).toBe("0 paiement confirmé sur 30");
+  expect(plain(view.progress?.spoken)).toBe("1 acheteur confirmé sur 30");
+  expect(plain(view.offer?.next.spoken)).toBe("Encore 1 acheteur pour atteindre 12000 francs CFA.");
+  expect(plain(planViewOf({ ...one, confirmed: 0 }, NOW).progress?.spoken)).toBe("0 acheteur confirmé sur 30");
 });
 
 test("« Prix final » is said of a plan that succeeded, and in no other state (T36, T37)", () => {
@@ -253,10 +397,10 @@ test("« Prix final » is said of a plan that succeeded, and in no other state (
 });
 
 test("wherever the price is provisional, the maximum is with it (T28)", () => {
-  for (const [plan, now] of Object.values(STATES)) {
+  for (const [plan, now] of [...Object.values(STATES), [teleReached, TELE], [teleLower, TELE]] as const) {
     const view: PlanView = planViewOf(plan, now);
-    if (/provisoire/iu.test(view.price?.label ?? "")) expect(view.tiers[0]?.marks[0]).toBe("Maximum");
-    else expect(view.tiers).toEqual([]);
+    if (/provisoire/iu.test(view.price?.label ?? "")) expect(view.price?.most?.text).toMatch(/maximum/u);
+    if (view.price === null || view.final) expect(view.tiers).toEqual([]);
   }
 });
 
@@ -269,11 +413,11 @@ test("the price set on another day than the plan's last says which one (T4)", ()
 });
 
 test("with fees, too few buyers bring back what was paid for the product, and no more (spec §13)", () => {
-  expect(plain(planViewOf(labPlans.fees, NOW).offer?.notes[0])).toBe(
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent du produit revient à chacun.",
+  expect(plain(planViewOf(labPlans.fees, NOW).offer?.back[0])).toBe(
+    "Moins de 10 acheteurs à la fin : ce que tu as payé pour le produit te revient.",
   );
-  expect(plain(planViewOf(labPlans.fan, NOW).offer?.notes[0])).toBe(
-    "Moins de 10 acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
+  expect(plain(planViewOf(labPlans.fan, NOW).offer?.back[0])).toBe(
+    "Moins de 10 acheteurs à la fin : ton acompte te revient.",
   );
 });
 
@@ -298,13 +442,16 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
   const says = (plan: TheirPlan, now = NOW) =>
     (planTermsOf(plan, now) ?? []).map((one) => [one.title, plain(one.text)]);
   expect(says(labPlans.fan)).toEqual([
-    ["Le maximum", "Tu ne paieras jamais plus de 15 000 F CFA pour ce produit."],
+    ["Le maximum", "Tu ne paieras jamais plus de 13 500 F CFA pour ce produit."],
     [
       "Le prix provisoire",
-      "13 500 F CFA, avec 17 paiements confirmés sur 30. Il baisse quand d’autres paient. Il peut remonter si quelqu’un annule.",
+      "13 500 F CFA, avec 17 acheteurs confirmés sur 30. Il baisse quand d’autres paient. Il peut remonter si quelqu’un annule.",
     ],
     ["Acompte", "Tu paies 3 000 F CFA maintenant. Au retrait, tu paies le reste."],
-    ["Au retrait", "Il te reste 10 500 F CFA à payer au prix provisoire, 12 000 F CFA au maximum."],
+    [
+      "Au retrait",
+      "Il te reste 10 500 F CFA à payer au maximum. Du samedi 5 décembre à 8 h au vendredi 11 décembre à 18 h.",
+    ],
     [
       "La fin du plan",
       "Le vendredi 4 décembre à 18 h. Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés. Il est le même pour tous.",
@@ -318,9 +465,10 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
   const rice = says(labPlans.rice);
   expect(rice[2]).toEqual([
     "Paiement intégral",
-    "Tu paies le maximum maintenant, 14 000 F CFA. Si le prix est plus bas à la fin, la différence te revient.",
+    "Tu paies le maximum maintenant, 12 500 F CFA. Si le prix est plus bas à la fin, la différence te revient.",
   ]);
-  expect(rice[3]).toEqual(["Au retrait", "Rien à payer."]);
+  expect(rice[3]).toEqual(["Au retrait", "Rien à payer. Du lundi 7 décembre à 8 h au samedi 12 décembre à 18 h."]);
+  expect(says(teleLower, TELE)[3]?.[1]).toContain("10 500 F CFA à payer au prix provisoire, 11 500 F CFA au maximum.");
   const late = { ...labPlans.fan, cancelBefore: "2026-12-02T08:00:00.000Z" };
   expect(says(late)[5]).toEqual(["Annuler", "On ne peut plus annuler depuis le mercredi 2 décembre à 8 h."]);
 });

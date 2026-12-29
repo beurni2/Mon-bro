@@ -132,17 +132,35 @@ describe("leaving a plan (F06)", () => {
     expect(screen.queryByTestId("plan-leave")).toBeNull();
     await press("plan-leave-confirm");
     expect(leaves(fan)).toHaveLength(1);
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
-    expect(plain(screen.getByText(/^Remboursement à venir/u).props.children)).toBe(
-      "Remboursement à venir · 3 000 F CFA",
-    );
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
+    const row = (testID: string) => plain(screen.getByTestId(testID).props.accessibilityLabel);
+    expect(row("plan-refund")).toBe("Montant à rembourser, 3000 francs CFA");
+    expect(row("plan-refund-state")).toBe("Remboursement, À venir");
     // Said by ear too, once: the press was at the foot of the page, and it's written near its top.
-    const left = said.mock.calls.map(([text]) => plain(text)).filter((text) => text.includes("est annulée"));
-    expect(left).toEqual(["Ta participation est annulée. Remboursement à venir · 3000 francs CFA"]);
+    const left = said.mock.calls.map(([text]) => plain(text)).filter((text) => text.includes("annulée"));
+    expect(left).toEqual(["Participation annulée. Ton remboursement va partir. Montant à rembourser, 3000 francs CFA"]);
     expect(screen.queryByTestId("plan-leave")).toBeNull();
-    // What was paid isn't shown as still in it, and he may join again.
-    expect(screen.queryByTestId("plan-sums")).toBeNull();
-    expect(screen.getByTestId("plan-join")).toBeEnabled();
+    // What was paid isn't shown as still in it. Nothing invites him back on this page: its one button follows the money.
+    expect([screen.queryByTestId("plan-sums"), screen.queryByTestId("plan-join")]).toEqual([null, null]);
+    expect(screen.getByTestId("plan-payment")).toHaveTextContent(words(tb("plan.participation.refund")));
+    expect(screen.getAllByRole("header", { name: tb("plan.mine") })).toHaveLength(1);
+  });
+
+  test("coming back is a choice of its own: from the page of a place that's gone to the plan, then its review", async () => {
+    const fan = joined();
+    await open(page(fan));
+    await press("plan-leave");
+    await press("plan-leave-confirm");
+    await press("plan-open");
+    expect(screen).toHavePathname(page(fan));
+    expect(screen.getByRole("header", { name: tb("plan.title") })).toBeTruthy();
+    // The plan as anyone finds it: nothing says that a place of theirs still stands, or was cancelled.
+    expect([screen.queryByTestId("plan-place"), screen.queryByTestId("plan-sums")]).toEqual([null, null]);
+    expect(plain(screen.getByTestId("plan-join").props.accessibilityLabel)).toBe(
+      "Participer de nouveau. Acompte : 3000 francs CFA",
+    );
+    await press("plan-join");
+    expect(screen).toHavePathname(`${page(fan)}/payer`);
   });
 
   test("its answer is said at once, before the plan is read again", async () => {
@@ -152,7 +170,7 @@ describe("leaving a plan (F06)", () => {
     const slow = held();
     reply(`GET /v1/me/campaigns/${fan.id}`, slow.reply);
     await press("plan-leave-confirm");
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
     await slow.release();
     await settle();
   });
@@ -210,7 +228,7 @@ describe("leaving a plan (F06)", () => {
     expect(screen.getByText(tb("plan.leave.bodyUnpaid"))).toBeTruthy();
     expect(screen.queryByText(/Tes /u)).toBeNull();
     await press("plan-leave-confirm");
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
     expect(screen.getByText(tb("plan.leave.unpaid"))).toBeTruthy();
     // The partner may still take it: not to be paid again meanwhile (T35), here nor on the payment's page.
     expect(screen.queryByTestId("plan-join")).toBeNull();
@@ -298,7 +316,7 @@ describe("leaving a plan (F06)", () => {
     await press("plan-leave-confirm");
     expect(screen.getByTestId("plan-leave-notice")).toHaveTextContent(tb("plan.leave.unknown"));
     await pass(80_000);
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
     expect(screen.queryByTestId("plan-leave-notice")).toBeNull();
   });
 
@@ -370,7 +388,7 @@ describe("leaving a plan (F06)", () => {
       return lost();
     });
     await press("plan-leave-confirm");
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
     expect(screen.queryByTestId("plan-leave-notice")).toBeNull();
   });
 
@@ -383,7 +401,7 @@ describe("leaving a plan (F06)", () => {
       return lost();
     });
     await press("plan-leave-confirm");
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("payments.reasons.buyer_cancelled")));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.title")));
     // They paid again, on this page's own way.
     const [paid] = world.payments;
     if (!paid) throw new Error("no payment");
@@ -425,7 +443,7 @@ describe("leaving a plan (F06)", () => {
       refund: { state: "due", amount: 3_000 },
     };
     await readAgain();
-    expect(screen.getByTestId("plan-place")).toHaveTextContent(words("Remboursement à venir"));
+    expect(screen.getByTestId("plan-place")).toHaveTextContent(words(tb("plan.over.refund.due.line")));
     expect(screen.queryByText(tb("plan.leave.unpaid"))).toBeNull();
   });
 
@@ -466,9 +484,7 @@ describe("leaving a plan (F06)", () => {
     fan.full = false;
     await readAgain();
     expect(said.mock.calls.map(([text]) => plain(text)).filter((text) => text.includes("nouveaux"))).toEqual([]);
-    expect(said.mock.calls.map(([text]) => plain(text)).join(" ")).toContain(
-      plain(tb("payments.reasons.buyer_cancelled")),
-    );
+    expect(said.mock.calls.map(([text]) => plain(text)).join(" ")).toContain(plain(tb("plan.over.title")));
   });
 
   test("they paid fees: the question says that these don't come back (spec §13)", async () => {
@@ -613,7 +629,7 @@ describe("the plans they take part in (B04, B15)", () => {
     ];
     await open("/accueil");
     expect(plain(screen.getByTestId(`my-plan-${fan.id}`).props.accessibilityLabel)).toMatch(
-      /^Ventilateur sur pied 16 pouces.*Tu participes\. 18 paiements confirmés sur 30\. Jusqu’au/u,
+      /^Ventilateur sur pied 16 pouces.*Tu participes\. 18 acheteurs confirmés sur 30\. Fin le/u,
     );
     expect(screen.queryByTestId(`my-plan-${last.id}`)).toBeNull();
     await press("home-plans-all");
@@ -839,7 +855,7 @@ describe("the plans they take part in (B04, B15)", () => {
     };
     await pass(31_000);
     await settle(3_000);
-    expect(screen.getByText(/^Remboursement à venir/u)).toBeTruthy();
+    expect(screen.getByText(tb("plan.over.refund.due.line"))).toBeTruthy();
     expect(phoneCopy("tag-ben")).not.toContain('"amount":3000,"state":"due"');
     expect(phoneCopy("tag-ben")).not.toContain('"state":"due"');
   });

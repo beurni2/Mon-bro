@@ -53,7 +53,7 @@ export type ReservationView = {
   status: ReservationStatus | null;
   product: ProductView;
   pay: Said | null;
-  /** With one a plan made (Stage 6): « Prix final », and « Acompte déjà payé » when that isn't all of it (T39). The
+  /** With one a plan made (Stage 6): « Prix final », and « Acompte payé » when that isn't all of it (T39). The
    * phone's copy holds none (T14). */
   parts: readonly { label: string; amount: Said; testID: string }[];
   pickup: { title: string; address: string; landmark: string | null; hours: readonly string[] } | null;

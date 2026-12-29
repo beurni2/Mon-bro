@@ -19,7 +19,7 @@ import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 import { Simulated } from "./Payments.tsx";
-import { PlanLine } from "./PlanLine.tsx";
+import { PlanTile } from "./PlanTile.tsx";
 
 export type ShopReviewsProps =
   | { kind: "loading" }
@@ -193,13 +193,13 @@ function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] 
   if (view.plans.length === 0) return null;
   const shown = plans.all ? view.plans : view.plans.slice(0, FIRST_PLANS);
   return (
-    <View ref={anchor} testID="shop-plans">
+    <View ref={anchor} style={styles.plans} testID="shop-plans">
       <Txt variant="section" accessibilityRole="header">
         {tb("plans.offers")}
       </Txt>
       {view.simulated ? <Simulated /> : null}
       {shown.map((one) => (
-        <PlanLine key={one.id} plan={one} bare onOpen={plans.onOpen} />
+        <PlanTile key={one.id} plan={one} onOpen={plans.onOpen} />
       ))}
       {shown.length < view.plans.length ? (
         <Link
@@ -344,6 +344,7 @@ export function ShopPage(props: ShopPageProps) {
 }
 
 const styles = StyleSheet.create({
+  plans: { gap: 12 },
   head: { gap: 4 },
   section: { gap: 8 },
   words: { flex: 1 },

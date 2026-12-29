@@ -8,7 +8,7 @@
 // - no name, no member, no term the shop keeps is read, shown, spoken or kept (T9);
 // - nothing of Le Prix du Jour or of a request is asked for here (T66).
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { CACHE_KEY } from "../src/api/cache.ts";
@@ -81,7 +81,11 @@ async function press(testID: string) {
 }
 const plain = (text: unknown) => String(text).replace(/\s+/gu, " ").trim();
 const lines = () => screen.queryAllByTestId(/^plan-pl_/u).map((one) => String(one.props.testID).slice(5));
-const price = () => plain(screen.getByTestId("plan-price").props.accessibilityLabel);
+/** The page's price, how low it can go and all, as a screen reader hears it: the first words of its ground. */
+const price = () =>
+  plain(within(screen.getByTestId("plan-price")).getAllByLabelText(/^Prix/u)[0]?.props.accessibilityLabel);
+/** The fan's, while enough have paid and its price is the maximum. */
+const FAN_NOW = "Prix collectif provisoire, 13500 francs CFA. C’est le maximum. Peut baisser à 10000 francs CFA";
 const status = () => screen.getByTestId("plan-status");
 const noAnswer = () => Promise.reject<Response>(new TypeError("Network request failed"));
 const RICE = { ...TCL, id: "var_riz_25", title: "Riz parfumé · sac de 25 kg", attributes: [] };
@@ -99,10 +103,13 @@ test("the list: the plans of Mes zones, the soonest to close first, each opening
   expect(screen.getByText(tb("payments.simulated"))).toBeTruthy();
   await press(`plan-${fan.id}`);
   expect(screen).toHavePathname(page(fan));
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   expect(screen.getByText(tb("payments.simulated"))).toBeTruthy();
-  expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe("17 paiements confirmés sur 30");
-  expect(screen.getAllByTestId(/^plan-tier-/u)).toHaveLength(4);
+  expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
+    "17 acheteurs confirmés sur 30. Encore 3 acheteurs pour atteindre 12000 francs CFA.",
+  );
+  expect(screen.getByTestId("plan-reached")).toHaveTextContent(new RegExp(tb("plan.reached"), "u"));
+  expect(screen.getAllByTestId(/^plan-tier-/u)).toHaveLength(3);
   expect(screen.queryByTestId("plan-status")).toBeNull();
   expect(screen.queryByTestId("plan-outside")).toBeNull();
   await act(() => {
@@ -117,7 +124,7 @@ test("a guest reads both in the zones kept on the phone, and no account is asked
   await openAsGuest(LIST);
   expect(lines()).toEqual([fan.id]);
   await press(`plan-${fan.id}`);
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   expect(world.calls.every((call) => !("authorization" in call.headers))).toBe(true);
   expect(sent("GET", mine(fan))).toEqual([]);
 });
@@ -164,7 +171,7 @@ test("a guest's plan outside the zones kept on the phone says so too, and one in
     void testRouter.navigate(page(near));
   });
   await settle();
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   expect(screen.queryByTestId("plan-outside")).toBeNull();
 });
 
@@ -189,9 +196,11 @@ test("others pay meanwhile: the page is read again every half minute, until the 
   fan.confirmed = 20;
   await pass(31_000);
   expect(sent("GET", mine(fan)).length).toBe(first + 1);
-  expect(price()).toBe("Prix collectif provisoire, 12000 francs CFA");
-  expect(plain(screen.getByTestId("plan-next").props.accessibilityLabel)).toBe(
-    "Encore 10 acheteurs pour atteindre 10000 francs CFA",
+  expect(price()).toBe(
+    "Prix collectif provisoire, 12000 francs CFA. 13500 francs CFA au maximum. Peut baisser à 10000 francs CFA",
+  );
+  expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
+    "20 acheteurs confirmés sur 30. Encore 10 acheteurs pour atteindre 10000 francs CFA.",
   );
   Object.assign(fan, { ended: "successful", closesAt: world.priceTime });
   await pass(31_000);
@@ -223,7 +232,7 @@ test("the server's word on it follows: the last payments being checked, then the
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
   await pass(61_000);
   expect(status()).toHaveTextContent(new RegExp(tb("plan.verifying.title"), "u"));
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   fan.ended = "unsuccessful";
   fan.confirmed = 7;
   await pass(31_000);
@@ -313,7 +322,7 @@ test("others pay meanwhile: the list in front is read again every half minute (T
   await pass(31_000);
   expect(sent("GET", "/v1/campaigns")).toHaveLength(before + 1);
   expect(plain(screen.getByTestId(`plan-${fan.id}`).props.accessibilityLabel)).toContain(
-    "Prix collectif provisoire, 12000 francs CFA",
+    "Prix collectif provisoire, 12000 francs CFA. 13500 francs CFA au maximum",
   );
 });
 
@@ -344,7 +353,7 @@ test("an old copy says when it was read while the server is slow to answer (T52)
   world.priceTime = "2026-12-09T09:00:00.000Z";
   await renderRouter(app, { initialUrl: page(fan) });
   await settle();
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   expect(plain(screen.getByTestId("day-read-at").props.children)).toBe("Dernière actualisation · 9 décembre à 8 h");
   await slow.release();
   await settle();
@@ -388,7 +397,7 @@ test("offline, the phone's copy says when it was read; past the plan's end it gi
   await again(1_800_000);
   await pass(30_000);
   expect(screen.getByTestId("day-stale")).toBeTruthy();
-  expect(price()).toBe("Prix collectif provisoire, 13500 francs CFA");
+  expect(price()).toBe(FAN_NOW);
   await press("plan-terms");
   expect(screen.getAllByTestId(/^plan-term-/u)).toHaveLength(7);
   expect(screen.getByTestId("day-stale")).toBeTruthy();

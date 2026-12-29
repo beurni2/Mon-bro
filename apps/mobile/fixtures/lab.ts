@@ -3210,7 +3210,8 @@ export const labShopCases = {
 };
 
 /** Plans d'offre as handoff 8 draws them (B15, B16): the fan at 17 of 30, the rice paid in full, the solar
- * kit, on Wednesday 2 December at 9 h. The fan's other states are the same plan at another moment. */
+ * kit, on Wednesday 2 December at 9 h. The fan's other states are the same plan at another moment. Their steps start at
+ * the fewest buyers each needs, and their highest price is the one there (the founder, 29 December 2026). */
 const planEntry = (id: string, title: string) => ({
   kind: "variant" as const,
   id,
@@ -3218,7 +3219,7 @@ const planEntry = (id: string, title: string) => ({
   attributes: [],
   required: [],
 });
-/** Its steps, each from so many buyers; the one of the price now is marked. */
+/** Its steps, each from so many buyers; the one of the price now is marked, the first until enough have paid. */
 const planTiers = (places: number, now: number | null, ...steps: [from: number, price: number][]) =>
   steps.map(([from, price], index) => ({
     from,
@@ -3226,7 +3227,18 @@ const planTiers = (places: number, now: number | null, ...steps: [from: number, 
     price,
     current: price === now,
   }));
-const fanTiers = (now: number | null) => planTiers(30, now, [1, 15_000], [10, 13_500], [20, 12_000], [30, 10_000]);
+const fanTiers = (now: number | null) => planTiers(30, now, [10, 13_500], [20, 12_000], [30, 10_000]);
+const teleTiers = (now: number) => planTiers(10, now, [3, 14_000], [7, 13_000], [10, 12_500]);
+const teleAt = (confirmed: 5 | 8) =>
+  confirmed === 5
+    ? { confirmed, next: { missing: 2, price: 13_000 } }
+    : {
+        confirmed,
+        price: 13_000,
+        tiers: teleTiers(13_000),
+        next: { missing: 2, price: 12_500 },
+        balance: { now: 10_500, most: 11_500 },
+      };
 const labFan: TheirPlan = {
   id: "pl_ventilateur",
   simulated: true,
@@ -3238,10 +3250,11 @@ const labFan: TheirPlan = {
   warrantyMonths: 6,
   shop: { publicId: "bq_boutique_a", name: "Boutique A", zone: "Gounghin", zoneId: "zon_gounghin" },
   price: 13_500,
-  maximum: 15_000,
+  maximum: 13_500,
+  lowest: 10_000,
   finalPrice: null,
   upfront: { kind: "deposit", amount: 3_000, fees: 0, total: 3_000 },
-  balance: { now: 10_500, most: 12_000 },
+  balance: { now: 10_500, most: 10_500 },
   confirmed: 17,
   places: 30,
   minimum: 10,
@@ -3281,13 +3294,14 @@ const labRice = labPlan({
   warrantyMonths: 0,
   shop: { publicId: "bq_wend", name: "Alimentation Wend", zone: "Pissy", zoneId: "zon_pissy" },
   price: 12_500,
-  maximum: 14_000,
-  upfront: { kind: "full", amount: 14_000, fees: 0, total: 14_000 },
+  maximum: 12_500,
+  lowest: 12_000,
+  upfront: { kind: "full", amount: 12_500, fees: 0, total: 12_500 },
   balance: { now: 0, most: 0 },
   confirmed: 62,
   places: 75,
   minimum: 30,
-  tiers: planTiers(75, 12_500, [1, 14_000], [30, 12_500], [75, 12_000]),
+  tiers: planTiers(75, 12_500, [30, 12_500], [75, 12_000]),
   next: { missing: 13, price: 12_000 },
   closesAt: "2026-12-05T18:00:00Z",
   resultAt: "2026-12-05T18:10:00Z",
@@ -3300,20 +3314,58 @@ const labSolar = labPlan({
   warrantyMonths: 12,
   shop: { publicId: "bq_issa", name: "Comptoir Issa", zone: "Patte d’Oie", zoneId: "zon_patte_doie" },
   price: 75_000,
-  maximum: 85_000,
+  maximum: 75_000,
+  lowest: 70_000,
   upfront: { kind: "deposit", amount: 15_000, fees: 0, total: 15_000 },
-  balance: { now: 60_000, most: 70_000 },
+  balance: { now: 60_000, most: 60_000 },
   confirmed: 18,
   places: 25,
   minimum: 15,
-  tiers: planTiers(25, 75_000, [1, 85_000], [15, 75_000], [25, 70_000]),
+  tiers: planTiers(25, 75_000, [15, 75_000], [25, 70_000]),
   next: { missing: 7, price: 70_000 },
   closesAt: "2026-12-08T18:00:00Z",
   resultAt: "2026-12-08T18:10:00Z",
   cancelBefore: "2026-12-07T18:00:00Z",
   pickup: { from: "2026-12-09T08:00:00Z", until: "2026-12-15T18:00:00Z" },
 });
-/** The fan's quote as handoff 8's F05 draws it (B17), the rice's, and the fan's at a price others made lower. */
+/** The founder's own example (29 December 2026): a television, three buyers at least, on Tuesday 29 December. */
+const labTele = labPlan({
+  id: "pl_tele",
+  entry: planEntry("var_tele", "Smart TV 43 pouces"),
+  shop: { publicId: "bq_debby", name: "Debby Shop", zone: "Gounghin", zoneId: "zon_gounghin" },
+  price: 14_000,
+  maximum: 14_000,
+  lowest: 12_500,
+  upfront: { kind: "deposit", amount: 2_500, fees: 0, total: 2_500 },
+  balance: { now: 11_500, most: 11_500 },
+  confirmed: 0,
+  places: 10,
+  minimum: 3,
+  tiers: teleTiers(14_000),
+  next: { missing: 7, price: 13_000 },
+  opensAt: "2026-12-29T08:00:00Z",
+  closesAt: "2027-01-01T20:00:00Z",
+  cancelBefore: "2027-01-01T20:00:00Z",
+  resultAt: "2027-01-01T20:10:00Z",
+  pickup: { from: "2027-01-02T08:00:00Z", until: "2027-01-05T18:00:00Z" },
+  serverTime: "2026-12-29T09:00:00Z",
+});
+const teleLeft = (state: "due" | "in_progress" | "confirmed"): TheirPlan => ({
+  ...labTele,
+  place: {
+    ...labPlace,
+    id: "par_tele",
+    paymentId: "pay_tele",
+    state: "ended",
+    ended: "buyer_cancelled",
+    checking: false,
+    settled: "confirmed",
+    paid: 2_500,
+    canLeave: false,
+    refund: { state, amount: 2_500 },
+  },
+});
+/** The fan's quote as handoff 8's F05 draws it (B17), the rice's, and the fan's with the partner's fees, before and after they moved. */
 const labQuote: PlaceQuote = {
   id: "cqt_ventilateur",
   terms: "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
@@ -3323,8 +3375,8 @@ const labQuote: PlaceQuote = {
   due: 3_000,
   fees: 0,
   total: 3_000,
-  maximum: 15_000,
-  balance: { now: 10_500, most: 12_000 },
+  maximum: 13_500,
+  balance: { now: 10_500, most: 10_500 },
   networks: [
     { id: "net_a", name: "Réseau A" },
     { id: "net_b", name: "Réseau B" },
@@ -3344,9 +3396,9 @@ export const labQuotes = {
     id: "cqt_riz",
     shop: { name: "Alimentation Wend", zone: "Pissy" },
     kind: "full" as const,
-    due: 14_000,
-    total: 14_000,
-    maximum: 14_000,
+    due: 12_500,
+    total: 12_500,
+    maximum: 12_500,
     balance: { now: 0, most: 0 },
     networks: labQuote.networks.slice(0, 1),
     pickup: labRice.pickup,
@@ -3354,7 +3406,19 @@ export const labQuotes = {
     cancelBefore: labRice.cancelBefore,
   },
   fees: { ...labQuote, id: "cqt_frais", fees: 100, total: 3_100 },
-  lower: { ...labQuote, id: "cqt_ventilateur_2", balance: { now: 9_000, most: 12_000 } },
+  feesMoved: { ...labQuote, id: "cqt_frais_2", fees: 150, total: 3_150 },
+  tele: {
+    ...labQuote,
+    id: "cqt_tele",
+    shop: { name: "Debby Shop", zone: "Gounghin" },
+    due: 2_500,
+    total: 2_500,
+    maximum: 14_000,
+    balance: { now: 11_500, most: 11_500 },
+    pickup: labTele.pickup,
+    cancelBefore: labTele.cancelBefore,
+    serverTime: labTele.serverTime,
+  },
 };
 /** Four minutes after the fan's end; its result comes two minutes later. */
 const planOver = "2026-12-04T18:04:00Z";
@@ -3372,29 +3436,24 @@ export const labPlans = {
   items: [labFan, labRice, labSolar],
   fan: labFan,
   rice: labRice,
-  below: labPlan({
-    price: 15_000,
-    tiers: fanTiers(15_000),
-    confirmed: 4,
-    next: { missing: 6, price: 13_500 },
-    balance: { now: 12_000, most: 12_000 },
-  }),
+  /** The founder's own example (29 December 2026): nobody yet, then enough for it to succeed. */
+  tele: labTele,
+  teleReached: { ...labTele, ...teleAt(5) },
+  teleLower: { ...labTele, ...teleAt(8) },
+  below: labPlan({ confirmed: 4, next: { missing: 16, price: 12_000 } }),
   full: labPlan({
     full: true,
     price: 12_000,
     tiers: fanTiers(12_000),
     confirmed: 28,
     next: { missing: 2, price: 10_000 },
-    balance: { now: 9_000, most: 12_000 },
+    balance: { now: 9_000, most: 10_500 },
   }),
   suspended: labPlan({ suspended: true }),
   scheduled: labPlan({
     state: "scheduled",
-    price: 15_000,
-    tiers: fanTiers(15_000),
     confirmed: 0,
-    next: { missing: 10, price: 13_500 },
-    balance: { now: 12_000, most: 12_000 },
+    next: { missing: 20, price: 12_000 },
     opensAt: "2026-12-03T08:00:00Z",
   }),
   /** With the partner's fees, which nobody pays in the pilot (T38). */
@@ -3414,8 +3473,8 @@ export const labPlans = {
       state: "confirmed" as const,
       checking: false,
       settled: "confirmed" as const,
-      paid: 14_000,
-      back: 14_000,
+      paid: 12_500,
+      back: 12_500,
     },
   },
   notPaid: labPlan({
@@ -3428,19 +3487,10 @@ export const labPlans = {
       canLeave: false,
     },
   }),
-  /** « Annuler ma participation » (B20): she left, and her 3 000 are to come back. */
-  left: labPlan({
-    place: {
-      ...labPlace,
-      state: "ended",
-      ended: "buyer_cancelled",
-      checking: false,
-      settled: "confirmed",
-      paid: 3_000,
-      canLeave: false,
-      refund: { state: "due", amount: 3_000 },
-    },
-  }),
+  /** « Annuler ma participation » (B20): she left, and her 2 500 are to come back, on their way, then back. */
+  left: teleLeft("due"),
+  leftInProgress: teleLeft("in_progress"),
+  leftBack: teleLeft("confirmed"),
   successful: labPlan({
     ...planDecided,
     state: "successful",
@@ -3450,7 +3500,7 @@ export const labPlans = {
   }),
   unsuccessful: labPlan({ ...planDecided, state: "unsuccessful", confirmed: 7, tiers: fanTiers(null) }),
   /** What it came to for a buyer who was in it (B21), as handoff 8's F08 to F10 draw it: the fan at 10 000, the rice paid
-   * in full and 2 000 of it on its way back, the mixer short of three buyers. */
+   * in full and 500 of it on its way back, the mixer short of three buyers. */
   won: labPlan({
     ...planDecided,
     state: "successful",
@@ -3467,14 +3517,14 @@ export const labPlans = {
     state: "successful" as const,
     confirmed: 75,
     finalPrice: 12_000,
-    tiers: planTiers(75, 12_000, [1, 14_000], [30, 12_500], [75, 12_000]),
+    tiers: planTiers(75, 12_000, [30, 12_500], [75, 12_000]),
     place: {
       ...labOver,
       state: "counted" as const,
-      paid: 14_000,
+      paid: 12_500,
       balance: 0,
       pickupId: "res_riz",
-      refund: { state: "in_progress" as const, amount: 2_000 },
+      refund: { state: "in_progress" as const, amount: 500 },
     },
   },
   lost: labPlan({

@@ -54,7 +54,10 @@ export function EntryPhoto({ entry, size }: { entry: BuyerEntry; size: PhotoSize
     <CatalogPhoto
       photo={
         entry.image && kind
-          ? { uri: size === "wide" ? entry.image.wide : entry.image.thumb, spoken: photoSpoken(entry.image.alt, kind) }
+          ? {
+              uri: size === "wide" || size === "card" ? entry.image.wide : entry.image.thumb,
+              spoken: photoSpoken(entry.image.alt, kind),
+            }
           : null
       }
       words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
