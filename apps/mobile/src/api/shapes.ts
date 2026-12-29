@@ -11,6 +11,7 @@ import type {
   BranchCase,
   BranchCasePage,
   BranchFinances,
+  BranchListedProductPage,
   BranchOffer,
   BranchOfferPage,
   BranchPayoutPage,
@@ -20,8 +21,9 @@ import type {
   BranchPriceResults,
   BranchProduct,
   BranchProductBatch,
-  BranchProductPage,
-  BranchProductRegistration,
+  BranchProductSave,
+  BranchProductSaved,
+  BranchProductSheet,
   BranchDashboard,
   BranchPurchase,
   BranchPurchasePage,
@@ -37,7 +39,6 @@ import type {
   CampaignQuote,
   CampaignReadiness,
   CampaignTerms,
-  CatalogBrandPage,
   CatalogCounts,
   CatalogCountsRequest,
   CatalogEntry,
@@ -111,7 +112,6 @@ import type {
   Savings,
   SeenMark,
   SeenMarked,
-  ShopTypeList,
   StaffGrant,
   StaffGrantList,
   StockLine,
@@ -187,16 +187,16 @@ export type StorefrontReviewsBody = Static<typeof PublicReviewPage>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
 export type BranchProductBody = Static<typeof BranchProduct>;
-export type BranchProductPageBody = Static<typeof BranchProductPage>;
+export type BranchListedProductPageBody = Static<typeof BranchListedProductPage>;
+export type BranchProductSheetBody = Static<typeof BranchProductSheet>;
+/** What `saveBranchProduct` sends (a request: checked at compile time, not by a guard). */
+export type BranchProductSaveBody = Static<typeof BranchProductSave>;
+export type BranchProductSavedBody = Static<typeof BranchProductSaved>;
 export type BranchProductBatchBody = Static<typeof BranchProductBatch>;
 export type CatalogEntryBody = Static<typeof CatalogEntry>;
 export type CatalogEntryPageBody = Static<typeof CatalogEntryPage>;
-export type CatalogBrandPageBody = Static<typeof CatalogBrandPage>;
 export type CatalogCountsBody = Static<typeof CatalogCounts>;
 export type CatalogCountsRequestBody = Static<typeof CatalogCountsRequest>;
-/** What `registerBranchProducts` sends (a request: checked at compile time, not by a guard). */
-export type BranchProductRegistrationBody = Static<typeof BranchProductRegistration>;
-export type ShopTypeListBody = Static<typeof ShopTypeList>;
 export type CategorySchemaBody = Static<typeof CategorySchema>;
 export type BuyerUploadBody = Static<typeof BuyerUpload>;
 export type IntentPreviewRequestBody = Static<typeof IntentPreviewRequest>;
@@ -788,8 +788,12 @@ export const isStockMovementPage = (value: unknown): value is MovementPageBody =
 
 const STANDINGS = ["verified", "restricted", "closed"];
 
+/** A branch's public photo (`StorefrontPhoto`), which B31 draws. */
+export const isPublicPhoto = (value: unknown) =>
+  isObject(value) && typeof value.url === "string" && value.url.startsWith("https://");
+
 /** The public projection of a branch (`PublicStorefront`, T9), as M20's preview and B31 read it. Its
- * photos are only checked to be a list: neither frame draws one, so neither screen reads them. */
+ * photos are only checked to be a list: B31 leaves out one it can't draw, and the preview shows none. */
 const isPublicFront = (front: unknown) =>
   isObject(front) &&
   isText(front.public_id) &&
@@ -1158,26 +1162,12 @@ export const isCampaignGuidance = (value: unknown): value is CampaignGuidanceBod
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>
   isPageOf(value, isCatalogEntry) && isWhole((value as Fields).total, 0);
 
-/** `GET /v1/catalog/brands`: the brands among the variants a search's filters match (F05's
- * "Marque"), each with its count. A name the search couldn't take is left out where it's read
- * (`brandsQuery`), not refused here: the contract sets it no length. */
-export const isCatalogBrandPage = (value: unknown): value is CatalogBrandPageBody =>
-  isPageOf(value, (brand) => isObject(brand) && typeof brand.name === "string" && isWhole(brand.entries, 0));
-
 /** `POST /v1/catalog/counts` (B05): per entry, the branches in the buyer's zones that registered
  * it, a count naming no branch (T73). */
 export const isCatalogCounts = (value: unknown): value is CatalogCountsBody =>
   isObject(value) &&
   isListOf(value.items, (one) => isObject(one) && isText(one.entry_id) && isWhole(one.registrations, 0)) &&
   isInstant(value.server_time);
-
-/** `GET /v1/shop-types`: a filter for choosing products, never a grant (T65). */
-export const isShopTypeList = (value: unknown): value is ShopTypeListBody =>
-  isObject(value) &&
-  isListOf(
-    value.items,
-    (type) => isObject(type) && isText(type.id) && isText(type.name) && isListOf(type.category_ids, isText),
-  );
 
 /** A branch's registration of a variant in one condition (cat §5.1). */
 export const isBranchProduct = (value: unknown): value is BranchProductBody =>
@@ -1194,8 +1184,85 @@ export const isBranchProduct = (value: unknown): value is BranchProductBody =>
   isInstant(value.registered_at) &&
   isInstant(value.updated_at);
 
+/** Why buyers don't see a price, and why they see none of the branch's (M07, M08; T2). */
+const NOT_CURRENT = ["product_unavailable", "never_priced", "expired", "unavailable", "withdrawn", "no_free_unit"];
+const HIDDEN = ["prices_off", "not_permitted", "branch_suspended", "zone_closed", "branch_not_published"];
+
+/** What the shop last said of a price comes whole or not at all: availability, amount, times (T2, T4); one that counts
+ * was said in stock, and nothing stands against it. `unlisted`: that of a product the branch no longer sells, which
+ * doesn't count and gives no reason. */
+const isPriceSaid = (value: Fields, unlisted = false) => {
+  if (!isWhole(value.version, 0) || typeof value.current !== "boolean") return false;
+  const said = [value.availability, value.amount_xof, value.confirmed_at, value.expires_at];
+  const never = said.every((one) => one === undefined);
+  return (
+    (never ||
+      (oneOf("in_stock", "unavailable")(value.availability) &&
+        isWhole(value.amount_xof, 1) &&
+        isInstant(value.confirmed_at) &&
+        isInstant(value.expires_at))) &&
+    (value.current
+      ? !unlisted && value.availability === "in_stock" && value.not_current_reason === undefined
+      : oneOf(...NOT_CURRENT)(value.not_current_reason) || (unlisted && value.not_current_reason === undefined)) &&
+    isOptional(
+      value.withdrawal,
+      (one) =>
+        !never && isObject(one) && oneOf("different_amount", "unavailable")(one.reason) && isInstant(one.withdrawn_at),
+    )
+  );
+};
+/** How many the branch has, once counted. */
+const isProductStock = (value: unknown) => isObject(value) && isCounts(value.counts) && isWhole(value.version, 1);
+
+/** A line of Mes produits (ADR-090): the registration, with its price for whoever may give one, and its count. */
+const isListedProduct = (value: unknown) =>
+  isBranchProduct(value) &&
+  isOptional((value as Fields).price, (price) => isObject(price) && isPriceSaid(price)) &&
+  isOptional((value as Fields).stock, isProductStock);
+
 /** `GET /v1/branches/{id}/products`. */
-export const isBranchProductPage = (value: unknown): value is BranchProductPageBody => isPageOf(value, isBranchProduct);
+export const isBranchListedProductPage = (value: unknown): value is BranchListedProductPageBody =>
+  isPageOf(value, isListedProduct) &&
+  isOptional((value as Fields).prices_hidden_reason, oneOf(...HIDDEN)) &&
+  isOptional((value as Fields).server_time, isInstant);
+
+/** A product in one condition, at the branch (ADR-090): never a price beside the reason there's none. */
+const isProductLine = (value: unknown) => {
+  if (!isObject(value) || !isCondition(value.condition)) return false;
+  const unlisted = value.registration === undefined;
+  return (
+    isOptional(
+      value.registration,
+      (one) =>
+        isObject(one) &&
+        isText(one.id) &&
+        isWhole(one.version, 1) &&
+        oneOf("active", "paused")(one.state) &&
+        oneOf("unknown", "available", "unavailable")(one.availability),
+    ) &&
+    isOptional(value.price, (price) => isObject(price) && isPriceSaid(price, unlisted)) &&
+    isOptional(value.stock, isProductStock) &&
+    isOptional(value.no_price_reason, oneOf("used", "not_exact", "stopped")) &&
+    (value.price === undefined || value.no_price_reason === undefined)
+  );
+};
+/** `GET /v1/branches/{id}/products/{variant_id}`: each condition once. */
+export const isBranchProductSheet = (value: unknown): value is BranchProductSheetBody =>
+  isObject(value) &&
+  isBranchRef(value.branch) &&
+  isCatalogEntry(value.variant) &&
+  value.variant.kind === "variant" &&
+  isListOf(value.lines, isProductLine) &&
+  new Set((value.lines as Fields[]).map((line) => line.condition)).size === (value.lines as Fields[]).length &&
+  isOptional(value.prices_hidden_reason, oneOf(...HIDDEN)) &&
+  isInstant(value.server_time);
+
+/** `POST /v1/branches/{id}/product-saves`: the product as Mes produits lists it now. */
+export const isBranchProductSaved = (value: unknown): value is BranchProductSavedBody =>
+  isObject(value) &&
+  isListedProduct(value.product) &&
+  isOptional(value.prices_hidden_reason, oneOf(...HIDDEN)) &&
+  isInstant(value.server_time);
 
 const REJECTIONS = ["not_published", "archived", "family", "condition_not_allowed", "version_conflict", "removed"];
 const isResult = (value: unknown) => {
@@ -1967,38 +2034,8 @@ export const isBranchDashboard = (value: unknown): value is BranchDashboardBody 
   ].every((count) => isOptional(count, (one) => isWhole(one, 0))) &&
   isInstant(value.server_time);
 
-/** Why buyers don't see a line's price, and why they see none of the branch's (M08; T2). */
-const NOT_CURRENT = ["product_unavailable", "never_priced", "expired", "unavailable", "withdrawn", "no_free_unit"];
-const HIDDEN = ["prices_off", "not_permitted", "branch_suspended", "zone_closed", "branch_not_published"];
-
-/** A line of the shop's price list. What the shop last said comes whole or not at all: availability,
- * amount, times (T2, T4); a price that counts was said in stock and has no reason against it. */
-const isBranchPrice = (value: unknown) => {
-  if (
-    !isObject(value) ||
-    !isVariantSummary(value.variant) ||
-    !isWhole(value.version, 0) ||
-    typeof value.current !== "boolean"
-  )
-    return false;
-  const said = [value.availability, value.amount_xof, value.confirmed_at, value.expires_at];
-  const never = said.every((one) => one === undefined);
-  return (
-    (never ||
-      (oneOf("in_stock", "unavailable")(value.availability) &&
-        isWhole(value.amount_xof, 1) &&
-        isInstant(value.confirmed_at) &&
-        isInstant(value.expires_at))) &&
-    (value.current
-      ? value.availability === "in_stock" && value.not_current_reason === undefined
-      : oneOf(...NOT_CURRENT)(value.not_current_reason)) &&
-    isOptional(
-      value.withdrawal,
-      (one) =>
-        !never && isObject(one) && oneOf("different_amount", "unavailable")(one.reason) && isInstant(one.withdrawn_at),
-    )
-  );
-};
+/** A line of the shop's price list (M08). */
+const isBranchPrice = (value: unknown) => isObject(value) && isVariantSummary(value.variant) && isPriceSaid(value);
 export const isBranchPriceList = (value: unknown): value is BranchPriceListBody =>
   isPageOf(value, isBranchPrice) &&
   isObject(value) &&

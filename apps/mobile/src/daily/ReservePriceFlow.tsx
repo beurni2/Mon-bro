@@ -36,7 +36,6 @@ import { toShop } from "../requests/open.ts";
 import {
   deadlineOf,
   endingOf,
-  holdLine,
   newTotalLabel,
   payOf,
   pickupLines,
@@ -117,7 +116,6 @@ export function priceReviewOf(
       note: price.outside ? tb("reserve.outside", { zone: price.outside.name }) : null,
     },
     deadline: deadlineOf(preview.deadline, now),
-    hold: holdLine(preview.deadline, preview.serverTime),
   };
 }
 

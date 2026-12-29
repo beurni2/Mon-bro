@@ -448,6 +448,43 @@ const regTelesahelUsed = registration({
   availability: "unknown",
 });
 
+// Boutique A · Gounghin's products with their prices and counts (ADR-090), read as it confirms one at 8:40.
+const counted = (on_hand: number, version: number, reserved = 0) => ({
+  counts: { on_hand, free: on_hand - reserved, reserved, pooled: 0 },
+  version,
+});
+const pricedNow = {
+  version: 1,
+  availability: "in_stock",
+  amount_xof: 125_000,
+  confirmed_at: SERVER_TIME,
+  expires_at: "2026-12-03T08:40:00Z",
+  current: true,
+};
+/** Confirmed earlier the same morning. */
+const pricedEarlier = { ...pricedNow, confirmed_at: "2026-12-02T08:05:00Z", expires_at: "2026-12-03T08:05:00Z" };
+const pricedYesterday = {
+  ...pricedNow,
+  version: 3,
+  amount_xof: 89_000,
+  confirmed_at: "2026-12-01T08:30:00Z",
+  expires_at: "2026-12-02T08:30:00Z",
+  current: false,
+  not_current_reason: "expired",
+};
+const neverPriced = { version: 0, current: false, not_current_reason: "never_priced" };
+const standing = { version: 1, state: "active", availability: "available" };
+const ecranorStanding = { ...standing, id: regEcranorNew.id };
+const telesahelStanding = { ...standing, id: regTelesahelUsed.id, availability: "unknown" };
+const ecranorSheet = {
+  branch: branches.boutiqueAGounghin,
+  variant: { ...ecranorEntry, images: threePhotos },
+  server_time: SERVER_TIME,
+};
+/** The used condition, for those who may give prices: never one there (FQ108). */
+const usedToo = { condition: "used", no_price_reason: "used" };
+const listed = { ...regEcranorNew, confirmed_at: SERVER_TIME, registered_at: SERVER_TIME, updated_at: SERVER_TIME };
+
 /** What rests on the 43-inch Écranor once Le Prix du Jour follows it (Stage 3). */
 const ecranorUse = { registrations: 2, prices: 2, price_inquiries: 1, price_alerts: 3 };
 
@@ -545,7 +582,21 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
     },
     followed: {
       summary: "Écranor 43EX1, followed in Le Prix du Jour (Stage 3)",
-      value: { ...studioEcranor, daily_pack: { followed: true, followed_since: SERVER_TIME, gaps: [] } },
+      value: {
+        ...studioEcranor,
+        daily_pack: { followed: true, followed_since: SERVER_TIME, followed_by: "studio", gaps: [] },
+      },
+    },
+    followed_by_a_shop: {
+      summary: "Écranor 43EX1, followed since a shop gave it its first price (ADR-090)",
+      value: {
+        ...studioEcranor,
+        daily_pack: { followed: true, followed_since: SERVER_TIME, followed_by: "shop", gaps: [] },
+      },
+    },
+    stopped: {
+      summary: "Écranor 43EX1, stopped by Studio: no shop's price follows it again (ADR-090)",
+      value: { ...studioEcranor, daily_pack: { followed: false, stopped_at: SERVER_TIME, gaps: [] } },
     },
     can_be_followed: {
       summary: "Écranor 43EX1, which can be followed (Stage 3)",
@@ -920,6 +971,204 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
   listBranchProducts: {
     all: { summary: "Boutique A · Gounghin's products", value: { items: [regEcranorNew, regTelesahelUsed] } },
     empty: { summary: "Nothing registered yet", value: { items: [] } },
+    prices_and_counts: {
+      summary: "With prices and counts: one buyers see, one sold out, one expired, and a used one",
+      value: {
+        items: [
+          { ...regEcranorNew, price: pricedEarlier, stock: counted(6, 4, 1) },
+          {
+            ...registration({ id: "bpr_boutique_a_telesahel_32_new", variant: telesahel32Card }),
+            availability: "unavailable",
+            price: { ...pricedYesterday, not_current_reason: "product_unavailable" },
+            stock: counted(0, 7),
+          },
+          { ...registration({ id: "bpr_boutique_a_telesahel_new", variant: telesahelCard }), price: pricedYesterday },
+          { ...regTelesahelUsed, stock: counted(2, 1) },
+        ],
+        server_time: SERVER_TIME,
+      },
+    },
+    prices_hidden: {
+      summary: "Studio's approval of the shop doesn't cover daily prices: no price is read or asked for",
+      value: {
+        items: [{ ...regEcranorNew, stock: counted(6, 4) }],
+        prices_hidden_reason: "not_permitted",
+        server_time: SERVER_TIME,
+      },
+    },
+  },
+  getBranchProduct: {
+    not_listed: {
+      summary: "Écranor 43EX1, not listed there yet: a price can be given new, none used",
+      value: { ...ecranorSheet, lines: [{ condition: "new", price: neverPriced }, usedToo] },
+    },
+    listed: {
+      summary: "Listed new, with a price buyers see now and six counted, one of them reserved",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          { condition: "new", registration: ecranorStanding, price: pricedEarlier, stock: counted(6, 4, 1) },
+          usedToo,
+        ],
+      },
+    },
+    expired: {
+      summary: "Its price expired ten minutes ago: the amount to confirm again",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          { condition: "new", registration: ecranorStanding, price: pricedYesterday, stock: counted(6, 4) },
+          usedToo,
+        ],
+      },
+    },
+    used: {
+      summary: "Télésahel 43TS, listed used: no price can be given, two counted",
+      value: {
+        ...ecranorSheet,
+        variant: telesahelEntry,
+        lines: [
+          { condition: "new", price: neverPriced },
+          { ...usedToo, registration: telesahelStanding, stock: counted(2, 1) },
+        ],
+      },
+    },
+    removed_before: {
+      summary: "Listed once, then removed: its price's and its count's versions are still there",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            price: {
+              version: 3,
+              availability: "in_stock",
+              amount_xof: 89_000,
+              confirmed_at: pricedYesterday.confirmed_at,
+              expires_at: pricedYesterday.expires_at,
+              current: false,
+            },
+            stock: counted(0, 7),
+          },
+          usedToo,
+        ],
+      },
+    },
+    stopped: {
+      summary: "Studio stopped comparing it: no price is asked, and the page can say why",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            registration: ecranorStanding,
+            stock: counted(6, 4),
+            no_price_reason: "stopped",
+          },
+          usedToo,
+        ],
+      },
+    },
+    not_exact: {
+      summary: "Its catalog record lacks something to compare it: no price until Studio completes it",
+      value: {
+        ...ecranorSheet,
+        lines: [{ condition: "new", no_price_reason: "not_exact" }, usedToo],
+      },
+    },
+    cashier: {
+      summary: "Read by a cashier, who gives no price: neither a price nor a reason",
+      value: {
+        ...ecranorSheet,
+        lines: [{ condition: "new", registration: ecranorStanding, stock: counted(6, 4, 1) }, { condition: "used" }],
+      },
+    },
+    paused: {
+      summary: "Paused: put it back on sale first, then its price",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            registration: { ...ecranorStanding, version: 2, state: "paused" },
+            stock: counted(6, 4),
+          },
+          usedToo,
+        ],
+      },
+    },
+    prices_hidden: {
+      summary: "Le Prix du Jour is off there: no price reaches buyers",
+      value: {
+        ...ecranorSheet,
+        lines: [{ condition: "new" }, usedToo],
+        prices_hidden_reason: "prices_off",
+      },
+    },
+    archived: {
+      summary: "Archived since the branch listed it: it can only be removed",
+      value: {
+        ...ecranorSheet,
+        variant: { ...ecranorEntry, images: [imageEcranor], status: "archived" },
+        lines: [{ condition: "new", registration: ecranorStanding, stock: counted(6, 4) }],
+      },
+    },
+  },
+  saveBranchProduct: {
+    listed: {
+      summary: "Écranor 43EX1 listed new at 125 000 F CFA, six in stock: buyers see it until tomorrow at 8:40",
+      value: { product: { ...listed, price: pricedNow, stock: counted(6, 1) }, server_time: SERVER_TIME },
+    },
+    without_price: {
+      summary: "Listed with neither price nor count",
+      value: {
+        product: { ...listed, availability: "unknown", price: neverPriced },
+        server_time: SERVER_TIME,
+      },
+    },
+    price_again: {
+      summary: "The same price confirmed for 24 hours more, by a sales clerk",
+      value: {
+        product: {
+          ...regEcranorNew,
+          version: 2,
+          confirmed_at: SERVER_TIME,
+          updated_at: SERVER_TIME,
+          price: { ...pricedNow, version: 2 },
+          stock: counted(6, 4, 1),
+        },
+        server_time: SERVER_TIME,
+      },
+    },
+    sold_out: {
+      summary: "Counted none left: unavailable, and its price leaves buyers' pages",
+      value: {
+        product: {
+          ...regEcranorNew,
+          version: 2,
+          availability: "unavailable",
+          confirmed_at: SERVER_TIME,
+          updated_at: SERVER_TIME,
+          price: { ...pricedEarlier, current: false, not_current_reason: "product_unavailable" },
+          stock: counted(0, 5),
+        },
+        server_time: SERVER_TIME,
+      },
+    },
+    used: {
+      summary: "A used one, its count alone",
+      value: {
+        product: {
+          ...regTelesahelUsed,
+          version: 2,
+          availability: "available",
+          confirmed_at: SERVER_TIME,
+          updated_at: SERVER_TIME,
+          stock: counted(2, 1),
+        },
+        server_time: SERVER_TIME,
+      },
+    },
   },
   listStudioBranchProducts: {
     all: {

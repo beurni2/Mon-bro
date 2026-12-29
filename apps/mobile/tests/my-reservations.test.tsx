@@ -9,7 +9,7 @@
 //   of its last refresh (T52); nothing kept, or a read that failed, says so with « Réessayer »;
 // - Accueil puts a pickup due today first (B04 / Retrait du jour; ux §05): not one due another day,
 //   held by a case or lapsed; none for a guest, and Home stands on its own when the list can't be read.
-import { formatAmount, spokenAmount } from "@monbro/domain/format";
+import { spokenAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 
@@ -72,7 +72,11 @@ async function press(testID: string) {
 
 const text = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
-  return Array.isArray(children) ? children.join("") : String(children);
+  // The room kept after a last word (src/ui/Txt.tsx `Room`) isn't one of its words.
+  return [children]
+    .flat()
+    .filter((one) => typeof one === "string")
+    .join("");
 };
 
 /** A badge's words (src/ui/Card.tsx `Badge`: its pill holds them, a short word kept to the next by a
@@ -127,9 +131,9 @@ test("Moi's Mes réservations lists À retirer apart from the history; each card
   expect(screen.getAllByTestId("find-photo-var_hisense_43", { includeHiddenElements: true })).toHaveLength(3);
   expect(screen.getAllByText(TITLE).length).toBeGreaterThan(0);
   expect(screen.getAllByText(`${WEND_PISSY.name} · ${WEND_PISSY.zone.name}`).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(formatAmount(125_000), { normalizer: (shown) => shown }).length).toBeGreaterThan(0);
+  expect(screen.getByTestId(`reservation-card-${due.id}-pay`)).toHaveTextContent(/125 000 F CFA/u);
   // The card's words are heard once, as one, the amount in words (T48).
-  const words = String(screen.getByTestId(`reservation-card-${due.id}-words`).props.accessibilityLabel);
+  const words = String(screen.getByTestId(`reservation-card-${due.id}-open`).props.accessibilityLabel);
   expect(words).toContain(tb("reserve.dueSpoken", { amount: spokenAmount(125_000) }));
   expect(words).toContain(TITLE);
   expect(screen.getByTestId(`reservation-card-${due.id}-pay`).props.accessible).toBeUndefined();

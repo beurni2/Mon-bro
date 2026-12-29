@@ -16,7 +16,8 @@ import {
 import { submitBranchCheck } from "./branch-checks.ts";
 import { answerPriceInquiry, listBranchPriceInquiries, withdrawPriceAnswer } from "./branch-inquiries.ts";
 import { confirmBranchPrices, listBranchPrices } from "./branch-prices.ts";
-import { listBranchProducts, registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
+import { getBranchProduct, listBranchProducts, saveBranchProduct } from "./branch-product-page.ts";
+import { registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import {
   cancelBranchCampaign,
   getBranchCampaign,
@@ -394,6 +395,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   answerPriceInquiry,
   withdrawPriceAnswer,
   listBranchProducts,
+  getBranchProduct,
+  saveBranchProduct,
   registerBranchProducts,
   updateBranchProducts,
   countCatalogRegistrations,

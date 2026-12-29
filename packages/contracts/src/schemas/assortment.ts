@@ -2,12 +2,15 @@
 // branch says it sells, in a condition, each registration the branch's own. A registration is what
 // lets a branch see demand for a product, through the one eligibility predicate (T65); a shop type,
 // a category or a pending submission grants nothing. Registering needs no price or stock count:
-// availability may stay unknown (cat §5.1), and stock is confirmed before any offer.
+// availability may stay unknown (cat §5.1), and stock is confirmed before any offer. A shop may give
+// both as it lists a product, on one page saved once (`saveBranchProduct`; ADR-090).
 import Type from "typebox";
 
-import { BranchRef, id, input, instant, page, serverTime, version } from "../common.ts";
+import { amountXof, BranchRef, cursor, id, input, instant, page, serverTime, version } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { CatalogEntryStatus, CatalogVariantSummary, ItemCondition } from "./catalog.ts";
+import { CatalogEntryStatus, CatalogVariantEntry, CatalogVariantSummary, ItemCondition } from "./catalog.ts";
+import { branchPriceFields, PricesHiddenReason } from "./prices.ts";
+import { StockCounts } from "./stock.ts";
 
 export const RegistrationState = named(
   "RegistrationState",
@@ -21,28 +24,163 @@ export const Availability = named(
   Type.Enum(["unknown", "available", "unavailable"]),
 );
 
+const branchProductFields = {
+  id: id("The registration's id."),
+  branch: BranchRef,
+  variant: CatalogVariantSummary,
+  variant_status: CatalogEntryStatus,
+  condition: ItemCondition,
+  state: RegistrationState,
+  availability: Availability,
+  confirmed_at: instant("When the branch last confirmed it sells it."),
+  version: version(),
+  registered_at: instant("When it was registered."),
+  updated_at: instant("When it last changed."),
+};
+
 export const BranchProduct = named(
   "BranchProduct",
   "A branch's registration of a variant in one condition (cat §5.1): one per branch, variant and condition. Once Studio archives the variant (`variant_status`), it grants nothing and can only be removed; a merge moves it to the variant merged into (slice 2c).",
-  Type.Object({
-    id: id("The registration's id."),
-    branch: BranchRef,
-    variant: CatalogVariantSummary,
-    variant_status: CatalogEntryStatus,
-    condition: ItemCondition,
-    state: RegistrationState,
-    availability: Availability,
-    confirmed_at: instant("When the branch last confirmed it sells it."),
-    version: version(),
-    registered_at: instant("When it was registered."),
-    updated_at: instant("When it last changed."),
-  }),
+  Type.Object(branchProductFields),
 );
 
 export const BranchProductPage = page(
   "BranchProductPage",
   "A page of a branch's registrations, by the variant's title, then condition, then id.",
   BranchProduct,
+);
+
+// A product with its price and its count (ADR-090): what the shop's own pages read and save.
+
+export const BranchProductPrice = named(
+  "BranchProductPrice",
+  "The shop's price for the product, as its line in the price list says it (`BranchPrice`). It's there exactly when the reader may give one here, so its presence alone opens the page's price: they hold `confirm_prices`, the branch's prices can reach buyers (no `prices_hidden_reason`), and the product can have one, being new, neither paused nor archived, and one Le Prix du Jour compares or will from its first price on. For a product the branch doesn't sell now, `current` is false without a reason; when `expires_at` is still ahead, listing it again shows this price again.",
+  Type.Object(branchPriceFields),
+);
+
+export const BranchProductStock = named(
+  "BranchProductStock",
+  "How many the branch has of the product in that condition, as in `listBranchStock`, for all its staff. Absent when no movement was ever recorded: the version to send is then 0. A new count is asked only of those who hold `adjust_stock`.",
+  Type.Object({
+    counts: StockCounts,
+    version: version("The line's version, sent back with a new count (`count.expected_version`)."),
+  }),
+);
+
+const priceAndStock = { price: opt(BranchProductPrice), stock: opt(BranchProductStock) };
+
+export const BranchListedProduct = named(
+  "BranchListedProduct",
+  "A line of Mes produits: the registration, with its price and its count (M07; ADR-090). A removed one has neither.",
+  Type.Object({ ...branchProductFields, ...priceAndStock }),
+);
+
+const pricesHidden = opt(PricesHiddenReason);
+
+export const BranchProductNoPrice = named(
+  "BranchProductNoPrice",
+  "Why this product can't have a price here, whatever its registration says: used (only new goods are compared: FQ108); not_exact (its catalog record lacks something two shops' prices need to be for the same thing: Studio completes it); stopped (Studio stopped comparing it).",
+  Type.Enum(["used", "not_exact", "stopped"]),
+);
+
+export const BranchListedProductPage = named(
+  "BranchListedProductPage",
+  "A page of Mes produits, by the variant's title, then condition, then id.",
+  Type.Object({
+    items: Type.Array(BranchListedProduct),
+    prices_hidden_reason: pricesHidden,
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    server_time: opt(serverTime()),
+  }),
+);
+
+export const BranchProductStanding = named(
+  "BranchProductStanding",
+  "Where the registration stands. A removed one isn't here: listing the product again makes a new one.",
+  Type.Object({
+    id: id("The registration's id, for `updateBranchProducts`."),
+    version: version(),
+    state: Type.Enum(["active", "paused"]),
+    availability: Availability,
+  }),
+);
+
+export const BranchProductLine = named(
+  "BranchProductLine",
+  "The product in one condition, at this branch. Without `registration`, the branch doesn't sell it so. `no_price_reason` is for those who hold `confirm_prices`, never beside `price`; a paused or an archived product says so itself, and `prices_hidden_reason` speaks for the whole branch.",
+  Type.Object({
+    condition: ItemCondition,
+    registration: opt(BranchProductStanding),
+    ...priceAndStock,
+    no_price_reason: opt(BranchProductNoPrice),
+  }),
+);
+
+export const BranchProductSheet = named(
+  "BranchProductSheet",
+  "One product for the page that lists it or changes it (M07; ADR-090): its catalog entry, and what the branch has said of it. Every version `saveBranchProduct` asks for is here, also for a product the branch removed.",
+  Type.Object({
+    branch: BranchRef,
+    variant: CatalogVariantEntry,
+    lines: Type.Array(BranchProductLine, {
+      description:
+        "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has registered. Of an archived variant, those the branch registered: they can only be removed.",
+    }),
+    prices_hidden_reason: pricesHidden,
+    server_time: serverTime(),
+  }),
+);
+
+export const BranchProductPriceSave = named(
+  "BranchProductPriceSave",
+  "The price a customer pays in the shop. While the product is in stock, buyers read it for 24 hours from the save, an unchanged amount too (T2).",
+  input({
+    amount_xof: amountXof("The shop's ordinary retail price for one.", 1),
+    expected_version: Type.Integer({ minimum: 0, description: "`price.version` as read: 0 until its first price." }),
+  }),
+);
+
+export const BranchProductCountSave = named(
+  "BranchProductCountSave",
+  "How many the shop has, counted: the same inventory count as `recordStockMovement`'s.",
+  input({
+    counted_on_hand: Type.Integer({ minimum: 0, maximum: 1_000_000 }),
+    expected_version: Type.Integer({
+      minimum: 0,
+      description: "`stock.version` as read: 0 when it was never counted.",
+    }),
+  }),
+);
+
+export const BranchProductSave = named(
+  "BranchProductSave",
+  "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price and the count stay as they are.",
+  input({
+    variant_id: id("A published variant."),
+    condition: ItemCondition,
+    expected_version: Type.Integer({
+      minimum: 0,
+      description: "`registration.version` as read: 0 when the branch doesn't sell it so yet, or no longer does.",
+    }),
+    price: opt(BranchProductPriceSave),
+    count: opt(BranchProductCountSave),
+    availability: opt(
+      Type.Enum(["available", "unavailable"], {
+        description:
+          "Whether it's in stock, said without counting: for those who may not count (a sales clerk), and never together with `count`, which says it by itself.",
+      }),
+    ),
+  }),
+);
+
+export const BranchProductSaved = named(
+  "BranchProductSaved",
+  "The product after the save, as Mes produits lists it.",
+  Type.Object({
+    product: BranchListedProduct,
+    prices_hidden_reason: pricesHidden,
+    server_time: serverTime(),
+  }),
 );
 
 export const BranchProductSelection = named(

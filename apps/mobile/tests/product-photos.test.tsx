@@ -139,13 +139,12 @@ const PAGES = {
     await settle();
     return { photos: `find-photo-${entry.id}`, framed: false, words: buyer };
   },
-  "the product a shop checks": async (entry: Entry) => {
+  "the product a shop adds": async (entry: Entry) => {
     world.entries = world.entries.map((one) => (one.id === entry.id ? entry : one));
     addMerchant("Maison Awa", [gounghin], "approved");
     signIn();
-    await renderRouter(app, { initialUrl: "/pro/boutique/produits/recherche" });
+    await renderRouter(app, { initialUrl: `/pro/boutique/produits/produit?id=${entry.id}` });
     await settle();
-    await press(`products-sell-${entry.id}`);
     return { photos: `products-photo-${entry.id}`, framed: true, words: shop };
   },
 };

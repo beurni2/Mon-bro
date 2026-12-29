@@ -36,7 +36,7 @@ describe("a storefront photo's public copy (ADR-056)", () => {
     expect([small.width, small.height]).toEqual([500, 320]);
   });
 
-  it("is as small as it's asked, for a private photo's small copy (T52): 640 pixels, a fraction of the bytes, with no metadata", async () => {
+  it("is as small as it's asked, for a photo's small copy, private or public (T52): 640 pixels, a fraction of the bytes, with no metadata", async () => {
     const original = await plantedPhoto(2400, 1600, "jpeg");
     const small = await fitted(original, SMALL_SIDE);
     expect(SMALL_SIDE).toBe(640);

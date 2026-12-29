@@ -46,11 +46,11 @@ import {
   isCampaignReadiness,
   isCategorySchema,
   isBranchProductBatch,
-  isBranchProductPage,
+  isBranchListedProductPage,
+  isBranchProductSaved,
+  isBranchProductSheet,
   isCatalogEntry,
-  isCatalogBrandPage,
   isCatalogEntryPage,
-  isShopTypeList,
   isCatalogProposal,
   isCatalogSuggestion,
   isCatalogSuggestionPage,
@@ -459,13 +459,12 @@ test("slice 7b: the staff grants' examples pass their guards, and one missing wh
 
 test("every example of catalog v2's reads and Mes produits passes its guard (slice 3a)", () => {
   const cases: [string, (value: unknown) => boolean][] = [
-    ["listShopTypes", isShopTypeList],
     ["searchCatalog", isCatalogEntryPage],
-    ["listCatalogBrands", isCatalogBrandPage],
     ["getCatalogEntry", isCatalogEntry],
-    ["listBranchProducts", isBranchProductPage],
-    ["registerBranchProducts", isBranchProductBatch],
+    ["listBranchProducts", isBranchListedProductPage],
     ["updateBranchProducts", isBranchProductBatch],
+    ["getBranchProduct", isBranchProductSheet],
+    ["saveBranchProduct", isBranchProductSaved],
   ];
   for (const [operation, guard] of cases) {
     expect(examples(operation).length).toBeGreaterThan(0);
@@ -478,21 +477,23 @@ test("a registration or a catalog entry missing what Mes produits relies on is r
   const [row] = page?.items ?? [];
   expect(row).toBeDefined();
   const pageOf = (item: Record<string, unknown>) => ({ items: [item] });
-  expect(isBranchProductPage(pageOf({ ...row }))).toBe(true);
-  expect(isBranchProductPage(pageOf({ ...row, state: "pending" }))).toBe(false);
-  expect(isBranchProductPage(pageOf({ ...row, availability: "maybe" }))).toBe(false);
-  expect(isBranchProductPage(pageOf({ ...row, condition: "refurbished" }))).toBe(false);
-  expect(isBranchProductPage(pageOf({ ...row, version: 0 }))).toBe(false);
-  expect(isBranchProductPage(pageOf({ ...row, variant: { ...(row?.variant as object), title: "" } }))).toBe(false);
+  expect(isBranchListedProductPage(pageOf({ ...row }))).toBe(true);
+  expect(isBranchListedProductPage(pageOf({ ...row, state: "pending" }))).toBe(false);
+  expect(isBranchListedProductPage(pageOf({ ...row, availability: "maybe" }))).toBe(false);
+  expect(isBranchListedProductPage(pageOf({ ...row, condition: "refurbished" }))).toBe(false);
+  expect(isBranchListedProductPage(pageOf({ ...row, version: 0 }))).toBe(false);
+  expect(isBranchListedProductPage(pageOf({ ...row, variant: { ...(row?.variant as object), title: "" } }))).toBe(
+    false,
+  );
   expect(
-    isBranchProductPage(
+    isBranchListedProductPage(
       pageOf({
         ...row,
         variant: { ...(row?.variant as object), image: { id: "i", kind: "exact", alt_text: "", sizes: [] } },
       }),
     ),
   ).toBe(false);
-  const [batch] = examples("registerBranchProducts") as Record<string, unknown>[];
+  const [batch] = examples("updateBranchProducts") as Record<string, unknown>[];
   expect(isBranchProductBatch({ ...batch, results: [{ outcome: "rejected", reason: "maybe" }] })).toBe(false);
   expect(isBranchProductBatch({ ...batch, results: [{ outcome: "registered" }] })).toBe(false);
   expect(isBranchProductBatch({ ...batch, server_time: undefined })).toBe(false);
@@ -504,20 +505,43 @@ test("a registration or a catalog entry missing what Mes produits relies on is r
   expect(isCatalogEntry({ ...variant, kind: "submission" })).toBe(false);
 });
 
-test("a search page without its count, or a brand without a name or a count, is refused (F05)", () => {
+test("a search page without its count is refused (F05)", () => {
   const [search] = examples("searchCatalog") as Record<string, unknown>[];
   expect(isCatalogEntryPage(search)).toBe(true);
   expect(isCatalogEntryPage({ ...search, total: undefined })).toBe(false);
   expect(isCatalogEntryPage({ ...search, total: -1 })).toBe(false);
   expect(isCatalogEntryPage({ ...search, total: 1.5 })).toBe(false);
-  const [brands] = examples("listCatalogBrands") as { items: Record<string, unknown>[] }[];
-  const [brand] = brands?.items ?? [];
-  expect(brand).toBeDefined();
-  expect(isCatalogBrandPage({ items: [{ ...brand }] })).toBe(true);
-  // The contract sets a name no length: one the search couldn't take is left out where it's read.
-  expect(isCatalogBrandPage({ items: [{ ...brand, name: "" }] })).toBe(true);
-  expect(isCatalogBrandPage({ items: [{ ...brand, name: 3 }] })).toBe(false);
-  expect(isCatalogBrandPage({ items: [{ ...brand, entries: "3" }] })).toBe(false);
+});
+
+test("a product's price, count and page missing what they stand on are refused (ADR-090)", () => {
+  const pages = examples("listBranchProducts") as { items: Record<string, unknown>[] }[];
+  const page = pages.find((one) => one.items.some((item) => "price" in item && "stock" in item));
+  const row = page?.items.find((one) => "price" in one && "stock" in one);
+  if (!page || !row) throw new Error("no example with a price and a count");
+  const listed = (more: object) => isBranchListedProductPage({ ...page, items: [{ ...row, ...more }] });
+  const { price, stock } = row as { price: Record<string, unknown>; stock: Record<string, unknown> };
+  expect(listed({})).toBe(true);
+  // Neither for whoever gives no price or has no part in the stock.
+  expect(listed({ price: undefined, stock: undefined })).toBe(true);
+  expect(listed({ price: { ...price, version: -1 } })).toBe(false);
+  expect(listed({ price: { ...price, amount_xof: 12.5 } })).toBe(false);
+  expect(listed({ price: { ...price, expires_at: "tomorrow" } })).toBe(false);
+  expect(listed({ stock: { ...stock, counts: { on_hand: "3" } } })).toBe(false);
+  expect(listed({ stock: { ...stock, version: undefined } })).toBe(false);
+  expect(isBranchListedProductPage({ ...page, prices_hidden_reason: "because" })).toBe(false);
+  expect(isBranchListedProductPage({ ...page, server_time: "now" })).toBe(false);
+
+  const [sheet] = examples("getBranchProduct") as { lines: Record<string, unknown>[] }[];
+  if (!sheet) throw new Error("no example of a product's page");
+  const [line] = sheet.lines;
+  expect(isBranchProductSheet({ ...sheet, lines: [{ ...line, condition: "worn" }] })).toBe(false);
+  expect(isBranchProductSheet({ ...sheet, lines: undefined })).toBe(false);
+  expect(isBranchProductSheet({ ...sheet, server_time: undefined })).toBe(false);
+  expect(isBranchProductSheet({ ...sheet, branch: undefined })).toBe(false);
+
+  const [saved] = examples("saveBranchProduct") as Record<string, unknown>[];
+  expect(isBranchProductSaved({ ...saved, product: undefined })).toBe(false);
+  expect(isBranchProductSaved({ ...saved, server_time: undefined })).toBe(false);
 });
 
 test("a category's schema and the buyer's own upload are read as the contract gives them (B06)", () => {

@@ -16,11 +16,6 @@ import { shownReference, spokenReference } from "../ui/reference.ts";
 import { place, productLine, type Said } from "./matchWords.ts";
 import { countText } from "./terms.ts";
 
-/** A hold's ordinary length (spec §14; FQ47): a deadline later than this moved to the end of the
- * branch's next opening, so the review says so. A minute's leeway for the time the answer took. */
-const DAY_MS = 24 * 60 * 60 * 1000;
-const LEEWAY_MS = 60 * 1000;
-
 const at = (iso: string, now: number) => formatDateTime(iso, { now: new Date(now).toISOString() });
 
 /** « À retirer avant le 3 décembre à 14 h », heard with the full date (T4). */
@@ -28,12 +23,6 @@ export const deadlineOf = (deadline: string, now: number): Said => ({
   text: tb("reserve.deadline", { date: at(deadline, now) }),
   spoken: tb("reserve.deadline", { date: formatFullDateTime(deadline) }),
 });
-
-/** How long the hold lasts: 24 hours, or until the end of the branch's next opening (FQ47). */
-export const holdLine = (deadline: string, serverTime: string) =>
-  Date.parse(deadline) - Date.parse(serverTime) > DAY_MS + LEEWAY_MS
-    ? tb("reserve.holdOpening")
-    : tb("reserve.holdDay");
 
 /** The branch's card: the address, its landmark, then the week (« Lundi–samedi · 8 h–18 h »). */
 export const pickupLines = (pickup: PickupPlace) => ({
@@ -229,8 +218,6 @@ export type ReservationCardView = {
   spoken: string;
   /** The same without its state, where the heading above says it (Accueil's « Ton retrait du jour »). */
   spokenStateSaid: string;
-  /** To collect: its way to « Ma réservation » is an outlined button; an ended one's, words alone. */
-  live: boolean;
 };
 
 /** A card's parts heard as one, those it has. */
@@ -282,7 +269,6 @@ export function reservationCardOf(reservation: OwnReservation, now: number): Res
     deadline,
     held,
     ended,
-    live,
     spoken: asOne([tb("reserve.cardSpoken", { title: reservation.title, state: badgeOf(state) }), ...facts]),
     spokenStateSaid: asOne([reservation.title, ...facts]),
   };

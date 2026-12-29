@@ -225,27 +225,21 @@ import {
   type VariantShown,
 } from "../pro/proposalWords.ts";
 import {
-  ProductChanges,
-  Products,
-  ProductSearch,
-  RegistrationDone,
-  RegistrationResume,
-  SelectionReview,
-  ShopTypes,
-  VariantCheck,
-  type ProductView,
-  type RowView,
-  LONG,
-  type LargePhotoView,
-  type ProductFilter,
-} from "../screens/Products.tsx";
+  FindProduct,
+  MyProducts,
+  ProductPage,
+  type MyProductsProps,
+  type ProductPageProps,
+} from "../screens/MyProducts.tsx";
+import { LONG, ProductChange } from "../screens/Products.tsx";
+import { foundLine, shelfLine } from "../pro/shelfWords.ts";
 import type { AskedPack } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
 import { CasesPage, NewCasePage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
 import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
-import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, wayOf } from "../pro/priceWords.ts";
+import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, untilWords, wayOf } from "../pro/priceWords.ts";
 import {
   AllocationRefused,
   StockCount,
@@ -394,8 +388,7 @@ import {
   type PlanPublishProps,
   type PlanWaitsProps,
 } from "../screens/PlanEditor.tsx";
-import { availabilityWord, conditionWord, exactLine } from "../pro/productWords.ts";
-import { pagesOf } from "../api/products.ts";
+import { conditionWord, exactLine } from "../pro/productWords.ts";
 import { isLocal } from "../session/address.ts";
 import { API_URL, DEV_API_URL } from "../session/api.ts";
 import states from "./states.json";
@@ -564,39 +557,22 @@ const shop = (children: ReactNode) => (
 /** M07 and M11 for Maison Awa · Gounghin (slice 6), as handoff 1's F33 to F39 and handoff 2's F15
  * and F16 draw them. */
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
-/** M07 · Mes produits for Maison Awa · Gounghin (slice 3a), as handoff 3's part 2 F02 to F11 draw
- * it, in the Boutique tab. */
-const mine3 = labProducts.registered.map((one): ProductView => ({
-  ...cardOf(one.variant),
-  registration: one.id,
-  state: one.state,
-  condition: conditionWord(one.condition),
-  availability: one.availability,
-  archived: one.archived,
-}));
-const products = (offline: boolean, none = false, filter?: ProductFilter) =>
+const shelfNow = Date.parse(labProducts.now);
+const mine3 = labProducts.registered.map((one) => shelfLine(one, shelfNow));
+/** M07 · Mes produits (ADR-089): `more` puts the list in another of its states. */
+const products = (more: Partial<MyProductsProps> = {}) =>
   shop(
-    <Products
+    <MyProducts
       header={awaHeader}
-      items={none ? [] : mine3.filter((one) => filter === undefined || one.availability === filter)}
-      none={none}
-      stale={offline ? { refreshedAt: labServerTime, onRetry: noop } : null}
-      filter={filter === undefined ? null : { value: filter, onChoose: noop }}
-      open={null}
+      items={mine3}
+      none={false}
+      find={null}
       onOpen={noop}
-      editable
-      onAvailability={noop}
-      busy={null}
-      error={null}
-      selected={null}
-      onSelecting={noop}
-      onToggle={noop}
-      onManage={noop}
-      onPlan={noop}
       onAdd={noop}
-      pending={none ? [] : [pendingOf(labProposals.submitted), pendingOf(labProposals.refused)]}
+      pending={[pendingOf(labProposals.submitted), pendingOf(labProposals.refused)]}
       onFollow={noop}
-      offline={offline}
+      offline={false}
+      {...more}
     />,
   );
 const { tcl, poloM, poloS, hisense } = labProducts.cards;
@@ -1059,84 +1035,71 @@ const offersList = () =>
       offline={false}
     />,
   );
-/** F05 as the Lab shows it: no result (F11), or "Marque" open with its list, or with a list
- * that couldn't be read (built from components). */
-const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "closed", unguided = false) =>
+/** M07 · « Quel produit vendez-vous ? » (ADR-089): the catalog's products, one the shop sells already, or none. */
+const findProduct = (none: boolean, unguided = false) =>
   shop(
-    <ProductSearch
+    <FindProduct
       guideNote={unguided}
       header={awaHeader}
-      filters={!none && !unguided}
       words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
       onWords={noop}
-      subcategories={labProducts.subcategories}
-      subcategory={null}
-      onSubcategory={noop}
-      brands={brands === "failed" ? null : labProducts.brands}
-      brandsState={brands === "failed" ? "failed" : null}
-      onBrandsRetry={noop}
-      brand={null}
-      onBrand={noop}
-      open={brands === "closed" ? null : "brand"}
-      onOpen={noop}
       results={
         none
           ? []
-          : unguided
-            ? [hisense, tcl].map((card) => ({ ...cardOf(card), picked: false, registered: [] }))
-            : [hisense, tcl, poloS, poloM].map((card) => ({ ...cardOf(card), picked: card === tcl, registered: [] }))
+          : (unguided ? [hisense, tcl] : [hisense, tcl, poloS, poloM]).map((card) => foundLine(card, card === tcl))
       }
-      onTick={noop}
-      page={1}
-      pages={unguided ? 1 : pagesOf(labProducts.total, 1, true)}
-      onNext={noop}
-      selected={none || unguided ? 0 : 2}
-      full={false}
-      onReview={noop}
+      onOpen={noop}
+      onMore={none || unguided ? null : noop}
+      reading={false}
       onNotListed={noop}
-      onChangeSearch={noop}
     />,
   );
-/** F06, or handoff 4's part 6 R06: the condition chosen already in Mes produits. */
-const variantCheck = (held: boolean, photos: readonly LargePhotoView[] = []) =>
+const onlyNew = [{ value: "new" as const, label: conditionWord("new") }];
+/** M07 · a product's own page, to add it: both conditions, nothing chosen for the shop but what's typed. */
+const productPage = (more: Partial<ProductPageProps> = {}) =>
   shop(
-    <VariantCheck
+    <ProductPage
       header={awaHeader}
-      card={{ ...cardOf(tcl), exact: exactLine(tcl), photos }}
-      conditions={[
-        { value: "new", label: conditionWord("new"), registered: held },
-        { value: "used", label: conditionWord("used"), registered: false },
-      ]}
+      card={{ ...cardOf(tcl), exact: exactLine(tcl), photos: [] }}
+      conditions={(["new", "used"] as const).map((value) => ({ value, label: conditionWord(value) }))}
       condition="new"
       onCondition={noop}
-      availability="unknown"
-      onAvailability={noop}
-      held={held}
-      onProducts={noop}
-      gone={false}
-      onConfirm={noop}
+      price={{ value: "125 000", onChange: noop, hint: tp("products.page.priceShown") }}
+      count={{ value: "4", onChange: noop }}
+      short={null}
+      listed={false}
+      state={null}
+      onSave={noop}
+      busy={false}
+      attempt={0}
+      refusal={null}
+      onPlan={null}
+      manage={null}
+      offline={false}
+      {...more}
     />,
   );
-const rowsOf = (outcome?: (index: number) => RowView["outcome"]): RowView[] =>
-  [
-    { card: tcl, availability: "unknown" as const },
-    { card: poloM, availability: "available" as const },
-  ].map((one, index) => ({
-    ...cardOf(one.card),
-    condition: conditionWord("new"),
-    availability: availabilityWord(one.availability),
-    outcome: outcome?.(index),
-  }));
-const productChanges = shop(
-  <ProductChanges
+/** The same product once the shop sells it, opened from Mes produits. */
+const productHeld = (more: Partial<ProductPageProps> = {}) =>
+  productPage({
+    listed: true,
+    price: {
+      value: "125 000",
+      onChange: noop,
+      hint: tp("products.page.priceMore", {
+        until: untilWords(labProducts.seenUntil, shelfNow),
+      }),
+    },
+    onPlan: noop,
+    manage: { label: tp("products.page.manage"), onPress: noop },
+    ...more,
+  });
+const productChange = shop(
+  <ProductChange
     header={awaHeader}
-    chosen={[
-      { id: "bpr_tcl", title: tcl.title },
-      { id: "bpr_polo_m", title: "Polo en coton · taille M" },
-    ]}
-    actions={["pause", "remove", "confirm"]}
+    name={tp("products.withCondition", { title: tcl.title, condition: conditionWord("new") })}
+    actions={["pause", "remove"]}
     action="pause"
-    changing={2}
     onAction={noop}
     onGo={noop}
     onCancel={noop}
@@ -1150,18 +1113,11 @@ const proposalForm = shop(
   <ProposalForm
     header={awaHeader}
     categories={labProposals.categories}
-    attributes={labProposals.schema}
     fields={labProposals.fields}
     onField={noop}
-    onAttribute={noop}
     errors={{}}
-    open={null}
+    open={false}
     onOpen={noop}
-    near={[poloS, poloM].map((card) => ({
-      ...cardOf(card),
-      differs: tp("proposals.differs", { what: card === poloS ? "taille S" : "taille M" }),
-    }))}
-    onNear={noop}
     photo={{ state: "none", onGallery: noop, onCamera: noop, onRemove: noop }}
     onSend={noop}
     onKeep={noop}
@@ -1657,19 +1613,12 @@ const proGuided = (unconfirmed = false) =>
       question={unconfirmed ? null : labGuide.question}
       pending={unconfirmed ? labGuide.proPending : []}
       turn={2}
-      results={(unconfirmed ? [hisense] : [hisense, tcl]).map((card) => ({
-        ...cardOf(card),
-        picked: false,
-        registered: [],
-      }))}
+      results={(unconfirmed ? [hisense] : [hisense, tcl]).map((card) => foundLine(card, false))}
       none={false}
       onCancel={noop}
       onRetry={noop}
       onAnswer={noop}
-      onTick={noop}
-      selected={0}
-      full={false}
-      onReview={noop}
+      onOpen={noop}
       onNotListed={noop}
       onBrowse={noop}
     />,
@@ -4134,61 +4083,62 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  "M07-mes-produits": () => products(false),
-  "M07-mes-produits-bas": () => atEnd(products(false)),
-  // A list longer than ten products: its one filter, on those available.
-  "M07-mes-produits-longue": () => products(false, false, "available"),
-  "M07-mes-produits-hors-connexion": () => products(true),
-  "M07-aucun-produit": () => products(false, true),
-  "M07-type-de-boutique": () =>
-    shop(
-      <ShopTypes
-        header={awaHeader}
-        types={labProducts.types}
-        chosen={["sht_electronique", "sht_vetements"]}
-        onToggle={noop}
-        onGo={noop}
-      />,
-    ),
-  "M07-recherche": () => productSearch(false),
-  "M07-recherche-bas": () => atEnd(productSearch(false)),
-  "M07-recherche-marques": () => productSearch(false, "open"),
-  "M07-recherche-marques-erreur": () => productSearch(false, "failed"),
+  "M07-mes-produits": () => products(),
+  "M07-mes-produits-bas": () => atEnd(products()),
+  // A list longer than ten products is looked through by words.
+  "M07-mes-produits-longue": () =>
+    products({ find: { value: "polo", onChange: noop }, items: mine3.slice(2), pending: [] }),
+  "M07-mes-produits-hors-connexion": () =>
+    products({ stale: { refreshedAt: labServerTime, onRetry: noop }, offline: true }),
+  "M07-aucun-produit": () => products({ items: [], none: true, pending: [] }),
+  "M07-recherche": () => findProduct(false),
+  "M07-recherche-bas": () => atEnd(findProduct(false)),
   "M07-recherche-guidee": () => proGuided(),
   "M07-a-confirmer": () => proGuided(true),
   "M07-consentement": () => proVoiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
   "M07-enregistrement": () => proVoiceStep({ kind: "recording", left: 18, starting: false }),
   "M07-transcription": () => proVoiceStep({ kind: "transcript", text: labGuide.proHeard, recordingId: "rec_lab" }),
-  "M07-guidage-indisponible": () => productSearch(false, "closed", true),
-  "M07-aucun-resultat": () => productSearch(true),
-  "M07-variante-et-etat": () => variantCheck(false),
-  "M07-variante-deja-enregistree": () => variantCheck(true),
-  // Built from components: a product with several photos, looked at before it's said to be the one sold.
-  "M07-variante-photos": () => variantCheck(false, labPhotos.shop),
-  "M07-verifier-la-selection": () =>
-    shop(
-      <SelectionReview header={awaHeader} rows={rowsOf()} onSend={noop} onChange={noop} busy={false} offline={false} />,
-    ),
+  "M07-guidage-indisponible": () => findProduct(false, true),
+  "M07-aucun-resultat": () => findProduct(true),
+  "M07-variante-et-etat": () => productPage(),
+  "M07-variante-photos": () =>
+    productPage({ card: { ...cardOf(tcl), exact: exactLine(tcl), photos: labPhotos.shop }, conditions: onlyNew }),
+  // A used one: a price at each request, never a public one (FQ155).
+  "M07-produit-occasion": () =>
+    productPage({
+      condition: "used",
+      price: { said: tp("products.page.priceAsked") },
+      count: { value: "1", onChange: noop },
+    }),
+  // A sales clerk gives the price, and says whether there's any left: the count is the owner's or a manager's (FQ35).
+  "M07-produit-vendeur": () => productPage({ conditions: onlyNew, count: { stands: "available", onStands: noop } }),
+  // No answer came: what's typed stays, and the same send is tried again (T54).
   "M07-enregistrement-a-reprendre": () =>
-    shop(
-      <RegistrationResume
-        header={awaHeader}
-        rows={rowsOf((index) =>
-          index === 0 ? { label: tp("products.resume.received") } : { label: tp("products.resume.notReceived") },
-        )}
-        confirmed={1}
-        waiting={1}
-        triedAt={labProducts.triedAt}
-        now={labProducts.doneAt}
-        onRetry={noop}
-        busy={false}
-        offline={false}
-      />,
+    atEnd(productPage({ conditions: onlyNew, unsent: { kind: "unavailable", retry: noop } })),
+  "M07-produits-enregistres": () => products({ notice: tp("products.page.added", { title: tcl.title }), pending: [] }),
+  "M07-variante-deja-enregistree": () => productHeld({ conditions: onlyNew }),
+  "M07-variante-deja-enregistree-bas": () => atEnd(productHeld({ conditions: onlyNew })),
+  // The stock moved while another count was being typed: what it has become stands beside what was typed (T22, T54).
+  "M07-produit-change-entre-temps": () =>
+    atEnd(
+      productHeld({
+        conditions: onlyNew,
+        count: { value: "12", onChange: noop, hint: tp("products.page.countMoved", { n: "3" }) },
+        refusal: tp("products.page.changed"),
+      }),
     ),
-  "M07-produits-enregistres": () =>
-    shop(<RegistrationDone header={awaHeader} rows={rowsOf()} active={2} confirmed={2} rejected={0} onSee={noop} />),
-  "M07-mettre-en-pause": () => productChanges,
-  "M07-mettre-en-pause-bas": () => atEnd(productChanges),
+  "M07-produit-en-pause": () =>
+    productHeld({
+      conditions: onlyNew,
+      price: null,
+      count: null,
+      onSave: null,
+      onPlan: null,
+      state: tp("products.page.paused"),
+      manage: { label: tp("products.page.manageAgain"), onPress: noop },
+    }),
+  "M07-mettre-en-pause": () => productChange,
+  "M07-mettre-en-pause-bas": () => atEnd(productChange),
   "M07-produit-propose": () => proposalForm,
   "M07-produit-propose-bas": () => atEnd(proposalForm),
   "M07-en-revue": () =>
@@ -4589,10 +4539,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     shop(
       <PlanProducts
         header={ownerHeader}
-        items={mine3.slice(0, 3).map(({ registration, title, line, condition }, index) => ({
-          registration,
+        items={mine3.slice(0, 3).map(({ line_id, title, says }, index) => ({
+          registration: line_id,
           title,
-          line: [line, condition].filter(Boolean).join(" · "),
+          line: says,
           begun: ([null, "written", "sent"] as const)[index] ?? null,
         }))}
         onPick={noop}

@@ -10,7 +10,6 @@ import { tb } from "../src/copy/index.ts";
 import {
   badgeOf,
   dueToday,
-  holdLine,
   newTotalLabel,
   payOf,
   pickupLines,
@@ -35,14 +34,6 @@ import { shownReference } from "../src/ui/reference.ts";
 
 const SERVER = "2026-12-09T08:00:00.000Z";
 const at = (iso: string) => Date.parse(iso);
-
-test("the hold lasts 24 hours, or to the end of the next opening when the deadline is later (FQ47)", () => {
-  expect(holdLine("2026-12-10T08:00:00.000Z", SERVER)).toBe(tb("reserve.holdDay"));
-  // A minute's leeway for the time the answer took.
-  expect(holdLine("2026-12-10T08:01:00.000Z", SERVER)).toBe(tb("reserve.holdDay"));
-  expect(holdLine("2026-12-10T08:01:01.000Z", SERVER)).toBe(tb("reserve.holdOpening"));
-  expect(holdLine("2026-12-10T18:00:00.000Z", SERVER)).toBe(tb("reserve.holdOpening"));
-});
 
 test("a reservation still reserved reads expired from its deadline by the server's time, unless a case holds it (T1)", () => {
   const one = { state: "reserved" as const, deadline: "2026-12-10T08:00:00.000Z", onHold: false };

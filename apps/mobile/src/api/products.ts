@@ -1,35 +1,35 @@
-// Catalog v2 as Espace Pro reads it, and Mes produits (M07; cat §2, §5, §12.1; T20, T54, T64, T65,
-// T71; docs/plans/stage-2-app-mes-produits.md):
-// - the shop types, a filter for choosing products and never a grant (T65);
-// - the published catalog's variants, searched for registration (a family is never registered,
-//   FQ53), with how many match and the brands among them, and one variant with the conditions a
-//   branch may register it in;
-// - the active branch's registrations, every page of them, and the two batch commands that register
-//   products and change them, each under one key held for every retry of the same batch (T54), each
-//   naming its branch in its path (T20); the server checks the caller's grant there again.
-// Every answer is kept field by field as the app reads it (a whitelist, as src/api/catalog.ts
-// `ownLine`): a field the server adds later stays out of the cache, and so off the phone. A
-// catalog image's address is a public derivative (ADR-046), never a signed one, so it may be kept.
-import { folded } from "../prefs/search.ts";
+// Catalog v2 as Espace Pro reads it, and Mes produits (M07; cat §2, §5, §12.1; T20, T54, T64, T65, T71; ADR-089;
+// docs/plans/stage-6-app-listing.md):
+// - the published catalog's variants, looked through by the shop's words (a family is never registered, FQ53), and one
+//   variant with the conditions a branch may register it in;
+// - the active branch's products, every page of them, each with its price and how many are left (ADR-090), and one of
+//   them for its own page;
+// - what lists a product or changes it, its price and its count with it, in one save, and what pauses it or takes it
+//   away: each under one key held for every retry of the same send (T54), each naming its branch in its path (T20); the
+//   server checks the caller's grant there again.
+// Every answer is kept field by field as the app reads it (a whitelist, as src/api/catalog.ts `ownLine`): a field the
+// server adds later stays out of the cache, and so off the phone. A catalog image's address is a public derivative
+// (ADR-046), never a signed one, so it may be kept.
 import { commandHeaders } from "./commands.ts";
+import { priceSaid, type HiddenReason, type PriceSaid } from "./priceSaid.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { sizeFor, WIDE_POINTS } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
+  isBranchListedProductPage,
   isBranchProductBatch,
-  isBranchProductPage,
-  isCatalogBrandPage,
+  isBranchProductSaved,
+  isBranchProductSheet,
   isCatalogEntry,
   isCatalogEntryPage,
-  isShopTypeList,
+  type BranchListedProductPageBody,
   type BranchProductBatchBody,
   type BranchProductBody,
-  type BranchProductPageBody,
-  type BranchProductRegistrationBody,
-  type CatalogBrandPageBody,
+  type BranchProductSaveBody,
+  type BranchProductSavedBody,
+  type BranchProductSheetBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
-  type ShopTypeListBody,
 } from "./shapes.ts";
 
 export type Condition = "new" | "used";
@@ -75,7 +75,14 @@ export type OwnProduct = {
   availability: Availability;
   confirmed_at: string;
   version: number;
+  /** The shop's public price of it, for whoever may give one; the server's reason when buyers don't see it. */
+  price?: PriceSaid;
+  /** How many the branch has, once counted. */
+  stock?: OwnStock;
 };
+
+/** The units counted. `reserved`: those promised to buyers, by a reservation or a Plan d'offre. */
+export type OwnStock = { version: number; onHand: number; reserved: number };
 
 /** The side a card's photo is drawn at, in pixels on a dense screen: the smallest derivative at
  * least this wide, else the largest. */
@@ -134,101 +141,59 @@ const ownProduct = (product: BranchProductBody): OwnProduct => ({
   version: product.version,
 });
 
-export type OwnShopType = { id: string; name: string; category_ids: string[] };
+type StockBody = NonNullable<BranchListedProductPageBody["items"][number]["stock"]>;
+const ownStock = ({ version, counts }: StockBody): OwnStock => ({
+  version,
+  onHand: counts.on_hand,
+  reserved: counts.reserved + counts.pooled,
+});
+type PriceAndStock = Pick<BranchListedProductPageBody["items"][number], "price" | "stock">;
+const priceAndStock = ({ price, stock }: PriceAndStock) => ({
+  ...(price === undefined ? {} : { price: priceSaid(price) }),
+  ...(stock === undefined ? {} : { stock: ownStock(stock) }),
+});
+const listedProduct = (product: BranchListedProductPageBody["items"][number]): OwnProduct => ({
+  ...ownProduct(product),
+  ...priceAndStock(product),
+});
 
-/** `GET /v1/shop-types`: public. */
-export const shopTypesQuery = (send: Send) => async (): Promise<Fetched<{ items: OwnShopType[] }>> => {
-  const answer: Fetched<ShopTypeListBody> = await fetched(
-    send,
-    { method: "GET", path: "/v1/shop-types" },
-    isShopTypeList,
-  );
-  return {
-    data: {
-      items: answer.data.items.map((type) => ({ id: type.id, name: type.name, category_ids: [...type.category_ids] })),
-    },
-    at: answer.at,
-  };
-};
+/** Results read at a time: a phone shows a few. */
+const ENTRIES_PER_PAGE = 10;
 
-/** What a search of the catalog sends (F05): its words and filters, never a family. */
-export type EntryFilters = {
-  q?: string | undefined;
-  category_id?: string | undefined;
-  shop_type_id?: string | undefined;
-  brand?: string | undefined;
-};
-
-/** Results per page (F05 draws four; a phone shows a few at a time). */
-export const ENTRIES_PER_PAGE = 10;
-
-/** `GET /v1/catalog/entries`, variants only (FQ53): one page from its cursor, and how many entries
- * match, counted at this read. */
+/** `GET /v1/catalog/entries`, variants only (FQ53): those the words match, all of them by name with none, from a cursor. */
 export const entriesQuery =
-  (send: Send, filters: EntryFilters, cursor: string | null) =>
-  async (): Promise<Fetched<{ items: OwnCard[]; next: string | null; total: number }>> => {
-    const query: Record<string, string | number> = { kind: "variant", limit: ENTRIES_PER_PAGE };
-    for (const [name, value] of Object.entries(filters)) if (value) query[name] = value;
-    if (cursor) query.cursor = cursor;
+  (send: Send, words: string, cursor: string | null) =>
+  async (): Promise<Fetched<{ items: OwnCard[]; next: string | null }>> => {
     const answer: Fetched<CatalogEntryPageBody> = await fetched(
       send,
-      { method: "GET", path: "/v1/catalog/entries", query },
+      {
+        method: "GET",
+        path: "/v1/catalog/entries",
+        query: {
+          kind: "variant",
+          limit: ENTRIES_PER_PAGE,
+          ...(words === "" ? {} : { q: words }),
+          ...(cursor === null ? {} : { cursor }),
+        },
+      },
       isCatalogEntryPage,
     );
     return {
       data: {
         items: answer.data.items.flatMap((entry) => (entry.kind === "variant" ? [ownCard(entry)] : [])),
         next: answer.data.next_cursor ?? null,
-        total: answer.data.total,
       },
       at: answer.at,
     };
   };
 
-/** The pages of F05's search for `total` entries, at least the page reached, and one more while
- * there's a next page: the count is read with each page, so it may move by a few while someone
- * pages (the contract's `total`). */
-export const pagesOf = (total: number, page: number, more: boolean): number =>
-  Math.max(page + (more ? 1 : 0), Math.ceil(total / ENTRIES_PER_PAGE), 1);
-
-/** The most pages of brands read for one search, a hundred brands a page: a catalog with more
- * lists its first 300 by name (`complete` false), and a brand chosen is then kept as it is. */
-const MOST_BRAND_PAGES = 3;
-
-/** The longest brand `searchCatalog`'s `brand` filter takes. */
-const BRAND_LONGEST = 60;
-
-/** Two spellings of one brand: the contract treats brands alike whatever their accents and case. */
-export const sameBrand = (a: string, b: string): boolean => folded(a) === folded(b);
-
-/** `GET /v1/catalog/brands`: the brands of the published variants the search's words and filters
- * match, by name (F05's "Marque"; its `brand` filter takes the name), each spelling once, leaving
- * out a name the filter couldn't take (empty, or past 60 characters). `complete`: every page was
- * read. Public, like the search. */
-export const brandsQuery =
-  (send: Send, filters: Omit<EntryFilters, "brand">) =>
-  async (): Promise<Fetched<{ items: string[]; complete: boolean }>> => {
-    const items: string[] = [];
-    let cursor: string | undefined;
-    let at: string | null = null;
-    for (let page = 0; page < MOST_BRAND_PAGES; page += 1) {
-      const query: Record<string, string | number> = { limit: 100 };
-      for (const [name, value] of Object.entries(filters)) if (value) query[name] = value;
-      if (cursor) query.cursor = cursor;
-      const answer: Fetched<CatalogBrandPageBody> = await fetched(
-        send,
-        { method: "GET", path: "/v1/catalog/brands", query },
-        isCatalogBrandPage,
-      );
-      at ??= answer.at;
-      for (const { name } of answer.data.items)
-        if (name.trim() !== "" && name.length <= BRAND_LONGEST && !items.some((one) => sameBrand(one, name)))
-          items.push(name);
-      cursor = answer.data.next_cursor;
-      if (!cursor) break;
-    }
-    return { data: { items, complete: cursor === undefined }, at };
-  };
+type VariantBody = Extract<CatalogEntryBody, { kind: "variant" }>;
+const ownVariant = (entry: VariantBody): OwnVariant => ({
+  ...ownCard(entry),
+  photos: (entry.images ?? (entry.image ? [entry.image] : [])).map(ownPhoto),
+  conditions: [...entry.conditions],
+  archived: entry.status === "archived",
+});
 
 /** `GET /v1/catalog/entries/{id}`: one variant (a family answers as unavailable here: it is never
  * registered). */
@@ -240,28 +205,28 @@ export const variantEntryQuery = (send: Send, entryId: string) => async (): Prom
   );
   const entry = answer.data;
   if (entry.kind !== "variant" || entry.id !== entryId) throw new FailureError({ kind: "unavailable" });
-  return {
-    data: {
-      ...ownCard(entry),
-      photos: (entry.images ?? (entry.image ? [entry.image] : [])).map(ownPhoto),
-      conditions: [...entry.conditions],
-      archived: entry.status === "archived",
-    },
-    at: answer.at,
-  };
+  return { data: ownVariant(entry), at: answer.at };
 };
 
 /** The most a branch's list is read in one go: a pilot shop registers far fewer. */
 const MOST_PAGES = 10;
 
-/** `GET /v1/branches/{id}/products`: every page of the branch's registrations, in the server's
- * order (by the variant's title, then condition, then id). */
-export const productsQuery = (send: Send, branchId: string) => async (): Promise<Fetched<{ items: OwnProduct[] }>> => {
+export type OwnProducts = {
+  items: OwnProduct[];
+  /** None of the branch's prices reaches buyers now. */
+  hidden?: HiddenReason;
+  /** The server's time of the answer (T1): a price's end is counted from it. */
+  serverTime?: string;
+};
+
+/** `GET /v1/branches/{id}/products`: every page of the branch's registrations, in the server's order (by the variant's
+ * title, then condition, then id). The list's time and whether its prices reach buyers are its first page's. */
+export const productsQuery = (send: Send, branchId: string) => async (): Promise<Fetched<OwnProducts>> => {
   const items: OwnProduct[] = [];
+  let first: Fetched<BranchListedProductPageBody> | null = null;
   let cursor: string | undefined;
-  let at: string | null = null;
   for (let page = 0; page < MOST_PAGES; page += 1) {
-    const answer: Fetched<BranchProductPageBody> = await fetched(
+    const answer: Fetched<BranchListedProductPageBody> = await fetched(
       send,
       {
         method: "GET",
@@ -269,100 +234,149 @@ export const productsQuery = (send: Send, branchId: string) => async (): Promise
         params: { branch_id: branchId },
         query: { limit: 100, ...(cursor ? { cursor } : {}) },
       },
-      isBranchProductPage,
+      isBranchListedProductPage,
     );
     // Another branch's registration in this branch's list is taken as no answer (T20).
     if (answer.data.items.some((one) => one.branch.id !== branchId)) throw new FailureError({ kind: "unavailable" });
-    at ??= answer.at;
-    items.push(...answer.data.items.map(ownProduct));
+    first ??= answer;
+    items.push(...answer.data.items.map(listedProduct));
     cursor = answer.data.next_cursor;
     if (!cursor) break;
   }
-  return { data: { items }, at };
+  const { prices_hidden_reason: hidden, server_time: serverTime } = first?.data ?? {};
+  return {
+    data: {
+      items,
+      ...(hidden === undefined ? {} : { hidden }),
+      ...(serverTime === undefined ? {} : { serverTime }),
+    },
+    at: first?.at ?? null,
+  };
 };
 
-/** One row of a batch's answer, in the order sent (cat §12.1). */
-export type OwnResult =
-  | { outcome: "registered" | "changed" | "unchanged"; product: OwnProduct }
-  | {
-      outcome: "rejected";
-      reason: string;
-      variant_id?: string | undefined;
-      registration_id?: string | undefined;
+/** A product in one condition at the branch, as its own page shows it, with every version a save sends back. */
+export type OwnSheetLine = {
+  condition: Condition;
+  /** None: the branch doesn't sell it so. */
+  registration?: { id: string; version: number; state: "active" | "paused"; availability: Availability };
+  /** There exactly when the person may give one. */
+  price?: PriceSaid;
+  stock?: OwnStock;
+  /** Why it can't have a price at all, said to whoever gives prices. */
+  noPrice?: "used" | "not_exact" | "stopped";
+};
+export type OwnSheet = {
+  variant: OwnVariant;
+  lines: OwnSheetLine[];
+  hidden?: HiddenReason;
+  serverTime: string;
+};
+
+/** `GET /v1/branches/{id}/products/{variant_id}`: one product for its page, or null for one the catalog doesn't have
+ * (whether the branch is still this account's is asked with its list, src/api/cache.ts). */
+export const branchProductQuery =
+  (send: Send, branchId: string, variantId: string) => async (): Promise<Fetched<OwnSheet | null>> => {
+    let answer: Fetched<BranchProductSheetBody>;
+    try {
+      answer = await fetched(
+        send,
+        {
+          method: "GET",
+          path: "/v1/branches/{branch_id}/products/{variant_id}",
+          params: { branch_id: branchId, variant_id: variantId },
+        },
+        isBranchProductSheet,
+      );
+    } catch (error) {
+      if (error instanceof FailureError && error.failure.kind === "missing") return { data: null, at: null };
+      throw error;
+    }
+    const { branch, variant, lines, prices_hidden_reason: hidden, server_time } = answer.data;
+    // Another branch's product, or another product, is taken as no answer (T20).
+    if (branch.id !== branchId || variant.id !== variantId) throw new FailureError({ kind: "unavailable" });
+    return {
+      data: {
+        variant: ownVariant(variant),
+        lines: lines.map((line) => ({
+          condition: line.condition,
+          ...(line.registration === undefined
+            ? {}
+            : {
+                registration: {
+                  id: line.registration.id,
+                  version: line.registration.version,
+                  state: line.registration.state,
+                  availability: line.registration.availability,
+                },
+              }),
+          ...priceAndStock(line),
+          ...(line.no_price_reason === undefined ? {} : { noPrice: line.no_price_reason }),
+        })),
+        ...(hidden === undefined ? {} : { hidden }),
+        serverTime: server_time,
+      },
+      at: answer.at,
     };
-
-export type OwnBatch = { results: OwnResult[]; server_time: string };
-
-/** A batch's answer, which must be the branch's own: an answer naming another branch, or a
- * registration of another, is taken as no answer (T20), so nothing reads as done. */
-function ownBatch(batch: BranchProductBatchBody, branchId: string): OwnBatch {
-  const elsewhere = batch.results.some(
-    (result) => result.outcome !== "rejected" && result.registration.branch.id !== branchId,
-  );
-  if (batch.branch.id !== branchId || elsewhere) throw new FailureError({ kind: "unavailable" });
-  return {
-    results: batch.results.map((result): OwnResult => {
-      if (result.outcome === "rejected")
-        return {
-          outcome: "rejected",
-          reason: result.reason,
-          ...(result.variant_id === undefined ? {} : { variant_id: result.variant_id }),
-          ...(result.registration_id === undefined ? {} : { registration_id: result.registration_id }),
-        };
-      return { outcome: result.outcome, product: ownProduct(result.registration) };
-    }),
-    server_time: batch.server_time,
   };
-}
 
-/** One row a registration sends: the variant, its condition, and what the branch says of its stock
- * when it says something (F06); left out, it's unknown (cat §5.1). */
-export type Selection = { variant_id: string; condition: Condition; availability?: Availability };
+export type ProductSave = BranchProductSaveBody;
 
-/** `POST /v1/branches/{id}/products`, idempotent: the products the branch sells, explicitly. */
-export async function registerProducts(
+/** `POST /v1/branches/{id}/product-saves`, idempotent: the branch sells this product in this condition, with its price
+ * and how many it has when they're said (ADR-090). The answer must be about that product, there (T20). */
+export async function saveProduct(
   send: Send,
   branchId: string,
   key: string,
-  selections: readonly Selection[],
-): Promise<Fetched<OwnBatch>> {
-  const body = { selections: [...selections], confirmed: true } satisfies BranchProductRegistrationBody;
-  const answer: Fetched<BranchProductBatchBody> = await fetched(
+  body: ProductSave,
+): Promise<Fetched<OwnProduct>> {
+  const answer: Fetched<BranchProductSavedBody> = await fetched(
     send,
     {
       method: "POST",
-      path: "/v1/branches/{branch_id}/products",
+      path: "/v1/branches/{branch_id}/product-saves",
       params: { branch_id: branchId },
       body,
       headers: commandHeaders(key),
     },
-    isBranchProductBatch,
+    isBranchProductSaved,
   );
-  return { data: ownBatch(answer.data, branchId), at: answer.at };
+  const { product } = answer.data;
+  if (product.branch.id !== branchId || product.variant.id !== body.variant_id || product.condition !== body.condition)
+    throw new FailureError({ kind: "unavailable" });
+  return { data: listedProduct(product), at: answer.at };
 }
 
-export type Change =
-  | { action: "pause" | "resume" | "confirm" | "remove"; registration_id: string; expected_version: number }
-  | { action: "set_availability"; registration_id: string; expected_version: number; availability: Availability };
+/** What pauses a registration, resumes it or takes it away, at the version read. */
+export type Change = {
+  action: "pause" | "resume" | "remove";
+  registration_id: string;
+  expected_version: number;
+};
 
-/** `POST /v1/branches/{id}/product-changes`, idempotent: pause, resume, re-confirm, availability or
- * removal, each with the version read. */
-export async function changeProducts(
+/** `POST /v1/branches/{id}/product-changes`, idempotent: the product as it is after the change, or null when it had
+ * changed meanwhile, and nothing was done. An answer naming another branch or another registration is taken as no answer
+ * (T20), so nothing reads as done. */
+export async function changeProduct(
   send: Send,
   branchId: string,
   key: string,
-  changes: readonly Change[],
-): Promise<Fetched<OwnBatch>> {
+  change: Change,
+): Promise<Fetched<OwnProduct | null>> {
   const answer: Fetched<BranchProductBatchBody> = await fetched(
     send,
     {
       method: "POST",
       path: "/v1/branches/{branch_id}/product-changes",
       params: { branch_id: branchId },
-      body: { changes, confirmed: true },
+      body: { changes: [change], confirmed: true },
       headers: commandHeaders(key),
     },
     isBranchProductBatch,
   );
-  return { data: ownBatch(answer.data, branchId), at: answer.at };
+  const result = answer.data.results[0];
+  if (answer.data.branch.id !== branchId || result === undefined) throw new FailureError({ kind: "unavailable" });
+  if (result.outcome === "rejected") return { data: null, at: answer.at };
+  if (result.registration.branch.id !== branchId || result.registration.id !== change.registration_id)
+    throw new FailureError({ kind: "unavailable" });
+  return { data: ownProduct(result.registration), at: answer.at };
 }

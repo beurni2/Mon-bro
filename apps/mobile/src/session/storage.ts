@@ -3,9 +3,7 @@
 // a verification in progress until its code expires, the tokens of a session signed out while
 // the server couldn't be reached, until it ends it, and Espace Pro's notes for the account (the
 // branch last chosen, M01's first step until its merchant exists: src/pro/kept.ts; the product
-// proposals kept as drafts: src/pro/proposalDrafts.ts). Mes produits' selection alone is in
-// AsyncStorage, since it passes secure storage's 2 KB and holds nothing personal
-// (src/pro/selection.ts); it goes with the account too. An entry that isn't what the app wrote is
+// proposals kept as drafts: src/pro/proposalDrafts.ts). An entry that isn't what the app wrote is
 // deleted, never trusted. On iOS every entry stays on this phone: never in a backup, never on a new
 // phone, so the installation a session is bound to can't move with it. Sign-out clears the
 // account's part (T13).
@@ -34,14 +32,14 @@ export const PRO_PROPOSALS = "mb.pro.proposals.v1";
 export const PRO_OFFERS = "mb.pro.offers.v1";
 /** The Plans d'offre being written, by branch and product (src/pro/planDrafts.ts). */
 export const PRO_PLANS = "mb.pro.plans.v1";
-/** Mes produits' selection, by branch, in AsyncStorage (src/pro/selection.ts). */
-export const PRO_SELECTION = "mb.pro.selection.v1";
+/** The products an older app kept ticked, in AsyncStorage: written no more since a product is listed on its own page
+ * (ADR-089), and still deleted with the account. */
+const PRO_SELECTION = "mb.pro.selection.v1";
 /** Trouve-moi ça's draft, in AsyncStorage (src/requests/draft.ts). */
 export const FIND_DRAFT = "mb.find.draft.v1";
 const ACCOUNT_KEYS = [SESSION, PENDING, PRO_BRANCH, PRO_DRAFT, PRO_PROPOSALS, PRO_OFFERS, PRO_PLANS];
-/** Deletes the account's notes: secure storage's, and the selection's and Trouve-moi ça's draft in
- * AsyncStorage. */
-// The selection note failing to go never stops a sign-out: it's read only in the session that wrote it.
+/** Deletes the account's notes: secure storage's, and those in AsyncStorage. */
+// One of the latter failing to go never stops a sign-out: it's read only in the session that wrote it.
 const deleteAccount = () =>
   Promise.all([
     ...ACCOUNT_KEYS.map((key) => SecureStore.deleteItemAsync(key)),

@@ -18,12 +18,8 @@ export const keys = {
   /** One variant of the shared catalog, by its id (M11: a product counted from a link, and what a merged
    * one became): memory only. */
   variant: (variantId: string) => ["variant", variantId] as const,
-  /** Slice 3a (M07): the shop types, public, kept for reading offline. */
-  shopTypes: () => ["shop-types"] as const,
-  /** A page of catalog v2's variants, by its filters and cursor: kept in memory only. */
-  entries: (filters: string, cursor: string) => ["entries", filters, cursor] as const,
-  /** The brands among the variants a search's filters match (F05's "Marque"): memory only. */
-  brands: (filters: string) => ["brands", filters] as const,
+  /** Catalog v2's variants a shop's words match, page after page (M07): kept in memory only. */
+  entries: (words: string) => ["entries", words] as const,
   /** One catalog v2 variant (F06): memory only. */
   entry: (entryId: string) => ["entry", entryId] as const,
   /** Trouve-moi ça's catalog search (B05), by the buyer's words: kept in memory only. */
@@ -110,7 +106,9 @@ export const keys = {
    * (src/api/receipt.ts `ownPurchase`): memory only (T14). */
   purchase: (purchaseId: string) => ["purchase", purchaseId] as const,
   /** Slice 9 (B31): a branch's public storefront, by its public id: memory only. The page is public;
-   * the list of the shops this buyer opened isn't, so none of it is kept on the phone. */
+   * the list of the shops this buyer opened isn't, so no answer is kept on the phone. Its photos, public copies, go
+   * through the phone's own image cache as every product's do, under addresses that name no shop; sign-out can't empty
+   * it (docs/LIMITATIONS.md, 2026-12-29). */
   shop: (publicId: string) => ["shop", publicId] as const,
   /** The same branch's reviews, their own kind so that reading the page again never cancels them. */
   shopReviews: (publicId: string) => ["shop-reviews", publicId] as const,
@@ -184,6 +182,9 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   // fields whitelisted (src/api/prices.ts `ownPrice`): the product with its catalog photo, the amount the shop last said, its
   // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
   ["branch", "*", "prices"],
+  // Mes produits (M07; ADR-089): the branch's products, each with its price for whoever may give one, and its count,
+  // read offline with the time of their last refresh; their fields whitelisted (src/api/products.ts `listedProduct`).
+  ["branch", "*", "products"],
   // Slices 4a and 4b (B04, B10, B11): Le Prix du Jour's packs and a pack's prices, read offline with the
   // time of their last refresh (ux §08), their fields whitelisted (src/api/daily.ts): what anyone reads in
   // those zones, never a private answer (T11). A price past its last instant leaves whatever the copy
@@ -227,10 +228,6 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // ADR-052), read offline with the time of their last refresh.
   ["branch", "*", "stock"],
   ["branch", "*", "movements", "*", "*"],
-  // Slice 3a (M07): the shop types, and the branch's registrations, read offline with the time of
-  // their last refresh (Mes produits); their fields whitelisted (src/api/products.ts `ownProduct`).
-  ["shop-types"],
-  ["branch", "*", "products"],
   // Slice 3b (M07): the branch's proposals that Mes produits lists (`listedOf`), for its cards offline;
   // their fields whitelisted and their photos by id alone (src/api/proposals.ts `ownProposal`). One read
   // alone (`["merchant", id, "proposal", id]`) stays in memory.

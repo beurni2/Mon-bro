@@ -99,10 +99,12 @@ const confirmedWhen = (at: string, now: number): Said => ({
 });
 
 /** `confirmed`: when its lowest price was; `tile`: the same on its card, a price alone on its line (`shops` null when
- * their count is no longer known). Both null once that price has passed its last instant. */
+ * their count is no longer known). Both null once that price has passed its last instant. `press`: what a press does,
+ * on a shop's own page (B31), where the card shows that shop's price and opens every shop's. */
 export type HomePackView = DayPackView & {
   confirmed: string | null;
   tile: { price: string; confirmed: string; shops: string | null } | null;
+  press?: string;
 };
 
 /** A pack on its card (B04, B10): its line, and when its lowest price was confirmed, since no shop is named beside
@@ -232,33 +234,31 @@ export function pricesViewOf(comparison: DayComparison, now: number): DayPricesV
   };
 }
 
-export type FrontPriceView = {
-  id: string;
-  variantId: string;
-  title: string;
-  /** What the title leaves out, as the list says it; empty for most. */
-  detail: string;
-  amount: string;
-  /** « En stock · confirmé aujourd’hui à 08:40 ». */
-  says: string;
-  spoken: string;
-};
-
-/** The shop's own prices that still count, on its page (B31; slice 4b), in the server's order. */
-export const frontPricesOf = (prices: readonly FrontPrice[], now: number): FrontPriceView[] =>
+/** The shop's own prices that still count, on its page (B31), in the server's order: a pack's card as Le Prix du Jour
+ * draws it, with this shop's price alone and when it was confirmed (T4). `id` is the pack's, whose prices it opens. */
+export const frontPricesOf = (prices: readonly FrontPrice[], now: number): HomePackView[] =>
   prices
     .filter((one) => counts(one, now))
     .map((one) => {
       const detail = entryLine(one.entry);
       const when = confirmedWhen(one.confirmedAt, now);
+      const line = formatAmount(one.amount);
+      const confirmed = tb("daily.tileConfirmed", { when: when.text });
       return {
-        id: one.id,
-        variantId: one.entry.id,
-        title: one.entry.title,
+        id: one.entry.id,
+        entry: one.entry,
         detail,
-        amount: formatAmount(one.amount),
-        says: tb("daily.confirmed", { when: when.text }),
-        spoken: [one.entry.title, detail, spokenAmount(one.amount), tb("daily.confirmed", { when: when.spoken })]
+        line,
+        confirmed,
+        tile: { price: formatAmountShort(one.amount), confirmed, shops: null },
+        press: tb("daily.compare"),
+        spoken: [
+          tb("daily.compare"),
+          one.entry.title,
+          detail,
+          spokenAmount(one.amount),
+          tb("daily.confirmed", { when: when.spoken }),
+        ]
           .filter(Boolean)
           .join(". "),
       };

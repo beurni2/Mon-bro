@@ -66,7 +66,7 @@ import {
 } from "../screens/Stock.tsx";
 import { grouped, promisedUnits, settleFirst, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { earliest, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
+import { earliest, FIND, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -263,7 +263,7 @@ export function StockListFlow() {
         // Mes produits stands beneath, as when a product is added from it: its end and Back lead there,
         // then here.
         router.push(PRODUCTS);
-        router.push("/pro/boutique/produits/types");
+        router.push(FIND);
       }}
       offline={!online}
     />
@@ -438,6 +438,10 @@ function applyMovement(client: QueryClient, branchId: string, movement: OwnMovem
   );
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock"), exact: true });
   void client.invalidateQueries({ queryKey: keys.branch(branchId, "movements", variantId, condition), exact: true });
+  // A count can take a product out of what buyers see, or put it back (ADR-090): Mes produits, its page, its price and
+  // Accueil's counts say so once read again.
+  for (const what of ["products", "product", "prices", "dashboard"])
+    void client.invalidateQueries({ queryKey: keys.branch(branchId, what) });
 }
 
 type Refusal = {

@@ -1,8 +1,9 @@
 // A storefront's photos, public (slice 7's second part, docs/plans/stage-2-storefront.md section 5;
 // ADR-010, ADR-056; spec §18, §21; W03, B31; FQ19, FQ88, FQ89; T1, T9, T14, T24), against Postgres as
 // `monbro_app`, with the fake clock and the fake Storage: a photo attached to a published branch is
-// copied once by the worker, stripped and at most 1 200 pixels a side, at its key's versioned public
-// path, and the public page names it, the same for anyone, with no id; a photo taken off leaves the page
+// copied once by the worker, stripped and at most 1 200 pixels a side, with a small copy of 640 at the next
+// number (T52; docs/plans/stage-6-small-shop-photos.md), at its key's versioned public paths, and the public
+// page names both, the same for anyone, with no id; a photo taken off leaves the page
 // at once, and its withdrawal removes every copy it had, in Storage's batches, keeping its checked copy;
 // an unpublished merchant's photo, or a branch's added after Studio decided, is never copied; a copy put
 // after its photo was taken off, by the claim that holds the job or by one whose lease ran out, is removed
@@ -23,6 +24,7 @@ import {
   plantedPhoto,
   PUBLIC_CACHE_CONTROL,
   REMOVE_BATCH,
+  SMALL_SIDE,
   workOnce,
   type WorkerDeps,
 } from "@monbro/api/testing";
@@ -136,9 +138,16 @@ async function photos(at: Seller, branchId: string, ids: readonly string[]): Pro
 
 async function copyOf(photo: string) {
   const [row] = await kit.sql<
-    { key: string; made: number; live: number | null; width: number | null; height: number | null }[]
+    {
+      key: string;
+      made: number;
+      live: number | null;
+      small: number | null;
+      width: number | null;
+      height: number | null;
+    }[]
   >`
-    SELECT key, made, live, width, height FROM app.branch_photo_copy WHERE photo_id = ${photo}`;
+    SELECT key, made, live, small, width, height FROM app.branch_photo_copy WHERE photo_id = ${photo}`;
   return row;
 }
 
@@ -149,6 +158,32 @@ async function jobsOf(photo: string) {
 
 const publicNames = (key: string) =>
   [...kit.storage.objects.keys()].filter((name) => name.startsWith(`${PUBLIC}/branch/${key}/`)).sort();
+
+/** The two files of a copy whose large one is at `number`, as `publicNames` gives them. */
+const filesOf = (key: string, number: number) =>
+  [number, number + 1].map((each) => `${PUBLIC}/${branchPhotoPath(key, each)}`).sort();
+
+/** The copy whose large file is at `number` as the public page names it: both files, and the large one's size. */
+const named = (key: string, number: number) => ({
+  url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, number)),
+  small_url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, number + 1)),
+  width: FITTED_SIDE,
+  height: 800,
+});
+
+const instant = () => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+
+/** What the worker from before 0107 writes when it takes a photo's copies away: every number, `small` untouched. */
+async function removedByOldWorker(photo: string): Promise<void> {
+  const copy = await copyOf(photo);
+  if (copy === undefined) throw new Error("no copy recorded");
+  await kit.sql`
+    UPDATE app.branch_photo_copy SET live = NULL, width = NULL, height = NULL, made = made + 1, removed_at = ${instant()}
+    WHERE photo_id = ${photo}`;
+  for (let number = 1; number <= copy.made + 1; number += 1) {
+    kit.storage.objects.delete(`${PUBLIC}/${branchPhotoPath(copy.key, number)}`);
+  }
+}
 
 async function publicIdOf(branchId: string): Promise<string> {
   const [row] = await kit.sql<{ public_id: string }[]>`SELECT public_id FROM app.branch WHERE id = ${branchId}`;
@@ -164,7 +199,7 @@ async function shownTo(who: Who, branchId: string): Promise<Json[]> {
 }
 
 describe("the branch_photo.derive job (ADR-056)", () => {
-  it("copies a published storefront's photo once, stripped of its metadata and at most 1 200 pixels a side, and the public page names it with no id, the same for anyone", async () => {
+  it("copies a published storefront's photo once, stripped of its metadata, at 1 200 pixels a side and at 640, and the public page names both with no id, the same for anyone", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
@@ -176,34 +211,38 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     await drain();
     const copy = await copyOf(photo);
     if (copy === undefined) throw new Error("no copy recorded");
-    expect(copy).toMatchObject({ made: 1, live: 1, width: FITTED_SIDE, height: 800 });
+    expect(copy).toMatchObject({ made: 2, live: 1, small: 2, width: FITTED_SIDE, height: 800 });
     expect(copy.key).toMatch(/^bpc_/u);
-    expect(publicNames(copy.key)).toEqual([`${PUBLIC}/${branchPhotoPath(copy.key, 1)}`]);
-    const object = kit.storage.objects.get(`${PUBLIC}/${branchPhotoPath(copy.key, 1)}`);
-    if (!object) throw new Error("no copy put");
-    expect(object.contentType).toBe("image/jpeg");
-    expect(object.cacheControl).toBe(PUBLIC_CACHE_CONTROL);
-    expect(await imageFacts(object.bytes)).toMatchObject({
-      format: "jpeg",
-      width: FITTED_SIDE,
-      height: 800,
-      // The checked copy here carries a camera, a place and XMP: the public copy carries none of it.
-      exif: false,
-      xmp: false,
-      icc: false,
-      iptc: false,
-      orientation: undefined,
-    });
+    expect(publicNames(copy.key)).toEqual(filesOf(copy.key, 1));
+    for (const [number, width, height] of [
+      [1, FITTED_SIDE, 800],
+      [2, SMALL_SIDE, 427],
+    ] as const) {
+      const object = kit.storage.objects.get(`${PUBLIC}/${branchPhotoPath(copy.key, number)}`);
+      if (!object) throw new Error("no copy put");
+      expect(object.contentType).toBe("image/jpeg");
+      expect(object.cacheControl).toBe(PUBLIC_CACHE_CONTROL);
+      expect(await imageFacts(object.bytes)).toMatchObject({
+        format: "jpeg",
+        width,
+        height,
+        // The checked copy here carries a camera, a place and XMP: a public copy carries none of it.
+        exif: false,
+        xmp: false,
+        icc: false,
+        iptc: false,
+        orientation: undefined,
+      });
+    }
     // The checked copy stays private, as it was.
     expect(kit.storage.objects.get(`${PRIVATE}/checked/${photo}`)?.cacheControl).toBe("no-store");
 
-    const url = kit.storage.publicUrl(PUBLIC, branchPhotoPath(copy.key, 1));
     const guest = await publicOf(undefined, await publicIdOf(at.branchId));
-    expect((guest.json<Json>()["storefront"] as Json)["photos"]).toEqual([{ url, width: FITTED_SIDE, height: 800 }]);
+    expect((guest.json<Json>()["storefront"] as Json)["photos"]).toEqual([named(copy.key, 1)]);
     // Never the photo's own id, which the shop's forms use (T9).
     expect(guest.body).not.toContain(photo);
     for (const who of [at.owner, await counter.shopper([zone.id])]) {
-      expect(await shownTo(who, at.branchId)).toEqual([{ url, width: FITTED_SIDE, height: 800 }]);
+      expect(await shownTo(who, at.branchId)).toEqual([named(copy.key, 1)]);
     }
 
     // Asked again, it has its copy: nothing is read or put.
@@ -211,7 +250,7 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     await deriveDue(photo);
     await drain();
     expect(kit.storage.calls).toHaveLength(calls);
-    expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: 1, small: 2 });
   });
 
   it("never enlarges a small photo, fits a tall one, and keeps the photos' order", async () => {
@@ -270,8 +309,8 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     kit.storage.beforeCall = undefined;
     expect(detached).toBe(true);
     const copy = await copyOf(photo);
-    // Number 1 the derive's, number 2 the withdrawal's own, which no copy is put at.
-    expect(copy).toMatchObject({ made: 2, live: null });
+    // Numbers 1 and 2 the derive's, number 3 the withdrawal's own, which no copy is put at.
+    expect(copy).toMatchObject({ made: 3, live: null, small: null });
     expect(publicNames(copy?.key ?? "none")).toEqual([]);
     expect((await jobsOf(photo)).map((job) => `${job.kind} ${job.state}`)).toEqual([
       "branch_photo.derive done",
@@ -334,22 +373,22 @@ describe("the branch_photo.derive job (ADR-056)", () => {
         await removeGoes.promise;
       }
     };
-    // The derive takes number 1 and stops at its put.
+    // The derive takes numbers 1 and 2 and stops at its first put.
     const deriving = workOnce(deps, { log, random: () => 0 });
     await atPut.promise;
-    // The merchant leaves publication, and the withdrawal lists numbers 1 and 2, then stops at its removal.
+    // The merchant leaves publication, and the withdrawal lists numbers 1 to 3, then stops at its removal.
     await verify(kit, at.merchantId, "rejected");
     await kit.sql.begin(async (tx) =>
       jobDue(tx, "branch_photo.withdraw", photo, randomId("job"), await kit.clock.sample(tx)),
     );
     const withdrawing = workOnce(deps, { log, random: () => 0 });
     await atRemove.promise;
-    // Published again; the put lands, and the derive finds its number isn't the last taken.
+    // Published again; the puts land, and the derive finds its numbers aren't the last taken.
     await verify(kit, at.merchantId, "approved");
     putGoes.open();
     expect(await deriving).toBe("worked");
-    expect(await copyOf(photo)).toMatchObject({ made: 2, live: null });
-    // The removal takes number 1 away: it was never recorded, so no page names it.
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: null, small: null });
+    // The removal takes numbers 1 and 2 away: they were never recorded, so no page names them.
     removeGoes.open();
     expect(await withdrawing).toBe("worked");
     kit.storage.beforeCall = undefined;
@@ -357,13 +396,39 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     const key = copy?.key ?? "none";
     expect(publicNames(key)).toEqual([]);
     expect(await shownTo(undefined, at.branchId)).toEqual([]);
-    // The derive it queued makes the copy afresh, at number 3.
+    // The derive it queued makes the copy afresh, at numbers 4 and 5.
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 3, live: 3 });
-    expect(publicNames(key)).toEqual([`${PUBLIC}/${branchPhotoPath(key, 3)}`]);
-    expect(await shownTo(undefined, at.branchId)).toEqual([
-      { url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, 3)), width: FITTED_SIDE, height: 800 },
-    ]);
+    expect(await copyOf(photo)).toMatchObject({ made: 5, live: 4, small: 5 });
+    expect(publicNames(key)).toEqual(filesOf(key, 4));
+    expect(await shownTo(undefined, at.branchId)).toEqual([named(key, 4)]);
+  });
+
+  it("names neither file until both are put, and makes both afresh at the next numbers when Storage refuses the small one", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await onlyFor(photo);
+    kit.storage.beforeCall = () => {
+      const last = kit.storage.calls.at(-1);
+      if (last?.operation !== "put" || last.bucket !== PUBLIC) return;
+      kit.storage.beforeCall = undefined;
+      kit.storage.failNext("put", "refused");
+    };
+    await workOnce(deps, { log, random: () => 0 });
+    expect(kit.storage.beforeCall).toBeUndefined();
+    const key = (await copyOf(photo))?.key ?? "none";
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: null, small: null });
+    expect(publicNames(key)).toEqual([`${PUBLIC}/${branchPhotoPath(key, 1)}`]);
+    expect(await shownTo(undefined, at.branchId)).toEqual([]);
+    await deriveDue(photo);
+    await drain();
+    expect(await copyOf(photo)).toMatchObject({ made: 4, live: 3, small: 4 });
+    expect(await shownTo(undefined, at.branchId)).toEqual([named(key, 3)]);
+    // Taken off, the file the first try left goes too.
+    await photos(at, at.branchId, []);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
   });
 
   it("fails as its own, taking no number and putting nothing, when the checked copy isn't the bytes the check recorded, naming no photo, path or URL", async () => {
@@ -406,7 +471,7 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
     await photos(at, at.branchId, [photo, other]);
     await drain();
     const key = (await copyOf(photo))?.key ?? "none";
-    expect(publicNames(key)).toHaveLength(1);
+    expect(publicNames(key)).toEqual(filesOf(key, 1));
 
     await photos(at, at.branchId, [other]);
     // Off the page before the worker runs: the reads ask whether it's attached.
@@ -418,11 +483,11 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
       { kind: "branch_photo.withdraw", state: "queued", last_error: null },
     ]);
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 2, live: null, width: null, height: null });
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: null, small: null, width: null, height: null });
     expect(publicNames(key)).toEqual([]);
     expect(kit.storage.objects.has(`${PRIVATE}/checked/${photo}`)).toBe(true);
     // The other photo's copy is untouched.
-    expect(publicNames((await copyOf(other))?.key ?? "none")).toHaveLength(1);
+    expect(publicNames((await copyOf(other))?.key ?? "none")).toHaveLength(2);
   });
 
   it("keeps the copy of a photo still shown, and does nothing for a photo never copied", async () => {
@@ -440,8 +505,8 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
     });
     const removals = kit.storage.calls.filter((made) => made.operation === "remove").length;
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });
-    expect(publicNames(key)).toHaveLength(1);
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: 1, small: 2 });
+    expect(publicNames(key)).toEqual(filesOf(key, 1));
     expect(kit.storage.calls.filter((made) => made.operation === "remove")).toHaveLength(removals);
   });
 
@@ -472,7 +537,7 @@ describe("the branch_photo.withdraw job (ADR-056)", () => {
     await photos(at, at.branchId, [photo]);
     await drain();
     const key = (await copyOf(photo))?.key ?? "none";
-    // As if the derive had tried 1 500 times (each Storage outage on a put takes a number).
+    // As if the derive had tried 750 times (each Storage outage on a put takes two numbers).
     await kit.sql`UPDATE app.branch_photo_copy SET made = 1500 WHERE photo_id = ${photo}`;
     const before = kit.storage.calls.length;
     await photos(at, at.branchId, []);
@@ -504,7 +569,7 @@ describe("the worker's hourly look (ensureBranchPhotoCopies)", () => {
     await photos(gone, gone.branchId, [unpublished]);
     await drain();
     const goneKey = (await copyOf(unpublished))?.key ?? "none";
-    expect(publicNames(goneKey)).toHaveLength(1);
+    expect(publicNames(goneKey)).toEqual(filesOf(goneKey, 1));
     await verify(kit, gone.merchantId, "rejected");
 
     await ensureBranchPhotoCopies(deps);
@@ -535,8 +600,9 @@ describe("the worker's hourly look (ensureBranchPhotoCopies)", () => {
     await drain();
     expect(publicNames(key)).toEqual([]);
     // A put still on its way when the removal made its list, landing after it, with no claim left to see it.
-    const late = `${PUBLIC}/${branchPhotoPath(key, 1)}`;
-    kit.storage.objects.set(late, { bytes: new Uint8Array([1]), contentType: "image/jpeg", cacheControl: "x" });
+    for (const late of filesOf(key, 1)) {
+      kit.storage.objects.set(late, { bytes: new Uint8Array([1]), contentType: "image/jpeg", cacheControl: "x" });
+    }
     const withdrawals = async () =>
       (await jobsOf(photo)).filter((job) => job.kind === "branch_photo.withdraw").map((job) => job.state);
     // Within the hour, nothing yet.
@@ -547,10 +613,71 @@ describe("the worker's hourly look (ensureBranchPhotoCopies)", () => {
     await onlyFor(photo);
     expect(await withdrawals()).toEqual(["done", "queued"]);
     await drain();
-    expect(kit.storage.objects.has(late)).toBe(false);
+    expect(publicNames(key)).toEqual([]);
     // Its list made an hour on: that ends it.
     await ensureBranchPhotoCopies(deps);
     expect(await withdrawals()).toEqual(["done", "done"]);
+  });
+
+  it("makes the small copy of a photo copied before there was any, and takes every file away with it (0107)", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    // As the worker from before 0107 leaves it: one number, the large file alone.
+    await kit.sql`UPDATE app.job SET state = 'done' WHERE subject_id = ${photo}`;
+    const key = randomId("bpc");
+    await kit.sql`
+      INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
+      VALUES (${photo}, ${key}, 1, 1, ${FITTED_SIDE}, 800, ${instant()}, ${instant()})`;
+    kit.storage.objects.set(`${PUBLIC}/${branchPhotoPath(key, 1)}`, {
+      bytes: new Uint8Array([1]),
+      contentType: "image/jpeg",
+      cacheControl: PUBLIC_CACHE_CONTROL,
+    });
+    const { url, width, height } = named(key, 1);
+    expect(await shownTo(undefined, at.branchId)).toEqual([{ url, width, height }]);
+
+    kit.clock.advance(1_000);
+    await ensureBranchPhotoCopies(deps);
+    await onlyFor(photo);
+    expect((await jobsOf(photo)).map((job) => job.state)).toEqual(["done", "queued"]);
+    // The large one stays on the page until both are there.
+    expect(await shownTo(undefined, at.branchId)).toEqual([{ url, width, height }]);
+    await drain();
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: 2, small: 3 });
+    expect(await shownTo(undefined, at.branchId)).toEqual([named(key, 2)]);
+    // Looked at again: nothing left to make.
+    await ensureBranchPhotoCopies(deps);
+    expect((await jobsOf(photo)).map((job) => job.state)).toEqual(["done", "done"]);
+
+    await photos(at, at.branchId, []);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
+  });
+
+  it("names no small copy but the one made with the live one, after the worker from before 0107 made a large one alone", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await drain();
+    const key = (await copyOf(photo))?.key ?? "none";
+    // That worker, which removes every number the photo took, leaves neither file.
+    await removedByOldWorker(photo);
+    expect(publicNames(key)).toEqual([]);
+    expect(await copyOf(photo)).toMatchObject({ made: 3, live: null, small: 2 });
+    // Then it copies the photo again, shown again: the large file at number 4, `small` as it was.
+    await kit.sql`
+      UPDATE app.branch_photo_copy SET made = 4, live = 4, width = 1200, height = 800, taken_at = ${instant()}
+      WHERE photo_id = ${photo}`;
+    const { url, width, height } = named(key, 4);
+    expect(await shownTo(undefined, at.branchId)).toEqual([{ url, width, height }]);
+    await ensureBranchPhotoCopies(deps);
+    await onlyFor(photo);
+    await drain();
+    expect(await copyOf(photo)).toMatchObject({ made: 6, live: 5, small: 6 });
+    expect(await shownTo(undefined, at.branchId)).toEqual([named(key, 5)]);
   });
 });
 
@@ -578,10 +705,8 @@ describe("a suspension from S14 (FQ89's default)", () => {
     await switched(admin.access, "requests", "branch", at.branchId, true);
     expect(await queued()).toEqual(["branch_photo.derive"]);
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 3, live: 3 });
-    expect(await shownTo(undefined, at.branchId)).toEqual([
-      { url: kit.storage.publicUrl(PUBLIC, branchPhotoPath(key, 3)), width: FITTED_SIDE, height: 800 },
-    ]);
+    expect(await copyOf(photo)).toMatchObject({ made: 5, live: 4, small: 5 });
+    expect(await shownTo(undefined, at.branchId)).toEqual([named(key, 4)]);
     // Its merchant suspended: the same, for every branch of it.
     for (const feature of KEYS) await switched(admin.access, feature, "merchant", at.merchantId, false);
     expect(await shownTo(undefined, at.branchId)).toEqual([]);
@@ -591,14 +716,14 @@ describe("a suspension from S14 (FQ89's default)", () => {
   });
 });
 
-describe("the copy's record (db/migrations/0031)", () => {
+describe("the copy's record (db/migrations/0031, 0107)", () => {
   it("keeps its photo, its key and the numbers it took, names a live copy only with its size, and is never deleted", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);
     const photo = await photoOf(at);
     await photos(at, at.branchId, [photo]);
     await drain();
-    expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: 1, small: 2 });
     const refused = async (write: Promise<unknown>, message: RegExp) => {
       await expect(write).rejects.toThrow(message);
     };
@@ -610,7 +735,14 @@ describe("the copy's record (db/migrations/0031)", () => {
       kit.sql`UPDATE app.branch_photo_copy SET made = 0, live = NULL, width = NULL, height = NULL WHERE photo_id = ${photo}`,
       /the numbers it took/u,
     );
-    await refused(kit.sql`UPDATE app.branch_photo_copy SET live = 2 WHERE photo_id = ${photo}`, /check constraint/u);
+    await refused(kit.sql`UPDATE app.branch_photo_copy SET live = 3 WHERE photo_id = ${photo}`, /check constraint/u);
+    // A small copy is only ever at a number taken, after its large one (0107).
+    for (const small of [1, 3]) {
+      await refused(
+        kit.sql`UPDATE app.branch_photo_copy SET small = ${small} WHERE photo_id = ${photo}`,
+        /check constraint/u,
+      );
+    }
     await refused(
       kit.sql`UPDATE app.branch_photo_copy SET width = NULL WHERE photo_id = ${photo}`,
       /check constraint/u,
@@ -621,7 +753,7 @@ describe("the copy's record (db/migrations/0031)", () => {
               VALUES (${randomId("upl")}, ${randomId("bpc")}, 1, now(), now())`,
       /foreign key/u,
     );
-    expect(await copyOf(photo)).toMatchObject({ made: 1, live: 1 });
+    expect(await copyOf(photo)).toMatchObject({ made: 2, live: 1, small: 2 });
   });
 });
 

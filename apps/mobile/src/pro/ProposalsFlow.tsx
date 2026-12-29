@@ -2,11 +2,11 @@
 // §6.1, §6.2; FQ54; T20, T52, T54, T64, T65, T71; docs/plans/stage-2-app-mes-produits.md, slice 3b):
 // - `ProposeFlow` (F12): for a role holding a catalog task at the active branch (FQ41, the server's
 //   `catalog.propose`), opened from F11 with its words and subcategory, from a proposal refused or
-//   withdrawn ("Proposer à nouveau", a new proposal), or with the branch's kept draft. The category's
-//   attributes as its latest published schema lists them, "Références proches du catalogue" (the
-//   first three variants found for the name in that category, each opening F06), the consent sent
-//   only when ticked, one key for every retry of one proposal (T54): while nobody knows the end of a
-//   try, the form holds what it sent, and "Réessayer" sends exactly that. Its photo goes first to the
+//   withdrawn ("Proposer à nouveau", a new proposal), or with the branch's kept draft. The name, the
+//   brand, the category, Neuf or D'occasion (ADR-089): Studio completes the rest. The page says that Mon
+//   Bro adds the product to the shop once it's checked, so each proposal goes with its consent; one key
+//   for every retry of one proposal (T54): while nobody knows the end of a try, the form holds what it
+//   sent, and "Réessayer" sends exactly that. Its photo goes first to the
 //   signed URL for the branch's merchant (T14, T15), offered only to a role the server takes one
 //   from. "Garder le brouillon" keeps the form for this branch alone (src/pro/proposalDrafts.ts). Left
 //   without it, what's typed is there when F12 is opened again the same way, with a try nobody knows the
@@ -27,7 +27,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { entriesQuery, productsQuery, variantEntryQuery, type OwnCard } from "../api/products.ts";
+import { productsQuery, variantEntryQuery } from "../api/products.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import {
   answerProposal,
@@ -39,14 +39,11 @@ import {
   type OwnProposal,
   type ProposalAnswer,
   type ProposalCreate,
-  type StatedInput,
 } from "../api/proposals.ts";
 import { retryable, type Fetched } from "../api/query.ts";
-import { categorySchemaQuery } from "../api/requests.ts";
 import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
 import { useKeptWords } from "../requests/keptWords.ts";
-import type { SchemaAttribute } from "../requests/terms.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import {
   ProposalAsked,
@@ -55,7 +52,6 @@ import {
   ProposalView,
   ProposalWithdraw,
   whenOf,
-  type NearView,
   type ProposalErrors,
   type ProposalFields,
   type ProposalWithdrawProps,
@@ -72,6 +68,7 @@ import {
   failureOf,
   HOME,
   mayRegister,
+  PRODUCT,
   PROPOSAL,
   PROPOSE,
   staleOf,
@@ -79,7 +76,6 @@ import {
   tooManyPro,
   useGate,
   useOpenedFor,
-  useSettled,
 } from "./ProductsFlow.tsx";
 import { dropProposal, keepProposal, keptProposal } from "./proposalDrafts.ts";
 import {
@@ -93,10 +89,6 @@ import {
 import { useSending } from "./sending.ts";
 import { hasCapability } from "./words.ts";
 
-/** How long the typing rests before the close references are searched. */
-const SETTLE_MS = 350;
-/** F12 draws two close references; three leave room for a near miss. */
-const MOST_NEAR = 3;
 /** A proposal's most reference photos (the contract's). */
 const MOST_PHOTOS = 4;
 
@@ -142,103 +134,33 @@ function keptCopy(client: QueryClient, merchantId: string, proposalId: string): 
   return null;
 }
 
-const EMPTY: ProposalFields = {
-  category: null,
-  product: "",
-  brand: "",
-  model: "",
-  container: "",
-  size: "",
-  unit: null,
-  count: "1",
-  condition: "new",
-  consent: false,
-  attributes: {},
-};
+const EMPTY: ProposalFields = { category: null, product: "", brand: "", condition: null };
 
-/** A proposal's description as F12's fields, for "Proposer à nouveau": a new proposal, its consent
- * asked again. */
+/** A proposal's description as F12's fields, for "Proposer à nouveau": a new proposal. */
 function fieldsFrom(proposal: OwnProposal): ProposalFields {
   const described = describedOf(proposal);
-  const size = described.pack.size;
   return {
-    ...EMPTY,
     category: described.category_id,
     product: described.product_name,
     brand: described.brand ?? "",
-    model: described.model ?? "",
-    container: described.pack.container ?? "",
-    size: size ? String(size.value).replace(".", ",") : "",
-    unit: size?.unit ?? null,
-    count: String(described.pack.count),
-    condition: proposal.condition ?? "new",
-    attributes: Object.fromEntries((described.attributes ?? []).map((one) => [one.key, String(one.value)])),
+    condition: proposal.condition ?? null,
   };
-}
-
-/** A number as typed: "25", "1,5", "0.75". */
-function amountOf(text: string): number | null {
-  const clean = text.trim().replace(",", ".");
-  if (!/^\d{1,6}(?:\.\d{1,3})?$/.test(clean)) return null;
-  const value = Number(clean);
-  return value > 0 ? value : null;
-}
-
-/** The attributes typed that the schema still lists, with a value it takes (a draft's old ones drop). */
-function validAttributes(
-  attributes: Record<string, string>,
-  schema: readonly SchemaAttribute[],
-): Record<string, string> {
-  const kept: Record<string, string> = {};
-  for (const attribute of schema) {
-    const value = attributes[attribute.key];
-    if (value === undefined) continue;
-    if (attribute.type === "choice" && !attribute.choices.some((one) => one.value === value)) continue;
-    if (attribute.type === "boolean" && value !== "true" && value !== "false") continue;
-    kept[attribute.key] = value;
-  }
-  return kept;
 }
 
 const clean = (text: string) => text.trim().replace(/\s+/g, " ");
 
-/** F12's checks, on the phone, before anything is sent; and the body it sends. `schema` is the
- * category's attributes, or null while they're read or after their read failed (`schemaFailed`):
- * nothing is sent before they're known. */
+/** F12's checks, on the phone, before anything is sent; and the body it sends, with the consent the page
+ * says (cat §6.2). A pack is one article until Studio says more: its name holds the size. */
 export function checkProposal(
   fields: ProposalFields,
-  schema: readonly SchemaAttribute[] | null,
   branchId: string,
-  schemaFailed = false,
 ): { errors: ProposalErrors; body: ProposalCreate | null } {
   const errors: Record<string, string> = {};
   if (clean(fields.product) === "") errors.product = tp("proposals.errors.name");
   if (!fields.category) errors.category = tp("proposals.errors.category");
-  else if (schema === null)
-    errors.attributes = tp(schemaFailed ? "proposals.attributesFailed" : "proposals.attributesWait");
-  const size = fields.size.trim() === "" ? null : amountOf(fields.size);
-  if (fields.size.trim() !== "" && size === null) errors.size = tp("catalog.errors.size");
-  if (size !== null && !fields.unit) errors.unit = tp("catalog.errors.unit");
-  if (fields.size.trim() === "" && fields.unit) errors.size = tp("catalog.errors.size");
-  const count = /^\d{1,4}$/.test(fields.count.trim()) ? Number(fields.count.trim()) : 0;
-  if (count < 1) errors.count = tp("catalog.errors.count");
-  const stated: StatedInput[] = [];
-  const kept = validAttributes(fields.attributes, schema ?? []);
-  for (const attribute of schema ?? []) {
-    const value = kept[attribute.key];
-    if (value === undefined) continue;
-    if (attribute.type === "number") {
-      const number = amountOf(value);
-      if (number === null) errors[`attribute.${attribute.key}`] = tp("proposals.errors.number");
-      else stated.push({ type: "number", key: attribute.key, value: number });
-    } else if (attribute.type === "boolean")
-      stated.push({ type: "boolean", key: attribute.key, value: value === "true" });
-    else stated.push({ type: "choice", key: attribute.key, value });
-  }
-  if (Object.keys(errors).length > 0 || !fields.category) return { errors, body: null };
-  const container = clean(fields.container);
+  if (fields.condition === null) errors.condition = tp("products.page.conditionError");
+  if (Object.keys(errors).length > 0 || !fields.category || fields.condition === null) return { errors, body: null };
   const brand = clean(fields.brand);
-  const model = clean(fields.model);
   return {
     errors,
     body: {
@@ -247,35 +169,22 @@ export function checkProposal(
         category_id: fields.category,
         product_name: clean(fields.product),
         ...(brand ? { brand } : {}),
-        ...(model ? { model } : {}),
-        pack: {
-          count,
-          ...(container ? { container } : {}),
-          ...(size !== null && fields.unit ? { size: { value: size, unit: fields.unit } } : {}),
-        },
+        pack: { count: 1 },
         specs: [],
-        ...(stated.length > 0 ? { attributes: stated } : {}),
       },
       condition: fields.condition,
-      ...(fields.consent ? { register_if_approved: true as const } : {}),
+      register_if_approved: true,
     },
   };
 }
 
-/** The field a refusal names (`proposed.product_name`, `proposed.pack.size.value`…). */
-function fieldOf(param: string | null): string | null {
+/** The field a refusal names (`proposed.product_name`…). */
+function fieldOf(param: string | null): "category" | "product" | "brand" | "proposed" | null {
   if (!param) return null;
   if (param.includes("category_id")) return "category";
-  if (param.includes("attributes")) return "attributes";
   if (param.includes("product_name")) return "product";
-  if (param.includes("brand") || param.includes("grade")) return "brand";
-  if (param.includes("model") || param.includes("gtin")) return "model";
-  if (param.includes("pack.container")) return "container";
-  if (param.includes("pack.size.unit")) return "unit";
-  if (param.includes("pack.size")) return "size";
-  if (param.includes("pack.count")) return "count";
-  if (param === "proposed" || param.includes("specs")) return "proposed";
-  return null;
+  if (param.includes("brand")) return "brand";
+  return param.startsWith("proposed") ? "proposed" : null;
 }
 
 /** The categories as F12 names them: a subcategory after its parent ("Vêtements · Polos"). */
@@ -285,32 +194,6 @@ function categoryNames(items: readonly { id: string; name: string; parent_id?: s
     const parent = one.parent_id ? names.get(one.parent_id) : undefined;
     return { id: one.id, name: parent ? tp("proposals.categoryOf", { parent, name: one.name }) : one.name };
   });
-}
-
-/** What a typed attribute shows, as a card would ("L", "43 pouces", "Oui"). */
-function shownOf(attribute: SchemaAttribute, value: string): string {
-  if (attribute.type === "choice") return attribute.choices.find((one) => one.value === value)?.label ?? value;
-  if (attribute.type === "boolean") return tp(value === "true" ? "proposals.yes" : "proposals.no");
-  return attribute.unit ? `${value}\u00A0${attribute.unit}` : value;
-}
-
-const folded = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-
-/** How a close reference differs from what's typed: the first attribute both name with another
- * value ("taille S"), as F12 says it. */
-function differsOf(
-  card: OwnCard,
-  schema: readonly SchemaAttribute[],
-  typed: Record<string, string>,
-): string | undefined {
-  for (const attribute of schema) {
-    const value = typed[attribute.key];
-    if (value === undefined) continue;
-    const theirs = card.attributes.find((one) => folded(one.label) === folded(attribute.label));
-    if (theirs && folded(theirs.display) !== folded(shownOf(attribute, value)))
-      return tp("proposals.differs", { what: `${attribute.label.toLocaleLowerCase("fr")} ${theirs.display}` });
-  }
-  return undefined;
 }
 
 /** F12 as typed and not sent, and the try nobody knows the end of, which goes again as it was (T54): in memory, under its
@@ -323,14 +206,14 @@ type Lost = { key: string; sent: ProposalCreate; going: number; doubt: boolean }
 export const typedProposalKey = (branchId: string, ...door: string[]) =>
   keys.branch(branchId, "proposal-typed", ...door);
 /** F12 opened by itself, with nothing searched and nothing proposed before. */
-const PLAIN = JSON.stringify(["", "", ""]);
+const PLAIN = JSON.stringify(["", ""]);
 
 /** F12 for the active branch; another branch chosen meanwhile closes it (T20). */
 export function ProposeFlow() {
   const context = useProContext();
   const header = useProHeader(context);
   const client = useQueryClient();
-  const { nom, categorie, depuis } = useLocalSearchParams<{ nom?: string; categorie?: string; depuis?: string }>();
+  const { nom, depuis } = useLocalSearchParams<{ nom?: string; depuis?: string }>();
   const branchId = context.active?.branch.id ?? "";
   const opened = useOpenedFor(branchId);
   const gate = useGate(context, "propose-waiting");
@@ -342,11 +225,10 @@ export function ProposeFlow() {
   const merchantId = context.active.branch.merchant_id;
   const again = depuis ? keptCopy(client, merchantId, depuis)?.data : undefined;
   const words = typeof nom === "string" ? nom.trim().slice(0, 80) : "";
-  const category = typeof categorie === "string" && categorie !== "" ? categorie : null;
   // What the person just searched beats the branch's kept draft, which stays kept, untouched.
-  const kept = again || words !== "" || category !== null ? null : keptProposal(branchId);
-  const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words, category });
-  const door = JSON.stringify([words, category ?? "", depuis ?? ""]);
+  const kept = again || words !== "" ? null : keptProposal(branchId);
+  const initial: ProposalFields = again ? fieldsFrom(again) : (kept ?? { ...EMPTY, product: words });
+  const door = JSON.stringify([words, depuis ?? ""]);
   return (
     <ProposeForm
       key={branchId}
@@ -394,7 +276,7 @@ function ProposeForm({
   const [fields, setFields] = useState<ProposalFields>(earlier?.fields ?? initial);
   const latest = useRef(fields);
   const [errors, setErrors] = useState<ProposalErrors>({});
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   /** A try nobody knows the end of, on this visit or an earlier one: the form holds what it sent until "Réessayer"
    * ends it. */
@@ -406,20 +288,6 @@ function ProposeForm({
   /** The photo already accepted by the server, by its pick: a retry doesn't send it again. */
   const [sentPhoto, setSentPhoto] = useState<{ key: string; uploadId: string } | null>(null);
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
-  const category = fields.category ?? "";
-  const schema = useQuery({
-    queryKey: keys.categorySchema(category),
-    queryFn: categorySchemaQuery(send, category),
-    enabled: category !== "",
-  });
-  const attributes = category === "" ? [] : (schema.data?.data ?? null);
-  const settledName = useSettled(clean(fields.product), SETTLE_MS);
-  const nearFilters = { q: settledName, category_id: category };
-  const near = useQuery({
-    queryKey: keys.entries(JSON.stringify(nearFilters), ""),
-    queryFn: entriesQuery(send, nearFilters, null),
-    enabled: settledName.length >= 2 && category !== "",
-  });
   const active = context.active;
 
   const leave = () => {
@@ -465,9 +333,7 @@ function ProposeForm({
   async function sendProposal() {
     if (flying.current || made !== null) return;
     const doubt = stopped;
-    const { errors: found, body } = lost
-      ? { errors: {}, body: lost.sent }
-      : checkProposal(fields, attributes, branchId, schema.isError);
+    const { errors: found, body } = lost ? { errors: {}, body: lost.sent } : checkProposal(fields, branchId);
     setErrors(found);
     setRefusal(undefined);
     setStopped(null);
@@ -538,11 +404,6 @@ function ProposeForm({
       if (field === "category") {
         setErrors({ category: tp("catalog.errors.categoryClosed") });
         void client.invalidateQueries({ queryKey: keys.categories() });
-      } else if (field === "attributes") {
-        setErrors({ attributes: tp("proposals.errors.attributes") });
-        void client.invalidateQueries({ queryKey: keys.categorySchema(category) });
-      } else if (field === "size" || field === "unit" || field === "count") {
-        setErrors({ [field]: tp(`catalog.errors.${field}`) });
       } else if (field === "proposed") setRefusal(tp("proposals.errors.proposed"));
       else if (field) {
         // A text the server refuses: a phone number in it (T13), or no letter or digit at all.
@@ -567,50 +428,19 @@ function ProposeForm({
   useAnnounce(firstError ? JSON.stringify(errors) : null, firstError);
   if (!active) return null;
 
-  const typed = attributes ? validAttributes(fields.attributes, attributes) : {};
-  const nearViews: NearView[] = (near.data?.data.items ?? []).slice(0, MOST_NEAR).map((card) => ({
-    ...cardOf(card),
-    differs: attributes ? differsOf(card, attributes, typed) : undefined,
-  }));
   const set = <K extends keyof ProposalFields>(field: K, value: ProposalFields[K]) => {
-    change((now) => ({ ...now, [field]: value, ...(field === "category" ? { attributes: {} } : {}) }));
-    setErrors((now) =>
-      Object.fromEntries(
-        Object.entries(now).filter(
-          ([name]) => name !== field && !(field === "category" && name.startsWith("attribute")),
-        ),
-      ),
-    );
+    change((now) => ({ ...now, [field]: value }));
+    setErrors((now) => Object.fromEntries(Object.entries(now).filter(([name]) => name !== field)));
   };
   return (
     <ProposalForm
       header={header}
       categories={categories.data ? categoryNames(categories.data.data.items) : null}
-      attributes={attributes}
-      attributesFailed={
-        category !== "" && !schema.data && stopOf(schema, () => undefined) ? () => void schema.refetch() : null
-      }
-      fields={{ ...fields, attributes: attributes ? typed : fields.attributes }}
+      fields={fields}
       onField={set}
-      onAttribute={(key, value) => {
-        change((now) => {
-          const rest = Object.fromEntries(Object.entries(now.attributes).filter(([name]) => name !== key));
-          return { ...now, attributes: value === null ? rest : { ...rest, [key]: value } };
-        });
-        setErrors((now) =>
-          Object.fromEntries(
-            Object.entries(now).filter(([name]) => name !== `attribute.${key}` && name !== "attributes"),
-          ),
-        );
-      }}
       errors={errors}
       open={open}
       onOpen={setOpen}
-      near={nearViews}
-      onNear={(id) => {
-        // An existing reference chosen instead: F06, then F07 to register it (the form stays under it).
-        router.push({ pathname: "/pro/boutique/produits/variante", params: { id, depuis: "proposition" } });
-      }}
       photo={
         // A try from an earlier visit goes with the photo it had, which the phone no longer holds to show.
         mayPhoto && !(lost?.sent.photo_upload_ids && !photo.file)
@@ -992,7 +822,7 @@ function ProposalScreen() {
       onChoose:
         here && variant
           ? () => {
-              router.push({ pathname: "/pro/boutique/produits/variante", params: { id: variant.id } });
+              router.push({ pathname: PRODUCT, params: { id: variant.id } });
             }
           : undefined,
     },

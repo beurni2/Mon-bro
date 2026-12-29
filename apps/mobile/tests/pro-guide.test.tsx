@@ -18,7 +18,6 @@ import { StyleSheet } from "react-native";
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
 import { tp } from "../src/copy/index.ts";
-import { forgetSelections } from "../src/pro/selection.ts";
 import {
   addMerchant,
   app,
@@ -61,7 +60,6 @@ beforeEach(async () => {
   Object.assign(audio, { permission: { granted: true, canAskAgain: true }, size: 4_000, duration: 5_000 });
 });
 afterEach(() => {
-  forgetSelections();
   removeFakeApi();
   jest.restoreAllMocks();
 });
@@ -126,7 +124,7 @@ function heldLost(): { reply: () => Promise<Response>; release: () => Promise<vo
     },
   };
 }
-const registrations = () => sent("POST", `/v1/branches/${BRANCH}/products`);
+const registrations = () => sent("POST", `/v1/branches/${BRANCH}/product-saves`);
 
 test("M07's search opens one session for the branch, and nothing is searched before the search key", async () => {
   await open();
@@ -171,16 +169,16 @@ test("the search key sends the words as one message, at the version; the product
   expect(messages[0]?.ifMatch).toBe('"1"');
   expect(messages[0]?.body).toEqual({ text: "télé hisense 43 smart" });
   expect(sent("GET", ENTRIES)).toHaveLength(0);
-  expect(screen.getByText(tp("products.search.title"))).toBeTruthy();
+  expect(screen.getByText(tp("products.find.title"))).toBeTruthy();
   for (const entry of [HISENSE, TCL]) {
-    expect(screen.getByTestId(`products-result-${entry.id}`)).toBeTruthy();
-    expect(screen.getByTestId(`products-sell-${entry.id}`).props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByTestId(`products-item-${entry.id}`)).toBeTruthy();
   }
-  expect(screen.getByTestId("products-selected")).toHaveTextContent("0 produit sélectionné");
+  expect(screen.queryAllByRole("checkbox")).toEqual([]);
   expect(registrations()).toHaveLength(0);
-  // « Je vends ce produit » opens F06, where the shop chooses the condition, as a search's result.
-  await press(`products-sell-${HISENSE.id}`);
-  expect(screen.getByTestId("products-variant")).toBeTruthy();
+  // One pressed opens its own page, where the shop chooses the condition, as a search's result.
+  await press(`products-item-${HISENSE.id}`);
+  expect(screen.getByTestId("products-page-title")).toHaveTextContent(HISENSE.title);
+  expect(registrations()).toHaveLength(0);
 });
 
 test("a question is drawn from the schema's own labels; a choice answers at once with no message, « Je ne sais pas » sends unknown", async () => {
@@ -193,7 +191,7 @@ test("a question is drawn from the schema's own labels; a choice answers at once
   for (const label of ["HD", "Full HD", "4K", tp("products.guide.dontKnow")])
     expect(screen.getByText(label)).toBeTruthy();
   // The products found so far stay under the question.
-  expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${TCL.id}`)).toBeTruthy();
   await press("products-guide-option-full_hd");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   const taps = sent("POST", ANSWERS);
@@ -223,7 +221,7 @@ test("a choice the schema doesn't have, or a question of another mode, is Guidag
   expect(screen.queryByText("uhd_8k")).toBeNull();
   // The words are searched at once, with no search of the whole catalog first.
   expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=hisense%2043"]);
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("a step of Trouve-moi ça's mode is never drawn on M07 (T66)", async () => {
@@ -241,7 +239,7 @@ test("without AI, M07 searches the catalog as today with one line (T69)", async 
   await fireEvent.changeText(screen.getByTestId("products-search-field"), "hisense");
   await settle();
   expect(sent("POST", MESSAGES)).toHaveLength(0);
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("turned off after the opening, the words go to the catalog's search with the line", async () => {
@@ -252,7 +250,7 @@ test("turned off after the opening, the words go to the catalog's search with th
   expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
   await settle();
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("a route the server doesn't serve yet is unavailable too, as on dev before the api's slice 5", async () => {
@@ -304,7 +302,7 @@ test("a lost answer says so; « Réessayer » sends the same words under the sam
   expect(messages).toHaveLength(2);
   expect(messages[1]?.key).toBe(messages[0]?.key);
   expect(messages[1]?.ifMatch).toBe(messages[0]?.ifMatch);
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 
   const on = held();
   reply(`POST ${MESSAGES}`, on.reply);
@@ -343,7 +341,7 @@ test("« Annuler » stops waiting, keeps the words, and drops the answer when it
   await on.release();
   await settle();
   expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
-  expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByTestId(`products-item-${HISENSE.id}`)).toBeNull();
   expect(screen.getByTestId("products-guide-words").props.value).toBe("télé hisense");
 });
 
@@ -354,7 +352,7 @@ test("a session expired meanwhile: a new one, and the same words sent to it once
   expect(sent("POST", CREATE)).toHaveLength(2);
   expect(sent("POST", `${CREATE}/aig_sel_2/messages`)).toHaveLength(1);
   expect(sent("POST", `${CREATE}/aig_sel_2/messages`)[0]?.body).toEqual({ text: "télé hisense" });
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("a message refused because the session moved on is read again and sent once more under the same key, at the version read", async () => {
@@ -367,7 +365,7 @@ test("a message refused because the session moved on is read again and sent once
   expect(messages[1]?.ifMatch).toBe('"2"');
   expect(messages[1]?.key).toBe(messages[0]?.key);
   expect(sent("GET", SESSION)).toHaveLength(1);
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("too many messages shows the server's wait and sends nothing more", async () => {
@@ -387,7 +385,7 @@ test("a session with no message left sends none: the words go to the catalog wit
   await search("hisense");
   expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
   await settle();
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("leaving M07's search discards the session once; nothing of it reaches the phone's storage (T13, T14)", async () => {
@@ -450,7 +448,7 @@ test("the consent in vous, then the recording on the branch's own paths; « Cont
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   expect(sent("POST", MESSAGES)[0]?.body).toEqual({ text: "télé hisense 43", recording_id: "rec_1" });
   expect(screen.getByTestId("products-guide-words").props.value).toBe("télé hisense 43");
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
   expect(HEARD).not.toBe("");
 });
 
@@ -468,7 +466,7 @@ test("other words sent while a message is on its way go once it's answered, and 
   expect(messages.map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
   expect(messages[1]?.ifMatch).toBe('"2"');
   expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("« Annuler », then other words before the old answer: those words go once it comes", async () => {
@@ -482,7 +480,7 @@ test("« Annuler », then other words before the old answer: those words go once
   await settle();
   expect(sent("POST", MESSAGES).map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
   expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
-  expect(screen.getByTestId(`products-result-${TCL.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${TCL.id}`)).toBeTruthy();
 });
 
 test("« Annuler », then the same words once their answer came: that answer, with no second message", async () => {
@@ -493,10 +491,10 @@ test("« Annuler », then the same words once their answer came: that answer, wi
   await press("products-guide-cancel");
   await on.release();
   await settle();
-  expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByTestId(`products-item-${HISENSE.id}`)).toBeNull();
   await search("télé hisense");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("words sent while the opening is on its way, which then can't serve: Guidage indisponible with the words, never « Réessayer »", async () => {
@@ -517,7 +515,7 @@ test("words sent while the opening is on its way, which then can't serve: Guidag
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
   expect(sent("POST", CREATE)).toHaveLength(1);
   expect(sent("POST", MESSAGES)).toHaveLength(0);
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("words sent while the opening is on its way, whose answer is lost: today's search with the words, opening nothing more", async () => {
@@ -599,8 +597,8 @@ test("each value understood that waits for the shop is drawn « À confirmer »,
   });
   // A value the shop typed and nothing waits on isn't asked again.
   expect(screen.queryByTestId("products-guide-pending-attribute-ecran_pouces")).toBeNull();
-  // The products stay listed under them, nothing ticked (FQ99's default).
-  expect(screen.getByTestId(`products-sell-${HISENSE.id}`).props.accessibilityState).toMatchObject({ checked: false });
+  // The products stay listed under them, nothing chosen (FQ99's default).
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
   expect(screen.getByLabelText(tp("products.guide.confirmSpoken", { value: "Hisense" }))).toBeTruthy();
   await press("products-guide-confirm-brand");
   expect(sent("POST", ANSWERS)[0]?.body).toEqual({ kind: "brand", brand: "Hisense" });
@@ -632,7 +630,7 @@ test("« Chercher moi-même dans le catalogue » is today's search by the words,
   expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
   expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=hisense"]);
-  expect(await screen.findByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("a tap refused for good is the catalog's search, never « Réessayer » with the same refused body", async () => {
@@ -665,7 +663,7 @@ test("a message refused while the session is still processed is read again every
   const messages = sent("POST", MESSAGES);
   expect(messages).toHaveLength(2);
   expect(messages[1]?.key).toBe(messages[0]?.key);
-  expect(screen.getByTestId(`products-result-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
 test("a session still processed after five reads stops with « Réessayer », sending nothing more", async () => {
@@ -695,7 +693,7 @@ test("a branch switch discards the old branch's session once, and opens one for 
   expect(sent("POST", DISCARD)).toHaveLength(1);
   expect(sent("POST", "/v1/branches/brn_mer_1_2/product-guidance")).toHaveLength(1);
   expect(screen.getByTestId("products-guide-describe")).toBeTruthy();
-  expect(screen.queryByTestId(`products-result-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByTestId(`products-item-${HISENSE.id}`)).toBeNull();
 });
 
 test("a transcript whose session expired goes to the new session as words alone, without its recording (T70)", async () => {

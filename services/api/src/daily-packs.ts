@@ -2,8 +2,9 @@
 // cat §9.1, §9.3; ux §27; S02; ADR-071; T1, T6, T7, T8, T24, T54, T55, T64, T72;
 // docs/plans/stage-3-followed-packs.md).
 //
-// Studio's administrators choose which exact variants shops' prices are compared for. `app.daily_pack` holds
-// those followed now and `app.daily_pack_change` every start and end, for good (db/migrations/0049): a stop
+// An exact variant is followed from the first price a shop gives it (ADR-090: ./branch-product-page.ts), or before it by
+// Studio's administrators, who alone stop one, and alone follow it again. `app.daily_pack` holds
+// those followed now and `app.daily_pack_change` every start and end, for good (db/migrations/0049, 0106): a stop
 // here, or the variant's archive (./catalog-publish.ts) or merge (./studio-merge.ts), which end it with
 // `endDailyPack`. Following or stopping writes to nothing else: registrations, requests, offers and
 // reservations stay as they are (T72), and what each part of Le Prix du Jour shows is decided at its read.
@@ -11,20 +12,23 @@
 // Locks, in ADR-071's order: the variant (`FOR SHARE` to follow, so no archive or merge ends it meanwhile;
 // `FOR UPDATE` to stop, as an archive takes it, so no registration moves while they're compared), the pack's
 // row `FOR UPDATE`, then the entry, whose version moves; the clock after them (T1). A pack not followed has
-// no row to lock: two follows at once wait for each other at the entry.
+// no row to lock: two follows at once wait for each other at the entry; a shop's first price takes the variant
+// `FOR UPDATE`, so it waits for either, and leaves the entry's version alone, since nothing an operator edits changed.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { countedPrices, packCompared } from "./authz/prices.ts";
+import { comparedPacks, countedPrices, packCompared } from "./authz/prices.ts";
 import {
   callerOf,
   entriesById,
   entryGaps,
   lockEntry,
   operator,
+  packRows,
   refusalBefore,
   type EntryRow,
+  type PackRow,
 } from "./catalog-entries.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -42,14 +46,20 @@ export interface DailyPack {
   readonly changeId: string;
 }
 
-/** The pack's row, or null when it isn't followed; locked whole for a command that may end it (ADR-071). */
+const PACK_LOCKS = {
+  none: (tx: Tx) => tx``,
+  share: (tx: Tx) => tx`FOR SHARE`,
+  update: (tx: Tx) => tx`FOR UPDATE`,
+} as const;
+
+/** The pack's row, or null when it isn't followed; locked whole for a command that may end it, shared for a price (ADR-071). */
 export async function dailyPack(
   tx: Tx,
   variantId: string,
-  lock: "none" | "update" = "none",
+  lock: keyof typeof PACK_LOCKS = "none",
 ): Promise<DailyPack | null> {
   const [row] = await tx<{ change_id: string }[]>`
-    SELECT change_id FROM app.daily_pack WHERE variant_id = ${variantId} ${lock === "update" ? tx`FOR UPDATE` : tx``}
+    SELECT change_id FROM app.daily_pack WHERE variant_id = ${variantId} ${PACK_LOCKS[lock](tx)}
   `;
   return row === undefined ? null : { changeId: row.change_id };
 }
@@ -125,13 +135,27 @@ interface Change {
   readonly now: ServerNow;
 }
 
+/** A start made by a branch's first price (ADR-090): the branch, in place of Studio's operator and their reason. */
+interface Opening {
+  readonly variantId: string;
+  readonly change: "followed";
+  readonly branchId: string;
+  readonly requestId: string;
+  readonly now: ServerNow;
+}
+
 /** Writes a change, numbered after the pack's last, with its outbox event (T55: ids and a number); its id. */
-async function recordChange(tx: Tx, change: Change): Promise<string> {
+async function recordChange(tx: Tx, change: Change | Opening): Promise<string> {
   const id = newId("dpc");
+  const by =
+    "branchId" in change
+      ? { branchId: change.branchId, operatorId: null, reason: null, previewId: null }
+      : { branchId: null, operatorId: change.operatorId, reason: change.reason, previewId: change.previewId };
   const [row] = await tx<{ number: number }[]>`
-    INSERT INTO app.daily_pack_change (id, variant_id, number, change, preview_id, reason, operator_id, changed_at)
-    SELECT ${id}, ${change.variantId}, COALESCE(max(number), 0) + 1, ${change.change}, ${change.previewId},
-           ${change.reason}, ${change.operatorId}, ${pgInstant(change.now.epochMicroseconds)}
+    INSERT INTO app.daily_pack_change (id, variant_id, number, change, preview_id, reason, operator_id, branch_id,
+                                       changed_at)
+    SELECT ${id}, ${change.variantId}, COALESCE(max(number), 0) + 1, ${change.change}, ${by.previewId},
+           ${by.reason}, ${by.operatorId}, ${by.branchId}, ${pgInstant(change.now.epochMicroseconds)}
     FROM app.daily_pack_change WHERE variant_id = ${change.variantId}
     RETURNING number
   `;
@@ -163,7 +187,43 @@ export async function endDailyPack(
   return id;
 }
 
-/** The entry's version moved with the change, as with any change to its record. */
+/** Writes the start of a pack's following: the change, and the pack's row. Its variant is locked by the caller. */
+async function startDailyPack(tx: Tx, start: (Change & { readonly change: "followed" }) | Opening): Promise<string> {
+  const id = await recordChange(tx, start);
+  await tx`
+    INSERT INTO app.daily_pack (variant_id, change_id, followed_since)
+    VALUES (${start.variantId}, ${id}, ${pgInstant(start.now.epochMicroseconds)})
+  `;
+  return id;
+}
+
+/**
+ * What a shop's price of a variant sold new meets in Le Prix du Jour (ADR-090), by variant: `compared`, followed
+ * already; `opens`, nobody followed it yet and it's exact enough, so this price starts it; `stopped` by Studio, which
+ * alone follows it again; `not_exact`, for what it lacks (./daily-pack-rules.ts); or `unpublished`, archived or
+ * merged included. The caller that acts on `opens` holds the variant whole, so that two first prices don't both.
+ */
+export type PriceOpening = "compared" | "opens" | "stopped" | "not_exact" | "unpublished";
+
+export async function priceOpenings(tx: Tx, variantIds: readonly string[]): Promise<Map<string, PriceOpening>> {
+  const rows = await packRows(tx, variantIds);
+  const compared = await comparedPacks(tx, variantIds);
+  const openingOf = (row: PackRow): PriceOpening => {
+    if (row.kind !== "variant" || row.published === null || row.archived_us !== null) return "unpublished";
+    if (compared.has(row.id)) return "compared";
+    // One followed whose catalog version is no longer sold new has nothing to compare (FQ108).
+    if (row.followed_us !== null || entryGaps(row).length > 0) return "not_exact";
+    return row.stopped_us === null ? "opens" : "stopped";
+  };
+  return new Map(rows.map((row) => [row.id, openingOf(row)]));
+}
+
+/** Follows a pack from a branch's first price of it: the caller found that it `opens`, under the variant's lock. */
+export async function openDailyPack(tx: Tx, opening: Omit<Opening, "change">): Promise<void> {
+  await startDailyPack(tx, { ...opening, change: "followed" });
+}
+
+/** The entry's version moved with an operator's change, as with any change to its record. */
 async function moveEntry(tx: Tx, entryId: string, now: ServerNow): Promise<void> {
   await tx`
     UPDATE app.catalog_entry SET version = version + 1, updated_at = ${pgInstant(now.epochMicroseconds)}
@@ -239,7 +299,7 @@ export async function followDailyPack(deps: Deps, request: FastifyRequest, reply
     if (row.kind !== "variant" || row.followed_us !== null || entryGaps(row).length > 0) {
       return { refusal: "STATE_CONFLICT" };
     }
-    const id = await recordChange(tx, {
+    const id = await startDailyPack(tx, {
       variantId: entryId,
       change: "followed",
       previewId: null,
@@ -248,10 +308,6 @@ export async function followDailyPack(deps: Deps, request: FastifyRequest, reply
       requestId: request.id,
       now,
     });
-    await tx`
-      INSERT INTO app.daily_pack (variant_id, change_id, followed_since)
-      VALUES (${entryId}, ${id}, ${pgInstant(now.epochMicroseconds)})
-    `;
     await moveEntry(tx, entryId, now);
     await audit(tx, {
       actorId: actor.userId,

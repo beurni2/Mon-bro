@@ -238,8 +238,10 @@ test("a starting price is asked for, never required: what isn't above the first 
 
 test("from Mes produits, the product is known, and its tab keeps the way through", async () => {
   boutique();
+  world.entries.push(FAN);
   await open("/pro/boutique/produits");
-  await press(`products-plan-${PRODUCT}`);
+  await press(`products-item-${PRODUCT}`);
+  await press("products-plan");
   expect(screen).toHavePathname("/pro/boutique/produits/creer/pieces");
   await pieces();
   expect(screen).toHavePathname("/pro/boutique/produits/creer/prix");

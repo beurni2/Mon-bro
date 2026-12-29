@@ -14,8 +14,8 @@ import { CatalogPhoto, KindTag, type PhotoSize } from "./CatalogPhoto.tsx";
 import { WholePhoto, type PhotoWords } from "./PrivatePhoto.tsx";
 import { Txt } from "./Txt.tsx";
 
-/** One of them: the copy the page draws and the one that opens, its kind, and what a screen reader hears for it. */
-export type ShownPhoto = { small: string; large: string; kind: string; spoken: string };
+/** One of them: the copy the page draws and the one that opens, its kind (null for a shop's own), and what a screen reader hears for it. */
+export type ShownPhoto = { small: string; large: string; kind: string | null; spoken: string };
 
 export type ProductPhotosWords = Omit<PhotoWords, "label" | "spoken"> & {
   /** The sheet's title over one photo alone. */
@@ -183,9 +183,11 @@ export function OpenPhoto({
       testID={testID}
     >
       {/* Heard with the photo already. */}
-      <View style={styles.kind} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <KindTag label={photo.kind} small={false} />
-      </View>
+      {photo.kind ? (
+        <View style={styles.kind} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <KindTag label={photo.kind} small={false} />
+        </View>
+      ) : null}
       {several ? (
         <Button
           kind="secondary"

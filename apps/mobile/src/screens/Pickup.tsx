@@ -1,7 +1,7 @@
 // « Ton code de retrait » on « Ma réservation » (B23, its page now B22's; docs/plans/simple-reservation.md;
 // spec §14; T13, T49, T51; FQ50): the check of the product and the amount, « Afficher mon code » held
 // until it's ticked (handoff 3's D1), then the six digits and what to do at the counter, and « Obtenir
-// un nouveau code », asked first. Handoff 4's part 5 (F07, F08, V01) draws the code's area on cream in a
+// un nouveau code », asked first. Handoff 4's part 5 (F07, F08, V01) draws the code's area in a
 // card on the forest edge, no box beside a code shown. « Remplacer mon code » hides the code at once;
 // with no answer back it stays hidden (F08: « Code de retrait masqué », the notice, and « Réessayer »,
 // which sends the replacement again under its key, T54); answered, the new code alone and « Ton nouveau
@@ -16,7 +16,7 @@ import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
-import { color, radius } from "../ui/theme.ts";
+import { color, ground, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 
 /** The code once read: the digits, and how a screen reader says them. It stops working at the
@@ -231,17 +231,10 @@ export function MaskedCode({ online }: { online: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  // `.code-card`: the card's edge in forest; `.code-area`: the code on cream in its own bordered area;
-  // `.masked-code` dashed; `.pickup-code` 36 points, 0.14 em apart, in forest.
+  // `.code-card`: the card's edge in forest; the code on the ground of what counts most on a page (ADR-088), in its
+  // middle; `.masked-code` dashed; `.pickup-code` 36 points, 0.14 em apart, in forest.
   codeCard: { borderColor: color.forest },
-  codeArea: {
-    backgroundColor: color.cream,
-    borderWidth: 1,
-    borderColor: color.control,
-    borderRadius: radius.control,
-    padding: 16,
-    gap: 8,
-  },
-  masked: { borderStyle: "dashed" },
-  digits: { fontSize: 36, lineHeight: 50, letterSpacing: 5, color: color.forest },
+  codeArea: { backgroundColor: ground.panel, borderRadius: radius.control, padding: 14, gap: 8 },
+  masked: { backgroundColor: color.cream, borderWidth: 1, borderColor: color.control, borderStyle: "dashed" },
+  digits: { fontSize: 36, lineHeight: 50, letterSpacing: 5, color: color.forest, textAlign: "center" },
 });

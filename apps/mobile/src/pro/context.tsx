@@ -25,7 +25,6 @@ import { clearDraft, readActiveBranch, readDraft, saveActiveBranch, saveDraft, t
 import { restoreOffers } from "./offerDrafts.ts";
 import { restorePlans } from "./planDrafts.ts";
 import { restoreProposals } from "./proposalDrafts.ts";
-import { forgetSelections, restoreSelections } from "./selection.ts";
 
 export type BranchAccess = ProBody["branches"][number];
 export type MerchantRef = ProBody["merchants"][number];
@@ -62,10 +61,7 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
 
   useEffect(() => {
     if (initial) return;
-    if (tag === null) {
-      forgetSelections();
-      return;
-    }
+    if (tag === null) return;
     let live = true;
     Promise.all([
       readActiveBranch(tag).catch(() => null),
@@ -73,7 +69,6 @@ export function ProProvider({ children, initial }: { children: ReactNode; initia
       restoreProposals(tag).catch(() => undefined),
       restoreOffers(tag).catch(() => undefined),
       restorePlans(tag).catch(() => undefined),
-      restoreSelections(tag).catch(() => undefined),
     ]).then(
       ([branchId, draft]) => {
         if (live) setRead({ tag, branchId, draft });

@@ -539,14 +539,28 @@ describe("a branch's products (listStudioBranchProducts)", () => {
       headers: { "idempotency-key": randomUUID() },
     });
     expect(changed.statusCode, changed.body).toBe(201);
+    const counted = await call(kit, "POST", `/v1/branches/${at.branchId}/stock-movements`, at.owner.access, {
+      payload: { reason: "received", variant_id: variants[3], quantity: 3 },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(counted.statusCode, counted.body).toBe(201);
 
     const forStudio = async (query = "", branch = at.branchId) => {
       const answer = await get(`/v1/studio/branches/${branch}/products${query}`, support.access);
       expect(answer.statusCode, answer.body).toBe(200);
       return answer.json<Page>();
     };
-    const forStaff = async (query = "") =>
-      (await kit.get(`/v1/branches/${at.branchId}/products${query}`, at.owner.access)).json<Page>();
+    /** The staff's own list, less what only they read there: the prices and the counts (ADR-090), and when. */
+    const forStaff = async (query = "") => {
+      const page = (await kit.get(`/v1/branches/${at.branchId}/products${query}`, at.owner.access)).json<Page & Json>();
+      const theirs = new Set(["prices_hidden_reason", "server_time", "price", "stock"]);
+      const less = (from: Json) => Object.fromEntries(Object.entries(from).filter(([name]) => !theirs.has(name)));
+      return { ...less(page), items: page.items.map(less) };
+    };
+    const theirs = (await kit.get(`/v1/branches/${at.branchId}/products`, at.owner.access)).json<Page>().items;
+    expect(theirs.filter((item) => "stock" in item)).toHaveLength(1);
+    for (const item of (await forStudio()).items)
+      for (const field of ["price", "stock"]) expect(item).not.toHaveProperty(field);
     for (const query of ["", "?state=active", "?state=paused", "?state=removed", "?limit=2"])
       expect(await forStudio(query), query).toEqual(await forStaff(query));
     const page = await forStudio("?limit=2");

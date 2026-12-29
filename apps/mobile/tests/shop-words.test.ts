@@ -34,7 +34,7 @@ const week = (days: Period["day"][], opens = "08:00", closes = "18:00"): Period[
   days.map((day) => ({ day, opens, closes }));
 const SIX = week(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]);
 
-test("only the public projection's fields get past shopOf, and never a photo or a field the contract doesn't name (T9)", () => {
+test("only the public projection's fields get past shopOf, and never a field the contract doesn't name (T9)", () => {
   const planted = {
     ...awa,
     owner_phone: "+226 00 00 00 27",
@@ -42,7 +42,10 @@ test("only the public projection's fields get past shopOf, and never a photo or 
       ...awa.storefront,
       legal_name: "SENTINEL",
       phone_suffix: "27",
-      photos: [{ url: "https://x/sentinel" }],
+      photos: [
+        { url: "https://photos.example/facade.webp", width: 1200, height: 900, id: "SENTINEL", taken_at: "SENTINEL" },
+        { url: "file:///SENTINEL.jpg", width: 1200, height: 900 },
+      ],
     },
     other_branches: awa.other_branches.map((one) => ({ ...one, address: "SENTINEL" })),
     prices: priced.prices?.map((one) => ({ ...one, stock: "SENTINEL", private_answer: 9_000, phone: "27" })),
@@ -50,7 +53,9 @@ test("only the public projection's fields get past shopOf, and never a photo or 
     campaigns: [{ ...plan, buyers: ["SENTINEL"], shop: { ...plan.shop, phone: "SENTINEL" }, floor_xof: 9_000 }],
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
-  expect(Object.keys(shop).sort()).toEqual(["front", "others", "plans", "prices", "serverTime"]);
+  expect(Object.keys(shop).sort()).toEqual(["front", "others", "photos", "plans", "prices", "serverTime"]);
+  // Its public photos (`StorefrontPhoto`, B31): their addresses alone, and none this version can't draw.
+  expect(shop.photos).toEqual(["https://photos.example/facade.webp"]);
   // Its prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed and its end.
   expect(shop.prices).toHaveLength(2);
   for (const one of shop.prices)
@@ -157,7 +162,7 @@ test("the page's view: the place, the landmark or its absence, the week, and the
     name: "Maison Awa",
     place: "Gounghin · Ouagadougou",
     address: "Adresse fictive, Gounghin",
-    landmark: "Repère fictif",
+    landmark: "Repère · Repère fictif",
     closed: null,
     others: [{ publicId: "bq_5Tn4Vd2Ye8", name: "Boutique Awa", zone: "Pissy", closed: true }],
   });
@@ -166,8 +171,9 @@ test("the page's view: the place, the landmark or its absence, the week, and the
   delete front.landmark;
   const bare = shopOf({ ...awa, storefront: { ...front, address: "", hours: [] } });
   expect(shopViewOf(bare, NOW)).toMatchObject({
-    address: "Gounghin · Ouagadougou",
-    landmark: tb("shop.noLandmark"),
+    // Its zone stands under its name already; nothing is said of what the shop hasn't given.
+    address: null,
+    landmark: null,
     hours: [],
     closed: null,
   });

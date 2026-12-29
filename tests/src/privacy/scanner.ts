@@ -29,9 +29,9 @@
 //   createCatalogImageReadUrl's `url`, a signed read URL of the image's own checked original (the
 //   matrix names its upload beside the path's image); an approved library image's public squares (ADR-046), each `sizes[].url`
 //   on a public card or Studio's record, a square of the image its own object names, at its side; and a
-//   published storefront's photos' public copies (ADR-056), each `storefront.photos[].url` on the public
-//   page, at a copy's versioned path (the storefront shows no id: the sentinels hold each copy's key to
-//   its storefront). In no other field, header, answer or log line (T14, T57).
+//   published storefront's photos' public copies (ADR-056), each `url` and `small_url` of its
+//   `storefront.photos` on the public page, at a copy's versioned path (the storefront shows no id: the
+//   sentinels hold each copy's key to its storefront). In no other field, header, answer or log line (T14, T57).
 import { hostname } from "node:os";
 import { ApiError } from "@monbro/contracts";
 import { FAKE_STORAGE_BASE, PRIVATE_BUCKET, PUBLIC_BUCKET } from "@monbro/api/testing";
@@ -1194,8 +1194,40 @@ const AUDIENCES: Readonly<
     "StockMovement.recorded_by": ["source", "grant_id", "display_name"],
     // Mes produits (M07): the branch's registrations, each with its variant's card, condition, state
     // and availability; never who registered or changed one. A batch's rows as sent, each with its
-    // registration or its reason.
-    BranchProductPage: ["items", "next_cursor"],
+    // registration or its reason. In the list, on a product's own page and after its save, its price too,
+    // for whoever may give one there (each amount, time and end planted is read by those alone: world.ts
+    // `plantPrices`), and its count, for the branch's own staff (ADR-090; T20).
+    BranchListedProductPage: ["items", "prices_hidden_reason", "next_cursor", "server_time"],
+    BranchProductSheet: ["branch", "variant", "lines", "prices_hidden_reason", "server_time"],
+    BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason"],
+    BranchProductStanding: ["id", "version", "state", "availability"],
+    BranchProductSaved: ["product", "prices_hidden_reason", "server_time"],
+    BranchProductPrice: [
+      "version",
+      "availability",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "current",
+      "not_current_reason",
+      "withdrawal",
+    ],
+    BranchProductStock: ["counts", "version"],
+    BranchListedProduct: [
+      "id",
+      "branch",
+      "variant",
+      "variant_status",
+      "condition",
+      "state",
+      "availability",
+      "confirmed_at",
+      "version",
+      "registered_at",
+      "updated_at",
+      "price",
+      "stock",
+    ],
     BranchProduct: [
       "id",
       "branch",
@@ -1665,7 +1697,7 @@ const AUDIENCES: Readonly<
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
-    StorefrontPhoto: ["url", "width", "height"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
     // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51).
     PublicStorefrontView: [
@@ -2147,7 +2179,8 @@ const AUDIENCES: Readonly<
     // The packs Le Prix du Jour compares (S02; cat §9.3): whether one is followed and what it lacks to be, by
     // its category's own attribute; what rests on one in counts, never a shop, a buyer or a target (T8); a
     // change with its reason and operator.
-    StudioDailyPack: ["followed", "followed_since", "gaps"],
+    // Who follows a pack is « a shop » or « Studio », never which shop (ADR-090).
+    StudioDailyPack: ["followed", "followed_since", "followed_by", "stopped_at", "gaps"],
     DailyPackGap: ["kind", "attribute_key"],
     DailyPackUse: ["registrations", "prices", "price_inquiries", "price_alerts"],
     DailyPackStopPreview: ["preview_id", "entry", "affected", "expires_at", "server_time"],
@@ -3030,6 +3063,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   getPublicStorefront: [
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
+    { audience: "storefront", path: ["storefront", "photos", "[]", "small_url"], kind: "copy", object: null },
     squares("storefront", "prices", "[]", "variant", "image"),
     squares("storefront", "campaigns", "[]", "product", "variant", "image"),
   ],
@@ -3086,6 +3120,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // Mes produits' cards (M07): each registration's variant's squares.
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
+  // A product's own page there shows it as its catalog page does; its save answers its line in the list.
+  getBranchProduct: productSquares("branch", "variant"),
+  saveBranchProduct: [squares("branch", "product", "variant", "image")],
   // What a shop's search for its products finds (M07; ai §19): each entry's squares and its variants'.
   createProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
   getProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),

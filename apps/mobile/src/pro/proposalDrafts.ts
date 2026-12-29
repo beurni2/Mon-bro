@@ -1,34 +1,29 @@
 // The product proposals kept by "Garder le brouillon" (M07 / Produit proposé, F12), each for its
-// branch, beyond the launch (T52: drafts survive a restart): their words, the condition, the consent
-// and the attributes chosen, never the photo, whose copy goes with the form (src/pro/attach.ts).
+// branch, beyond the launch (T52: drafts survive a restart): their words, the category and the condition,
+// never the photo, whose copy goes with the form (src/pro/attach.ts).
 // They're kept in the device's secure storage beside Espace Pro's other notes (src/pro/kept.ts),
 // named with the session that wrote them and read only in it; sign-out and a session ended elsewhere
 // delete them with the account (src/session/storage.ts). A note that isn't what the app wrote is
 // deleted, never trusted. Each draft is registered with src/pro/drafts.ts, so M03's switch asks about
 // it, and deleting it there deletes it here.
-// A draft Stage 1's form kept (slice 6) is read into slice 3b's fields: its "Variante" text is
-// dropped, since a variant is now told by the category's attributes.
+// A draft an older form kept is read into today's fields: what the page no longer asks for is dropped
+// (ADR-089).
 import * as SecureStore from "expo-secure-store";
 
-import { SIZE_UNITS, type ProposalFields } from "../screens/Proposals.tsx";
+import type { ProposalFields } from "../screens/Proposals.tsx";
 import { isOver } from "../session/over.ts";
 import { KEEP, PRO_PROPOSALS } from "../session/storage.ts";
 import { registerDraft } from "./drafts.ts";
 
 /** The most branches whose drafts are kept, newest last. */
 const MOST = 4;
-/** Secure storage's comfortable size: past it, the oldest drafts go, then a lone draft's attributes. */
+/** Secure storage's comfortable size: past it, the oldest drafts go. */
 const MOST_BYTES = 2000;
 
 /** Each text's longest, as the form takes it. */
-const LONGEST = { product: 80, brand: 60, container: 40, size: 9, count: 4 } as const;
-const MODEL_LONGEST = 60;
-/** A category schema's most attributes (the contract's), and an attribute value's longest as typed. */
-const MOST_ATTRIBUTES = 40;
-const VALUE_LONGEST = 40;
+const LONGEST = { product: 80, brand: 60 } as const;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
-const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -39,42 +34,22 @@ let noteTag: string | null = null;
 /** Each kept draft's way out of M03's list. */
 const registered = new Map<string, () => void>();
 
-function attributesOf(value: unknown): Record<string, string> | null {
-  if (value === undefined) return {};
-  if (!isObject(value)) return null;
-  const entries = Object.entries(value);
-  if (entries.length > MOST_ATTRIBUTES) return null;
-  const fits = entries.every(
-    ([key, one]) => ATTRIBUTE_KEY.test(key) && typeof one === "string" && one !== "" && one.length <= VALUE_LONGEST,
-  );
-  return fits ? (Object.fromEntries(entries) as Record<string, string>) : null;
-}
-
 function fieldsOf(value: unknown): ProposalFields | null {
   if (!isObject(value)) return null;
   const texts = Object.entries(LONGEST).every(([name, most]) => {
     const text = value[name];
     return typeof text === "string" && text.length <= most;
   });
-  const model = value.model === undefined || (typeof value.model === "string" && value.model.length <= MODEL_LONGEST);
   const category = value.category === null || (typeof value.category === "string" && ID.test(value.category));
-  const unit = value.unit === null || SIZE_UNITS.some((one) => one === value.unit);
-  const condition = value.condition === undefined || value.condition === "new" || value.condition === "used";
-  const consent = value.consent === undefined || typeof value.consent === "boolean";
-  const attributes = attributesOf(value.attributes);
-  if (!texts || !model || !category || !unit || !condition || !consent || !attributes) return null;
+  const given = value.condition ?? null;
+  if (!texts || !category || (given !== null && given !== "new" && given !== "used")) return null;
+  // An older form had « Neuf » chosen before anyone chose, and asked for a consent this one doesn't.
+  const older = value.consent !== undefined || value.condition === undefined;
   return {
     category: value.category as string | null,
     product: value.product as string,
     brand: value.brand as string,
-    model: (value.model as string | undefined) ?? "",
-    container: value.container as string,
-    size: value.size as string,
-    unit: value.unit as ProposalFields["unit"],
-    count: value.count as string,
-    condition: (value.condition as ProposalFields["condition"] | undefined) ?? "new",
-    consent: (value.consent as boolean | undefined) ?? false,
-    attributes,
+    condition: older ? null : given,
   };
 }
 
@@ -113,14 +88,12 @@ function forget(branchId: string) {
 
 async function write(): Promise<void> {
   if (noteTag === null) return;
-  // Too large for the store: the oldest drafts go first, then the last one's attributes.
+  // Too large for the store: the oldest drafts go first.
   while (drafts.size > 1 && bytesOf(noteOf()) > MOST_BYTES) {
     const oldest = drafts.keys().next().value;
     if (oldest === undefined) break;
     forget(oldest);
   }
-  if (bytesOf(noteOf()) > MOST_BYTES)
-    for (const [branchId, fields] of drafts) drafts.set(branchId, { ...fields, attributes: {} });
   if (drafts.size === 0) {
     await SecureStore.deleteItemAsync(PRO_PROPOSALS);
     return;
@@ -168,7 +141,7 @@ export async function keepProposal(tag: string | null, branchId: string, fields:
     noteTag = tag;
   }
   drafts.delete(branchId);
-  drafts.set(branchId, { ...fields, attributes: { ...fields.attributes } });
+  drafts.set(branchId, { ...fields });
   register(branchId);
   for (const oldest of [...drafts.keys()].slice(0, Math.max(0, drafts.size - MOST))) forget(oldest);
   await write();

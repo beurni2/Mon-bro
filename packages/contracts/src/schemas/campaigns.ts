@@ -78,7 +78,7 @@ export const CampaignProduct = named(
 export const STARTING =
   "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither.";
 
-const LOWEST = "« Peut baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
+const LOWEST = "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
 
 const cardFields = {
   id: id("The plan's id: random, and the one its public page is opened by. It says nothing of the others (T7, T16)."),

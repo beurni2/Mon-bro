@@ -727,6 +727,11 @@ export interface PlantedWorld extends World {
    * world's first branch, the competitor's or the requests place's.
    */
   priceVersion(branchId: string): Promise<number>;
+  /** What a branch's product, sold new, stands at now: its registration, its price and its count, 0 for one it hasn't. */
+  productVersions(
+    branchId: string,
+    variantId: string,
+  ): Promise<Readonly<Record<"product" | "price" | "count", number>>>;
   /**
    * Two new active variants in the world's category, for a merge (S02): the duplicate, with units on
    * hand at the first branch, and the target.
@@ -842,6 +847,8 @@ export interface PlantedWorld extends World {
     readonly countedWord: string;
     readonly following: Readonly<Record<"fresh" | "replay" | "mismatch" | "refused", string>>;
     followed(): Promise<{ readonly variant: string; readonly sentinel: Sentinel }>;
+    /** A new pack nobody follows yet, exact enough to be: a shop's first price starts it (ADR-090). */
+    followable(): Promise<string>;
     /** A live preview of stopping a pack, made by an operator who isn't one of the world's. */
     foreignStopPreview(): Promise<{ readonly preview: string; readonly sentinel: Sentinel }>;
   };
@@ -2742,8 +2749,8 @@ export async function plantWorld(
     await readyUpload(tx, uploads.photo, merchant, staffUsers["staff.owner"], "branch_photo");
     await tx`INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at)
              VALUES (${uploads.photo}, ${merchant}, ${branch}, 0, ${AT})`;
-    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
-             VALUES (${uploads.photo}, ${firstCopyKey}, 1, 1, 1200, 900, ${AT}, ${AT})`;
+    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, small, width, height, taken_at, updated_at)
+             VALUES (${uploads.photo}, ${firstCopyKey}, 2, 1, 2, 1200, 900, ${AT}, ${AT})`;
   });
 
   // The owner's second merchant, ready to submit: a category, a branch in the open zone with its
@@ -3695,7 +3702,7 @@ export async function plantWorld(
       }
       // The requests place's storefront photos, each with its public copy as the worker records it
       // (services/api/src/branch-photo-jobs.ts): the one taken off still live, its withdrawal not yet run;
-      // the waiting one with number 2 taken and none live.
+      // the waiting one with numbers 1 and 2 taken and none live.
       for (const [photo, position, attached, live] of [
         [ownPhotos.shown, 0, true, 1],
         [ownPhotos.gone, 0, false, 1],
@@ -3706,9 +3713,9 @@ export async function plantWorld(
           INSERT INTO app.branch_photo (upload_id, merchant_id, branch_id, position, attached_at, detached_at)
           VALUES (${photo.id}, ${own.merchant}, ${own.branch}, ${position}, ${AT}, ${attached ? null : AT})`;
         await tx`
-          INSERT INTO app.branch_photo_copy (photo_id, key, made, live, width, height, taken_at, updated_at)
-          VALUES (${photo.id}, ${photo.key}, 2, ${live}, ${live === null ? null : 1200},
-                  ${live === null ? null : 900}, ${AT}, ${AT})`;
+          INSERT INTO app.branch_photo_copy (photo_id, key, made, live, small, width, height, taken_at, updated_at)
+          VALUES (${photo.id}, ${photo.key}, 2, ${live}, ${live === null ? null : 2},
+                  ${live === null ? null : 1200}, ${live === null ? null : 900}, ${AT}, ${AT})`;
       }
       // The archived variant, archived as archiveCatalogEntry does it, after the branch registered it.
       await tx`UPDATE app.catalog_entry SET archived_at = ${AT}, version = version + 1, updated_at = ${AT}
@@ -8788,6 +8795,17 @@ export async function plantWorld(
       if (!row) throw new Error("privacy: the branch has no price planted");
       return row.version;
     },
+    async productVersions(branchId, variantId) {
+      const [row] = await sql<{ product: number; price: number; count: number }[]>`
+        SELECT COALESCE((SELECT version FROM app.branch_product WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId} AND condition = 'new' AND state <> 'removed'), 0) AS product,
+               COALESCE((SELECT version FROM app.retail_quote WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId}), 0) AS price,
+               COALESCE((SELECT version FROM app.branch_stock WHERE branch_id = ${branchId}
+                           AND variant_id = ${variantId} AND condition = 'new'), 0) AS count`;
+      if (!row) throw new Error("privacy: a product's versions weren't read");
+      return row;
+    },
     mergeable: plantPair,
     archivable: plantArchivable,
     dailyPacks: {
@@ -8797,6 +8815,7 @@ export async function plantWorld(
       countedWord,
       shown: shown.variant,
       following,
+      followable: plantFollowable,
       async followed() {
         const { variant, sentinel } = await plantFollowed();
         return { variant, sentinel };

@@ -18,7 +18,7 @@ What the pages say and who may read it don't change, except what each part below
 
 1. **Le Prix du Jour and comparing offers** (B10, B11, B09), branch `app/st6-day-prices`: this part.
 2. **How a shop lists its products** (M07 and its proposals): the founder's ask of the same morning, « make the process of a shop owner listing his products be so simple, easily understandable and [professional] ». It's the whole path and not only its look, so it has a plan of its own, and pictures first.
-3. **A reservation, its pickup and a shop's page** (B22, B23, B31).
+3. **A reservation, its pickup and a shop's page** (B22, B23, B31), branch `app/st6-reservations`: `docs/plans/stage-6-app-reservations.md`.
 4. **The rest of Espace Pro** (M14, M15, M04, M08, M12, M16), branch `app/st6-pro-pages`: `docs/plans/stage-6-app-pro-pages.md`.
 
 ## Part 1: Le Prix du Jour and comparing offers

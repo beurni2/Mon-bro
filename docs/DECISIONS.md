@@ -695,6 +695,7 @@ Alternatives:
 Consequences: slice 7's part 2 (`api/st2-storefront-photos`, migration 0031) builds it. A storefront's photos appear on W03 and B31 once the worker has made them, moments after Studio's approval or the shop's change; the site's `img-src` names the storage host (the web lane's slice 5). To undo: revert part 2; the copies it made stay in the public bucket until the founder approves their removal.
 Links: spec §18, §19, §25; ux B31, W03, M20; ADR-010, ADR-046; FQ88, FQ89; T14, T50.
 Update 2026-12-17 (api lane, `api/st2-storefront-photos`): approved by the founder by decision card in the api thread (00:20 UTC, "Approve: worker deletes it"), with PR #177 (slice 7's part 2), which builds it (`services/api/src/branch-photo-jobs.ts`). FQ89's default adds a suspension from S14 to what takes a photo off the public page and has its copies removed.
+Update 2026-12-29 (api lane, `api/st6-small-shop-photos`): a photo's public copy is two files, the one above and a small one of at most 640 pixels a side at the next number (T52; migration 0107; `docs/plans/stage-6-small-shop-photos.md`). The same rules make, show and remove both.
 
 ## ADR-057 · The support case in T24's lock order · 2026-12-17 · approved
 Context: T24 says competing writes take their locks in one order, and ADR-042 asks a slice that locks another object for an ADR first. Slice 8's part 1 (`docs/plans/stage-2-support.md` section 2) adds the support case (`app.support_case`, spec §17; B30, S04): its buyer adds to it and appeals it, Studio's support takes, notes and writes, and an admin resolves it (FQ71), which for a pickup problem lifts its reservation's hold with a new deadline (FQ73) or cancels the reservation, releasing its units once. Those commands race each other on one case, and a resolution races the buyer's cancellation, the counter's handover and the deadline's release on the reservation it holds.
@@ -1220,6 +1221,20 @@ Alternatives:
 Consequences: the contract gains one optional field on a plan's line and page, for buyers, the shop and Studio, and one in a draft's terms; migration 0105 adds one empty column. An app or a page that doesn't know the field shows what it shows today. A shop can still exaggerate within the limit. To undo: the server before this one runs on the column, and shows nothing of it; once the shop's form sends a starting price, that server refuses each draft with one (`INVALID_REQUEST`), so the form's field goes first.
 Links: ux §03, §11; T28, T31, T38, T66; FQ131, FQ154; ADR-085, ADR-086; `docs/plans/stage-6-starting-price.md`.
 
+## ADR-089 · A shop lists a product on one page, with its price and its quantity · 2026-12-29 · the founder's choice, on the app lane's card
+Context: a shop owner went through nine pages to add one product with its price and its stock: the type of shop, a search with two filters, a check, a review of the selection, a confirmation, then two other parts of Espace Pro. The founder asked that it be « so simple, easily understandable and [professional] » (29 December 2026, 08:00 UTC), and chose « Build it, price on every product » from pictures of a shorter way at 08:15 UTC.
+Decision:
+- **Three pages:** Mes produits, a search, the product's own page. That page has its photo, Neuf or D'occasion, « Votre prix », « Combien en avez-vous ? » and one button. It is the summary cat §5.1 asks for, of one product: nothing is registered before its button is pressed.
+- **Every product may have a price.** Any price a shop types for a new product shows to buyers for 24 hours (T2). Studio no longer has to follow a product first, which changes cat §9.3's « only published variants explicitly enabled for Prix du Jour ». What stays: only a published product, exact enough to compare (`packGaps`), sold new (FQ108).
+- **Price and quantity stay optional** (cat §5.1), and each only for who may say it (FQ35).
+- **The type of shop, the selection of several products and its review go.** cat §5.1 and §5.2 drew them; the shop types stay in Studio and in the contract as what they are, a filter.
+- **A missing product is one short page,** whose sending is the consent of cat §6.2.
+Alternatives:
+- **The same pages, with a price for the followed products alone:** the founder keeps choosing what Le Prix du Jour compares, but a shop can't tell why some products have no price.
+- **Keeping the nine pages and changing their look:** what the founder asked not to have.
+- **Adding many at once by ticks:** quicker for a shop of two hundred products, and slower to understand for all. Prix and Stock still take many lines at once each morning.
+Consequences: Le Prix du Jour lists products nobody at Mon Bro picked, so its list grows with the shops; Studio can still stop one. The server needs one command for the three things and one list that has them. Handoff 3's F04 to F09 are no longer drawn; their files stay. To undo: the pages and the command go; registrations, prices and counts are the ones there are today.
+Links: cat §5.1, §5.2, §6.2, §9.2, §9.3; FQ35, FQ54, FQ108, FQ155; T2, T4, T22, T54, T65; ADR-088; `docs/plans/stage-6-app-listing.md`.
 ## ADR-088 · The next pages are built from the founder's two mockups, without a new handoff · 2026-12-29 · the founder's choice, on the app lane's card
 Context: with the redesign of the Plans d'offre (ADR-086) the founder wrote ten « design rules I would enforce throughout Mon Bro »: prominent catalog photos, large prices with no unnecessary yellow, white cards on the warm off-white, one filled button per screen, short dates. The other pages still have the look of handoffs 0 to 7. The standing rule is that Claude Design draws every screen and nobody here does (ADR-006, T50). Asked how the next pages should take these rules, the founder chose « Build from your two mockups » over a new handoff and over leaving them.
 Decision:
@@ -1233,3 +1248,19 @@ Alternatives:
 - **Leaving these pages:** the app would look like two.
 Consequences: no frame exists for these states: the inventory says « built from the founder's mockups » in their notes, and the frames of the older handoffs stay as what they were built from first. A later handoff may still redraw them. To undo: the pages go back one group at a time, since each is its own pull request.
 Links: ADR-006, ADR-086; T48, T50, T73; ux §02, §06, §08; `docs/plans/stage-6-app-photos-first.md`.
+
+## ADR-090 · A shop's first price opens a product in Le Prix du Jour · 2026-12-29 · approved with its PR
+Context: cat §9.3 compares « only published variants explicitly enabled for Prix du Jour », one at a time, by Studio (ADR-071). So a shop could list a product and find no place for its price until Studio had followed it. The founder, 29 December 2026, asked that listing a product be simple; shown the shorter way, with its open question « who may give a price », chose « Build it, price on every product »: « One rule for shops: type a price, buyers see it », knowing that « Le Prix du Jour would list every new product, not only the ones you picked ».
+Decision:
+- **A pack nobody follows is followed by the first price a shop gives it,** in the same save. It must be what Studio itself could follow: published, active, sold new, and exact enough that two shops' prices are for the same thing (`packGaps`; T64).
+- **Studio keeps both hands on it.** It can still follow a pack before any shop has a price, which opens « Demander le prix », and it can stop one. A pack it stopped isn't followed again by a shop's price, only by Studio.
+- **A product, its price and its count are saved together** (`saveBranchProduct`), whole or not at all, each with its own version. A price and a count stay optional (cat §5.1).
+- **What the shop counts says whether it has it:** none, and the product is unavailable; some, and it's available. Units received put one marked unavailable back. « Confirmer mes prix » (M08) still changes no availability: a line marked unavailable says so there.
+- **Used goods have no price of the day,** as before (FQ108), and neither has a product whose record isn't exact.
+What it changes in the sources: cat §9.3's « explicitly enabled », for a new and exact product, and its generic staples « allowed only when the founder defines a precise equivalent grade and unit »: that definition is now the entry the founder publishes (T64's « approved generic saleable entry »), with its net content and what its category requires, and no second look comes before the first price. An entry whose name doesn't say the grade (« Riz brisé · sac de 50 kg ») compares whatever shops sell under it, until the founder gives it one, requires one in its category, or stops it; cat §9.2's « already registered », since both are done at once; T2's « only « Confirmer mes prix » », since the product's own page confirms a price too.
+Alternatives:
+- **Following every published product at once:** Le Prix du Jour would list the whole catalog, most of it without a price.
+- **Keeping the price of a product nobody follows, and showing it once Studio does:** a shop would type a price nobody sees, and it would be old by then.
+- **Three commands sent one after the other by the app:** on a weak connection a shop would be left with a product and no price, or a price and no count.
+Consequences: Studio no longer decides what Le Prix du Jour lists, but what it doesn't. A product stays listed there once its prices are over, « Aucun prix récent », as a followed one does. Migration 0106 adds one column and loosens two. To undo: the server before this one runs on it, and the packs shops opened stay followed until Studio stops them.
+Links: cat §5.1, §9.1 to §9.3; spec §6; T1, T2, T20, T24, T54, T64, T65; FQ108; ADR-045, ADR-071; `docs/plans/stage-6-list-with-price.md`.

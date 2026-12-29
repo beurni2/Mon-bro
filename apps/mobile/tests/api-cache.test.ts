@@ -78,8 +78,6 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*"],
     ["branch", "*", "stock"],
     ["branch", "*", "movements", "*", "*"],
-    ["shop-types"],
-    ["branch", "*", "products"],
     ["branch", "*", "proposals"],
     ["my-intents"],
     ["my-suggestions"],
@@ -90,6 +88,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "dashboard"],
     ["unsettled-payments"],
     ["branch", "*", "prices"],
+    ["branch", "*", "products"],
     ["daily-packs", "*"],
     ["daily-home", "*"],
     ["daily-prices", "*", "*"],
@@ -105,7 +104,6 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
   expect(isPersistedKey(keys.branch("b-1", "movements", "var-1", "used"))).toBe(true);
   // The merchant's proposals went with Catalogue partagé: a copy kept before isn't saved again.
   expect(isPersistedKey(keys.merchant("m-1", "proposals"))).toBe(false);
-  expect(isPersistedKey(keys.shopTypes())).toBe(true);
   expect(isPersistedKey(keys.branch("b-1", "products"))).toBe(true);
   // Slice 3b: the branch's proposals, for Mes produits' pending cards offline.
   expect(isPersistedKey(keys.branch("b-1", "proposals"))).toBe(true);
@@ -150,7 +148,9 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.shop("bq-1"),
     keys.shopReviews("bq-1"),
     // Slice 3a: a catalog v2 search and one variant, memory only (src/api/products.ts).
-    keys.entries("q=tv", ""),
+    keys.entries("tv"),
+    // A product's own page, with its price and its count, memory only.
+    keys.branch("b-1", "product", "var-1"),
     keys.entry("var-1"),
     // Slice 3b: one proposal read alone, memory only (src/api/proposals.ts).
     keys.merchant("m-1", "proposal", "cpr-1"),

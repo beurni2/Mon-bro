@@ -246,16 +246,19 @@ export function StateHead({
   icon,
   title,
   line,
+  plain = false,
   testID,
 }: {
   icon: IconName;
   title: string;
   line: string | null;
+  /** A reservation's: never the sunshine, which is a Plan d'offre's (T49). */
+  plain?: boolean;
   testID?: string;
 }) {
   return (
     <View style={styles.state} testID={testID}>
-      <View style={[styles.disc, { backgroundColor: icon === "check" ? ground.panel : color.sunshineSoft }]}>
+      <View style={[styles.disc, { backgroundColor: icon === "check" || plain ? ground.panel : color.sunshineSoft }]}>
         <Icon name={icon} color={color.forest} size={44} />
       </View>
       <Txt variant="title" style={styles.centred}>

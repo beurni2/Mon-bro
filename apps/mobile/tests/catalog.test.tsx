@@ -248,6 +248,28 @@ test("a product sold new and used is there twice, each counted in its own condit
   expect(listed()).toEqual([`${TV.label}. ${freeLine("D’occasion", 5)}`, notCounted(TV.label, "Neuf")]);
 });
 
+test("a count has the product, its price and Accueil's counts read again: it can take a product out of what buyers see (T4; ADR-090)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  tvBothWays();
+  registered(BRANCH, TV_ENTRY);
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  const others = ["product", "prices", "dashboard"].map((what) => keys.branch(BRANCH, what));
+  for (const key of others) queryClient.setQueryData(key, { data: {}, at: SERVER_TIME });
+  const again = () => others.map((key) => queryClient.getQueryState(key)?.isInvalidated);
+  const reads = () => sent("GET", `/v1/branches/${BRANCH}/products`).length;
+  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
+  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("stock-counted"), "0");
+  expect(again()).toEqual([false, false, false]);
+  const before = reads();
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  expect(again()).toEqual([true, true, true]);
+  expect(reads()).toBeGreaterThan(before);
+});
+
 test("a product counted past the first hundred lines isn't said to be uncounted: every page of the stock is read", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   for (let n = 1; n <= 100; n += 1) {
@@ -1097,8 +1119,8 @@ test("Boutique's Stock de la boutique with nothing sold yet says to add products
   const add = screen.getByTestId("stock-add");
   expect(add).toHaveTextContent(tp("products.add"));
   await fireEvent.press(add);
-  expect(await screen.findByTestId("products-types")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/types");
+  expect(await screen.findByTestId("products-search")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/recherche");
   await act(() => {
     navigation.back();
   });
@@ -1226,10 +1248,9 @@ test("offline, the stock shows what was read with the older of its two reads' ti
   registered(BRANCH, HISENSE);
   signIn();
   // Mes produits was answered three hours before the numbers.
-  reply(`GET /v1/branches/${BRANCH}/products`, (next) => {
-    const answer = next();
-    answer.headers.set("date", new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toUTCString());
-    return Promise.resolve(answer);
+  reply(`GET /v1/branches/${BRANCH}/products`, async (next) => {
+    const body = (await next().json()) as object;
+    return json(200, { ...body, server_time: new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toISOString() });
   });
   const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
   expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();

@@ -135,11 +135,24 @@ export const Branch = named(
 
 export const StorefrontPhoto = named(
   "StorefrontPhoto",
-  "A branch photo on its public storefront: the public derivative alone, stripped of its metadata (ADR-010; T14), without the id the shop's own forms use.",
+  "A branch photo on its public storefront: the public derivatives alone, stripped of their metadata (ADR-010; T14), without the id the shop's own forms use.",
   Type.Object({
-    url: Type.String({ format: "uri", pattern: "^https://", description: "The public derivative." }),
-    width: Type.Integer({ minimum: 1 }),
-    height: Type.Integer({ minimum: 1 }),
+    url: Type.String({
+      format: "uri",
+      pattern: "^https://",
+      description:
+        "The public derivative: the whole photo, at most 1 200 pixels a side. In the owner's preview, the photo itself, signed for an hour.",
+    }),
+    small_url: opt(
+      Type.String({
+        format: "uri",
+        pattern: "^https://",
+        description:
+          "The same photo, whole, at most 640 pixels a side: for a page that shows it before anyone opens it (T52). Its proportions are those of `width` and `height`. Absent until the worker has made it, and in the owner's preview: `url` then.",
+      }),
+    ),
+    width: Type.Integer({ minimum: 1, description: "Of `url`, in pixels." }),
+    height: Type.Integer({ minimum: 1, description: "Of `url`, in pixels." }),
   }),
 );
 
