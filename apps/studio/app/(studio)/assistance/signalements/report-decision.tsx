@@ -50,7 +50,7 @@ const WORDS = {
     hiddenConfirm: "messages.decision.hiddenConfirm",
     missingOutcome: "messages.decision.missingOutcome",
     label: "messages.report.messageTitle",
-    note: "messages.decision.everyReport",
+    note: { kept: "messages.decision.everyReport", hidden: "messages.decision.everyReport" },
     operation: "decideStudioMessageReport",
   },
   details: {
@@ -62,7 +62,7 @@ const WORDS = {
     hiddenConfirm: "details.decision.hiddenConfirm",
     missingOutcome: "details.decision.missingOutcome",
     label: "details.report.saidTitle",
-    note: "details.decision.everyReport",
+    note: { kept: "details.decision.everyReport", hidden: "details.decision.everyHidden" },
     operation: "decideStudioDetailsReport",
   },
 } as const satisfies Readonly<
@@ -74,7 +74,8 @@ const WORDS = {
         StringKey
       >
     > & {
-      readonly note: StringKey | null;
+      /** Which other reports the decision settles. */
+      readonly note: Readonly<Record<"kept" | "hidden", StringKey>> | null;
       readonly operation: StudioOperation;
     }
   >
@@ -322,7 +323,7 @@ export function ReportFlow({
                         value: <span className="kept-text">{reason.trim()}</span>,
                       },
                     ]}
-                    {...(words.note === null ? {} : { note: t(words.note) })}
+                    {...(words.note === null ? {} : { note: t(words.note[outcome]) })}
                     confirm={t(words[`${outcome}Confirm`])}
                     disabled={pending}
                     sending={pending}

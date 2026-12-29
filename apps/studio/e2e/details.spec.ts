@@ -224,7 +224,7 @@ test("S04 / Détails signalés: the recording is asked for at the press and play
   await accessible(page);
   await shoot(page, "S04-details-signale-ecoute", ["390", "1280"]);
 
-  // What it does, to what, and why, and that it settles every open report of these details.
+  // What it does, to what, and why, and that it settles every open report of all it hides.
   await page.getByRole("radio", { name: /Masquer ces détails/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill(HIDDEN_REASON);
   await page.getByRole("button", { name: "Vérifier la décision" }).click();
@@ -232,14 +232,16 @@ test("S04 / Détails signalés: the recording is asked for at the press and play
   const facts = decision(page).locator(".facts");
   await expect(facts.locator("dt")).toHaveText(["Décision", "Ce que dit la boutique", "Motif"]);
   await expect(facts.locator("dd").nth(0)).toHaveText(
-    /^Masquer ces détails\s*Plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée\. Si la boutique a remis depuis le même texte ou le même enregistrement, ses nouveaux détails sont masqués en entier\./u,
+    /^Masquer ces détails\s*Sur ce produit, plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée\. Les autres détails de la boutique sur ce produit, avec le même texte ou le même enregistrement, sont masqués aussi, en entier\./u,
   );
   // The words and the recording: the decision takes both.
   await expect(facts.locator("dd").nth(1)).toHaveText(
     /^Riz de cette année, sac bien fermé\. On peut le mettre sur ta moto\.\s*Enregistrement de 14\s+s$/u,
   );
   await expect(
-    page.getByText("Cette décision vaut pour tous les signalements encore ouverts de ces détails."),
+    page.getByText(
+      "Cette décision vaut pour tous les signalements encore ouverts de ces détails et de ceux masqués avec eux.",
+    ),
   ).toBeVisible();
   await accessible(page);
   await shoot(page, "S04-details-signale-verification", ["390", "1280"]);
@@ -416,6 +418,10 @@ test("S04 / Détails signalés / déjà décidé: another report of the details 
   await page.getByRole("radio", { name: /Conserver ces détails/u }).check();
   await page.getByRole("textbox", { name: "Motif" }).fill("Aucun numéro dans l’enregistrement.");
   await page.getByRole("button", { name: "Vérifier la décision" }).click();
+  // Kept, it settles the reports of these details alone.
+  await expect(
+    page.getByText("Cette décision vaut pour tous les signalements encore ouverts de ces détails.", { exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Confirmer et conserver ces détails" }).click();
   await expect(result(page)).toHaveText("Signalement déjà décidé");
   await expect(page.getByRole("alert").filter({ has: result(page) })).toContainText(
