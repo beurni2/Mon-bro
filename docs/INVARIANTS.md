@@ -540,12 +540,12 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
 
     (ai §1.2, §11, §16.1; AI-01, AI-05; ADR-049)
 - **T71. Catalog photographs are approved, labelled and honest.**
-    - **Public images:** catalog, plan, share and link surfaces show only Studio-approved images with a recorded rights basis, labelled exact or representative.
+    - **Public images:** catalog, plan, share and link surfaces show only Studio-approved images with a recorded rights basis, classified exact or representative. A representative one says so, « représentative », on the photo and to a screen reader; an exact one, a photo of the product itself, bears no label (ADR-091).
     - **Private evidence:** a shop's or buyer's upload stays private. An offer's actual-item photos are read only by the request's buyer and Studio, through T14's short-lived URLs, shown apart from the official image and labelled. A shop's or buyer's photo becomes an official image only through Studio's approval with its own rights basis.
     - **Not a guarantee:** an official photo never stands for the actual item's condition, stock or warranty.
     - **Never** scraped, generated or drawn (T50).
 
-    (cat §4; AI-03; CAT-04, CAT-08; ADR-046; FQ56)
+    (cat §4; AI-03; CAT-04, CAT-08; ADR-046, ADR-091; FQ56, FQ156)
 - **T72. Commitments keep their snapshot.**
     - An offer, a retail quote, a reservation and a Plan d'offre with its payments keep the product version, name, attributes, condition and image reference agreed at confirmation.
     - A catalog edit, merge, archive or revoked image never changes an agreed identity, term, price or payment. A revoked image gives way to another approved one, or to the placeholder.
