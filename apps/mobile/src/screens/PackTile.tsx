@@ -11,14 +11,17 @@ import { color, hairline, radius, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 
-/** `across`: beside another in B10's rows, as wide as its half; without it, one of Accueil's, side by side. */
+/** `across`: beside another in B10's rows, as wide as its half; `alone`: the only one there, across the page, its photo
+ * as large as a plan's; without either, one of Accueil's, side by side. */
 export function PackTile({
   pack,
   across = false,
+  alone = false,
   onOpen,
 }: {
   pack: HomePackView;
   across?: boolean;
+  alone?: boolean;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -29,25 +32,27 @@ export function PackTile({
       accessibilityRole="button"
       accessibilityLabel={[pack.spoken, entryPhotoSpoken(pack.entry)].filter(Boolean).join(". ")}
       testID={`day-pack-${pack.id}`}
-      style={({ pressed }) => [styles.tile, across ? styles.half : styles.narrow, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.tile, across || alone ? styles.half : styles.narrow, pressed && styles.pressed]}
     >
-      <EntryPhoto entry={pack.entry} size="tile" quiet />
-      <View>
-        <Txt variant="strong">
-          {pack.entry.title}
-          <Room />
-        </Txt>
-        {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-      </View>
-      <View style={styles.foot} testID={`day-pack-${pack.id}-prices`}>
-        <Txt variant={pack.tile ? "section" : "body"}>
-          {pack.tile ? pack.tile.price : pack.line}
-          <Room />
-        </Txt>
-        {/* Right under the price it's the hour of: the other shops may have confirmed at another (T4). */}
-        {pack.tile ? <Txt variant="sub">{pack.tile.confirmed}</Txt> : null}
-        {pack.tile?.shops ? <Txt variant="sub">{pack.tile.shops}</Txt> : null}
-        {pack.press ? <Press label={pack.press} /> : null}
+      <EntryPhoto entry={pack.entry} size={alone ? "card" : "tile"} quiet flush />
+      <View style={[styles.under, alone && styles.underAlone]}>
+        <View>
+          <Txt variant="strong">
+            {pack.entry.title}
+            <Room />
+          </Txt>
+          {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
+        </View>
+        <View style={styles.foot} testID={`day-pack-${pack.id}-prices`}>
+          <Txt variant={pack.tile ? "section" : "body"}>
+            {pack.tile ? pack.tile.price : pack.line}
+            <Room />
+          </Txt>
+          {/* Right under the price it's the hour of: the other shops may have confirmed at another (T4). */}
+          {pack.tile ? <Txt variant="sub">{pack.tile.confirmed}</Txt> : null}
+          {pack.tile?.shops ? <Txt variant="sub">{pack.tile.shops}</Txt> : null}
+          {pack.press ? <Press label={pack.press} /> : null}
+        </View>
       </View>
     </Pressable>
   );
@@ -102,7 +107,7 @@ export function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpe
     <View style={styles.stack}>
       {rows.map(([left, right]) => (
         <View key={left.id} style={styles.pair}>
-          <PackTile pack={left} across onOpen={onOpen} />
+          <PackTile pack={left} across alone={packs.length === 1} onOpen={onOpen} />
           {right ? (
             <PackTile pack={right} across onOpen={onOpen} />
           ) : packs.length === 1 ? null : (
@@ -116,8 +121,8 @@ export function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpe
 
 const styles = StyleSheet.create({
   tile: {
-    padding: 12,
-    gap: 8,
+    // The photo goes to its edges.
+    overflow: "hidden",
     backgroundColor: color.surface,
     borderWidth: 1,
     borderColor: hairline.card,
@@ -125,6 +130,8 @@ const styles = StyleSheet.create({
   },
   narrow: { width: 148 },
   half: { flex: 1 },
+  under: { flex: 1, padding: 12, gap: 8 },
+  underAlone: { padding: 16 },
   // The prices at the foot of the cards, whatever the names above.
   foot: { marginTop: "auto" },
   pressed: { opacity: 0.7 },

@@ -332,8 +332,9 @@ export function ProductPage(props: ProductPageProps) {
               photos={card.photos.map((photo) => {
                 const kind = tp(`products.photoKind.${photo.kind}`);
                 return {
-                  small: photo.url,
+                  small: photo.card ?? photo.url,
                   large: photo.large,
+                  shape: photo.shape,
                   kind,
                   spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }),
                 };

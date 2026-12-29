@@ -361,12 +361,18 @@ test("a reserved variant's approved photo shows on its card, labelled, and only 
   // The image's id isn't part of what the card draws.
   expect(kept).not.toContain("img_hisense_kept");
 
-  // Offline from the copy kept, or once Studio withdrew the image, it can't load: the box says so, with no
-  // kind, never empty.
+  // Offline from the copy kept it can't load, and it says so at once, with no kind, never empty (online it's asked for
+  // again first: tests/product-photos.test.tsx).
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
   await fireEvent(image, "error");
   expect(card().getByText(tb("find.photoFailed"), hidden)).toBeTruthy();
   expect(card().queryByText(tb("find.photoNone"), hidden)).toBeNull();
   expect(card().queryByText(kind, hidden)).toBeNull();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
 });
 
 test("offline with nothing kept, the list says so; a read that failed says so, and Réessayer reads it again", async () => {

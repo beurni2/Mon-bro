@@ -897,12 +897,14 @@ const isAttributeValue = (value: unknown) =>
   isTypedValue(value.type, value.value);
 const isImageSize = (value: unknown) =>
   isObject(value) && isWhole(value.width, 1) && typeof value.url === "string" && value.url.startsWith("https://");
-/** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size. */
+/** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size, its own shape if it's said. */
 const isCatalogImage = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
   oneOf("exact", "representative")(value.kind) &&
   typeof value.alt_text === "string" &&
+  isOptional(value.width, (width) => isWhole(width, 1)) &&
+  isOptional(value.height, (height) => isWhole(height, 1)) &&
   Array.isArray(value.sizes) &&
   value.sizes.length > 0 &&
   isListOf(value.sizes, isImageSize);

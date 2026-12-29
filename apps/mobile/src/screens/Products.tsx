@@ -25,10 +25,10 @@ import { Offline, Problems, type Stopped } from "./Register.tsx";
 export type PhotoKind = "exact" | "representative";
 
 /** A catalog photo as a card shows it, or none for the labelled placeholder (FQ56). */
-export type PhotoView = { kind: PhotoKind; alt: string; url: string } | null;
+export type PhotoView = { kind: PhotoKind; alt: string; url: string; shape?: number | undefined } | null;
 
-/** One of a product's photos on its own page, with its large copy. */
-export type LargePhotoView = NonNullable<PhotoView> & { large: string };
+/** One of a product's photos on its own page, with its copy across the page and its large one. */
+export type LargePhotoView = NonNullable<PhotoView> & { card?: string | undefined; large: string };
 
 /** A catalog variant as a card shows it. */
 /** `named`: the title with its card line, which tells apart variants sharing a title (to a screen
@@ -50,7 +50,11 @@ export function ProductPhoto({ photo, size, quiet = false }: { photo: PhotoView;
   const kind = photo ? tp(`products.photoKind.${photo.kind}`) : null;
   const drawn = (
     <CatalogPhoto
-      photo={photo && kind ? { uri: photo.url, spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }) } : null}
+      photo={
+        photo && kind
+          ? { uri: photo.url, shape: photo.shape, spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }) }
+          : null
+      }
       words={{ kind, none: tp("products.photoNone"), failed: tp("products.photoFailed") }}
       size={size}
     />

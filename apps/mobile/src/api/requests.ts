@@ -33,10 +33,20 @@ export type BuyerAttribute = {
   yes?: boolean | undefined;
 };
 
-/** A catalog photo as B05 draws it: its kind and alternative text, and two of its derivatives, one
- * for the small box in a product's head (`MediaHead`) and one across a model's card (T52: a phone never
- * fetches more pixels than it draws). */
-export type BuyerImage = { kind: "exact" | "representative"; alt: string; thumb: string; card: string; wide: string };
+/** A catalog photo as the app draws it: its kind and alternative text, and one of its copies for each size it's drawn
+ * at (T52: a phone never fetches many more pixels than it draws). */
+export type BuyerImage = {
+  kind: "exact" | "representative";
+  alt: string;
+  /** Before a line's words, over a price of the day, across a card, and opened large. */
+  thumb: string;
+  /** None in a copy an older app kept on the phone. */
+  tile?: string | undefined;
+  card: string;
+  wide: string;
+  /** How wide the picture is for its height; none while the server doesn't say. */
+  shape?: number | undefined;
+};
 
 /** A family or a model as B05 shows it. */
 export type BuyerEntry = {
@@ -62,12 +72,16 @@ export type BuyerFamily = BuyerEntry & { kind: "family"; variants: BuyerEntry[] 
 /** Results per search: the first page is what B05 shows, best match first. */
 export const FOUND_AT_MOST = 20;
 
-/** The widest a photo is drawn, in points: the image in a product head's small box (`EntryPhoto`
- * `small`), and a model's card on the widest phone B05 is drawn for. */
-const THUMB_POINTS = 92;
+/** How wide a copy, the white round its picture with it, is drawn at most on most phones, in points (src/ui/
+ * CatalogPhoto.tsx): in a head's column (`EntryPhoto` `small`) or before a line's words; over a price of the day
+ * (`tile`); across a card (`card`); and opened large. */
+const THUMB_POINTS = 140;
+const TILE_POINTS = 190;
+export const CARD_POINTS = 398;
 export const WIDE_POINTS = 360;
-/** As high as a plan's card draws it across a phone (`EntryPhoto` `card`): lists hold many of them (T52, T53). */
-const CARD_POINTS = 205;
+/** A copy drawn up to a quarter larger than it is still looks sharp: phones of two pixels a point, the most common and
+ * the slowest to load, keep the light ones (T53). */
+export const SHARP = 1.25;
 
 type Card = {
   id: string;
@@ -83,24 +97,37 @@ type Card = {
     value?: unknown;
   }[];
   image?:
-    | { kind: "exact" | "representative"; alt_text: string; sizes: readonly { width: number; url: string }[] }
+    | {
+        kind: "exact" | "representative";
+        alt_text: string;
+        width?: number | undefined;
+        height?: number | undefined;
+        sizes: readonly { width: number; url: string }[];
+      }
     | undefined;
 };
 
-/** The smallest derivative at least as wide as the photo is drawn on this screen, else the largest. */
-export function sizeFor(sizes: readonly { width: number; url: string }[], points: number): string {
-  const pixels = PixelRatio.getPixelSizeForLayoutSize(points);
+/** The smallest derivative at least as wide as the photo is drawn on this screen, else the largest. `stretch`: how
+ * much larger than it is a copy may be drawn. */
+export function sizeFor(sizes: readonly { width: number; url: string }[], points: number, stretch = 1): string {
+  const pixels = PixelRatio.getPixelSizeForLayoutSize(points) / stretch;
   const sorted = [...sizes].sort((a, b) => a.width - b.width);
   return (sorted.find((one) => one.width >= pixels) ?? sorted.at(-1))?.url ?? "";
 }
+
+/** How wide a photograph is for its height: the server's square holds it whole (the contract's `CatalogImage`). */
+export const shapeOf = (image: { width?: number | undefined; height?: number | undefined }): { shape?: number } =>
+  image.width && image.height ? { shape: image.width / image.height } : {};
 
 function imageOf(image: NonNullable<Card["image"]>): BuyerImage {
   return {
     kind: image.kind,
     alt: image.alt_text,
-    thumb: sizeFor(image.sizes, THUMB_POINTS),
-    card: sizeFor(image.sizes, CARD_POINTS),
+    thumb: sizeFor(image.sizes, THUMB_POINTS, SHARP),
+    tile: sizeFor(image.sizes, TILE_POINTS, SHARP),
+    card: sizeFor(image.sizes, CARD_POINTS, SHARP),
     wide: sizeFor(image.sizes, WIDE_POINTS),
+    ...shapeOf(image),
   };
 }
 

@@ -10,12 +10,19 @@ import { useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Button } from "./Button.tsx";
-import { CatalogPhoto, KindTag, type PhotoSize } from "./CatalogPhoto.tsx";
+import { CatalogPhoto, frameOf, KindTag, type PhotoSize } from "./CatalogPhoto.tsx";
 import { WholePhoto, type PhotoWords } from "./PrivatePhoto.tsx";
 import { Txt } from "./Txt.tsx";
 
 /** One of them: the copy the page draws and the one that opens, its kind (null for a shop's own), and what a screen reader hears for it. */
-export type ShownPhoto = { small: string; large: string; kind: string | null; spoken: string };
+export type ShownPhoto = {
+  small: string;
+  large: string;
+  /** How wide the picture is for its height, once known (`squareIn`). */
+  shape?: number | undefined;
+  kind: string | null;
+  spoken: string;
+};
 
 export type ProductPhotosWords = Omit<PhotoWords, "label" | "spoken"> & {
   /** The sheet's title over one photo alone. */
@@ -63,16 +70,21 @@ export function ProductPhotos({
   // A large one's width, and the last one the row has come near: the second is in view from the start.
   const across = useWindowDimensions().width - 2 * MARGIN - EDGE;
   const [near, setNear] = useState(1);
+  const drawnAt = several && !large ? "strip" : size;
+  // Side by side they're as tall as one another: the main one fills its frame.
+  const frame = frameOf(drawnAt, photos[0]?.shape);
   const drawn = photos.map((photo, index) => (
     <CatalogPhoto
       key={photo.large || String(index)}
       later={large && index > near}
       photo={{
         uri: photo.small,
+        shape: photo.shape,
         spoken: several ? `${words.nth(index + 1, total)}. ${photo.spoken}` : photo.spoken,
       }}
       words={{ kind: photo.kind, none: words.failed, failed: words.failed }}
-      size={several && !large ? "strip" : size}
+      size={drawnAt}
+      frame={frame}
       hint={words.hint}
       onPress={(from) => {
         opener.current = from;

@@ -1248,6 +1248,7 @@ Alternatives:
 - **Leaving these pages:** the app would look like two.
 Consequences: no frame exists for these states: the inventory says « built from the founder's mockups » in their notes, and the frames of the older handoffs stay as what they were built from first. A later handoff may still redraw them. To undo: the pages go back one group at a time, since each is its own pull request.
 Links: ADR-006, ADR-086; T48, T50, T73; ux §02, §06, §08; `docs/plans/stage-6-app-photos-first.md`.
+Update 2026-12-29 (`app/st6-bigger-photos`): the founder, on their iPhone, « Products images are small in the cards ». On every card and page the picture itself fills its place, whole, without the white of its square, and a plan's and a pack's go to their card's edges (`docs/plans/stage-6-app-bigger-photos.md`).
 
 ## ADR-090 · A shop's first price opens a product in Le Prix du Jour · 2026-12-29 · approved with its PR
 Context: cat §9.3 compares « only published variants explicitly enabled for Prix du Jour », one at a time, by Studio (ADR-071). So a shop could list a product and find no place for its price until Studio had followed it. The founder, 29 December 2026, asked that listing a product be simple; shown the shorter way, with its open question « who may give a price », chose « Build it, price on every product »: « One rule for shops: type a price, buyers see it », knowing that « Le Prix du Jour would list every new product, not only the ones you picked ».

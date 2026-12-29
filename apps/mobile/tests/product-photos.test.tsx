@@ -2,13 +2,15 @@
 // ux §03; T52, T71): a pack's prices (B11), a Plan d'offre (B16), a search being written (B06) and the product a shop
 // is about to say it sells (M07). One stays beside the product's name; several are in a row under it. A press opens
 // one large, and « Photo suivante » goes round them. A list and a card keep the main one, and don't open it.
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { AccessibilityInfo, Dimensions, StyleSheet, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Dimensions, PixelRatio, StyleSheet, type ImageStyle, type ViewStyle } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import { saveGuestChoices } from "../src/prefs/guest.ts";
 import { saveDraft } from "../src/requests/draft.ts";
+import { frameOf, squareIn } from "../src/ui/CatalogPhoto.tsx";
 import {
   addMerchant,
   app,
@@ -45,6 +47,7 @@ beforeEach(async () => {
   phone();
 });
 afterEach(() => {
+  onlineManager.setOnline(true);
   Dimensions.set({ window });
   removeFakeApi();
 });
@@ -227,9 +230,51 @@ test("on a line the main photo is part of the line: a press on it opens the prod
   expect(screen.getByTestId("plan")).toBeTruthy();
 });
 
+/** Whether a photo's box draws it, and one that couldn't be loaded. */
+const drawn = (testID: string) => screen.queryByTestId(`${testID}-image`, { includeHiddenElements: true }) !== null;
+const lost = (testID: string) => fireEvent(small(testID), "error", { nativeEvent: { error: "HTTP 404" } });
+const later = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+
+test("a photo that couldn't be loaded is asked for again by itself, twice; then it says so, until the network is back", async () => {
+  const { photos } = await PAGES["a pack's prices"](pictured(3));
+  const second = `${photos}-2`;
+  const says = () => screen.getByTestId(second).props.accessibilityLabel as string;
+  for (const ms of [2_000, 6_000]) {
+    const before = small(second);
+    await lost(second);
+    // Nothing said yet, and the same image until then.
+    expect(says()).not.toContain(tb("find.photoFailed"));
+    await later(ms - 1);
+    expect(small(second)).toBe(before);
+    await later(1);
+    expect(small(second)).not.toBe(before);
+    expect(smallAddress(second)).toBe(at(2, 640));
+  }
+  await lost(second);
+  expect(says()).toContain(tb("find.photoFailed"));
+  expect(drawn(second)).toBe(false);
+  await later(60_000);
+  expect(drawn(second)).toBe(false);
+  // Offline, one that's there stays, and one lost isn't asked for.
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  const first = small(`${photos}-1`);
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  expect(small(`${photos}-1`)).toBe(first);
+  expect(smallAddress(second)).toBe(at(2, 640));
+  expect(says()).not.toContain(tb("find.photoFailed"));
+});
+
 test("a photo that can't be loaded says so in its place and to a reader; large, it can be tried again", async () => {
   const { photos } = await PAGES["a pack's prices"](pictured(3));
-  await fireEvent(small(`${photos}-2`), "error", { nativeEvent: { error: "HTTP 404" } });
+  // Offline there's nothing to wait for.
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await lost(`${photos}-2`);
   expect(screen.getByTestId(`${photos}-2`)).toHaveTextContent(tb("find.photoFailed"));
   expect(label(`${photos}-2`)).toContain(tb("find.photoFailed"));
   // The others stay.
@@ -274,13 +319,13 @@ test("the photo looked at stays the one shown when another goes or their order c
 
 test("at large text the row's photos grow with their words, still from the small copies (T52)", async () => {
   const { photos } = await PAGES["a search being written"](pictured(3));
-  const box = () => StyleSheet.flatten(small(`${photos}-1`).props.style as ViewStyle);
-  expect(box()).toMatchObject({ width: 80, height: 80 });
+  const box = () => StyleSheet.flatten(screen.getByTestId(`${photos}-1`).props.style as ViewStyle);
+  expect(box()).toMatchObject({ width: 126 });
   expect(smallAddress(`${photos}-1`)).toBe(at(1, 320));
   await act(() => {
     phone(2);
   });
-  expect(box()).toMatchObject({ width: 160, height: 160 });
+  expect(box()).toMatchObject({ width: 184 });
   expect(smallAddress(`${photos}-1`)).toBe(at(1, 320));
 });
 
@@ -289,11 +334,13 @@ test.each(["a Plan d'offre", "a pack's prices"] as const)(
   async (page) => {
     const { photos } = await PAGES[page](pictured(4));
     const row = within(screen.getByTestId(photos));
-    const loaded = () =>
-      [1, 2, 3, 4].filter((n) => (small(`${photos}-${String(n)}`).props as { source?: unknown }).source !== undefined);
+    // One that isn't to be loaded yet has no image: iOS takes an image without an address for one that couldn't be
+    // loaded, and says « Photo non disponible » (found by the founder, 29 December 2026).
+    const loaded = () => [1, 2, 3, 4].filter((n) => drawn(`${photos}-${String(n)}`));
     for (const n of [1, 2, 3, 4]) {
-      const image = row.getByTestId(`${photos}-${String(n)}-image`);
-      expect(StyleSheet.flatten(image.props.style as ViewStyle)).toMatchObject({ width: "100%" });
+      const box = row.getByTestId(`${photos}-${String(n)}`);
+      expect(StyleSheet.flatten(box.props.style as ViewStyle)).toMatchObject({ alignSelf: "stretch" });
+      expect(box).not.toHaveTextContent(tb("find.photoFailed"));
       // One that isn't loaded yet has its place and its words, and opens.
       expect(label(`${photos}-${String(n)}`)).toContain(`Photo ${String(n)} sur 4`);
     }
@@ -321,6 +368,80 @@ test.each(["a Plan d'offre", "a pack's prices"] as const)(
     );
   },
 );
+
+/** A photo as the server sends it once it says its pixels. */
+const measured = (entry: Entry, ...pixels: [number, number][]): Entry => {
+  const images = pixels.map(([width, height], index) => ({ ...photo(index + 1), width, height }));
+  return { ...entry, image: images[0], images };
+};
+const share = (value: unknown) => Number(String(value).replace("%", "")) / 100;
+
+describe("the picture fills its frame, without the white of its square (cat §4.2)", () => {
+  test.each([
+    [1.6, 1.6],
+    [1.6, 1.25],
+    [1.6, 1],
+    [1, 1.6],
+    [0.75, 1.6],
+    [0.75, 1],
+    [3, 16 / 9],
+    [0.2, 1],
+  ])("a picture %f wide for its height, in a frame %f wide for its own", (shape, frame) => {
+    const { width, height, left, top } = squareIn(frame, shape);
+    // In the frame's widths: the square, then the picture in its middle, a twentieth of white on each side at least.
+    const side = share(width);
+    expect(share(height) / frame).toBeCloseTo(side, 3);
+    expect(share(left) * 2 + side).toBeCloseTo(1, 3);
+    expect(share(top) * 2 + share(height)).toBeCloseTo(1, 3);
+    const across = side * 0.9 * Math.min(1, shape);
+    const down = side * 0.9 * Math.min(1, 1 / shape) * frame;
+    // One of its sides is the frame's, a hundredth over, and the other is inside: whole, and as large as it can be.
+    expect(Math.max(across, down)).toBeCloseTo(1.01, 3);
+    expect(across / (down / frame)).toBeCloseTo(shape, 2);
+  });
+
+  test("across a card or a page the frame takes the picture's own shape, neither too tall nor too flat", () => {
+    expect(frameOf("card", 1.6)).toBe(1.6);
+    expect(frameOf("card", 0.5)).toBe(4 / 3);
+    expect(frameOf("card", 3)).toBe(16 / 9);
+    expect(frameOf("tile", 1.6)).toBe(frameOf("tile", 0.5));
+  });
+
+  test("on a page, each picture by its own shape, all in the main one's frame", async () => {
+    const { photos } = await PAGES["a Plan d'offre"](measured(TCL, [1600, 1000], [900, 1200]));
+    const drawnAs = (n: number) => StyleSheet.flatten(small(`${photos}-${String(n)}`).props.style as ImageStyle);
+    expect(drawnAs(1)).toMatchObject(squareIn(1.6, 1.6));
+    expect(drawnAs(2)).toMatchObject(squareIn(1.6, 0.75));
+  });
+
+  test("in Espace Pro too", async () => {
+    const { photos } = await PAGES["the product a shop adds"](measured(TCL, [1600, 1000]));
+    expect(StyleSheet.flatten(small(photos).props.style as ImageStyle)).toMatchObject(squareIn(1.6, 1.6));
+  });
+
+  test("while the server doesn't say its shape, the whole square", async () => {
+    const { photos } = await PAGES["a Plan d'offre"](pictured(1));
+    expect(StyleSheet.flatten(small(photos).props.style as ImageStyle)).toMatchObject({
+      width: "100%",
+      height: "100%",
+    });
+  });
+});
+
+test("the copy is the phone's: sharp on three pixels a point, light on two (T52, T53)", async () => {
+  const dense = jest.spyOn(PixelRatio, "getPixelSizeForLayoutSize");
+  for (const [pixels, width] of [
+    [2, 640],
+    [3, 1200],
+  ] as const) {
+    dense.mockImplementation((points: number) => points * pixels);
+    queryClient.clear();
+    const { photos } = await PAGES["a Plan d'offre"](pictured(1));
+    expect(smallAddress(photos)).toBe(at(1, width));
+    await screen.unmount();
+  }
+  dense.mockRestore();
+});
 
 test("a reader hears the photo's number, then what it shows once it's there, and comes back to the one pressed", async () => {
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
