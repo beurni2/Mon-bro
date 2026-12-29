@@ -161,12 +161,15 @@ export const pageOf = (problem: PlanProblem): PlanPage => PAGES[problem.field] ?
 /** What a problem was found on: a field changed since is judged afresh. */
 const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): unknown =>
   problem.field === "tiers"
-    ? tiers
+    ? // One for no more buyers than the minimum goes with the minimum too.
+      [tiers, problem.problem === "too_low" ? terms.minimum : null]
     : problem.field === "upfront" || problem.field === "deposit_xof"
       ? [upfront, terms.deposit_xof, tiers]
-      : problem.field === "product"
-        ? null
-        : (terms as Record<string, unknown>)[problem.field];
+      : problem.field === "minimum"
+        ? [terms.minimum, terms.places]
+        : problem.field === "product"
+          ? null
+          : (terms as Record<string, unknown>)[problem.field];
 
 /** The problems still true of what's typed now. */
 export const standing = (check: PlanCheck, terms: PlanTerms): PlanProblem[] =>
@@ -218,10 +221,17 @@ function placesWords({ problem, least, most }: PlanProblem, zone: string): strin
   return tp("plans.errors.other");
 }
 
-function minimumWords({ problem, least, most }: PlanProblem): string {
+function minimumWords({ problem, least, most }: PlanProblem, places: number | null): string {
   if (problem === "missing") return tp("plans.errors.minimum");
   if (problem === "too_low" && least !== null) return tp("plans.errors.buyersLeast", { count: grouped(least) });
-  if (problem === "too_high" && most !== null) return tp("plans.errors.buyersMost", { count: grouped(most) });
+  if (problem === "too_high" && most !== null) {
+    const count = grouped(most);
+    // Why, when it's the pieces typed; the stock or the most any plan may have can come first, said on the pieces.
+    if (most === places) return tp("plans.errors.buyersMost", { count });
+    if (places !== null && most === places - 1)
+      return tp("plans.errors.buyersFall", { count, places: grouped(places) });
+    return tp("plans.errors.most", { count });
+  }
   return tp("plans.errors.other");
 }
 
@@ -241,10 +251,18 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
     return { from: tp("plans.errors.notRising", { count: grouped(wholeOf(before?.from ?? "") ?? 1) }) };
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
+  // For no more buyers than the plan's minimum: the first price is theirs, and nobody could pay another (ADR-085).
   if (problem === "too_low" && least !== null)
-    return { from: tp("plans.errors.buyersLeast", { count: grouped(least) }) };
+    return { from: tp("plans.errors.overMinimum", { count: grouped(least - 1) }) };
   if (problem === "too_high" && most !== null) return { from: tp("plans.errors.buyersMost", { count: grouped(most) }) };
   return { from: tp("plans.errors.other") };
+}
+
+/** How many prices the plan may have: fewer when its minimum leaves few buyers above it. */
+function tableWords({ problem, least, most }: PlanProblem): string {
+  if (problem === "too_low" && least !== null) return tp("plans.errors.tiersLeast", { count: grouped(least) });
+  if (problem === "too_high" && most !== null) return tp("plans.errors.tiersMost", { count: grouped(most) });
+  return tp("plans.errors.table");
 }
 
 function depositErrors({ problem }: PlanProblem, { deposit }: Around): string {
@@ -290,12 +308,12 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
   };
   for (const one of problems) {
     if (one.field === "places") say("places", placesWords(one, zone));
-    else if (one.field === "minimum") say("minimum", minimumWords(one));
+    else if (one.field === "minimum") say("minimum", minimumWords(one, wholeOf(fields.places)));
     else if (one.field === "warranty_months") say("warranty", tp("plans.errors.warranty"));
     else if (one.field === "tiers" && one.row !== null) {
       const index = one.row - 1;
       errors.rows[index] = { ...rowErrors(one, fields), ...errors.rows[index] };
-    } else if (one.field === "tiers") say("table", tp("plans.errors.table"));
+    } else if (one.field === "tiers") say("table", tableWords(one));
     else if (one.field === "upfront")
       say("upfront", tp(one.problem === "full_only" ? "plans.errors.fullOnly" : "plans.errors.upfront"));
     else if (one.field === "deposit_xof") say("deposit", depositErrors(one, around));

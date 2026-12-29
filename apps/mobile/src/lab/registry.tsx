@@ -187,7 +187,8 @@ import {
   type ComposeFormProps,
   type ComposeStopped,
 } from "../screens/Compose.tsx";
-import { FindFamily, FindResults, type FindResultsProps } from "../screens/Find.tsx";
+import { FindFamily, FindResults, photosWords, shownPhotos, type FindResultsProps } from "../screens/Find.tsx";
+import type { BuyerEntry } from "../api/requests.ts";
 import { tooManyTitle } from "../screens/failures.ts";
 import { FindGuided, GuideNote, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
@@ -235,6 +236,7 @@ import {
   type ProductView,
   type RowView,
   LONG,
+  type LargePhotoView,
   type ProductFilter,
 } from "../screens/Products.tsx";
 import type { AskedPack } from "../api/branch-inquiries.ts";
@@ -272,6 +274,7 @@ import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.ts
 import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtAnchor, OpensAtEnd } from "../ui/Screen.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
+import { OpenPhoto } from "../ui/CatalogPhotos.tsx";
 import { WholePhoto } from "../ui/PrivatePhoto.tsx";
 import { AfterPress } from "./AfterPress.tsx";
 import { ComponentsSheet } from "./ComponentsSheet.tsx";
@@ -280,6 +283,7 @@ import {
   labCatalog,
   labCompare,
   labPhoto,
+  labPhotos,
   labDayReserve,
   labReserve,
   labPickup,
@@ -1094,11 +1098,11 @@ const productSearch = (none: boolean, brands: "closed" | "open" | "failed" = "cl
     />,
   );
 /** F06, or handoff 4's part 6 R06: the condition chosen already in Mes produits. */
-const variantCheck = (held: boolean) =>
+const variantCheck = (held: boolean, photos: readonly LargePhotoView[] = []) =>
   shop(
     <VariantCheck
       header={awaHeader}
-      card={{ ...cardOf(tcl), exact: exactLine(tcl) }}
+      card={{ ...cardOf(tcl), exact: exactLine(tcl), photos }}
       conditions={[
         { value: "new", label: conditionWord("new"), registered: held },
         { value: "used", label: conditionWord("used"), registered: false },
@@ -2751,6 +2755,11 @@ const leaving = (one: TheirPlan, more: Partial<LeaveProps> = {}): LeaveProps => 
     ...more,
   };
 };
+/** The same with four photos of the product. */
+const photographed = <T extends { entry: BuyerEntry }>(one: T): T => ({
+  ...one,
+  entry: { ...one.entry, photos: labPhotos.buyer },
+});
 const plan = (one: TheirPlan | null, more: Partial<PlanPageProps> = {}, now = labPlans.now) => (
   <PlanPage
     onBack={noop}
@@ -3853,6 +3862,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-hors-connexion": () => plans({ stale: plansStale }),
   "B16-paliers-acompte": () => plan(labPlans.fan),
   "B16-paiement-integral": () => plan(labPlans.rice),
+  // Built from components: the fan with four photos.
+  "B16-plusieurs-photos": () => plan(photographed(labPlans.fan)),
   "B16-sous-le-minimum": () => plan(labPlans.below),
   "B16-complet": () => plan(labPlans.full),
   "B16-suspendu": () => plan(labPlans.suspended),
@@ -4135,6 +4146,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-aucun-resultat": () => productSearch(true),
   "M07-variante-et-etat": () => variantCheck(false),
   "M07-variante-deja-enregistree": () => variantCheck(true),
+  // Built from components: a product with several photos, looked at before it's said to be the one sold.
+  "M07-variante-photos": () => variantCheck(false, labPhotos.shop),
   "M07-verifier-la-selection": () =>
     shop(
       <SelectionReview header={awaHeader} rows={rowsOf()} onSend={noop} onChange={noop} busy={false} offline={false} />,
@@ -4259,6 +4272,22 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
   "B11-plusieurs-prix": () => dayPrices(labDay.several),
   "B11-un-seul-prix": () => dayPrices(labDay.one),
+  // Built from components: a product with several photos, and one opened. The Lab has no photo to show (T71).
+  "B11-plusieurs-photos": () => dayPrices(photographed(labDay.several)),
+  "B11-photo-ouverte": () => (
+    <>
+      {dayPrices(photographed(labDay.several))}
+      <OpenPhoto
+        photos={shownPhotos(photographed(labDay.several).entry, "row")}
+        at={1}
+        open
+        words={photosWords()}
+        onNext={noop}
+        onClose={noop}
+        testID="find-photo-whole"
+      />
+    </>
+  ),
   "B11-aucun-prix": () => asks(),
   // Built from components: no shop to ask, said before anything is sent.
   "B11-aucune-boutique": () => asks({ shops: 0 }),

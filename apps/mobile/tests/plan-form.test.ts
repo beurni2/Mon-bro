@@ -193,7 +193,62 @@ test("a price's refusal is on its buyers or on its price, and names the one befo
   // The first price is always for one buyer: only its sum can be missing.
   const first = { ...fan, rows: [{ from: "", price: "" }, ...fan.rows.slice(1)] };
   expect(words([problem("tiers", "missing", { row: 1 })], first).rows[0]).toEqual({ price: tp("plans.errors.price") });
-  expect(words([problem("tiers", "too_low", { least: 2 })]).table).toBe(tp("plans.errors.table"));
+});
+
+/** The founder's plan of 29 December 2026: 15 000 for one or two buyers, when it needs three. */
+const three: PlanFields = {
+  ...fan,
+  places: "10",
+  minimum: "3",
+  rows: [
+    { from: "", price: "15 000" },
+    { from: "3", price: "14 000" },
+    { from: "7", price: "13 000" },
+    { from: "10", price: "12 500" },
+  ],
+};
+
+test("a price for no more buyers than the minimum: the first one is theirs, whichever rows say it", () => {
+  const said =
+    "Il en faut plus que 3, votre minimum. Jusque-là, seul votre premier prix compte : corrigez-le si besoin.";
+  const { rows } = words([problem("tiers", "too_low", { row: 2, least: 4 })], three);
+  expect(rows.map((one) => one.from && plain(one.from))).toEqual([undefined, said, undefined, undefined]);
+  // The first price corrected, the row still asks for more buyers, and for less money.
+  const next = { ...three, rows: [{ from: "", price: "14 000" }, ...three.rows.slice(1)] };
+  const both = [problem("tiers", "too_low", { row: 2, least: 4 }), problem("tiers", "not_falling", { row: 2 })];
+  expect(plain(words(both, next).rows[1]?.from)).toBe(said);
+  expect(words(both, next).rows[1]?.price).toBe(tp("plans.errors.notFalling", { amount: formatAmount(14_000) }));
+  const two = [2, 3].map((row) => problem("tiers", "too_low", { row, least: 8 }));
+  expect(words(two, { ...three, minimum: "7" }).rows.filter((one) => one.from)).toHaveLength(2);
+});
+
+test("a minimum too high says why when it's the pieces, and how far when it's not", () => {
+  const minimum = (most: number, places = fan.places) =>
+    plain(words([problem("minimum", "too_high", { most })], { ...fan, places }).minimum);
+  expect(minimum(29)).toBe("29 au plus : le plan a 30 pièces, et son prix doit pouvoir baisser.");
+  // The pieces themselves are still the limit for the server of today.
+  expect(minimum(30)).toBe("30 au plus : c’est le nombre de pièces.");
+  // The stock, or the most any plan may have, comes first; or the pieces aren't typed.
+  expect(minimum(19)).toBe("19 au plus.");
+  expect(minimum(1_000, "")).toBe("1 000 au plus.");
+});
+
+test("how many prices a plan may have is said on their table (T31)", () => {
+  const table = (what: string, more: Partial<PlanProblem>) => plain(words([problem("tiers", what, more)]).table);
+  expect(table("too_high", { most: 2 })).toBe("2 prix au plus avec ce minimum. Retirez le dernier.");
+  expect(table("too_low", { least: 2 })).toBe("Il faut au moins 2 prix.");
+  expect(table("missing", {})).toBe(plain(tp("plans.errors.table")));
+});
+
+test("a refusal about the minimum goes when the minimum or the pieces change", () => {
+  const terms = termsOf(fan, { from: "2026-12-05", until: "2026-12-12" });
+  const answer = {
+    terms,
+    problems: [problem("minimum", "too_high", { most: 29 }), problem("tiers", "too_low", { row: 2, least: 11 })],
+  } as unknown as PlanCheck;
+  expect(standing(answer, terms)).toHaveLength(2);
+  expect(standing(answer, { ...terms, minimum: 5 })).toEqual([]);
+  expect(standing(answer, { ...terms, places: 40 })).toEqual([answer.problems[1]]);
 });
 
 test("half an end says which half is missing", () => {

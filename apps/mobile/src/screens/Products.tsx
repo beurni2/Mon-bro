@@ -23,6 +23,7 @@ import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { CatalogPhoto, HeadLayout, type PhotoSize } from "../ui/CatalogPhoto.tsx";
+import { ProductPhotos, type ProductPhotosWords } from "../ui/CatalogPhotos.tsx";
 import { CheckRow, Chip, RadioRow } from "../ui/Choice.tsx";
 import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -40,6 +41,9 @@ export type PhotoKind = "exact" | "representative";
 
 /** A catalog photo as a card shows it, or none for the labelled placeholder (FQ56). */
 export type PhotoView = { kind: PhotoKind; alt: string; url: string } | null;
+
+/** One of a product's photos on its own page, with its large copy. */
+export type LargePhotoView = NonNullable<PhotoView> & { large: string };
 
 /** A catalog variant as a card shows it. */
 /** `named`: the title with its card line, which tells apart variants sharing a title (to a screen
@@ -91,6 +95,51 @@ export function ProductPhoto({ photo, size }: { photo: PhotoView; size: PhotoSiz
   );
 }
 
+/** The words of a product's photos on its own page. */
+const photosWords = (): ProductPhotosWords => ({
+  one: tp("products.photoOne"),
+  nth: (n, total) => tp("products.photoNth", { n, total }),
+  all: (total) => tp("products.photoAll", { total }),
+  next: tp("products.photoNext"),
+  hint: tp("leads.photoHint"),
+  larger: tp("leads.photoLarger"),
+  whole: tp("leads.photoWhole"),
+  loading: tp("loading"),
+  failed: tp("products.photoFailed"),
+  retry: tp("stopped.retry"),
+  close: tp("leads.photoClose"),
+});
+
+/** A product's head on its own page, with all its photos (1 to 5, the main one first), which open large:
+ * what a shop checks before it says « Je vends ce produit » (src/ui/CatalogPhotos.tsx). */
+function OwnHead({ card, photos }: { card: CardView; photos: readonly LargePhotoView[] }) {
+  if (photos.length === 0) return <CardHead card={card} />;
+  return (
+    <HeadLayout
+      testID={`products-head-${card.id}`}
+      several={photos.length > 1}
+      photo={(size) => (
+        <ProductPhotos
+          photos={photos.map((photo) => {
+            const kind = tp(`products.photoKind.${photo.kind}`);
+            return {
+              small: photo.url,
+              large: photo.large,
+              kind,
+              spoken: tp("products.photoSpokenOf", { alt: photo.alt, kind }),
+            };
+          })}
+          size={size}
+          words={photosWords()}
+          testID={`products-photo-${card.id}`}
+        />
+      )}
+    >
+      <HeadWords card={card} />
+    </HeadLayout>
+  );
+}
+
 /** A shop's reference photo for a proposal (F02's pending card, F12): private evidence for the
  * catalog team (T71), never shown as the product's photo, so its labelled placeholder stands for it. */
 export function EvidencePhoto() {
@@ -109,9 +158,17 @@ export function EvidencePhoto() {
 export function CardHead({ card }: { card: CardView }) {
   return (
     <HeadLayout testID={`products-head-${card.id}`} photo={(size) => <ProductPhoto photo={card.photo} size={size} />}>
+      <HeadWords card={card} />
+    </HeadLayout>
+  );
+}
+
+function HeadWords({ card }: { card: CardView }) {
+  return (
+    <>
       <Txt variant="section">{card.title}</Txt>
       {card.line ? <Txt variant="sub">{card.line}</Txt> : null}
-    </HeadLayout>
+    </>
   );
 }
 
@@ -770,7 +827,7 @@ function BrandPicker(props: ProductSearchProps) {
 export type VariantCheckProps = {
   header: ReactNode;
   /** The variant; null while it's read. */
-  card: (CardView & { exact: string }) | null;
+  card: (CardView & { exact: string; photos: readonly LargePhotoView[] }) | null;
   conditions: readonly { value: "new" | "used"; label: string; registered: boolean }[];
   condition: "new" | "used" | null;
   onCondition: (value: "new" | "used") => void;
@@ -829,7 +886,7 @@ export function VariantCheck(props: VariantCheckProps) {
       {card ? (
         <>
           <Card>
-            <CardHead card={{ ...card, line: card.exact || card.line }} />
+            <OwnHead card={{ ...card, line: card.exact || card.line }} photos={card.photos} />
             {only ? <Txt testID="products-variant-only">{tp("products.variant.only", { condition: only })}</Txt> : null}
           </Card>
           {props.gone ? (

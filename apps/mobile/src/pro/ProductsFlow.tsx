@@ -868,7 +868,7 @@ export function ProductsVariant() {
   return (
     <VariantCheck
       header={header}
-      card={variant ? { ...cardOf(variant), exact: exactLine(variant) } : null}
+      card={variant ? { ...cardOf(variant), exact: exactLine(variant), photos: variant.photos ?? [] } : null}
       conditions={(conditions ?? []).map((value) => ({
         value,
         label: conditionWord(value),

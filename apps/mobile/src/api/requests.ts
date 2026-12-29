@@ -47,6 +47,8 @@ export type BuyerEntry = {
   brand?: string | undefined;
   attributes: BuyerAttribute[];
   image?: BuyerImage | undefined;
+  /** All its photos, the first the same as `image`, on the pages about it alone; a list has `image` alone. */
+  photos?: readonly BuyerImage[] | undefined;
   /** A family's attributes that every request for it states (cat §2.1); none for a model. */
   required: string[];
   /** Its published version, which a request names (T64). A model listed in its family's read has
@@ -63,7 +65,7 @@ export const FOUND_AT_MOST = 20;
 /** The widest a photo is drawn, in points: the image in a product head's small box (`EntryPhoto`
  * `small`), and a model's card on the widest phone B05 is drawn for. */
 const THUMB_POINTS = 92;
-const WIDE_POINTS = 360;
+export const WIDE_POINTS = 360;
 
 type Card = {
   id: string;
@@ -84,7 +86,7 @@ type Card = {
 };
 
 /** The smallest derivative at least as wide as the photo is drawn on this screen, else the largest. */
-function sizeFor(sizes: readonly { width: number; url: string }[], points: number): string {
+export function sizeFor(sizes: readonly { width: number; url: string }[], points: number): string {
   const pixels = PixelRatio.getPixelSizeForLayoutSize(points);
   const sorted = [...sizes].sort((a, b) => a.width - b.width);
   return (sorted.find((one) => one.width >= pixels) ?? sorted.at(-1))?.url ?? "";
@@ -120,6 +122,10 @@ function entryOf(kind: BuyerEntry["kind"], card: Card, required: readonly string
 
 /** A catalog photo another answer carries (a request's product, T71), as B05's boxes draw it. */
 export const buyerImage = (image: NonNullable<Card["image"]>): BuyerImage => imageOf(image);
+
+/** An entry with the photos the answer about it alone carries (1 to 5, in Studio's order). */
+export const withPhotos = (entry: BuyerEntry, images: readonly NonNullable<Card["image"]>[] | undefined): BuyerEntry =>
+  images && images.length > 0 ? { ...entry, photos: images.map(imageOf) } : entry;
 
 /** The variant an offer names, at its catalog version (B09; T72), as B05 draws a model. */
 export const buyerVariant = (summary: Card): BuyerEntry => entryOf("variant", summary);
@@ -258,6 +264,7 @@ export const composeEntryQuery = (send: Send, entryId: string) => async (): Prom
       categoryId: entry.category_id,
       ...(entry.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
       ...(entry.image ? { image: imageOf(entry.image) } : {}),
+      ...(entry.images && entry.images.length > 0 ? { photos: entry.images.map(imageOf) } : {}),
       stated: statedOf(entry),
       required: entry.kind === "family" ? [...entry.required_attribute_keys] : [],
       conditions: entry.kind === "variant" ? [...entry.conditions] : ["new", "used"],
