@@ -224,10 +224,14 @@ function placesWords({ problem, least, most }: PlanProblem, zone: string): strin
 function minimumWords({ problem, least, most }: PlanProblem, places: number | null): string {
   if (problem === "missing") return tp("plans.errors.minimum");
   if (problem === "too_low" && least !== null) return tp("plans.errors.buyersLeast", { count: grouped(least) });
-  if (problem === "too_high" && most !== null)
-    return places !== null && most < places
-      ? tp("plans.errors.buyersFall", { count: grouped(most), places: grouped(places) })
-      : tp("plans.errors.buyersMost", { count: grouped(most) });
+  if (problem === "too_high" && most !== null) {
+    const count = grouped(most);
+    // Why, when it's the pieces typed; the stock or the most any plan may have can come first, said on the pieces.
+    if (most === places) return tp("plans.errors.buyersMost", { count });
+    if (places !== null && most === places - 1)
+      return tp("plans.errors.buyersFall", { count, places: grouped(places) });
+    return tp("plans.errors.most", { count });
+  }
   return tp("plans.errors.other");
 }
 
@@ -247,11 +251,18 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
     return { from: tp("plans.errors.notRising", { count: grouped(wholeOf(before?.from ?? "") ?? 1) }) };
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
-  // For no more buyers than the plan's minimum: nobody could pay the prices before it, so it's the first (ADR-085).
+  // For no more buyers than the plan's minimum: the first price is theirs, and nobody could pay another (ADR-085).
   if (problem === "too_low" && least !== null)
-    return { from: tp("plans.errors.firstPrice", { count: grouped(least - 1) }) };
+    return { from: tp("plans.errors.overMinimum", { count: grouped(least - 1) }) };
   if (problem === "too_high" && most !== null) return { from: tp("plans.errors.buyersMost", { count: grouped(most) }) };
   return { from: tp("plans.errors.other") };
+}
+
+/** How many prices the plan may have: fewer when its minimum leaves few buyers above it. */
+function tableWords({ problem, least, most }: PlanProblem): string {
+  if (problem === "too_low" && least !== null) return tp("plans.errors.tiersLeast", { count: grouped(least) });
+  if (problem === "too_high" && most !== null) return tp("plans.errors.tiersMost", { count: grouped(most) });
+  return tp("plans.errors.table");
 }
 
 function depositErrors({ problem }: PlanProblem, { deposit }: Around): string {
@@ -302,7 +313,7 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
     else if (one.field === "tiers" && one.row !== null) {
       const index = one.row - 1;
       errors.rows[index] = { ...rowErrors(one, fields), ...errors.rows[index] };
-    } else if (one.field === "tiers") say("table", tp("plans.errors.table"));
+    } else if (one.field === "tiers") say("table", tableWords(one));
     else if (one.field === "upfront")
       say("upfront", tp(one.problem === "full_only" ? "plans.errors.fullOnly" : "plans.errors.upfront"));
     else if (one.field === "deposit_xof") say("deposit", depositErrors(one, around));

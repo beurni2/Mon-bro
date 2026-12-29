@@ -2384,6 +2384,8 @@ test("a plan's steps start at one buyer, or at the fewest it needs, and may be a
   expect(isCampaign(plan([step(10, 30, 13_500, true)], 4, fourteen))).toBe(false);
   expect(isCampaign(plan([step(10, 17, 13_500), step(18, 30, 12_000, true)], 4, fourteen))).toBe(false);
   expect(isCampaign(plan([], 4))).toBe(false);
+  // One alone is for the fewest the plan needs, and never what a shop publishes.
+  expect(isCampaign(plan([step(1, 30, 13_500, true)], 4))).toBe(false);
 });
 
 test("every example of a Plan d'offre passes its guard, and one whose money doesn't hold together is refused (B15, B16)", async () => {

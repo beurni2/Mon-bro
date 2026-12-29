@@ -2682,7 +2682,8 @@ const isCampaignTier = (value: unknown) =>
 /** A plan's steps (T31): up to its last place without a gap, each price lower than the one before. They start at one
  * buyer, or at the fewest the plan needs, since below that nobody buys (T36). */
 const areSteps = (tiers: CampaignBody["tiers"], minimum: number, places: number) =>
-  tiers.length > 0 &&
+  // One alone is a plan's whose minimum leaves room for no other.
+  (tiers.length > 1 || tiers[0]?.from === minimum) &&
   tiers.every((one, index) => {
     const before = tiers[index - 1];
     return before === undefined
@@ -2935,6 +2936,7 @@ function isWillSay(value: unknown): boolean {
     isWhole(minimum, 1) &&
     minimum <= places &&
     isWhole(value.warranty_months, 0) &&
+    tiers.length > 1 &&
     areSteps(tiers, minimum, places) &&
     oneOf("deposit", "full")(upfront.kind) &&
     isWhole(upfront.amount_xof, 1) &&

@@ -301,7 +301,7 @@ export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): 
 
 export type TierView = {
   id: string;
-  /** « 1 à 9 acheteurs » or « 1 acheteur » on the first; « 10 à 19 », « 30 » after it. */
+  /** « 1 à 9 acheteurs », « 1 acheteur » or « 3 acheteurs » on the first; « 10 à 19 », « 30 » after it. */
   buyers: string;
   amount: string;
   /** « Maximum » or « Objectif », and « Actuel » where the price is now: words, never the weight alone (T49). */
@@ -315,7 +315,8 @@ function tierOf(tier: PlanTier, index: number, all: readonly PlanTier[]): TierVi
   const first = index === 0;
   const alone = from === to;
   const range = alone ? countText(from) : tb("plan.tierRange", { from, to });
-  const one = tb("plan.tierOne");
+  // The first step starts at the plan's minimum, or at one buyer: a step for one count alone says which.
+  const one = from === 1 ? tb("plan.tierOne") : tb("plan.tierBuyers", { range });
   const marks = [
     ...(first ? [tb("plan.maximum")] : index === all.length - 1 ? [tb("plan.marks.objective")] : []),
     ...(current ? [tb("plan.marks.current")] : []),

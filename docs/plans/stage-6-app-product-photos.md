@@ -53,9 +53,12 @@ meets answers it can't read or refusals it says wrongly:
 
 - **The steps** are read whether they start at the first buyer or at the plan's minimum, one step alone too
   (`src/api/shapes.ts` `areSteps`).
-- **A price for no more buyers than the minimum:** « Le plan demande au moins 3 acheteurs : ce prix est donc le premier.
-  Mettez-le en haut, à la place de ceux d'avant. »
+- **A price for no more buyers than the minimum:** « Il en faut plus que 3, votre minimum. Jusque-là, seul votre premier prix
+  compte : corrigez-le si besoin. »
 - **A minimum that leaves no piece for a lower price:** « 59 au plus : le plan a 60 pièces, et son prix doit pouvoir baisser. »
+  When the stock or the most any plan may have comes first, « 30 au plus. » alone.
+- **More prices than the minimum leaves room for:** « 2 prix au plus avec ce minimum. Retirez le dernier. »
+- **A first price for the minimum alone** is for « 3 acheteurs », not « 1 acheteur » (`src/plans/planWords.ts` `tierOf`).
 - **A refusal leaves** when any of what it was about has changed: the pieces for the minimum, the minimum for such a price
   (`src/pro/planForm.ts` `heldBy`).
 
@@ -91,5 +94,9 @@ One fresh review, on 29 December 2026, before the first push. Ten points, all co
 6. The photo pressed, withdrawn meanwhile, has no place for the reader to come back to: the page's own order then. Not changed.
 7. A withdrawn photo's « Réessayer » fails until the page's next answer, which takes it away: said so in the code.
 8. « Photo suivante » can move at large text, where the sheet scrolls: the plan no longer says it never does.
+
+A second fresh review, of what the server's highest price needs of the app alone (`fc147c11c`): « 1 acheteur » on a first price
+for three; « c'est le nombre de pièces » where the stock was the limit; a sentence every refused price said of itself; no words
+for too many prices; a price alone read from a shop's draft. All corrected, each with its test.
 9. A reader heard nothing between « Photo suivante » and the photo: its number, at once.
 10. Nothing on the page said the photos open: the same words as point 3.
