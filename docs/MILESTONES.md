@@ -381,6 +381,7 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
     - Account deletion and retention, telling the user what remains and until when; the data inventory (spec §32).
     - The restore drill (RPO and RTO; the files, the roles' passwords and the keys too, `docs/TECH-DESIGN.md` section 8), the load rehearsal, and the incident dashboard.
     - A quick way back to the version before, tried once on `dev` (T59), and the log kept for longer than Fly keeps it, with the founder's approval if another service keeps it (T63; `docs/plans/stage-6-service-page.md`, section 5).
+    - A clock that isn't GitHub's for the check that warns the founder (FQ152): until then it asks only while somebody works on Mon Bro, unless GitHub's timer starts it. An outside service for it needs the founder's yes.
     - The measurement events and the pilot report.
     - The real partner's adapter, if one is contracted (FQ21): its sandbox scenarios, then a controlled live debit, full refund, partial refund and settlement.
     - `prod`, and the threat review.
