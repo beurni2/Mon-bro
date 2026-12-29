@@ -868,3 +868,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Default: a used product, or one whose size or model isn't in the catalog, is listed without a price field. Its page says « Vous donnez votre prix à chaque demande. »; the shop answers requests for it as today.
     - The other reading: a used product's price on the shop's own page alone, never among the prices compared.
     - Needed by: the pilot.
+- **FQ156. Whether « représentative » stays on a photo.**
+    - The founder had « exacte » removed (29 December 2026, ADR-091) and said nothing of « représentative », which marks a photo of a product like the one sold.
+    - Default: it stays, on the photo and to a screen reader, so that nobody takes a similar model's photo for the product itself (T71, cat §4.2).
+    - The other reading: no label on any photo; a photo of a similar model should then not be approved at all.
+    - Needed by: the pilot.

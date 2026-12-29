@@ -4203,6 +4203,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "B10-produits": () => dayList(),
+  // Built from components: one product alone, across the page.
+  "B10-un-seul-produit": () => dayList("huile"),
   // Built from components: another format of the product, nothing found, and no zone chosen.
   "B10-format-non-suivi": () => dayList("riz 5 kg"),
   "B10-aucun-produit": () => dayList("attiéké"),

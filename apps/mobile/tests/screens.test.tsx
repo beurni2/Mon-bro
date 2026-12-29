@@ -1473,7 +1473,7 @@ describe("M07 and M11 (slice 6)", () => {
       const card = within(screen.getByTestId("proposal-summary"));
       expect(card.getByText("Polo en coton")).toBeTruthy();
       expect(card.getByText(tp("products.photoNone"))).toBeTruthy();
-      expect(card.queryByText(tp("products.photoKind.exact"))).toBeNull();
+      expect(card.queryByText(tp("products.photoLike"))).toBeNull();
     }
   });
 

@@ -182,8 +182,8 @@ test("a cashier reads the branch's reservations by state, in the server's order,
       `Réservation ${spokenReference(sooner.reference)}`,
       tp("reservations.amountSpoken", { label: tp("reservations.due"), amount: spokenAmount(250_000) }),
       tp("reservations.deadline", { date: formatFullDateTime("2026-12-09T10:00:00.000Z") }),
-      // The photo drawn on it, with its kind (T71).
-      tp("products.photoSpokenOf", { alt: ALT, kind: tp("products.photoKind.exact") }),
+      // The photo drawn on it, as the catalog says it (T71).
+      `${ALT}. ${tp("products.photoHeard.exact")}`,
     ].join(". "),
   );
   // The deadline is heard once, with the card: no node of its own (Android focuses one apart).

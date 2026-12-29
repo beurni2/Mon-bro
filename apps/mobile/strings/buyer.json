@@ -520,14 +520,13 @@
     "failedTitle": "La recherche n’a pas abouti",
     "failedBody": "Rien n’a été envoyé. Tu peux réessayer.",
     "familyGone": "Cette famille n’est plus dans le catalogue.",
-    "photoKind": {
-      "exact": "exacte",
-      "representative": "représentative"
+    "photoLike": "représentative",
+    "photoHeard": {
+      "exact": "Photo du catalogue",
+      "representative": "Photo du catalogue, représentative"
     },
     "photoNone": "Pas de photo",
     "photoFailed": "Photo non disponible",
-    "photoSpokenOf": "{alt}. Photo du catalogue, {kind}",
-    "photoSpoken": "Photo du catalogue, {kind}",
     "photoOne": "Photo du produit",
     "photoNth": "Photo {n} sur {total}",
     "photoAll": "{total} photos. Touche une photo pour la voir en grand.",

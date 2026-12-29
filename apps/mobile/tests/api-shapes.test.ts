@@ -493,6 +493,18 @@ test("a registration or a catalog entry missing what Mes produits relies on is r
       }),
     ),
   ).toBe(false);
+  // A photograph's own pixels, whole when they're said (its shape, src/ui/CatalogPhoto.tsx); a server that doesn't say
+  // them yet is read too.
+  const pictured = (pixels: Record<string, unknown>) =>
+    isBranchListedProductPage(
+      pageOf({ ...row, variant: { ...(row?.variant as object), image: { ...PLANTED, ...pixels } } }),
+    );
+  expect(pictured({})).toBe(true);
+  expect(pictured({ width: 1600, height: 1000 })).toBe(true);
+  for (const wrong of [0, -1, 1.5, "1600", null]) {
+    expect([wrong, pictured({ width: wrong, height: 1000 })]).toEqual([wrong, false]);
+    expect([wrong, pictured({ width: 1600, height: wrong })]).toEqual([wrong, false]);
+  }
   const [batch] = examples("updateBranchProducts") as Record<string, unknown>[];
   expect(isBranchProductBatch({ ...batch, results: [{ outcome: "rejected", reason: "maybe" }] })).toBe(false);
   expect(isBranchProductBatch({ ...batch, results: [{ outcome: "registered" }] })).toBe(false);
@@ -1211,11 +1223,15 @@ test("a sale keeps of its product's photo one public address with its words and 
     ({ items }) => items,
   );
   const { product } = sale as { product: { variant: object } };
-  const kept = shopPurchase({
-    ...sale,
-    product: { ...product, variant: { ...product.variant, image: PLANTED } },
-  } as unknown as Parameters<typeof shopPurchase>[0]);
+  const pictured = (image: object) =>
+    shopPurchase({
+      ...sale,
+      product: { ...product, variant: { ...product.variant, image } },
+    } as unknown as Parameters<typeof shopPurchase>[0]);
+  const kept = pictured(PLANTED);
   expect(kept.image).toEqual({ kind: "exact", alt: "Un sac de riz", url: "https://storage.example/480.jpg" });
+  // And how wide it is for its height, once the server says its pixels.
+  expect(pictured({ ...PLANTED, width: 1600, height: 1000 }).image).toEqual({ ...kept.image, shape: 1.6 });
   expect(JSON.stringify(kept)).not.toContain("img_sentinel");
 });
 

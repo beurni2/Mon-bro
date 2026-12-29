@@ -741,8 +741,7 @@ test("the catalog's product a proposal became: its photo once read, and nothing 
   expect(card().getByText(HISENSE.title)).toBeTruthy();
   expect(card().queryByLabelText(/^Photo du catalogue/u)).toBeNull();
   await gate.release();
-  const kind = tp("products.photoKind.exact");
-  expect(await screen.findByLabelText(tp("products.photoSpokenOf", { alt, kind }))).toBeTruthy();
+  expect(await screen.findByLabelText(`${alt}. ${tp("products.photoHeard.exact")}`)).toBeTruthy();
 
   // Registered, before Mes produits is read: nothing said of its photo either.
   reply(`GET /v1/branches/${BRANCH}/products`, held().reply);

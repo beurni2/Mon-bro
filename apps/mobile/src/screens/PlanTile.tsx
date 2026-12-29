@@ -49,21 +49,23 @@ export function PlanTile({
       testID={`plan-${plan.id}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
-      <EntryPhoto entry={plan.entry} size="card" quiet />
-      <View>
-        <Txt variant="section">
-          {plan.entry.title}
-          <Room />
-        </Txt>
-        {plan.exact ? <Txt variant="sub">{plan.exact}</Txt> : null}
-        {plan.shop ? <Txt variant="sub">{plan.shop}</Txt> : null}
-      </View>
-      <CardPrice price={plan.price} />
-      <Progress progress={plan.progress} inCard />
-      {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
-      <View style={stacked ? styles.footStacked : styles.foot}>
-        <Fact icon="calendar" said={{ text: plan.when, spoken: plan.when }} tone="sub" />
-        <Way filled={first} stacked={stacked} />
+      <EntryPhoto entry={plan.entry} size="card" quiet flush />
+      <View style={[styles.words, styles.under]}>
+        <View>
+          <Txt variant="section">
+            {plan.entry.title}
+            <Room />
+          </Txt>
+          {plan.exact ? <Txt variant="sub">{plan.exact}</Txt> : null}
+          {plan.shop ? <Txt variant="sub">{plan.shop}</Txt> : null}
+        </View>
+        <CardPrice price={plan.price} />
+        <Progress progress={plan.progress} inCard />
+        {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
+        <View style={stacked ? styles.footStacked : styles.foot}>
+          <Fact icon="calendar" said={{ text: plan.when, spoken: plan.when }} tone="sub" />
+          <Way filled={first} stacked={stacked} />
+        </View>
       </View>
     </Pressable>
   );
@@ -80,7 +82,7 @@ export function MyPlanTile({ plan, onOpen }: { plan: MyPlanView; onOpen: (id: st
       accessibilityRole="link"
       accessibilityLabel={[plan.spoken, entryPhotoSpoken(plan.entry)].filter(Boolean).join(". ")}
       testID={`my-plan-${plan.id}`}
-      style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.card, styles.words, pressed && styles.pressed]}
     >
       <View style={styles.head}>
         {stacked ? null : <EntryPhoto entry={plan.entry} size="row" quiet />}
@@ -109,9 +111,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: hairline.card,
     borderRadius: radius.card,
-    padding: 16,
-    gap: 12,
+    // The photo's white is the card's, to its corners.
+    overflow: "hidden",
   },
+  words: { padding: 16, gap: 12 },
+  // The photo has its own air under it.
+  under: { paddingTop: 0 },
   pressed: { opacity: 0.7 },
   fill: { flex: 1 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },

@@ -20,7 +20,7 @@ import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import type { BuyerEntry, BuyerFamily } from "../api/requests.ts";
+import type { BuyerEntry, BuyerFamily, BuyerImage } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
 import { entryLine } from "../requests/termWords.ts";
@@ -39,31 +39,40 @@ import { VoiceOfflineNote, WordsField, type VoiceSlot } from "./Voice.tsx";
 export type FindStopped = { kind: "offline"; keptAt?: string | undefined } | { kind: "failed" };
 
 /** The photo heard: its words from the catalog, then what it is and its kind. */
-const photoSpoken = (alt: string, kind: string) =>
-  alt.trim() ? tb("find.photoSpokenOf", { alt: alt.trim(), kind }) : tb("find.photoSpoken", { kind });
+const photoSpoken = ({ alt, kind }: BuyerImage) =>
+  [alt.trim(), tb(`find.photoHeard.${kind}`)].filter(Boolean).join(". ");
+/** « représentative » on a photo of the product's like; nothing on one of the product itself (T71; ADR-091). */
+const labelOf = ({ kind }: BuyerImage) => (kind === "representative" ? tb("find.photoLike") : null);
 
 /** The entry's photo as a line read as one says it; null for one without. */
-export const entryPhotoSpoken = (entry: BuyerEntry) =>
-  entry.image ? photoSpoken(entry.image.alt, tb(`find.photoKind.${entry.image.kind}`)) : null;
+export const entryPhotoSpoken = (entry: BuyerEntry) => (entry.image ? photoSpoken(entry.image) : null);
+
+/** The copy for the size it's drawn at (src/api/requests.ts). */
+const copyFor = (image: BuyerImage, size: PhotoSize) => (size === "card" || size === "wide" ? image.card : image.thumb);
 
 /** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
  * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`
- * under it at large text and across a card; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. `quiet`: in a card read as one, whose words say the photo
+ * under it at large text, `card` and `tile` over a card's words; drawn by src/ui/CatalogPhoto.tsx, as Espace Pro's is. `quiet`: in a card read as one, whose words say the photo
  * (`entryPhotoSpoken`): a reader doesn't stop on it again. */
-export function EntryPhoto({ entry, size, quiet = false }: { entry: BuyerEntry; size: PhotoSize; quiet?: boolean }) {
-  const kind = entry.image ? tb(`find.photoKind.${entry.image.kind}`) : null;
+export function EntryPhoto({
+  entry,
+  size,
+  quiet = false,
+  flush,
+}: {
+  entry: BuyerEntry;
+  size: PhotoSize;
+  quiet?: boolean;
+  /** At the top of its card (`CatalogPhoto`). */
+  flush?: boolean;
+}) {
+  const { image } = entry;
   const photo = (
     <CatalogPhoto
-      photo={
-        entry.image && kind
-          ? {
-              uri: size === "wide" ? entry.image.wide : size === "card" ? entry.image.card : entry.image.thumb,
-              spoken: photoSpoken(entry.image.alt, kind),
-            }
-          : null
-      }
-      words={{ kind, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
+      photo={image ? { uri: copyFor(image, size), shape: image.shape, spoken: photoSpoken(image) } : null}
+      words={{ kind: image ? labelOf(image) : null, none: tb("find.photoNone"), failed: tb("find.photoFailed") }}
       size={size}
+      flush={flush}
       testID={`find-photo-${entry.id}`}
     />
   );
@@ -100,13 +109,13 @@ export const severalPhotos = (entry: BuyerEntry) => photosOf(entry).length > 1;
 /** They as the page and the sheet draw them: the small copy, but for one alone across the page, and a plan's. */
 export const shownPhotos = (entry: BuyerEntry, size: PhotoSize): ShownPhoto[] =>
   photosOf(entry).map((photo, _, { length }) => {
-    const kind = tb(`find.photoKind.${photo.kind}`);
     const alone = length === 1 && size === "wide";
     return {
-      small: alone ? photo.wide : size === "card" ? photo.card : photo.thumb,
+      small: copyFor(photo, alone || size === "card" ? "card" : "strip"),
       large: photo.wide,
-      kind,
-      spoken: photoSpoken(photo.alt, kind),
+      shape: photo.shape,
+      kind: labelOf(photo),
+      spoken: photoSpoken(photo),
     };
   });
 

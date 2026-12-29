@@ -5,14 +5,14 @@
 // src/pro/reservationWords.ts.
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { tb, tp } from "../copy/index.ts";
+import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Card, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
-import { ProductPhoto, type PhotoView } from "./Products.tsx";
+import { heardOf, ProductPhoto, type PhotoView } from "./Products.tsx";
 
 export type SaleCardView = {
   id: string;
@@ -35,9 +35,8 @@ export type SaleCardView = {
   spoken: string;
 };
 
-/** What a card read as one says of its photo: what the catalog says of it and its kind (T71); null for one without. */
-export const photoHeard = (photo: PhotoView): string | null =>
-  photo && tp("products.photoSpokenOf", { alt: photo.alt, kind: tp(`products.photoKind.${photo.kind}`) });
+/** What a card read as one says of its photo: what the catalog says of it, and « représentative » (T71); null for one without. */
+export const photoHeard = (photo: PhotoView): string | null => photo && heardOf(photo);
 
 /** Its photo before its words, heard with the card (`photoHeard`): a reader doesn't stop on it. */
 export const QuietPhoto = ({ photo }: { photo: PhotoView }) => (

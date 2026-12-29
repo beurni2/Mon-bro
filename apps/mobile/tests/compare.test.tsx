@@ -429,7 +429,7 @@ test("the product's photo: once over offers for the same one, on each card when 
   await press(`find-photo-${HISENSE.id}`);
   const sheet = within(screen.getByTestId(`find-photo-${HISENSE.id}-whole`));
   expect(sheet.getByRole("header")).toHaveTextContent("Photo du produit");
-  expect(sheet.getByText("exacte", { includeHiddenElements: true })).toBeTruthy();
+  expect(sheet.queryByText(/exacte|représentative/u, { includeHiddenElements: true })).toBeNull();
   await press(`find-photo-${HISENSE.id}-whole-close`);
   await screen.unmount();
 
@@ -780,9 +780,7 @@ test("the shop's photo of the item is said as such, apart from the catalog's; wi
   });
   await open(`/recherches/${intent.id}/offre?offre=${pictured.id}`);
   expect(screen.getByTestId(`find-photo-${HISENSE.id}`)).toBeTruthy();
-  expect(
-    screen.getByLabelText(tb("find.photoSpokenOf", { alt: image.alt_text, kind: tb("find.photoKind.exact") })),
-  ).toBeTruthy();
+  expect(screen.getByLabelText(`${image.alt_text}. ${tb("find.photoHeard.exact")}`)).toBeTruthy();
   expect(screen.getByLabelText(tb("compare.itemPhotoSpoken"))).toBeTruthy();
 });
 
