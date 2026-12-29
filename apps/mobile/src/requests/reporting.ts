@@ -30,9 +30,13 @@ const reportLost = (): Notice => ({
   body: tb("thread.report.lostBody"),
   retry: true,
 });
-function reportNotice(error: unknown, doubt: boolean): Notice {
+function reportNotice(error: unknown, doubt: boolean, own?: { title: string; body: string }): Notice {
   const failure = failureOf(error);
   switch (failure.kind) {
+    case "forbidden":
+      // What's reported is the account's own shop's (FORBIDDEN): it can change it.
+      if (own) return { kind: "refused", ...own, retry: false };
+      return notSent(doubt);
     case "offline":
     case "unavailable":
       return reportLost();
@@ -51,23 +55,25 @@ function reportNotice(error: unknown, doubt: boolean): Notice {
             retry: false,
           };
     default:
-      return doubt
-        ? reportLost()
-        : {
-            kind: "refused",
-            title: tb("thread.report.refusedTitle"),
-            body: tb("thread.report.refusedBody"),
-            retry: false,
-          };
+      return notSent(doubt);
   }
 }
+const notSent = (doubt: boolean): Notice =>
+  doubt
+    ? reportLost()
+    : {
+        kind: "refused",
+        title: tb("thread.report.refusedTitle"),
+        body: tb("thread.report.refusedBody"),
+        retry: false,
+      };
 
 /** Sends the report the flow holds (`useReport`), and says what stopped it. `onRefused` after every refusal that judged
- * it: what's reported may have changed. */
+ * it: what's reported may have changed. `own`: what's said to staff who report their own shop. */
 export function useBuyerReportSend(
   report: { locked: boolean; submit: () => Promise<unknown> },
   online: boolean,
-  { onRefused }: { onRefused: () => void },
+  { onRefused, own }: { onRefused: () => void; own?: { title: string; body: string } },
 ) {
   const [reported, setReported] = useState<Notice | null>(null);
   const [turns, setTurns] = useState(0);
@@ -86,7 +92,7 @@ export function useBuyerReportSend(
     const error = await report.submit();
     if (error === null) return;
     setTurns((count) => count + 1);
-    setReported(reportNotice(error, doubtAfter(error, before)));
+    setReported(reportNotice(error, doubtAfter(error, before), own));
     const { kind } = failureOf(error);
     if (kind !== "offline" && kind !== "unavailable" && kind !== "rateLimited") onRefused();
   }

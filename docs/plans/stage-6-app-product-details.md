@@ -24,7 +24,8 @@ Go's modules); T71, T72 (an offer keeps what it was sent with); T73 (every shop 
 - A new note or recording takes the place of the old. What's left out of a save that touches them is taken away; a save that
   changes neither says nothing of them, so the price is still saved while the server doesn't take them yet.
 - Another condition is another product: its details are its own, and what was typed for one never goes to the other.
-- Mon Bro took them off: the box is empty and says so.
+- Mon Bro took them off: the box is empty and says so. The same words typed again alone are refused under the note, since
+  the server would change nothing.
 - **What stops a recording:** the phone refuses the microphone (the way to its settings), a call or another app, a phone that
   can't start it, less than a second. Each is said under the button, the rest of the page stays as typed. A photo opened over
   the page ends the message and keeps it. While it records, nothing is saved: « Arrêter » comes first.

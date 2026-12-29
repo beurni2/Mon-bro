@@ -275,10 +275,13 @@ test("at large text the seconds stand under the words, which keep their line (T5
 
 test("too short, or not started: said, and nothing of it is kept", async () => {
   await openProduct();
-  audio.duration = 400;
-  await record();
-  expect(screen.getByTestId("products-voice-trouble")).toHaveTextContent(tp("products.page.details.short"));
-  expect(recordings()).toEqual([]);
+  // The server measures the file, a little shorter than the press: under a second there, it would refuse it.
+  for (const duration of [400, 1_300]) {
+    audio.duration = duration;
+    await record();
+    expect(screen.getByTestId("products-voice-trouble")).toHaveTextContent(tp("products.page.details.short"));
+    expect(recordings()).toEqual([]);
+  }
 
   audio.duration = 5_000;
   audio.failStart = true;
@@ -612,6 +615,18 @@ test("what Mon Bro took off isn't shown again: the page says so, and starts empt
   expect(details()).toEqual([{ note: "Livraison à Gounghin." }]);
 });
 
+test("the words Mon Bro took off, typed again, aren't sent as if buyers would read them", async () => {
+  await openTold({ id: "det_awa", note: TOLD.note, taken_off_at: "2026-12-09T08:00:00.000Z" });
+  await fireEvent.changeText(screen.getByTestId("products-note"), `${TOLD.note} `);
+  await press("products-save");
+  expect(screen.getByText(tp("products.page.details.again"))).toBeOnTheScreen();
+  expect(saves()).toEqual([]);
+  // With a recording beside them it's a change, and it goes.
+  await record();
+  await press("products-save", 3_000);
+  expect(details()).toMatchObject([{ note: TOLD.note }]);
+});
+
 test("the server's own refusals: each under what it's about, the rest as typed", async () => {
   await openProduct();
   await fireEvent.changeText(screen.getByTestId("products-note"), "Garantie 1 an.");
@@ -730,6 +745,19 @@ test("a buyer reports what a shop says, once, and is thanked (spec §19)", async
   expect(screen.getByTestId(`${report}-thanks`)).toBeOnTheScreen();
   // The other shop's keeps its own.
   expect(screen.getByTestId(`${says("alimentation_wend")}-report`)).toBeOnTheScreen();
+});
+
+test("the shop's own staff who report it are told it's theirs", async () => {
+  twoShops();
+  reply("POST /v1/product-details/det_awa/reports", refusal(403, "FORBIDDEN"));
+  await open(`/prix-du-jour/${TCL.id}`);
+  const report = `${says("maison_awa")}-report`;
+  await press(report);
+  await press(`${report}-reason-abusive`);
+  await press(`${report}-send`);
+  expect(screen.getByText(tb("shopSays.report.ownTitle"))).toBeOnTheScreen();
+  expect(screen.getByText(tb("shopSays.report.ownBody"))).toBeOnTheScreen();
+  expect(screen.queryByText(tb("thread.report.refusedTitle"))).toBeNull();
 });
 
 test("a guest hears it, and signs in before reporting it", async () => {

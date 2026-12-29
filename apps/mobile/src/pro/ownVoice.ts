@@ -17,8 +17,9 @@ import { stopwatch } from "../signin/clock.ts";
 
 /** The longest message, in seconds, as the page counts it. */
 export const MOST_SECONDS = Math.ceil(LONGEST_MS / 1000);
-/** Shorter than this, nothing was said. */
-const SHORTEST_MS = 1_000;
+/** Shorter than this, nothing was said. The server refuses a file under a second, and it measures a little less than the
+ * press: what it would refuse is said here, at once. */
+const SHORTEST_MS = 1_500;
 /** Seconds left when a screen reader says so, and how long it's given to speak before the microphone opens (B05's). */
 const SAY_LEFT_AT = 10;
 const SAY_FIRST_MS = 2_500;

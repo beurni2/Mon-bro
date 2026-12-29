@@ -1600,7 +1600,9 @@
       "question": "Pourquoi signales-tu ces détails ?",
       "private": "La boutique ne saura pas que tu les as signalés.",
       "done": "Détails signalés",
-      "thanks": "Merci. Mon Bro va les examiner."
+      "thanks": "Merci. Mon Bro va les examiner.",
+      "ownTitle": "C’est ta boutique",
+      "ownBody": "Change ces détails dans Espace Pro."
     },
     "unheard": "Le message n’a pas pu être lu. Vérifie ta connexion et réessaie."
   },

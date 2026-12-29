@@ -45,7 +45,10 @@ export function useDetailsReport(
   const report = useReport(keys.shopDetails(), signedIn, ids, (id, said, key) =>
     reportShopDetails(send, key, id, said),
   );
-  const reporting = useBuyerReportSend(report, online, { onRefused });
+  const reporting = useBuyerReportSend(report, online, {
+    onRefused,
+    own: { title: tb("shopSays.report.ownTitle"), body: tb("shopSays.report.ownBody") },
+  });
   return (id, shop) => {
     const view = detailsReportView(
       report,

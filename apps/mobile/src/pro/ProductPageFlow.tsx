@@ -216,11 +216,15 @@ function Item({
     // As the server keeps it, so what's compared with it is what it would hold.
     const note = tidyNote(noteText);
     const renoted = typed.note !== null && note !== (own?.note ?? "");
+    // The words Mon Bro took off, typed again alone, change nothing for the server: buyers still wouldn't read them.
+    const off = line?.details?.takenOffAt === undefined ? undefined : line.details;
+    const again = renoted && off?.note === note && !off.voice && (voice.change === null || voice.change === "removed");
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
       ...(recount && counted === null ? { count: tp("stock.errors.counted") } : {}),
       ...(renoted && holdsLink(note) ? { note: tp("products.page.details.address") } : {}),
+      ...(again ? { note: tp("products.page.details.again") } : {}),
     };
     setErrors(wrong);
     if (line === null || Object.keys(wrong).length > 0) return;

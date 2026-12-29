@@ -5526,6 +5526,8 @@ function keepDetails(branchId: string, variantId: string, condition: string, sen
     world.details.delete(detailsKey(branchId, variantId, condition));
     return;
   }
+  // The same as before changes nothing, taken off or not.
+  if (had && sent.note === had.note && sent.recording_id === had.voice?.recording_id) return;
   world.recordings += 1;
   holdDetails(branchId, variantId, condition, {
     id: `det_s${String(world.recordings)}`,
