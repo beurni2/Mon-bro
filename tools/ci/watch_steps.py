@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What watch.yml runs, every half hour: asks Mon Bro's server whether what it does by itself goes on
-(`GET /v1/health/work`; spec §33; docs/plans/stage-6-service-page.md; FQ152), and tells the founder through GitHub when
-it doesn't.
+"""What watch.yml runs, each time a `ci` run ends and when GitHub's timer starts it: asks Mon Bro's server whether what it
+does by itself goes on (`GET /v1/health/work`; spec §33; docs/plans/stage-6-service-page.md; FQ152), and tells the
+founder through GitHub when it doesn't.
 
   python3 tools/ci/watch_steps.py look
 
@@ -19,8 +19,9 @@ Only an issue that this workflow opened counts: it carries LABEL, which GitHub t
 repository, and its author is GitHub's own robot. Anybody can open an issue in a public repository, and one of theirs
 neither keeps a warning from being sent nor is closed by this script.
 
-A scheduled run that fails also e-mails somebody, each time: whoever last changed its hours, and that's the founder, whose
-account signs the merges. So whatever the server says ends in the one issue, and only GitHub's own trouble fails the run.
+A run that fails also e-mails somebody, each time: for the timer's, whoever last changed its hours, and for the others
+whoever started them or pushed what `ci` ran on. All are the founder, whose account signs the merges and the lanes'
+pushes. So whatever the server says ends in the one issue, and only GitHub's own trouble fails the run.
 
 Every request goes through deploy_dev_steps.Http, which follows no redirect and has a timeout. The tests replace it and
 the sleep with fakes. The job's token goes to GitHub alone, never to the server, and is never printed.
@@ -67,7 +68,7 @@ BODIES = {
     SILENT: "The app, Studio and the public pages may not reach Mon Bro's server.\n\n"
             f"If it lasts more than an hour, tell Claude in the project.\n\n{CLOSES}",
     TRIAL: "This is how GitHub will tell you when Mon Bro falls behind. There is nothing to do.\n\n"
-           "The next check closes this page, in about half an hour, and GitHub e-mails you that too. "
+           "The next check closes this page, and GitHub e-mails you that too. "
            f"{LEAVE_IT}\n",
 }
 
@@ -166,8 +167,8 @@ class Steps:
                                 tries=GITHUB_TRIES)
         if status not in (201, 422):
             return 1
-        # Once: a second try could open a second issue when only the answer was lost. The next run, half an hour later,
-        # sees whether there is one.
+        # Once: a second try could open a second issue when only the answer was lost. The next run sees whether
+        # there is one.
         _, made = self.github("POST", ISSUES, {"title": TITLES[trouble], "body": BODIES[trouble],
                                                "assignees": [FOUNDER], "labels": [LABEL]})
         if not isinstance(made, dict) or not isinstance(made.get("number"), int):

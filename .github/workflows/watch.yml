@@ -1,15 +1,22 @@
-# watch: every half hour, asks Mon Bro's server whether what it does by itself goes on, and tells the founder by an issue
-# assigned to them, which GitHub e-mails, when it doesn't (spec §33; FQ152; docs/plans/stage-6-service-page.md).
+# watch: each time a `ci` run ends, and every half hour when GitHub's timer starts it, asks Mon Bro's server whether what it
+# does by itself goes on, and tells the founder by an issue assigned to them, which GitHub e-mails, when it doesn't
+# (spec §33; FQ152; docs/plans/stage-6-service-page.md).
 # Thin on purpose: the logic and its tests are in tools/ci/watch_steps.py and watch_steps_test.py, which reads this file.
 # It holds no secret, only the job's token, which may read this repository and write its issues.
-# GitHub starts a scheduled run late, or drops it, when it's busy, most of all at the top of the hour, and stops
-# scheduling at all after 60 days without activity in a public repository (docs/LIMITATIONS.md, 2026-12-28).
+# GitHub starts a scheduled run hours late, or never: none came in this workflow's first five hours. So the end of any
+# branch's `ci` starts one too, several times an hour while somebody works on Mon Bro (docs/LIMITATIONS.md, 2026-12-28).
+# GitHub takes this file and the script from `main` then too, and nothing of the run that ended is read.
 # CI configuration: change this file only in its own PR (docs/INVARIANTS.md T58).
 name: watch
 
 on:
   schedule:
     - cron: '11,41 * * * *'
+  workflow_run:
+    workflows:
+      - ci
+    types:
+      - completed
   workflow_dispatch:
     inputs:
       trial:
@@ -19,9 +26,11 @@ on:
 
 permissions: {}
 
-# One look at a time, so that two never open two issues.
+# One look at a time, so that two never open two issues. Each waits its turn: by default GitHub keeps one waiting, and
+# cancels it when another comes, a trial started by hand too.
 concurrency:
   group: watch
+  queue: max
   cancel-in-progress: false
 
 defaults:
