@@ -510,6 +510,46 @@ describe("publishing (publishCatalogEntry)", () => {
     expect((await publish(twin["id"] as string, 1, 1, { notDuplicates: [tv["id"] as string] })).statusCode).toBe(201);
   });
 
+  it("publishes a brand without a model, and shows its probable duplicates (FQ158)", async () => {
+    const fam = await published(await family({ title: `Télé de marque ${tag}` }));
+    const familyId = fam["id"] as string;
+    const brand = `Marque ${randomUUID().slice(0, 6)}`;
+    const unmodelled = (overrides: Json = {}, inFamily = familyId) =>
+      variant(inFamily, { brand, model: undefined, ...overrides });
+    const first = await published(await unmodelled());
+    const firstId = first["id"] as string;
+    expect(first).toMatchObject({ published: { brand, generic: false } });
+    expect((first["published"] as Json)["model"]).toBeUndefined();
+    const shownFor = async (entry: Json) =>
+      ((await preview(entry["id"] as string)).json<Json>()["duplicates"] as Json[]).map(({ id, nameable }) => ({
+        id,
+        nameable,
+      }));
+    // The same brand, pack and attributes: Stage 1 holds them as one product, so nobody may name them different.
+    const twin = await unmodelled({ title: `Autre nom ${tag}` });
+    expect(await shownFor(twin)).toEqual([{ id: firstId, nameable: false }]);
+    // The same in another family, or with a model where the first has none: probable, and the operator decides.
+    const other = await published(await family({ title: `Télé voisine ${tag}` }));
+    expect(await shownFor(await unmodelled({}, other["id"] as string))).toEqual([{ id: firstId, nameable: true }]);
+    expect(await shownFor(await unmodelled({ model: "M43" }))).toEqual([{ id: firstId, nameable: true }]);
+    // The other way round: without a model, it may be any of its brand's that has one, until the operator says no.
+    const modelled = await published(await unmodelled({ model: "M50", grade: "Pro" }));
+    const plain = await unmodelled({ grade: "Pro" });
+    expect(await shownFor(plain)).toEqual([{ id: modelled["id"], nameable: true }]);
+    expect(await published(plain, { notDuplicates: [modelled["id"] as string] })).toMatchObject({ state: "published" });
+    // Another pack, grade or stated attribute is another product.
+    for (const apart of [
+      { pack: { count: 2, container: "carton" } },
+      { grade: "Premium" },
+      { attributes: [size(43), wifi(false), fullHd] },
+    ]) {
+      expect(await shownFor(await unmodelled(apart))).toEqual([]);
+    }
+    // Once published, a model is never added (CAT-07): it's another product.
+    const late = await save(firstId, { model: "M43" }, first["version"] as number);
+    expect([late.statusCode, codeOf(late), paramOf(late)]).toEqual([422, "MATERIAL_CHANGE", "model"]);
+  });
+
   it("refuses what Stage 1's catalog refuses, whatever the operator says", async () => {
     const first = await published(await family({ title: `Smart TV unique ${tag}` }));
     const firstId = first["id"] as string;

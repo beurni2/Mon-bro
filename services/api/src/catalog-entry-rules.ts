@@ -4,8 +4,9 @@
 // ./catalog-entries.ts read the rows and the schema version, and these decide.
 //   - The attributes an entry states follow the category's schema version it names: each key once
 //     and in that version, of its type, a choice's value one of its choices.
-//   - A variant is exact, with a brand and a model, or generic, with neither, stating every attribute
-//     the schema requires (FQ53); checked until its first publication, after which neither may change.
+//   - A variant is exact, with a brand, and a model when the goods have one; or generic, with neither
+//     (FQ53, FQ158). Without a model, it states every attribute the schema requires. Checked until its
+//     first publication, after which neither may change.
 //   - After the first publication, a stated attribute's value, the brand, model, grade, pack (its
 //     count and its size in base units: the container's name, as in Stage 1's equivalence key, may),
 //     `generic`, an allowed condition, a family's stated attributes and its required keys never
@@ -15,7 +16,7 @@
 //     narrow what its published variants and the requests naming it already mean.
 
 import type { Attribute } from "./category-schema.ts";
-import { baseSize, decimalText } from "./catalog-text.ts";
+import { baseSize, decimalText, fold } from "./catalog-text.ts";
 
 /** An attribute's value as an entry states it (the contract's AttributeValueInput). */
 export type ValueInput =
@@ -72,15 +73,26 @@ export function requiredKeysFit(keys: readonly string[], schema: readonly Attrib
   return keys.every((key) => known.has(key));
 }
 
-/** Whether the values state every attribute the schema version requires (FQ53's generic entry). */
+/** Whether the values state every attribute the schema version requires. */
 export function requiredStated(values: readonly ValueInput[], schema: readonly Attribute[]): boolean {
   const stated = new Set(values.map((value) => value.key));
   return schema.every((attribute) => !attribute.required || stated.has(attribute.key));
 }
 
 /**
- * FQ53 for a variant before its first publication: the field to name when it's neither exact (a
- * brand and a model) nor generic (neither), or null.
+ * Whether a variant says which goods it is: by its model, or else by every attribute the schema version
+ * requires, a soap or sugar sold under its brand alone as well as a generic entry (FQ53, FQ158).
+ */
+export function identified(content: Content, schema: readonly Attribute[]): boolean {
+  return content.model !== undefined || requiredStated(content.attributes, schema);
+}
+
+/** Text with no letter or digit in it ("—") names nothing: search and the duplicates would read it as none. */
+const says = (text: string | undefined): boolean => text !== undefined && fold(text) !== "";
+
+/**
+ * FQ53 and FQ158 for a variant before its first publication: the field to name when it's neither exact
+ * (a brand, with or without a model) nor generic (neither), or null.
  */
 export function kindProblem(content: Content): "brand" | "model" | null {
   if (content.generic === true) {
@@ -88,9 +100,8 @@ export function kindProblem(content: Content): "brand" | "model" | null {
     if (content.model !== undefined) return "model";
     return null;
   }
-  if (content.brand === undefined) return "brand";
-  if (content.model === undefined) return "model";
-  return null;
+  if (!says(content.brand)) return "brand";
+  return content.model !== undefined && !says(content.model) ? "model" : null;
 }
 
 /** One pack as the contract's PackSize compares them: its count and its size in base units (0,75 l is 750 ml). */

@@ -266,7 +266,7 @@ export const CatalogImageSize = named(
 
 export const CatalogImage = named(
   "CatalogImage",
-  "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, representative for a family or a look-alike, labelled so. It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
+  "A Studio-approved photograph of a catalog entry (T71), which has one to five (ADR-084): exact for the entry itself, which bears no label, or representative for a family or a look-alike, labelled so (ADR-091). It shows the product, never the item a shop is selling: an offer's own photographs come apart. An entry without one shows the design system's labelled placeholder (FQ19, FQ56).",
   Type.Object({
     id: id(),
     kind: Type.Enum(["exact", "representative"]),
@@ -313,7 +313,11 @@ const cardFields = {
 const variantCardFields = {
   ...cardFields,
   brand: opt(Type.String({ description: "The brand; absent for a generic entry." })),
-  model: opt(Type.String({ description: "The model reference; absent for a generic entry." })),
+  model: opt(
+    Type.String({
+      description: "The model reference; absent for a generic entry, and for branded goods that have none (FQ158).",
+    }),
+  ),
   grade: opt(Type.String({ description: 'A commodity\'s grade: "parfumé", "extra".' })),
   generic: Type.Boolean({
     description:
