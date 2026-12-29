@@ -11519,6 +11519,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "a published family naming three images, two of them revoked since, the third's squares alone",
+        database: "answers",
+        params: (world) => ({ entry_id: planted(world).images.showingSeveral }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "a family never published",
         database: "answers",
         params: (world) => ({ entry_id: planted(world).entries.draft }),

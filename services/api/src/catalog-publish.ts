@@ -57,7 +57,7 @@ import {
   type VersionJson,
 } from "./catalog-entries.ts";
 import { valueDisplay, type Content } from "./catalog-entry-rules.ts";
-import { imageAllowed, imageRefused } from "./catalog-images.ts";
+import { imageRefused, imagesAllowed } from "./catalog-images.ts";
 import { equivalenceKey, fold, searchText, type PackSize, type Spec, type VariantFacts } from "./catalog-text.ts";
 import { audit, idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import { dailyPack, dailyPackUse, endDailyPack, type DailyPack, type DailyPackUse } from "./daily-packs.ts";
@@ -130,7 +130,9 @@ interface StageOneRow {
  * first publication: no other product of the category has its folded name (cut to Stage 1's 80
  * characters; a name that folds to nothing there is refused too). A variant's first publication: no
  * variant has its equivalence key (merged and archived ones included: the key stays unique, FQ78), no
- * active variant its title as label, and the key fits what Stage 1 keeps. A variant's later
+ * active variant its title as label, and the key fits what Stage 1 keeps; while its family isn't
+ * published, both are looked for all the same, the key built with the name the family's draft would give its
+ * product, so a preview names what's in the way before the family is published for it. A variant's later
  * publication with a new title: no other active variant has it as label; its row's search text is
  * built again from the row's own facts and the new title. A family's later publication, and a
  * variant's that keeps its title, touch no Stage 1 row.
@@ -175,9 +177,15 @@ async function stageOne(tx: Tx, row: EntryRow, draft: VersionJson, family: Entry
       retitled: searchText(facts, draft.title),
     };
   }
-  // A family not published has no Stage 1 product to name: the check `family` fails instead.
-  if (row.family_id === null || family === null || family.published === null) return none;
-  const [product] = await tx<{ name: string }[]>`SELECT name FROM app.product WHERE id = ${row.family_id}`;
+  if (row.family_id === null || family === null) return none;
+  // A family not published has no product yet, so no row is made ready for the variant, and the check `family` fails;
+  // what's in its way is looked for all the same.
+  const familyTitle = (family.published ?? family.draft)?.title;
+  if (familyTitle === undefined) return none;
+  const [product] =
+    family.published === null
+      ? await tx<{ name: string }[]>`SELECT app.display_cut(${familyTitle}, 80) AS name`
+      : await tx<{ name: string }[]>`SELECT name FROM app.product WHERE id = ${row.family_id}`;
   if (product === undefined) throw new Error("catalog-publish: a published family without its Stage 1 product");
   const content = contentOf(draft);
   if (content.pack === undefined) throw new Error("catalog-publish: a variant's draft without its pack");
@@ -196,13 +204,10 @@ async function stageOne(tx: Tx, row: EntryRow, draft: VersionJson, family: Entry
     }),
   };
   const key = equivalenceKey(facts);
-  const variant: StageOneVariant = {
-    productId: row.family_id,
-    label: draft.title,
-    facts,
-    key,
-    searchText: searchText(facts, draft.title),
-  };
+  const variant: StageOneVariant | null =
+    family.published === null
+      ? null
+      : { productId: row.family_id, label: draft.title, facts, key, searchText: searchText(facts, draft.title) };
   if (key.length > CATALOG_TEXT_MAX) return { ...none, refused: true, variant };
   const hits = await tx<{ id: string }[]>`
     SELECT id FROM app.variant
@@ -280,6 +285,7 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
       ? null
       : {
           published: family.published === null ? null : contentOf(family.published),
+          draft: family.draft === null ? null : contentOf(family.draft),
           archived: family.archived_us !== null,
         };
   const probable = await probableDuplicates(tx, row, content);
@@ -303,7 +309,9 @@ async function checked(deps: Deps, tx: Tx, row: EntryRow, notDuplicates: Readonl
     followed: { number: draft.schema_version, attributes: draft.schema },
     latest: latest?.number ?? null,
     placeholderAllowed: deps.environment === "dev",
-    imageAllowed: content.image === undefined ? false : (await imageAllowed(tx, content.image.id, row.id)) !== null,
+    imageAllowed:
+      content.image !== undefined &&
+      (await imagesAllowed(tx, [content.image.id, ...(content.more_image_ids ?? [])], row.id)) !== null,
     family: familyFacts,
     firstPublication: row.published === null,
     duplicates: probable.map((ref) => ref.id),
@@ -352,6 +360,7 @@ export async function previewCatalogPublish(
     result.draft,
     variants,
     deps.storage,
+    true,
   );
   if (card === null) throw new Error("catalog-publish: a variant's draft without its family's title");
   return send(reply, 200, "studio", "CatalogPublishPreview", {

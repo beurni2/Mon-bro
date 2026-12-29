@@ -629,6 +629,121 @@ describe("a version naming a library image (T64, T71)", () => {
   });
 });
 
+describe("a version's one to five photographs (ADR-084; T64, T71; db/migrations/0103)", () => {
+  /** `entryId`'s draft with `more` after its main one. */
+  const naming = (sp: TransactionSql, entryId: string, more: readonly (string | null)[]) =>
+    sp`UPDATE app.catalog_version SET more_image_ids = ${[...more]}::text[] WHERE entry_id = ${entryId} AND number = 1`;
+
+  it("names up to four more after its main one, each once, and none without a main one", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const { cat, family, variant } = await catalog(tx);
+      const [main = "", ...more] = await Promise.all(Array.from({ length: 6 }, () => approvedImage(tx, usr)));
+      await version(tx, family, "family", cat, main, "representative");
+      await version(tx, variant, "variant", cat, null, null);
+      const first = more.slice(0, 4);
+      expect(await sqlState(tx, (sp) => naming(sp, family, first))).toBe("none");
+      for (const wrong of [more, [...first.slice(0, 3), first[0] ?? ""], [main], [first[0] ?? "", null]])
+        expect(await sqlState(tx, (sp) => naming(sp, family, wrong)), String(wrong.length)).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => naming(sp, variant, first.slice(0, 1)))).toBe(CHECK);
+      // Its main one leaves only with the others.
+      const without = (sp: TransactionSql, list: string[]) =>
+        sp`UPDATE app.catalog_version SET image_id = NULL, image_kind = NULL, more_image_ids = ${list}::text[]
+           WHERE entry_id = ${family} AND number = 1`;
+      expect(await sqlState(tx, (sp) => without(sp, first))).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => without(sp, []))).toBe("none");
+    });
+  });
+
+  it("names among them only approved ones it may show, an exact one on its own variant alone", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const { cat, family, variant, other } = await catalog(tx);
+      const main = await approvedImage(tx, usr);
+      const look = await approvedImage(tx, usr);
+      const own = await image(tx, await upload(tx, usr), usr);
+      await approve(tx, own, 1, variant);
+      const waiting = await image(tx, await upload(tx, usr), usr);
+      const revoked = await approvedImage(tx, usr);
+      await revoke(tx, revoked, 2, look);
+      for (const [entry, kind] of [
+        [family, "family"],
+        [variant, "variant"],
+        [other, "variant"],
+      ] as const)
+        await version(tx, entry, kind, cat, main, "representative");
+      for (const wrong of [waiting, revoked, id("img")])
+        expect(await sqlState(tx, (sp) => naming(sp, variant, [look, wrong]))).toBe(CHECK);
+      for (const entry of [family, other]) expect(await sqlState(tx, (sp) => naming(sp, entry, [own]))).toBe(CHECK);
+      expect(await sqlState(tx, (sp) => naming(sp, variant, [own, look]))).toBe("none");
+    });
+  });
+
+  it("is published only while each is approved, as it was saved, and never changes after", async () => {
+    await rolledBack(sql, async (tx) => {
+      const usr = await user(tx);
+      const { cat, family, variant } = await catalog(tx);
+      const [main, second, third] = [
+        await approvedImage(tx, usr),
+        await approvedImage(tx, usr),
+        await approvedImage(tx, usr),
+      ];
+      await version(tx, family, "family", cat, main, "representative");
+      await naming(tx, family, [second, third]);
+      await version(tx, variant, "variant", cat, main, "representative");
+      await naming(tx, variant, [third]);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`UPDATE app.catalog_version SET state = 'published', published_at = ${LATER},
+                            published_by = 'usr_admin', more_image_ids = ${[third, second]}::text[]
+                     WHERE entry_id = ${family} AND number = 1`,
+        ),
+      ).toBe(REFUSED);
+      await publish(tx, family);
+      expect(await sqlState(tx, (sp) => naming(sp, family, [third]))).toBe(REFUSED);
+      await revoke(tx, third, 2);
+      expect(await sqlState(tx, (sp) => publish(sp, variant))).toBe(CHECK);
+      const [kept] = await tx<{ more_image_ids: string[] }[]>`
+        SELECT more_image_ids FROM app.catalog_version WHERE entry_id = ${family} AND number = 1`;
+      expect(kept?.more_image_ids).toEqual([second, third]);
+    });
+  });
+
+  it("shows them in order: a replacement in its place, once, a withdrawn one gone, only where each fits", async () => {
+    await rolledBack(sql, async (tx) => {
+      const shown = async (main: string | null, more: readonly string[], entry: string) =>
+        (await tx<{ shown: string[] }[]>`SELECT app.images_shown(${main}, ${[...more]}::text[], ${entry}) AS shown`)[0]
+          ?.shown;
+      const usr = await user(tx);
+      const { family, variant } = await catalog(tx);
+      const [a, b, c, d] = [
+        await approvedImage(tx, usr),
+        await approvedImage(tx, usr),
+        await approvedImage(tx, usr),
+        await approvedImage(tx, usr),
+      ];
+      const own = await image(tx, await upload(tx, usr), usr);
+      await approve(tx, own, 1, variant);
+      expect(await shown(null, [], family)).toEqual([]);
+      expect(await shown(a, [], family)).toEqual([a]);
+      expect(await shown(c, [a, b], family)).toEqual([c, a, b]);
+      expect(await shown(own, [a], variant)).toEqual([own, a]);
+      expect(await shown(own, [a], family)).toEqual([a]);
+      // Replaced by one of its own, or by another; then with none in its place, the next is the main one.
+      await revoke(tx, b, 2, c);
+      expect(await shown(a, [b, c], family)).toEqual([a, c]);
+      expect(await shown(c, [a, b], family)).toEqual([c, a]);
+      await revoke(tx, a, 2, d);
+      expect(await shown(a, [b, c], family)).toEqual([d, c]);
+      await revoke(tx, d, 2);
+      expect(await shown(a, [b, c], family)).toEqual([c]);
+      await revoke(tx, c, 2);
+      expect(await shown(a, [b, c], family)).toEqual([]);
+    });
+  });
+});
+
 describe("the image a version shows (app.image_shown)", () => {
   const shown = async (tx: TransactionSql, named: string, entry: string) =>
     (await tx<{ shown: string | null }[]>`SELECT app.image_shown(${named}, ${entry}) AS shown`)[0]?.shown;

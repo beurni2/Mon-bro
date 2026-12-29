@@ -18,7 +18,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { atOneTime, packCompared, pricesAhead, pricesCounted, type Lines } from "./authz/prices.ts";
-import { mergedInto, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
+import { imagesField, mergedInto, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { matching, queryOf } from "./catalog-search.ts";
 import type { Deps } from "./deps.ts";
 import { send } from "./respond.ts";
@@ -315,6 +315,7 @@ export async function compareDailyPrices(
   if (row === undefined) return problem(reply, "NOT_FOUND");
   return send(reply, 200, "everyone", "DailyPriceComparison", {
     variant: variantCard(variantId, row.published, deps.storage),
+    ...imagesField(row.published, deps.storage),
     variant_version: row.published.number,
     followed: row.followed,
     ...(row.merged_id === null || row.merged_title === null

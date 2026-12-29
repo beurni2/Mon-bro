@@ -12,6 +12,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
+import { approvedImage } from "../pro/campaign-rows.ts";
 import { shop, staff, type Person, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "./published.ts";
 
@@ -414,6 +415,20 @@ describe("Studio's decision on a suggestion (decideCatalogSuggestion)", () => {
     // Decided once.
     const again = await decideIt(idOf(toVariant), { outcome: "reject", reason: "Non." }, 2);
     expect(again.json<Json>()["code"]).toBe("STATE_CONFLICT");
+  });
+
+  it("shows its buyer the product's main photograph alone, as any card does (ADR-084)", async () => {
+    const at = "2026-12-02T08:40:00Z";
+    const photos = [await approvedImage(kit.sql, admin.id, at), await approvedImage(kit.sql, admin.id, at)];
+    const draft = await catalog.variantDraft(idOf(family), `Sahel Froid ${word("v")} ${tag}`);
+    const shown = await catalog.publish(await catalog.save(draft, { image_ids: photos }));
+    const suggestion = await made();
+    await decideIt(idOf(suggestion), { outcome: "resolve", entry_id: idOf(shown) }, 1);
+    const alone = (await call(kit, "GET", `/v1/catalog/entries/${idOf(shown)}`, undefined)).json<Json>();
+    expect((alone["images"] as Json[]).map(idOf)).toEqual(photos);
+    const entry = (await read(awa.access, idOf(suggestion))).json<Json>()["entry"] as Json;
+    expect(entry).not.toHaveProperty("images");
+    expect({ ...entry, images: alone["images"] }).toEqual(alone);
   });
 
   it("resolves a merged variant to the one it became", async () => {

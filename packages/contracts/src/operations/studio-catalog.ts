@@ -174,7 +174,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-entries/{entry_id}/draft",
     summary: "Save an entry's next version",
     description:
-      "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming `image`. An archived entry answers STATE_CONFLICT.",
+      "Saves the entry's next version as its draft, starting from its draft when it has one, else from its published version (cat §2.3, §11.2; T64). Until the first publication every field may change; after it, a materially different model, pack or specification answers MATERIAL_CHANGE naming the field, since it's a new entry (CAT-07), while spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition are a new version of the same identity (cat §8.2). `image_ids` are its one to five images, the first the main one (ADR-084). An image that isn't approved, or isn't allowed on this entry, and the placeholder outside `dev`, answer INVALID_REQUEST naming the field sent, `image_ids` or `image`. An archived entry answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     versioned: true,
     body: sc.CatalogVersionChange,
@@ -346,7 +346,7 @@ export const STUDIO_CATALOG_OPERATIONS: Operation[] = [
     path: "/v1/studio/catalog-images/{image_id}/revocations",
     summary: "Revoke an approved image",
     description:
-      "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it shows the replacement named or the labelled placeholder from then on, listed in the answer. The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT.",
+      "Withdraws an approved image for its rights or accuracy (S02 / Photo retirée; cat §4.3; ADR-046): the API stops naming its derivatives at once, and every entry that showed it, listed in the answer, shows from then on the replacement named in its place, or its other images, or the labelled placeholder when none is left (ADR-084). The versions that name it stay as they are (T64), the API resolving the image as it reads them; agreed snapshots keep their identity (T72). The worker then removes the public derivatives and keeps the private original for the audit. An image that isn't approved answers STATE_CONFLICT.",
     studioRoles: ["admin"],
     idempotent: true,
     versioned: true,

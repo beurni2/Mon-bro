@@ -114,6 +114,7 @@ const SCANNED_CARD = {
     "title",
     "attributes",
     "image",
+    "images",
     "status",
     "version",
     "category_id",
@@ -132,6 +133,7 @@ const SCANNED_CARD = {
     "grade",
     "generic",
     "pack",
+    "images",
     "status",
     "version",
     "category_id",
@@ -364,6 +366,7 @@ const SCANNED_PLAN_PAGE = {
   ...SCANNED_PLAN_LINE,
   Campaign: [
     ...SCANNED_PLAN_LINE_FIELDS,
+    "images",
     "warranty_months",
     "lowest_xof",
     "tiers",
@@ -436,6 +439,7 @@ const AUDIENCES: Readonly<
     ZoneRef: ["id", "name"],
     DailyPriceComparison: [
       "variant",
+      "images",
       "variant_version",
       "followed",
       "merged_into",
@@ -2151,6 +2155,7 @@ const AUDIENCES: Readonly<
       "conditions",
       "aliases",
       "image",
+      "images",
       "placeholder",
       "schema_version",
       "ready_for_review",
@@ -2963,6 +2968,11 @@ const cardSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] 
   squares(audience, ...at, "image"),
   squares(audience, ...at, "variants", "[]", "image"),
 ];
+/** The same of a product read alone: each of its photographs' squares too (ADR-084). */
+const productSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
+  ...cardSquares(audience, ...at),
+  squares(audience, ...at, "images", "[]"),
+];
 /** Private photos at `at` (the contract's PrivatePhoto): each its own checked copy and its own small one (T52). */
 const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
   { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
@@ -3014,12 +3024,15 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // The plans, for everyone, and for someone signed in.
   listCampaigns: [squares("everyone", "items", "[]", "product", "variant", "image")],
-  getCampaign: [squares("everyone", "product", "variant", "image")],
-  getMyCampaign: [squares("self", "campaign", "product", "variant", "image")],
+  getCampaign: [squares("everyone", "product", "variant", "image"), squares("everyone", "images", "[]")],
+  getMyCampaign: [
+    squares("self", "campaign", "product", "variant", "image"),
+    squares("self", "campaign", "images", "[]"),
+  ],
   listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
-  compareDailyPrices: [squares("everyone", "variant", "image")],
+  compareDailyPrices: [squares("everyone", "variant", "image"), squares("everyone", "images", "[]")],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   recordVerifiedOwnerName: [DOSSIER_PHOTOS],
@@ -3052,8 +3065,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   answerCatalogSuggestion: cardSquares("self", "entry"),
   listMyCatalogSuggestions: cardSquares("self", "items", "[]", "entry"),
   searchCatalog: cardSquares("everyone", "items", "[]"),
-  getCatalogEntry: cardSquares("everyone"),
-  previewCatalogPublish: cardSquares("studio", "card"),
+  getCatalogEntry: productSquares("everyone"),
+  previewCatalogPublish: productSquares("studio", "card"),
   createStudioProofUpload: [
     { audience: "studio", path: ["upload_url"], kind: "upload", object: { sibling: "upload_id" } },
   ],

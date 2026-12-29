@@ -183,7 +183,7 @@ export const CatalogState = named(
 
 export const StudioCatalogImageRef = named(
   "StudioCatalogImageRef",
-  "The image a version shows, by id, with its classification.",
+  "An image a version names or shows, by id, with its classification.",
   Type.Object({ id: id(), kind: Type.Enum(["exact", "representative"]) }),
 );
 
@@ -206,6 +206,14 @@ export const StudioCatalogVersion = named(
     conditions: opt(Type.Array(ItemCondition)),
     aliases: Type.Array(Type.String(), { description: "Approved spellings and synonyms, Studio's only (T64)." }),
     image: opt(StudioCatalogImageRef),
+    images: opt(
+      Type.Array(StudioCatalogImageRef, {
+        minItems: 1,
+        maxItems: 5,
+        description:
+          "The images it shows now, one to five, in the order buyers see them (ADR-084): each one it names, or the replacement a revocation named in its place; one withdrawn with none is gone, though `image` still names it (T64). It's the list to edit and send back as `image_ids`. One whose derivatives aren't made yet is in it, and buyers see it once they are; the first they see is the main one. A draft that still names one withdrawn fails the check `image` until it's saved again, which keeps those it shows. Absent when it shows none.",
+      }),
+    ),
     placeholder: opt(
       Type.Boolean({
         description:
@@ -276,7 +284,7 @@ export const CatalogPlaceholderImage = named(
 );
 export const CatalogImageChoice = tagged(
   "CatalogImageChoice",
-  "The image a version shows: one of the library's, or `dev`'s placeholder.",
+  "The image a version shows, alone: one of the library's, or `dev`'s placeholder.",
   "source",
   [CatalogLibraryImage, CatalogPlaceholderImage],
 );
@@ -329,7 +337,7 @@ export const CatalogVariantCreate = named(
 );
 
 const materialRule =
-  "Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the image, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.";
+  "Until the entry's first publication every field may change. After it (T64; CAT-07; cat §8.2), the title's spelling, aliases, the images, a verified barcode, a newly stated attribute and a newly allowed condition may change; a stated attribute's value, the brand, the model, the grade, the pack, whether it's generic, an allowed condition and a family's required attributes may not, and answer MATERIAL_CHANGE naming the field: it's a new entry.";
 
 export const CatalogVersionChange = named(
   "CatalogVersionChange",
@@ -367,6 +375,15 @@ export const CatalogVersionChange = named(
       ),
       aliases: opt(aliases()),
       ...imageChoice,
+      image_ids: opt(
+        Type.Array(id(), {
+          minItems: 1,
+          maxItems: 5,
+          uniqueItems: true,
+          description:
+            "The entry's photographs, the whole list in the order buyers see them, the first the main one (ADR-084): one to five of the library's, each allowed as `CatalogLibraryImage` says. With `image`, or with one not allowed, INVALID_REQUEST naming `image_ids`. One left out isn't withdrawn: it stays approved, and may come back. With neither field, the version keeps what the one it starts from shows now (StudioCatalogVersion `images`), and INVALID_REQUEST naming `image` when it had photographs and none is left, or when one was withdrawn at that very moment: the entry read again says which.",
+        }),
+      ),
       ready_for_review: opt(Type.Boolean({ description: "Mark the draft ready for review, or back to draft." })),
     },
     { minProperties: 1 },
@@ -573,7 +590,7 @@ export const StudioCatalogImage = named(
     sizes: opt(Type.Array(CatalogImageSize, { description: "With approved: its public derivatives." })),
     used_by: Type.Array(StudioCatalogEntryRef, {
       description:
-        "The entries whose published version or draft shows it now: none once revoked. Many shops' registrations of one variant share its one image (CAT-05).",
+        "The entries whose published version or draft shows it now, as the main one or after it: none once revoked. Many shops' registrations of one variant share its one image (CAT-05).",
     }),
     reason: opt(Type.String({ description: "With rejected or revoked: the operator's reason." })),
     uploaded_by: Operator,
@@ -649,7 +666,7 @@ export const CatalogImageRevoke = named(
     reason: reason(),
     replacement_image_id: opt(
       id(
-        "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. Without it, they show the labelled placeholder.",
+        "An approved image allowed on every entry that showed this one (a representative one, or an exact one when they're its own variant alone); another answers INVALID_REQUEST naming it. It takes this one's place in each entry's list, or counts once when it was there already. Without it, this one leaves the list: the next is the main one, and the labelled placeholder stands when none is left (ADR-084).",
       ),
     ),
   }),
@@ -662,7 +679,7 @@ export const CatalogImageReplacement = named(
     entry: StudioCatalogEntryRef,
     now_shows: Type.Enum(["image", "placeholder"], {
       description:
-        "What a card shows from the revocation's commit: the replacement named in it, once its derivatives are made, or the labelled placeholder (none named, or the replacement's derivatives not made yet; its approval's job makes them, then cards show it).",
+        "What the entry's card shows from the revocation's commit, read from its published version, or its draft before the first publication: its main image (the replacement named, another of its images, or the same one when the image withdrawn wasn't the main one), or the labelled placeholder when none it shows has its derivatives made (an approval's job makes them, then cards show it).",
     }),
     image_id: opt(id("With image: the one it shows now.")),
   }),
@@ -670,7 +687,7 @@ export const CatalogImageReplacement = named(
 
 export const CatalogImageRevocation = named(
   "CatalogImageRevocation",
-  "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with another image. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
+  "A revocation made (ADR-046): the API stopped naming the image's derivatives at once. The versions that name it don't change (T64): when the API reads them, it shows the replacement, the entry's other images or the placeholder instead, so every entry listed shows that from now on; Studio may then save a version with other images. Agreed snapshots keep their identity (T72). The worker then removes the public derivatives; a copy a cache or a chat app already fetched can't be recalled.",
   Type.Object({
     image: StudioCatalogImage,
     entries: Type.Array(CatalogImageReplacement),

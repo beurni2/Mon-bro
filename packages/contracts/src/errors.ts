@@ -192,7 +192,7 @@ export const VerificationItem = named(
 /** The checks before publishing a catalog entry, which `CATALOG_CHECKS_FAILED` can name (cat §3.2). */
 export const CatalogCheckName = named(
   "CatalogCheckName",
-  "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; an approved image allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder; no unresolved probable duplicate by exact attributes, and no name, label or identity the catalog already holds; at least one allowed condition; with a variant, its family is published (and not archived, at the variant's first publication: FQ78) and the variant states each attribute the family states, with the family's value.",
+  "A check before publishing (cat §3.2): the category's schema is published and the entry follows its version; every attribute the schema requires is stated; every image the draft names approved and allowed on the entry (an exact one only on its own variant), or `dev`'s approved placeholder: one withdrawn since the draft was saved fails it until the draft is saved again (ADR-084); no unresolved probable duplicate by exact attributes, and no name, label or identity the catalog already holds; at least one allowed condition; with a variant, its family is published (and not archived, at the variant's first publication: FQ78) and the variant states each attribute the family states, with the family's value.",
   Type.Enum(["schema", "required_attributes", "image", "duplicates", "conditions", "family"]),
 );
 
