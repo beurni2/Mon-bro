@@ -38,6 +38,10 @@
     "body": "Réessaie plus tard.",
     "retry": "Réessayer"
   },
+  "product": {
+    "photoNone": "Pas de photo",
+    "photoRepresentative": "Photo représentative"
+  },
   "storefront": {
     "context": "La boutique",
     "title": "{name} · {zone}",
@@ -87,11 +91,6 @@
     "pack": {
       "units": "{count} unités",
       "inContainer": "{container} de {inner}"
-    },
-    "priceNoPhoto": "Pas de photo",
-    "pricePhoto": {
-      "exact": "Photo exacte",
-      "representative": "Photo représentative"
     },
     "reviewsTitle": "Avis issus d’achats terminés",
     "reviewsNone": "Aucun avis pour le moment",
@@ -164,11 +163,6 @@
     "descriptionOnePrice": "Plan d’offre : le même prix pour tous.",
     "descriptionSimulated": "Simulation — aucun argent réel. {description}",
     "simulated": "Simulation — aucun argent réel",
-    "photoNone": "Pas de photo",
-    "photo": {
-      "exact": "Photo exacte",
-      "representative": "Photo représentative"
-    },
     "condition": {
       "new": "Neuf",
       "used": "D’occasion"

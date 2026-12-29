@@ -209,14 +209,12 @@ function isCounted(state: PlanState, confirmed: number, minimum: number, steps: 
   return state !== "successful" || confirmed >= minimum;
 }
 
-/** How wide a photo is asked for, in pixels: across a phone's page, or beside a plan's words on its shop's. */
-const LARGE = 640;
-const SMALL = 320;
+/** How wide a photo is asked for, in pixels: across a phone's page, or at the top of a plan's card on its shop's. */
+const LARGE = { least: 640 };
 
 function productOf(
   value: unknown,
   storage: string | null,
-  least: number,
 ): (Pick<Plan, "title" | "pack" | "condition"> & { readonly photo: ProductPhoto | null }) | null {
   const product = record(value);
   if (product === null) return null;
@@ -226,7 +224,7 @@ function productOf(
   const title = words(field(variant, "title" satisfies keyof VariantBody));
   const pack = packWords(field(variant, "pack" satisfies keyof VariantBody));
   if (title === null || pack === null) return null;
-  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage, least);
+  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage, LARGE);
   return { title, pack: states(title, pack) ? null : pack, photo, condition };
 }
 
@@ -282,7 +280,7 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   if (!isInstant(cancelBefore) || !isInstant(priceExpectedAt)) return null;
   if (decidedAt !== undefined && !isInstant(decidedAt)) return null;
   if (state === "successful" && decidedAt === undefined) return null;
-  const product = productOf(read("product"), storage, LARGE);
+  const product = productOf(read("product"), storage);
   const shop = shopOf(read("shop"));
   const pickup = pickupOf(read("pickup"));
   const steps = stepsOf(read("tiers"), places, minimum);
@@ -428,7 +426,7 @@ export function pickedShopPlan(value: unknown, storage: string | null): ShopPlan
   if (lowest !== undefined && (!isSize(lowest) || lowest > now)) return null;
   if (!isCount(confirmed) || !isSize(places) || !isSize(minimum) || confirmed > places) return null;
   if (!isInstant(opensAt) || !isInstant(closesAt)) return null;
-  const product = productOf(read("product"), storage, SMALL);
+  const product = productOf(read("product"), storage);
   // How it's paid is on the plan's own page: here it's only checked, since a plan never goes without it (T28).
   const upfront = upfrontOf(read("upfront"), maximumXof);
   if (product === null || upfront === null) return null;

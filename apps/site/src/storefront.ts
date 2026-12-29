@@ -148,9 +148,12 @@ function priceOf(value: unknown, storage: string | null): Price | null {
   if (title === null || pack === null) return null;
   if (!Number.isSafeInteger(amountXof) || (amountXof as number) < 1) return null;
   if (!isInstant(confirmedAt)) return null;
-  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage);
+  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage, TILE);
   return { title, pack: states(title, pack) ? null : pack, amountXof: amountXof as number, confirmedAt, photo };
 }
+
+/** How wide a price's photo is asked for, in pixels: two to a row on a phone; and on a sharper screen, or alone. */
+const TILE = { least: 320, sharper: 640 };
 
 /** The most the API sends (the contract's `maxItems`; src/storefront.test.ts checks they agree). */
 export const MOST_PRICES = 100;

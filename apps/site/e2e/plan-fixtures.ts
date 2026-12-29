@@ -4,7 +4,7 @@
 // each against the contract. SENTINEL sits in every field the page must never show.
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 
-import { error, SENTINEL, STORAGE, type Answer } from "./fixtures.ts";
+import { error, SENTINEL, SHAPES, STORAGE, type Answer } from "./fixtures.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
@@ -56,6 +56,7 @@ const photographed = (kind: "exact" | "representative") => {
           id: SENTINEL,
           kind,
           alt_text: "Sac de riz parfumé de 25 kg, vu de face",
+          ...SHAPES.riz,
           sizes: [{ width: 160, url: `${STORAGE}public/catalog/riz/160.webp` }],
         },
       },
@@ -94,6 +95,7 @@ const photo = (name: string, kind: "exact" | "representative" = "exact") => ({
   id: SENTINEL,
   kind,
   alt_text: `Ventilateur sur pied, ${name}`,
+  ...SHAPES[name as keyof typeof SHAPES],
   sizes: [160, 320, 640, 1200].map((width) => ({
     width,
     url: `${STORAGE}public/catalog/${name}/${String(width)}.webp`,
@@ -209,6 +211,11 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // Several photographs of the product (ADR-084), the last one of a product like it; and as many of one kind.
   photos: planted(fan, { images: [photo("face"), photo("dos"), photo("carton", "representative")] }),
   five_photos: planted(fan, { images: ["face", "dos", "grille", "pied", "carton"].map((name) => photo(name)) }),
+  // One photograph: taken wide, upright or square, or its shape unsaid.
+  photo_wide: planted(fan, { images: [photo("face")] }),
+  photo_upright: planted(fan, { images: [photo("dos")] }),
+  photo_square: planted(fan, { images: [photo("grille")] }),
+  photo_unsaid: planted(fan, { images: [photo("pied")] }),
   // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
   // the largest amounts and dates it may meet; and a short name in capitals, used.
   long_names: longest(rice),

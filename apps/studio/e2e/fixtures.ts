@@ -2511,6 +2511,16 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       },
     },
   },
+  // A similar product's photo, which the card says (T71).
+  "web-preview-photo-similar": {
+    ...publishPreview,
+    body: {
+      ...duplicatesPreview(),
+      checks: allPassed,
+      publishable: true,
+      card: { ...telesahelCard, image: { ...PHOTO_ON_CARD, kind: "representative" as const } },
+    },
+  },
   // One of the draft's photos withdrawn since: the card shows the one left, and a save keeps it (ADR-084).
   "web-preview-photo-left": {
     ...publishPreview,

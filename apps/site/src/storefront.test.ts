@@ -335,24 +335,44 @@ describe("the shop's prices", () => {
     }
   });
 
-  it("take the approved photograph's smallest size at the storage prefix, with its kind (T71)", () => {
+  it("take the approved photograph's copy for a card at the storage prefix, with its kind (T71)", () => {
     const image = {
       id: SENTINEL,
       kind: "representative",
       alt_text: "Sac de riz de 25 kg",
       sizes: [
         { width: 160, url: `${STORAGE}public/catalog/riz/160.webp?v=2` },
-        { width: 320, url: `${STORAGE}public/catalog/riz/320.webp` },
+        { width: 320, url: `${STORAGE}public/catalog/riz/320.webp?v=2` },
+        { width: 640, url: `${STORAGE}public/catalog/riz/640.webp` },
       ],
     };
     const photoOf = (over: Record<string, unknown>) =>
       pricesOf([price({}, { image: { ...image, ...over } })])?.items[0]?.photo;
     expect(photoOf({})).toEqual({
-      url: `${STORAGE}public/catalog/riz/160.webp?v=2`,
-      side: 160,
+      url: `${STORAGE}public/catalog/riz/320.webp?v=2`,
+      side: 320,
       alt: "Sac de riz de 25 kg",
       kind: "representative",
+      shape: 1,
+      sharper: { url: `${STORAGE}public/catalog/riz/640.webp`, side: 640 },
     });
+    // The sharper copy is held to the same address, and left out where it's no larger.
+    expect(photoOf({ sizes: [{ width: 160, url: `${STORAGE}public/a/160.webp` }] })?.sharper).toBeNull();
+    const elsewhere = { width: 640, url: "https://elsewhere.example/640.webp" };
+    expect(photoOf({ sizes: [{ width: 320, url: `${STORAGE}public/a/320.webp` }, elsewhere] })).toMatchObject({
+      side: 320,
+      sharper: null,
+    });
+    // Its own shape, once the answer says it: both sides, or neither.
+    expect(photoOf({ width: 1600, height: 1000 })?.shape).toBe(1.6);
+    expect(photoOf({ width: 1200, height: 1600 })?.shape).toBe(0.75);
+    for (const over of [
+      { width: 1600 },
+      { width: 1600, height: 0 },
+      { width: 5000, height: 10 },
+      { width: "1", height: 1 },
+    ])
+      expect(photoOf(over)?.shape, JSON.stringify(over)).toBe(1);
     expect(photoOf({ kind: "exact" })?.kind).toBe("exact");
     // Without a kind the page knows, or an address its CSP allows, « Pas de photo ».
     for (const over of [

@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { SENTINEL, STORAGE } from "./fixtures.ts";
-import { accessible, served, shoot } from "./helpers.ts";
+import { accessible, serveSquares, served, shoot, standing } from "./helpers.ts";
 import { PLANS } from "./plan-fixtures.ts";
 
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
@@ -158,13 +158,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
 test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart, the pack and the photograph's kind (T4, T38, T71)", async ({
   page,
 }) => {
-  await page.route(`${STORAGE}**`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"/>',
-    }),
-  );
+  await serveSquares(page);
   const full = await whole(page, "full_payment");
   expect(full).toMatch(/ À payer : 12 500 F CFA /u);
   expect(full).toMatch(
@@ -212,29 +206,103 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
     `${STORAGE}public/catalog/riz/160.webp`,
   );
   await expect(page.getByText(/^sac de 25\skg$/u)).toBeVisible();
-  await expect(page.getByText("Photo exacte")).toBeVisible();
+  // The product itself bears no word; one like it says so (the founder, 29 December 2026; T71).
+  await expect(main(page)).not.toContainText(/exacte|représentative/u);
   await accessible(page);
   await shoot(page, "W01-frais");
   await open(page, "representative");
   await expect(page.getByText("Photo représentative")).toBeVisible();
 });
 
-test("W01: several photographs slide beside each other, by finger or by keyboard, and what they show is said once when it's the same (ADR-084; T71)", async ({
+test("W01: a photograph stands whole in its card with air around it, whatever its shape, at the app's own sizes (T71)", async ({
   page,
 }) => {
-  const asked: string[] = [];
-  await page.route(`${STORAGE}**`, (route) => {
-    asked.push(route.request().url());
-    return route.fulfill({
-      status: 200,
-      contentType: "image/svg+xml",
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#D9D2C0"/></svg>',
-    });
+  await serveSquares(page);
+  // The product's share of the card, wide and high: 68 % or 56 %, whichever it reaches first. Measured on the page as
+  // drawn, so a product cut or stretched would show.
+  const cases = [
+    ["photo_wide", 0.68, 0.425],
+    ["photo_upright", 0.42, 0.56],
+    ["photo_square", 0.56, 0.56],
+    // Its shape unsaid, the whole square shows.
+    ["photo_unsaid", 0.56, 0.56],
+  ] as const;
+  for (const [width, height] of [
+    [390, 844],
+    [320, 720],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const [id, wide, high] of cases) {
+      await open(page, id);
+      const at = await standing(main(page).getByRole("img"));
+      const where = `${id} at ${String(width)}: ${JSON.stringify(at)}`;
+      expect(Math.abs(at.wide - wide), where).toBeLessThan(0.012);
+      expect(Math.abs(at.high - high), where).toBeLessThan(0.012);
+      expect(Math.abs(at.left - at.right), where).toBeLessThan(0.012);
+      expect(Math.abs(at.above - at.below), where).toBeLessThan(0.012);
+      expect(at.above, where).toBeGreaterThan(0.035);
+      expect(at.above, where).toBeLessThan(0.06);
+    }
+  }
+  await open(page, "photo_wide");
+  await expect(main(page)).not.toContainText(/exacte|représentative/u);
+  await accessible(page);
+  await shoot(page, "W01-photo");
+});
+
+test("W01 and W03: a browser that can't measure a card still draws its photograph within the page", async ({
+  page,
+}) => {
+  await serveSquares(page);
+  // As such a browser reads the site's style: no container unit, no container rule, and what's kept for it.
+  await page.route(/\.css(?:\?|$)/u, async (route) => {
+    const response = await route.fetch();
+    const css = await response.text();
+    const old = css
+      .replaceAll(/@supports not \(width:\s*1cqi\)/gu, "@media all")
+      .replaceAll(/@container[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/gu, "")
+      .replaceAll(/[\w-]+:[^;{}]*cqi[^;{}]*;?/gu, "");
+    expect(css).toContain("cqi");
+    expect(old).not.toContain("cqi");
+    await route.fulfill({ response, body: old });
   });
+  for (const address of [
+    "/plan-offre/photo_wide",
+    "/plan-offre/photo_upright",
+    "/boutique/sf_prix_nombreux",
+    "/boutique/sf_plans",
+  ])
+    for (const width of [390, 320, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(address);
+      const photo = main(page).locator(".product-shape img").first();
+      const box = await photo.boundingBox();
+      const card = await photo.locator("xpath=ancestor::*[contains(@class, 'product-picture')]").boundingBox();
+      const where = `${address} at ${String(width)}: ${JSON.stringify(box)}`;
+      expect(box?.width, where).toBeGreaterThan(60);
+      expect(box?.width, where).toBeLessThan((card?.width ?? 0) * 0.9);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
+    }
+});
+
+test("W01: several photographs slide beside each other, by finger or by keyboard, each as tall, and one of a similar product says so (ADR-084; T71)", async ({
+  page,
+}) => {
+  const asked = await serveSquares(page);
   await open(page, "five_photos");
   const photos = page.getByRole("list", { name: "Photos du produit" });
   await expect(photos.getByRole("img")).toHaveCount(5);
-  await expect(main(page).getByText("Photo exacte")).toHaveCount(1);
+  await expect(main(page)).not.toContainText(/exacte|représentative/u);
+  const heights = () =>
+    page
+      .locator(".product-picture")
+      .evaluateAll((all) => new Set(all.map((one) => one.getBoundingClientRect().height)).size);
+  expect(await heights()).toBe(1);
+  // The first one's product, wide: 77 % of its slide, and whole.
+  const { wide, high } = await standing(photos.getByRole("img").first());
+  expect(Math.abs(wide - 0.77), `${String(wide)} by ${String(high)}`).toBeLessThan(0.015);
+  expect(Math.abs(wide / high - 1.6), `${String(wide)} by ${String(high)}`).toBeLessThan(0.05);
   await expect(photos.getByRole("img").first()).toHaveAttribute("src", `${STORAGE}public/catalog/face/640.webp`);
   // Wide enough for a phone, never the largest copy (spec §33).
   expect(asked.filter((url) => !url.endsWith("/640.webp"))).toEqual([]);
@@ -245,7 +313,8 @@ test("W01: several photographs slide beside each other, by finger or by keyboard
   await expect.poll(() => photos.evaluate((list) => list.scrollLeft)).toBeGreaterThan(0);
 
   await open(page, "photos");
-  await expect(main(page).getByText("Photo exacte")).toHaveCount(2);
+  await expect(main(page).getByText("Photo représentative")).toHaveCount(1);
+  expect(await heights()).toBe(1);
   await expect(photos.getByRole("listitem").last()).toContainText("Photo représentative");
 });
 

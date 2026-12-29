@@ -1,6 +1,8 @@
 // Shared checks for the site's smoke tests.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIResponse, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Locator, type Page } from "@playwright/test";
+
+import { SHAPES, STORAGE } from "./fixtures.ts";
 
 /** A missing page as served, with what differs on every response set aside: the nonce, the date,
  * and the address itself where the router's state repeats it. */
@@ -23,6 +25,74 @@ export async function accessible(page: Page): Promise<void> {
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+}
+
+/** Answers the products' photographs with a plain block of each one's shape on its white square, as the server lays
+ * them (ADR-046): no imagery (T50). Gives the addresses asked for. */
+export async function serveSquares(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  const shapes = new Map(Object.entries(SHAPES));
+  await page.route(`${STORAGE}public/catalog/**`, (route) => {
+    const url = route.request().url();
+    asked.push(url);
+    const { width, height } = shapes.get(url.split("/").at(-2) ?? "") ?? { width: 1, height: 1 };
+    const [w, h] = [90 * Math.min(1, width / height), 90 * Math.min(1, height / width)];
+    const block = `x="${String(50 - w / 2)}" y="${String(50 - h / 2)}" width="${String(w)}" height="${String(h)}"`;
+    return route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 100 100"><rect width="100" height="100" fill="#fff"/><rect ${block} fill="#8A9A8E"/></svg>`,
+    });
+  });
+  return asked;
+}
+
+/** The block's colour, and how far a drawn pixel may be from it and still be the block's. */
+const BLOCK = [0x8a, 0x9a, 0x8e] as const;
+
+/** Where a photograph's product stands in its place, as drawn: the block found in a picture of the place, its shares
+ * of the place's width, wide and high, and of the air on each side. */
+export async function standing(photo: Locator) {
+  const place = photo.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' product-picture ')]");
+  await expect.poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const drawn = (await place.screenshot()).toString("base64");
+  // A page of its own reads the pixels: the site's CSP lets no page of its own open such a picture.
+  const reader = await photo.page().context().newPage();
+  const found = await reader.evaluate(
+    async ([base64, [red, green, blue]]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+      if (canvas === null) throw new Error("no canvas");
+      canvas.drawImage(bitmap, 0, 0);
+      const { data, width, height } = canvas.getImageData(0, 0, bitmap.width, bitmap.height);
+      let [left, top, right, bottom] = [width, height, 0, 0];
+      for (let y = 0; y < height; y += 1)
+        for (let x = 0; x < width; x += 1) {
+          const at = 4 * (y * width + x);
+          const near = [red, green, blue].every((colour, index) => Math.abs((data[at + index] ?? 0) - colour) < 12);
+          if (!near) continue;
+          [left, top, right, bottom] = [
+            Math.min(left, x),
+            Math.min(top, y),
+            Math.max(right, x + 1),
+            Math.max(bottom, y + 1),
+          ];
+        }
+      return { width, height, left, top, right, bottom };
+    },
+    [drawn, BLOCK] as const,
+  );
+  await reader.close();
+  const share = (value: number) => Math.round((value / found.width) * 1000) / 1000;
+  return {
+    wide: share(found.right - found.left),
+    high: share(found.bottom - found.top),
+    above: share(found.top),
+    below: share(found.height - found.bottom),
+    left: share(found.left),
+    right: share(found.width - found.right),
+    placeHeight: found.height,
+  };
 }
 
 const WIDTHS = [

@@ -1,7 +1,7 @@
 /* The public site's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
    mobile first, one column (ux §02, "Layout across devices"). The header, the footer, W03's photos and
    « Service indisponible » follow handoff 4's part 8 (F44 to F49; its editable/part8.css), the rest of
-   W03 handoff 6's F20, a plain column without cards, and the not-found page handoff 3's F14; the home
+   W03 handoff 6's F20, its prices and plans in cards since 29 December 2026, and the not-found page handoff 3's F14; the home
    and the legal pages are built from spec until Stage 7's public pages and their frames. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
@@ -368,7 +368,7 @@ a {
   gap: var(--mon_bro-space-2);
 }
 
-/* A section's list (F20): its rows, a hairline under each, then its notes. */
+/* A section's list: its cards, or its reviews a hairline under each (F20), then its notes. */
 .listed {
   display: flex;
   flex-direction: column;
@@ -391,46 +391,159 @@ a {
   margin-bottom: calc(-1 * var(--mon_bro-space-3));
 }
 
-/* A price (F20): its photo's place, then the product, the amount and its confirmation beside it, or
-   under it where large text leaves no room. */
-.price {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+/* The shop's prices and plans, a card each as in the app (the founder's pictures of 29 December 2026): the photo at
+   the top, then its words. Prices stand two to a row on a phone of 332 points or more, plans one; a lone one takes
+   the whole row. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: var(--mon_bro-space-3);
+  padding: 0;
+  list-style: none;
 }
 
-.price-photo {
-  flex: none;
-  width: 4.5rem;
-  height: 4.5rem;
-  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 14%, transparent);
-  border-radius: var(--mon_bro-radius-control);
+.cards.wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+
+/* What « Voir tous les prix » opens keeps the size of the cards above it, one alone too. */
+.others .cards:not(.wide) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+}
+
+.price {
+  container-type: inline-size;
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+  border-radius: var(--mon_bro-radius-card);
   background: var(--mon_bro-surface);
-  object-fit: contain;
-  /* What the browser prints of a photo that doesn't load: its words, as much as its place holds. */
-  overflow: hidden;
-  color: var(--mon_bro-secondary);
-  font-size: var(--type-secondary-size);
-  line-height: 1.0625rem;
-}
-
-.price-photo.missing {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: var(--mon_bro-cream);
-  border: 1px dashed var(--mon_bro-control);
-  text-align: center;
 }
 
 .price-words {
   display: flex;
   flex-direction: column;
   gap: var(--mon_bro-space-1);
-  flex: 1 1 11rem;
-  min-width: 0;
+  padding: var(--mon_bro-space-2) var(--mon_bro-space-3) var(--mon_bro-space-3);
+}
+
+/* A product's photo (app/product-picture.tsx), in shares of its card's width, the app's own: the product itself at
+   most 68 % wide and 56 % high, about 5 % of air above and below. What's drawn holds the product in a margin of a twentieth
+   on each side: hence 75.5 %, 62.2 % and 2 %. */
+.product-picture {
+  display: grid;
+  place-items: center;
+  padding: 2cqi 0;
+  border-radius: var(--mon_bro-radius-card);
+  background: var(--mon_bro-surface);
+}
+
+.product-shape {
+  position: relative;
+}
+
+.product-shape svg {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 75.5cqi;
+  max-height: 62.2cqi;
+}
+
+.product-shape img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* The photograph's white takes the card's, a shade warmer. */
+  mix-blend-mode: multiply;
+  /* What the browser prints of a photo that doesn't load: its words. */
+  overflow: hidden;
+  color: var(--mon_bro-secondary);
+  font-size: var(--type-secondary-size);
+  line-height: var(--type-secondary-line-height);
+}
+
+.product-picture.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mon_bro-space-1);
+  padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
+  border: 1px dashed var(--mon_bro-control);
+  background: var(--mon_bro-cream);
+  color: var(--mon_bro-secondary);
+  text-align: center;
+}
+
+.price .product-picture.missing {
+  margin: var(--mon_bro-space-3) var(--mon_bro-space-3) 0;
+  padding: var(--mon_bro-space-2);
+}
+
+/* Two to a row, every photo's place as tall as the others: 76 % wide and 68 % high at most, 8 % of air. */
+@container (max-width: 250px) {
+  .product-picture {
+    height: 84cqi;
+    padding: 0;
+  }
+
+  .price .product-picture.missing {
+    height: calc(84cqi - var(--mon_bro-space-3));
+  }
+
+  .product-shape svg {
+    max-width: 84.4cqi;
+    max-height: 75.5cqi;
+  }
+}
+
+/* Past a phone's width a lone card keeps its size; and once plans stand two to a row, each photo's place is as tall
+   as the others. */
+@media (min-width: 30rem) {
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  }
+}
+
+@media (min-width: 36.75rem) {
+  .cards.wide {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  }
+
+  .cards.wide .product-picture {
+    height: 66cqi;
+    padding: 0;
+  }
+
+  .cards.wide .product-picture.missing {
+    height: calc(66cqi - var(--mon_bro-space-3));
+  }
+}
+
+/* A browser that can't measure a card (Chrome before 105, Safari before 16) goes by the screen instead. */
+@supports not (width: 1cqi) {
+  .product-picture {
+    padding: 0.5rem 0;
+  }
+
+  .product-shape svg {
+    max-width: min(66vw, 20rem);
+    max-height: min(54vw, 16rem);
+  }
+
+  .cards:not(.wide) .product-shape svg {
+    max-width: min(34vw, 9rem);
+    max-height: min(30vw, 8rem);
+  }
+
+  @media (min-width: 36.75rem) {
+    .cards.wide .product-shape svg {
+      max-width: 13.75rem;
+      max-height: 11.5rem;
+    }
+  }
 }
 
 .amount {
@@ -446,10 +559,6 @@ a {
   color: var(--mon_bro-forest);
   font-weight: 600;
   cursor: pointer;
-}
-
-.others .lines {
-  border-top: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
 }
 
 .review {
@@ -493,11 +602,7 @@ a {
   min-height: var(--mon_bro-touch-target);
 }
 
-/* A plan's line on its shop's page: its name's link takes the whole line under a finger. */
-.listed .price {
-  position: relative;
-}
-
+/* A plan's card on its shop's page: its name's link takes the whole card under a finger. */
 .listed h3 a::after {
   content: "";
   position: absolute;
@@ -509,32 +614,6 @@ a {
 .plan {
   container-type: inline-size;
   gap: var(--mon_bro-space-5);
-}
-
-.plan-photo {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 22rem;
-  aspect-ratio: 4 / 3;
-  border-radius: var(--mon_bro-radius-card);
-  background: var(--mon_bro-surface);
-  object-fit: contain;
-  /* What the browser prints of a photo that doesn't load: its words. */
-  overflow: hidden;
-  color: var(--mon_bro-secondary);
-}
-
-.plan-photo.missing {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--mon_bro-space-1);
-  aspect-ratio: auto;
-  padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
-  border: 1px dashed var(--mon_bro-control);
-  background: var(--mon_bro-cream);
 }
 
 /* Several photos slide beside each other: the next one shows its edge, so that it's seen to be there. */
@@ -549,8 +628,22 @@ a {
 }
 
 .plan-photos li {
+  display: flex;
   flex: 0 0 88%;
+  flex-direction: column;
+  gap: var(--mon_bro-space-1);
+  container-type: inline-size;
   scroll-snap-align: start;
+}
+
+/* As tall as each other, and the product as large as a lone photo's. */
+.plan-photos .product-picture {
+  flex: 1;
+}
+
+.plan-photos .product-shape svg {
+  max-width: 85.5cqi;
+  max-height: 70.5cqi;
 }
 
 .plan-name {

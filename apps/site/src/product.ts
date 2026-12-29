@@ -11,13 +11,22 @@ type PackUnit = NonNullable<PackBody["size"]>["unit"];
 type ImageBody = Static<typeof CatalogImage>;
 type ImageSizeBody = Static<typeof CatalogImageSize>;
 
-/** A price's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
-export interface ProductPhoto {
+/** One of a photograph's public copies, a square. */
+interface PhotoCopy {
   readonly url: string;
-  /** A square's side, in pixels. */
+  /** Its side, in pixels. */
   readonly side: number;
+}
+
+/** A price's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
+export interface ProductPhoto extends PhotoCopy {
+  /** The copy a sharper screen loads instead; null where one is enough. */
+  readonly sharper: PhotoCopy | null;
   readonly alt: string;
   readonly kind: ProductPhotoKind;
+  /** The photograph's own width for a height of 1, before it was laid on its white square; 1 when the answer
+   * doesn't say. */
+  readonly shape: number;
 }
 
 export const PRODUCT_PHOTO_KINDS = ["exact", "representative"] as const;
@@ -25,13 +34,21 @@ export type ProductPhotoKind = (typeof PRODUCT_PHOTO_KINDS)[number];
 
 const WIDTH = "width" satisfies keyof ImageSizeBody;
 
+/** A photograph's own pixels on one side, as the server's check lets them be (`CatalogImage`). */
+const MOST_PIXELS = 4096;
+const isPixels = (value: unknown): value is number => isSize(value) && value <= MOST_PIXELS;
+
 const isPhotoKind = (value: unknown): value is ProductPhotoKind =>
   typeof value === "string" && (PRODUCT_PHOTO_KINDS as readonly string[]).includes(value);
 
-/** A variant's approved photograph, in its smallest size of at least `least` pixels or in its largest: the
- * smallest of all is what a price's place needs. From the public copies alone (cat §4.2); null, so « Pas de
+/** A variant's approved photograph, in its smallest copy of at least `least` pixels or in its largest, with the one
+ * a sharper screen loads where `sharper` asks for more. From the public copies alone (cat §4.2); null, so « Pas de
  * photo », for none and for one whose kind or address the page can't trust (T71). */
-export function productPhotoOf(value: unknown, storage: string | null, least = 0): ProductPhoto | null {
+export function productPhotoOf(
+  value: unknown,
+  storage: string | null,
+  { least, sharper = 0 }: { readonly least: number; readonly sharper?: number },
+): ProductPhoto | null {
   const image = record(value);
   if (image === null) return null;
   const read = (key: Extract<keyof ImageBody, string>) => field(image, key);
@@ -39,17 +56,30 @@ export function productPhotoOf(value: unknown, storage: string | null, least = 0
   const sizes = read("sizes");
   if (!isPhotoKind(kind) || !Array.isArray(sizes)) return null;
   const all = sizes.map(record);
-  const wide = (size: (typeof all)[number]) => (size === null ? null : field(size, WIDTH));
-  const fit =
-    all.find((size) => {
-      const width = wide(size);
-      return isSize(width) && width >= least;
-    }) ?? all.at(-1);
-  if (fit === undefined || fit === null) return null;
   const publicCopies = storage === null ? null : `${storage}public/`;
-  const url = storedUrl(field(fit, "url" satisfies keyof ImageSizeBody), publicCopies);
-  const side = wide(fit);
-  return url === null || !isSize(side) ? null : { url, side, alt: words(read("alt_text")) ?? "", kind };
+  const copy = (pixels: number): PhotoCopy | null => {
+    const wide = (size: (typeof all)[number]) => (size === null ? null : field(size, WIDTH));
+    const fit =
+      all.find((size) => {
+        const width = wide(size);
+        return isSize(width) && width >= pixels;
+      }) ?? all.at(-1);
+    if (fit === undefined || fit === null) return null;
+    const url = storedUrl(field(fit, "url" satisfies keyof ImageSizeBody), publicCopies);
+    const side = wide(fit);
+    return url === null || !isSize(side) ? null : { url, side };
+  };
+  const [plain, finer] = [copy(least), copy(sharper)];
+  if (plain === null) return null;
+  // The two come together, or neither (`CatalogImage`).
+  const [width, height] = [read("width"), read("height")];
+  return {
+    ...plain,
+    sharper: finer !== null && finer.side > plain.side ? finer : null,
+    alt: words(read("alt_text")) ?? "",
+    kind,
+    shape: isPixels(width) && isPixels(height) ? width / height : 1,
+  };
 }
 
 /** The units as the catalog's titles write them ("Huile végétale · 5 L"). */

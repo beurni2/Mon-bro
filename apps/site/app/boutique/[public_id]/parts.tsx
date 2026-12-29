@@ -1,5 +1,6 @@
 // W03's parts, as handoff 6's F20 draws the whole page (docs/design/handoff-6/check.md D15): a plain
-// column, each section its title and its words, a hairline between a list's rows, and no card. The
+// column, each section its title and its words, a hairline between a list's rows; its prices and plans are cards
+// with the photo at the top, as in the app (the founder's pictures of 29 December 2026). The
 // standing (FQ42), the photos or the labelled missing-photo state (FQ19; handoff 4's F44 to F47), the
 // address and hours, the shop's current prices (T2, T71), an empty section, and the reviews from
 // completed purchases under their summary (FQ44). Each renders only the model's words
@@ -24,11 +25,12 @@ import {
   type Standing as StandingKind,
 } from "../../../src/storefront.ts";
 import { type ShopPlan } from "../../../src/plan.ts";
-import { titleWords, type ProductPhoto } from "../../../src/product.ts";
+import { titleWords } from "../../../src/product.ts";
 import { shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { PlanPrice } from "../../plan-price.tsx";
+import { PictureWords, ProductPicture } from "../../product-picture.tsx";
 import { Money, Said } from "../../said.tsx";
 
 /** When the page was read, by the server's clock (T1). */
@@ -163,37 +165,16 @@ function Lines({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** A price's photograph in its place, or « Pas de photo » (T71, FQ56). */
-function PriceImage({ photo }: { readonly photo: ProductPhoto | null }) {
-  if (photo === null) {
-    return (
-      <div className="price-photo missing">
-        <Icon name="photo" />
-        <span>{t("storefront.priceNoPhoto")}</span>
-      </div>
-    );
-  }
-  return (
-    // A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className="price-photo"
-      src={photo.url}
-      width={photo.side}
-      height={photo.side}
-      alt={photo.alt}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-    />
-  );
-}
+/** How wide a price's square is drawn (app/globals.css): alone in its row, or two or more to a row. */
+const ALONE = "(min-width: 30rem) 11.25rem, 70vw";
+const TILED = "(min-width: 30rem) 11.25rem, (min-width: 20.75rem) 38vw, 70vw";
 
-function PriceRow({ price, now }: { readonly price: Price; readonly now: string }) {
+function PriceRow({ price, now, alone }: { readonly price: Price; readonly now: string; readonly alone: boolean }) {
   return (
     <li className="price">
-      <PriceImage photo={price.photo} />
+      <ProductPicture photo={price.photo} sizes={alone ? ALONE : TILED} />
       <div className="price-words">
+        <PictureWords photo={price.photo} />
         <h3>{titleWords(price.title)}</h3>
         {price.pack === null ? null : <p>{price.pack}</p>}
         <p className="amount">
@@ -205,23 +186,39 @@ function PriceRow({ price, now }: { readonly price: Price; readonly now: string 
             spoken={t("storefront.priceConfirmed", { when: formatFullDateTime(price.confirmedAt) })}
           />
         </p>
-        {price.photo === null ? null : <p className="sub">{t(`storefront.pricePhoto.${price.photo.kind}`)}</p>}
       </div>
     </li>
   );
 }
 
-/** How many lines show at once; the others open in place, without a script. */
-const SHOWN = 3;
+/** How many cards show at once, the prices two to a row on a phone; the others open in place, without a script. */
+const PRICES_SHOWN = 4;
+const PLANS_SHOWN = 3;
 
-function Listed({ rows, all }: { readonly rows: readonly ReactNode[]; readonly all: string }) {
+function Listed({
+  rows,
+  shown,
+  all,
+  wide = false,
+}: {
+  readonly rows: readonly ReactNode[];
+  readonly shown: number;
+  readonly all: string;
+  /** One to a row on a phone, for cards that say more. */
+  readonly wide?: boolean;
+}) {
+  const kind = wide ? "cards wide" : "cards";
   return (
     <>
-      <Lines>{rows.slice(0, SHOWN)}</Lines>
-      {rows.length <= SHOWN ? null : (
+      <ul className={kind} role="list">
+        {rows.slice(0, shown)}
+      </ul>
+      {rows.length <= shown ? null : (
         <details className="others">
           <summary>{all}</summary>
-          <Lines>{rows.slice(SHOWN)}</Lines>
+          <ul className={kind} role="list">
+            {rows.slice(shown)}
+          </ul>
         </details>
       )}
     </>
@@ -244,12 +241,14 @@ export function PricesSection({ prices, now }: { readonly prices: Prices | null;
   if (prices.items.length === 0) {
     return <EmptySection heading={heading} title={t("storefront.pricesNone")} body={t("storefront.pricesNoneBody")} />;
   }
-  const rows = prices.items.map((price, index) => <PriceRow key={index} price={price} now={now} />);
+  const rows = prices.items.map((price, index) => (
+    <PriceRow key={index} price={price} now={now} alone={prices.items.length === 1} />
+  ));
   return (
     <section className="section">
       <h2>{heading}</h2>
       <div className="listed">
-        <Listed rows={rows} all={t("storefront.pricesAll")} />
+        <Listed rows={rows} shown={PRICES_SHOWN} all={t("storefront.pricesAll")} />
         {prices.more ? <p className="sub">{t("storefront.pricesNewest", { shown: rows.length })}</p> : null}
         <p className="sub">{t("storefront.pricesNote")}</p>
       </div>
@@ -266,8 +265,9 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
   const at = opensAt ?? plan.closesAt;
   return (
     <li className="price">
-      <PriceImage photo={photo} />
+      <ProductPicture photo={photo} />
       <div className="price-words">
+        <PictureWords photo={photo} />
         <h3>
           <a href={`/plan-offre/${encodeURIComponent(plan.publicId)}`}>{titleWords(plan.title)}</a>
         </h3>
@@ -289,7 +289,6 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
         {plan.closedToNew === null ? null : (
           <p className="sub">{t(plan.closedToNew === "full" ? "plan.full.title" : "plan.stopped")}</p>
         )}
-        {photo === null ? null : <p className="sub">{t(`plan.photo.${photo.kind}`)}</p>}
       </div>
     </li>
   );
@@ -323,7 +322,9 @@ export function PlansSection({ plans }: { readonly plans: Storefront["plans"] })
           rows={plans.map((plan) => (
             <PlanRow key={plan.publicId} plan={plan} simulated={plan.simulated && !allSimulated} />
           ))}
+          shown={PLANS_SHOWN}
           all={t("storefront.plansAll")}
+          wide
         />
       </div>
     </section>
