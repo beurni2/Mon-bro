@@ -251,7 +251,7 @@ export function PricesSection({ prices, now }: { readonly prices: Prices | null;
 }
 
 /** A plan's line, as the app's cards say it (the founder's redesign of 29 December 2026): the most it can cost or
- * its price of the moment with its maximum (T28), what it can fall to, how many have paid, until when. What is paid
+ * its price of the moment with its maximum (T28), how low it can still go, how many have paid, until when. What is paid
  * now and every condition are on its own page (W01). */
 function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simulated: boolean }) {
   const { price, photo, opensAt, confirmed: count, places } = plan;

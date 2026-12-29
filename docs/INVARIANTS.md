@@ -44,8 +44,8 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §12; F06, F15)
 - **T4. Instants are stored in UTC and shown in branch time.**
     - Every instant is stored in UTC, and shown in the Africa/Ouagadougou zone.
-    - Before any commitment, a date shows its day and hour ("4 décembre à 18 h").
-    - The detail view and assistive technology always get the full date and time.
+    - Before any commitment, a date shows its day and hour ("4 décembre à 18 h"). A Plan d'offre's card may say its last day alone (« Fin le 4 déc. »), and its page the days to collect (« Retrait du 5 au 11 déc. »): the last hour to leave and to collect is said in full at checkout, before anything is paid (ADR-086).
+    - The detail view and assistive technology always get the full date and time. A plan's page gives the days to collect with their hours in « Les conditions du plan » and by ear.
 
     (spec §22; ux §23)
 - **T5. Only `dev` has a clock that can move.** Gates need requests to expire and campaigns to close on demand.
@@ -212,7 +212,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T28. Price types never mix.**
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
     - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51, decided 11 December 2026).
-    - A campaign shows its provisional price with its accepted maximum and its upfront amount, and matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
+    - A campaign shows its price, how low it can still go while it can, and its maximum as soon as the price is below it (« Maximum : 14 000 F »); a price at its maximum that can't fall says « maximum ». Until enough buyers have paid, the price is named by how many it takes (« 14 000 F dès 3 acheteurs »), or « maximum » when one is enough. Its upfront amount is on the plan's page and at checkout, not on its card (ADR-086). It matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
     - A Plan d'offre may show its shop's price for one piece without the plan, « Prix de départ » (ADR-087): labelled, above every price of the plan and at most twice the highest. It's never a price to pay, and never counts in a tier, an amount, a sort, a budget match or a saving.
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
     - Eligibility follows spec §5's order, and every predicate is checked again at checkout, because search indexes lag.
@@ -364,6 +364,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §22; ux §23; brand p4)
 - **T48. Amounts and dates have one format.**
     - Amounts as "15 000 F CFA": whole francs, groups split by a narrow no-break space (U+202F), and a no-break space before "F". Currency repeated on payment buttons and receipts.
+    - A Plan d'offre may write "14 000 F" on its card, on its page and for the prices listed at checkout. The amount to pay now at checkout, money paid and money coming back keep "F CFA". « Payer mon acompte » may leave its sum to the large amount above it, as long as it's said by ear, and never when there are fees (ADR-086).
     - A screen reader reads an amount followed by "francs CFA" ("Prix provisoire, treize mille cinq cents francs CFA").
     - French punctuation keeps its no-break space before "!", "?", ":" and ";".
     - Dates per T4. "Aujourd'hui à 09:05" is allowed for a confirmation made that day.
@@ -371,7 +372,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (ux §03, §22, §23)
 - **T49. Meaning never rides on colour alone.**
     - Price type, payment status, selection, availability and errors always carry words, with an icon where it helps. Each stays meaningful in grayscale.
-    - Sunshine marks Plans d'offre and provisional pricing. Pale coral marks buyer-authored Plans d'achat and interest. Forest is the action colour.
+    - Sunshine marks a Plan d'offre and its best price, and is no longer behind every provisional price (ADR-086). Pale coral marks buyer-authored Plans d'achat and interest. Forest is the action colour.
     - Coral #E05C48 never carries text at body size: its contrast is under 4.5:1 on every surface.
     - Text and background pairs meet the contrasts the UI/UX spec verified.
 

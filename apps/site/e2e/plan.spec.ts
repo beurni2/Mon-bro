@@ -92,7 +92,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
     [
       "Simulation — aucun argent réel",
       "Pas de photo Ventilateur sur pied 16 pouces Boutique A · Gounghin Neuf · garantie 6 mois",
-      "13 500 F prix provisoire Tu ne paieras jamais plus cher.",
+      "13 500 F prix provisoire Peut encore baisser à 10 000 F",
       "17 sur 30 acheteurs confirmés Encore 3 acheteurs pour passer à 12 000 F. Minimum atteint",
       "Plus on est nombreux, moins on paie 10 à 19 acheteurs Prix actuel 13 500 F 20 à 29 acheteurs 12 000 F",
       "30 acheteurs Meilleur prix 10 000 F Fin le 4 déc. à 18 h Retrait du 5 au 11 déc. Acompte : 3 000 F CFA",
@@ -105,7 +105,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
   expect(await shown(page)).toContain(
     [
       "Les conditions du plan",
-      "Le maximum Tu ne paieras jamais plus de 13 500 F CFA pour ce produit.",
+      "Le maximum 13 500 F CFA pour ce produit.",
       "Pour participer, tu paies 3 000 F CFA. Au retrait, tu paies le reste.",
       "Le prix provisoire Il baisse quand d’autres paient.",
       "La fin du plan Le vendredi 4 décembre 2026 à 18 h.",
@@ -178,25 +178,28 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
   // One published before keeps its terms, and shows only the prices it can end at (ADR-085).
   const kept = await whole(page, "kept_terms");
   expect(kept).toMatch(
-    /12 500 F prix provisoire Tu ne paieras jamais plus de 14 000 F\. .* 30 à 74 acheteurs Prix actuel 12 500 F 75/u,
+    /12 500 F prix provisoire Peut encore baisser à 12 000 F Maximum : 14 000 F .* 30 à 74 acheteurs Prix actuel 12 500 F 75/u,
   );
   expect(kept).toMatch(/Pour participer, tu paies le maximum, 14 000 F CFA\./u);
   expect(kept).not.toMatch(/1 à 29/u);
   await open(page, "kept_terms_few");
   expect(await shown(page)).toMatch(
-    / 12 500 F dès 30 acheteurs Tu ne paieras jamais plus de 14 000 F\. 12 sur 75 acheteurs confirmés/u,
+    / 12 500 F dès 30 acheteurs Peut encore baisser à 12 000 F Maximum : 14 000 F 12 sur 75 acheteurs confirmés/u,
   );
   // One price left to end at, lower than what is paid now: it says what happens to the difference.
   expect(await whole(page, "kept_terms_last")).toMatch(
-    / 12 000 F dès 75 acheteurs Tu ne paieras jamais plus de 14 000 F\. 40 sur 75 acheteurs .*Pour participer, tu paies le maximum, 14 000 F CFA\. Si le prix est plus bas/u,
+    / 12 000 F dès 75 acheteurs Maximum : 14 000 F 40 sur 75 acheteurs .*Pour participer, tu paies le maximum, 14 000 F CFA\. Si le prix est plus bas/u,
   );
 
   const fees = await whole(page, "fees");
   expect(fees).toMatch(/ À payer : 12 500 F CFA \+ 150 F CFA de frais /u);
-  // « Jamais plus cher » is said of the price alone.
-  expect(fees).toMatch(/ Tu ne paieras jamais plus cher, frais à part\. /u);
-  expect(fees).toMatch(/ Tu ne paieras jamais plus de 12 500 F CFA pour ce produit, frais à part\. /u);
-  expect(await whole(page, "fees_lowest")).toMatch(/ Tu ne paieras jamais plus de 12 500 F, frais à part\. /u);
+  // « Maximum » and « Peut encore baisser à » are said of the price alone.
+  expect(fees).toMatch(/ Peut encore baisser à 12 000 F, frais à part /u);
+  expect(fees).toMatch(/ Le maximum 12 500 F CFA pour ce produit, frais à part\. /u);
+  await expect(
+    main(page).getByText("Peut encore baisser à 12000 francs CFA, frais à part", { exact: true }),
+  ).toHaveCount(1);
+  expect(await whole(page, "fees_lowest")).toMatch(/ prix provisoire Maximum : 12 500 F, frais à part /u);
   // What comes back never includes them once a place is confirmed (spec §13), said before anyone pays.
   expect(fees).toMatch(/Une fois ta place confirmée, les frais ne reviennent pas\./u);
   expect(fees).toMatch(/Avec les frais, tu paies 12 650 F CFA en ligne\./u);
@@ -251,19 +254,22 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
 }) => {
   await open(page, "starting");
   expect(await shown(page)).toMatch(
-    / Prix de départ : 15 000 F 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 4 sur 30 /u,
+    / Prix de départ : 15 000 F 13 500 F dès 10 acheteurs Peut encore baisser à 10 000 F 4 sur 30 /u,
   );
   await expect(page.locator("s")).toHaveText(/^15\s000\sF$/u);
   await expect(main(page)).toContainText(/Prix de départ, 15000 francs CFA/u);
+  await expect(main(page).getByText("prix maximum, dès 10 acheteurs", { exact: true })).toHaveCount(1);
   await accessible(page);
   await shoot(page, "W01-prix-de-depart");
 
   expect(await whole(page, "starting_reached")).toMatch(
-    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Le prix de départ 15 000 F CFA : le prix de la boutique pour un article seul, sans le plan\. Dans ce plan, personne ne le paie\./u,
+    / Prix de départ : 15 000 F 13 500 F prix provisoire Peut encore baisser à 10 000 F .*Le prix de départ 15 000 F CFA : le prix de la boutique pour un article seul, sans le plan\. Dans ce plan, personne ne le paie\./u,
   );
   // It stays on a plan that takes nobody new: its price can still move.
   await open(page, "starting_stopped");
   await expect(page.locator("s")).toBeVisible();
+  // At its highest and unable to fall, a price is the maximum, and no longer « provisoire » alone (T28).
+  expect(await shown(page)).toMatch(/ 13 500 F maximum 17 sur 30 /u);
   await open(page, "starting_final");
   expect(await shown(page)).toMatch(/Prix final 10 000 F 30 acheteurs/u);
   await expect(main(page)).not.toContainText("départ");
@@ -279,7 +285,7 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
   // Below the minimum there's one price to promise: the highest a successful plan can end at.
   await open(page, "nobody");
   expect(await shown(page)).toMatch(
-    / 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 0 sur 30 acheteurs confirmés Encore 10 acheteurs pour débloquer le plan\. Plus on est nombreux, moins on paie 10 à 19 acheteurs 13 500 F 20 à 29 acheteurs 12 000 F 30 acheteurs Meilleur prix 10 000 F /u,
+    / 13 500 F dès 10 acheteurs Peut encore baisser à 10 000 F 0 sur 30 acheteurs confirmés Encore 10 acheteurs pour débloquer le plan\. Plus on est nombreux, moins on paie 10 à 19 acheteurs 13 500 F 20 à 29 acheteurs 12 000 F 30 acheteurs Meilleur prix 10 000 F /u,
   );
   expect(await shown(page)).not.toMatch(/provisoire|Minimum atteint|Prix actuel/u);
   await accessible(page);
@@ -291,23 +297,19 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
   );
 
   await open(page, "one_buyer");
-  expect(await shown(page)).toMatch(
-    / 13 500 F maximum Tu ne paieras jamais plus cher\. 0 sur 30 acheteurs confirmés /u,
-  );
+  expect(await shown(page)).toMatch(/ 13 500 F maximum Peut encore baisser à 10 000 F 0 sur 30 acheteurs confirmés /u);
 
   await open(page, "one_missing");
   expect(await shown(page)).toMatch(/9 sur 30 acheteurs confirmés Encore 1 acheteur pour débloquer le plan\./u);
 
   await open(page, "one_price");
-  expect(await shown(page)).toMatch(
-    / 13 500 F prix provisoire Tu ne paieras jamais plus cher\. 17 sur 30 acheteurs confirmés Minimum atteint Fin le 4 déc\./u,
-  );
+  expect(await shown(page)).toMatch(/ 13 500 F maximum 17 sur 30 acheteurs confirmés Minimum atteint Fin le 4 déc\./u);
   await expect(main(page)).not.toContainText(/moins on paie|baisse|meilleur/iu);
   await shoot(page, "W01-prix-unique");
 
   await open(page, "lowest");
   expect(await shown(page)).toMatch(
-    / 10 000 F prix provisoire Tu ne paieras jamais plus de 13 500 F\. 30 sur 30 acheteurs confirmés Le meilleur prix est atteint\. Minimum atteint/u,
+    / 10 000 F prix provisoire Maximum : 13 500 F 30 sur 30 acheteurs confirmés Le meilleur prix est atteint\. Minimum atteint/u,
   );
   await expect(main(page)).not.toContainText(/Encore|baisse/u);
   await expect(ladder(page).getByRole("listitem").last()).toContainText("Prix actuel · Meilleur prix");
@@ -315,7 +317,7 @@ test("W01 / Aucun acheteur, Minimum bientôt atteint, Prix unique, Dernier palie
 
   await open(page, "scheduled");
   const text = await shown(page);
-  expect(text).toMatch(/Ouvre le 2 déc\. à 10 h 75 000 F dès 15 acheteurs Tu ne paieras jamais plus cher\. Plus/u);
+  expect(text).toMatch(/Ouvre le 2 déc\. à 10 h 75 000 F dès 15 acheteurs Peut encore baisser à 70 000 F Plus/u);
   expect(text).not.toMatch(/prix provisoire|acheteurs confirmés|Prix actuel|Pour participer/u);
   await accessible(page);
   await shoot(page, "W01-pas-encore-ouvert");
@@ -348,7 +350,7 @@ test("W01 / Complet pour le moment, Sans nouvelles places: nobody is invited, an
   await expect(main(page)).not.toContainText(/baisse/u);
   await open(page, "full_for_now");
   expect(await shown(page)).toMatch(
-    /Une place peut se libérer avant la fin\. 12 000 F prix provisoire Tu ne paieras jamais plus de 13 500 F\. /u,
+    /Une place peut se libérer avant la fin\. 12 000 F prix provisoire Peut encore baisser à 10 000 F Maximum : 13 500 F /u,
   );
 });
 
@@ -375,8 +377,20 @@ test("W01: until when a buyer can leave, one buyer from the next price, a used p
   expect(await whole(page, "stopped_late")).toMatch(/Annuler Il est trop tard pour annuler\. Si le plan/u);
   // Nor does a price reached say that it can go back up, once nobody can leave.
   const held = await whole(page, "price_held");
-  expect(held).toMatch(/ 12 000 F prix provisoire Tu ne paieras jamais plus de 13 500 F\. /u);
+  expect(held).toMatch(/ 12 000 F prix provisoire Peut encore baisser à 10 000 F Maximum : 13 500 F /u);
   expect(held).toMatch(/Le prix provisoire Il baisse quand d’autres paient\. La fin/u);
+  // Its two lines are each heard whole, their fees said once.
+  await open(page, "price_fees");
+  expect(await shown(page)).toMatch(/ Peut encore baisser à 10 000 F Maximum : 13 500 F, frais à part 22 sur 30 /u);
+  for (const heard of ["Peut encore baisser à 10000 francs CFA", "Maximum : 13500 francs CFA, frais à part"]) {
+    await expect(main(page).getByText(heard, { exact: true })).toHaveCount(1);
+  }
+  await open(page, "one_price_fees");
+  expect(await shown(page)).toMatch(/ 13 500 F maximum, frais à part 17 sur 30 /u);
+  await open(page, "one_price_few");
+  expect(await shown(page)).toMatch(/ 13 500 F dès 10 acheteurs, frais à part 4 sur 30 /u);
+  await open(page, "price_stopped");
+  expect(await shown(page)).toMatch(/ 12 000 F prix provisoire Maximum : 13 500 F 22 sur 30 /u);
 });
 
 test("W01 / Vérification des derniers paiements: the price stays provisional, nothing invites, and a check that lasts says so (T35, T37)", async ({
@@ -384,7 +398,7 @@ test("W01 / Vérification des derniers paiements: the price stays provisional, n
 }) => {
   const text = await whole(page, "verifying");
   expect(text).toMatch(
-    /Vérification des derniers paiements Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés\. 12 000 F prix provisoire Tu ne paieras jamais plus de 13 500 F\. 28 sur 30 acheteurs confirmés Minimum atteint /u,
+    /Vérification des derniers paiements Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés\. 12 000 F prix provisoire Maximum : 13 500 F 28 sur 30 acheteurs confirmés Minimum atteint /u,
   );
   // Nobody can join, pay or leave any more, and whether the price falls again isn't known.
   expect(text).not.toMatch(/Prix final|participer|Encore|Fin le|annuler|Acompte|baisse|remonter/u);
@@ -401,9 +415,7 @@ test("W01 / Vérification des derniers paiements: the price stays provisional, n
   await shoot(page, "W01-verification-longue");
   // Below its minimum, no price is anybody's, and the conditions say what happens then.
   const short = await whole(page, "verifying_short");
-  expect(short).toMatch(
-    / 13 500 F dès 10 acheteurs Tu ne paieras jamais plus cher\. 7 sur 30 acheteurs confirmés Plus/u,
-  );
+  expect(short).toMatch(/ 13 500 F dès 10 acheteurs 7 sur 30 acheteurs confirmés Plus/u);
   expect(short).toMatch(/Il s’arrête s’il a moins de 10 acheteurs à la fin/u);
 });
 

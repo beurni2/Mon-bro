@@ -163,6 +163,7 @@ The short view of the app lane: done, in progress, next, blockers. Only the app 
     - A product's own page shows its 1 to 5 photos, PR #549 (`c0b648226`), on 2026-12-29.
     - The Plans d'offre and Accueil redrawn from the founder's mockups, with a starting price, simpler prices, and the field where a shop types it, PR #553 (`760a68d47`), on 2026-12-29.
     - « Tu ne paieras jamais plus cher » taken away; « Peut encore baisser à … » while a plan's price can, « Maximum : … » once it's below it, PR #556 (`843c9df6f`), on 2026-12-29.
+    - The rulebook in the words of the redesigned Plans d'offre (T4, T28, T48, T49; FQ7 decided), PR #558 (`10c4bdabd`), on 2026-12-29.
 - **In progress:**
     - `app/st6-day-prices`: the product's photo first and one price a card on Le Prix du Jour and comparing offers (B09, B10, B11), from the founder's two mockups (ADR-088). Then how a shop lists its products in 3 pages, the founder's choice of 08:15 UTC on 2026-12-29; the server's part first.
 - **Next (Stage 6):** what the founder finds on their first plan on `dev` (`pl_ZQ2UbEq9kzIXhMWr7KHlmw`), then the founder's design rules on the app's other pages, then Stage 7's app plan when they start it.
