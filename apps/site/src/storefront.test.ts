@@ -468,11 +468,12 @@ describe("the shop's plans", () => {
     openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
       .value.campaigns;
   const plans = (...campaigns: unknown[]) => pickedStorefront(view({}, { campaigns }), STORAGE)?.plans;
-  // Its highest and lowest prices are said here: the amounts of the contract's examples may change.
+  // Its highest, lowest and starting prices are said here: the amounts of the contract's examples may change.
   const fan = (fields: Record<string, unknown> = {}) => ({
     ...FAN,
     maximum_xof: 15_000,
     lowest_xof: 10_000,
+    starting_xof: undefined,
     ...fields,
   });
 

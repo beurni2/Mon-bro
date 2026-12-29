@@ -94,7 +94,8 @@ const HUILE = price("Huile végétale Marque du Marché · bidon de 5 L", 5_700,
 });
 const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ prices, price_count: count });
 
-/** One of the shop's plans, from the contract's own example of a storefront that has one. */
+/** One of the shop's plans, from the contract's own example of a storefront that has one. Without a starting price,
+ * whatever the example says: a plan that has one says it (ADR-087). */
 const [FAN] =
   openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
     .value.campaigns;
@@ -104,6 +105,7 @@ const plan = (id: string, title: string, fields: Record<string, unknown> = {}) =
   product: { ...FAN?.product, variant: { ...FAN?.product.variant, id: SENTINEL, title } },
   shop: { ...FAN?.shop, name: SENTINEL },
   buyers: [{ name: SENTINEL, phone: SENTINEL }],
+  starting_xof: undefined,
   ...fields,
 });
 

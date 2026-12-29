@@ -10,8 +10,10 @@ type Body = Record<string, unknown>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
 
+/** Without a starting price, whatever the example says: the tests that want one give it (ADR-087). */
 const answer = (name = "deposit", more: Body = {}): Body => ({
   ...EXAMPLES[name]?.value,
+  starting_xof: undefined,
   ...more,
 });
 const pick = (body: unknown) => pickedPlan(body, STORAGE);

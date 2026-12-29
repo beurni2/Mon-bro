@@ -12,10 +12,11 @@ const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
 
 const object = (value: unknown) => value as Record<string, unknown>;
 
+/** Without a starting price, whatever the example says: `starting` and the like give one (ADR-087). */
 function example(name: string): Body {
   const body = EXAMPLES[name]?.value;
   if (body === undefined) throw new Error(`The contract has no example ${name} of getCampaign`);
-  return body;
+  return Object.fromEntries(Object.entries(body).filter(([field]) => field !== "starting_xof"));
 }
 
 /** What nobody may read on the page: the ids, and what a later contract could add (T9, T10). */

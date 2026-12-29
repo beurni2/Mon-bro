@@ -29,11 +29,17 @@ interface Example {
     readonly current: boolean;
   }[];
   readonly maximum_xof: number;
+  readonly starting_xof?: number;
   readonly back_xof?: number;
 }
 const example = (name: string) => contractExample("getStudioCampaign", name) as unknown as Example;
 /** « 15 000 », its spaces plain. */
 const figures = (xof: number | undefined) => String(xof).replace(/\B(?=(\d{3})+$)/gu, " ");
+/** « Prix de départ », as the terms say it. */
+const startingFact = (xof: number) =>
+  `Prix de départ: ${figures(xof)} F CFA Le prix de la boutique pour un article seul, sans le plan.`;
+/** The same for a contract's example, which may have none (ADR-087). */
+const startingOf = (name: string) => [example(name).starting_xof ?? []].flat().map(startingFact);
 
 const LIST = "/assistance/marche/plans-offre";
 const PLAN = `${LIST}/pl_ventilateur_boutique_a`;
@@ -199,6 +205,7 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
     "Ouverture: 1er décembre à 09:05",
     "Fin: 4 décembre à 18 h",
     "Minimum: 10 acheteurs",
+    ...startingOf("running").map((fact) => `${fact} Les acheteurs le voient barré.`),
     "À payer en ligne: Acompte de 3 000 F CFA",
     "Un acheteur peut annuler: Jusqu’à la fin du plan",
     "Retrait en boutique: Du 5 décembre à 8 h au 11 décembre à 18 h",
@@ -235,7 +242,7 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
   await mock(context, { getStudioCampaign: "example=web-plan-starting" });
   await page.goto(PLAN);
   expect(await facts(page, "Conditions du plan")).toContain(
-    `Prix de départ: ${figures(2 * example("running").maximum_xof)} F CFA Le prix de la boutique pour un article seul, sans le plan. Les acheteurs le voient barré.`,
+    `${startingFact(2 * example("running").maximum_xof)} Les acheteurs le voient barré.`,
   );
   await accessible(page);
   await shoot(page, "S06-prix-de-depart");
@@ -449,6 +456,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
     "Ouverture: 1er décembre à 09:05",
     "Fin prévue: 4 décembre à 18 h",
     "Minimum: 10 acheteurs",
+    ...startingOf("cancelled_by_shop"),
     "À payer en ligne: Acompte de 3 000 F CFA",
   ]);
   await expect(part(page, "Décisions de Mon Bro")).toHaveCount(0);
