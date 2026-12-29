@@ -432,7 +432,7 @@
     "entries": {
       "listTitle": "Produits",
       "loading": "Chargement du catalogue…",
-      "q": "Nom, marque, modèle ou code-barres",
+      "q": "Nom, marque, référence ou code-barres",
       "state": "État",
       "stateAll": "Tous",
       "category": "Catégorie",
@@ -465,7 +465,7 @@
         "id": "Identifiant",
         "mergedInto": "Fusionné dans",
         "archivedAt": "Archivé",
-        "unchangedVariant": "Marque, modèle et caractéristiques distinctives inchangés.",
+        "unchangedVariant": "Ce qui le distingue des autres est inchangé.",
         "unchangedFamily": "Caractéristiques communes inchangées.",
         "details": "Fiche",
         "fieldFamily": "Produit général",
@@ -543,7 +543,29 @@
         "gapsTitle": "Ce qui manque à sa fiche",
         "gapsLead": "Le Prix du Jour compare exactement le même produit d’une boutique à l’autre. Sa fiche doit indiquer :",
         "gapsComplete": "Complétez sa fiche et publiez-la, puis suivez le produit.",
-        "gapsFixed": "Une fiche publiée garde sa marque, sa référence et sa contenance. Créez un autre produit qui les indique, puis suivez-le."
+        "gapsFixed": "Une fiche publiée ne change plus de référence, de poids ni de volume. Créez un autre produit qui en indique un, puis suivez-le."
+      },
+      "photo": {
+        "placeholder": "Photo provisoire, sur ce site d’essai"
+      },
+      "change": {
+        "title": "Titre corrigé · {value}",
+        "aliasesAdded": "Autres noms ajoutés · {values}",
+        "aliasesRemoved": "Autres noms retirés · {values}",
+        "photo": "Photos changées",
+        "photoWithdrawn": "Photos changées, retirées depuis",
+        "photoNone": "Photo provisoire, sur ce site d’essai",
+        "gtin": "Code-barres vérifié · {value}",
+        "attributesAdded": "Caractéristiques ajoutées · {values}",
+        "conditionsAdded": "États ajoutés · {values}",
+        "field": "Champ modifié · {label} : {value}",
+        "fieldRemoved": "Champ retiré · {label}",
+        "attributesChanged": "Caractéristiques modifiées · {values}",
+        "attributesRemoved": "Caractéristiques retirées · {values}",
+        "requiredAdded": "Caractéristiques exigées ajoutées · {values}",
+        "requiredRemoved": "Caractéristiques exigées retirées · {values}",
+        "conditionsRemoved": "États retirés · {values}",
+        "typeLabel": "Type"
       }
     },
     "schemas": {
@@ -2003,7 +2025,22 @@
       "money": "Il faut d’abord joindre une preuve : celle du virement, ou la réponse écrite du partenaire."
     },
     "effect": {
-      "proposed": "Ce qui était proposé"
+      "proposed": "Ce qui était proposé",
+      "keep_ours": "Nos comptes ne changent pas. Si le partenaire s’est trompé, c’est à lui de corriger son côté.",
+      "confirms": "{amount} comptent comme envoyés.",
+      "partner_fee": "Mon Bro paie {amount} de frais.",
+      "own_money": "La preuve montre que ces {amount} viennent du compte de Mon Bro, pas d’un acheteur ni d’une boutique. Ils remplacent l’argent de ses pertes et de ses frais, en commençant par les plus anciens.",
+      "match_payment": "Ce paiement de {amount} compte pour l’achat {order}.",
+      "matchNoOrder": "Ce paiement de {amount} compte pour son achat.",
+      "refund": "{amount} de trop sont à rendre à l’acheteur.",
+      "shopLoses": "{amount} en moins sur l’argent à verser à la boutique.",
+      "shopOwes": "La boutique a déjà été payée : elle devra rendre {amount}.",
+      "lost": "Mon Bro perd {amount}. Ni l’acheteur ni la boutique ne les paient.",
+      "left": "{amount} resteront à régler par une autre correction.",
+      "frees": "Achat {order} : {amount} pour {shop} ne seront plus bloqués.",
+      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison.",
+      "stillHeldByLoss": "Achat {order} : {amount} pour {shop} resteront bloqués jusqu’à ce que Mon Bro remette l’argent perdu chez le partenaire.",
+      "stillHeldByLossToo": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison. Mon Bro doit aussi remettre l’argent perdu chez le partenaire."
     },
     "decide": {
       "pageTitle": "Correction à approuver"
@@ -2234,6 +2271,11 @@
         "paying": "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
         "pieces": "Les pièces gardées pour ce plan reviennent dans le stock de la boutique."
       }
+    }
+  },
+  "photos": {
+    "revoke": {
+      "unreadTitle": "Photo impossible à lire"
     }
   }
 }

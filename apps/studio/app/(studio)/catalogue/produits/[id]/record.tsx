@@ -9,10 +9,8 @@ import type { CatalogEntryBody } from "../../../../../src/api.ts";
 import { capitalised, packText } from "../../../../../src/catalog.ts";
 import { comparable, type DailyPack } from "../../../../../src/daily-pack.ts";
 import {
-  changesOf,
   conditionsText,
   entryHref,
-  identityKept,
   imagesOf,
   kindWords,
   latest,
@@ -23,6 +21,7 @@ import {
   type EntryPlace,
   type EntryVersion,
 } from "../../../../../src/entries.ts";
+import { changesOf, identityKept } from "../../../../../src/entry-changes.ts";
 import { indexStatusOf, indexStatusWords, STATUS_BODY, statusHref } from "../../../../../src/indexing.ts";
 import { shownPhoto, type Photo, type PhotoKind } from "../../../../../src/photos.ts";
 import { t } from "../../../../../src/page-strings.ts";

@@ -52,7 +52,7 @@ async function openProposal(page: Page, context: BrowserContext, example = "web-
 
 /** Looks for a published product in the open form, and waits for what it found. */
 async function search(page: Page, q: string): Promise<Locator> {
-  const words = form(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" });
+  const words = form(page).getByRole("searchbox", { name: "Nom, marque, référence ou code-barres" });
   await words.fill(q);
   const results = form(page).getByRole("group", { name: `Résultats pour «\u00a0${q}\u00a0»` });
   await expect(results).toBeVisible();

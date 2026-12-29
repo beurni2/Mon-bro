@@ -14,6 +14,7 @@ import {
   type Invalid,
   type InvalidFields,
   type SchemaAttribute,
+  unreferenced,
 } from "../../../../src/entry-form.ts";
 import { t } from "../../../../src/strings.ts";
 
@@ -25,7 +26,10 @@ export function invalidText(name: string, why: Invalid, known = ""): string {
       if (name === "pack_size") return t("catalog.entries.edit.invalid.missingPackSize");
       if (name === "pack_container") return t("catalog.entries.edit.invalid.missingPack");
       return t("catalog.entries.edit.invalid.missing");
+    case "unsized":
+      return t("catalog.entries.edit.invalid.unsized");
     case "format":
+      if (name === "brand" || name === "model") return t("catalog.entries.edit.invalid.formatName");
       if (name === "gtin") return t("catalog.entries.edit.invalid.formatGtin");
       if (name === "pack_count") return t("catalog.entries.edit.invalid.formatCount");
       if (name === "pack_size") return t("catalog.entries.edit.invalid.formatNumber");
@@ -38,7 +42,7 @@ export function invalidText(name: string, why: Invalid, known = ""): string {
       if (name === "required") return t("catalog.entries.edit.invalid.tooManyRequired");
       return t("catalog.entries.edit.invalid.tooManyAttributes");
     case "kept":
-      return t("catalog.entries.edit.invalid.kept");
+      return t(name === "model" ? "catalog.entries.edit.invalid.keptModel" : "catalog.entries.edit.invalid.kept");
     case "fixed":
       return t("catalog.entries.edit.invalid.fixed");
     case "known":
@@ -235,19 +239,73 @@ export function AttributeField({
   );
 }
 
-/** The pack: how many units, their container, and the amount in each. */
+/** What one weighs or holds, and its unit. Without a reference, its prices are compared by it (FQ158). */
+export function SizeFields({
+  values,
+  set,
+  invalid,
+  each = false,
+}: {
+  readonly values: FormValues;
+  readonly set: (patch: Partial<FormValues>) => void;
+  readonly invalid: InvalidFields | undefined;
+  /** In a pack: of each unit, not of the whole. */
+  readonly each?: boolean;
+}) {
+  const unitRefused = invalid?.["pack_size"] !== undefined;
+  return (
+    <>
+      <TextField
+        name="pack_size"
+        label={t(each ? "catalog.entries.edit.packSizeEach" : "catalog.entries.edit.packSize")}
+        help={t(unreferenced(values) ? "catalog.entries.edit.packSizeCompares" : "catalog.entries.edit.packSizeHelp")}
+        value={values.packSize}
+        onChange={(packSize) => {
+          set({ packSize });
+        }}
+        invalid={invalid}
+        maxLength={12}
+        inputMode="decimal"
+      />
+      <Box>
+        <label htmlFor="field-pack_unit">{t("catalog.entries.edit.packUnit")}</label>
+        <select
+          id="field-pack_unit"
+          name="pack_unit"
+          className={unitRefused ? "select-input invalid" : "select-input"}
+          value={values.packUnit}
+          aria-invalid={unitRefused}
+          aria-describedby="error-pack_size"
+          onChange={(event) => {
+            set({ packUnit: event.target.value });
+          }}
+        >
+          <option value="">{t("catalog.entries.edit.unitNone")}</option>
+          {PACK_UNITS.map((unit) => (
+            <option key={unit} value={unit}>
+              {UNITS[unit]}
+            </option>
+          ))}
+        </select>
+      </Box>
+    </>
+  );
+}
+
+/** The pack: how many units, their container, and the amount in each, unless it's said to have none (`unsized`). */
 export function PackFields({
   values,
   set,
   invalid,
   note,
+  unsized = false,
 }: {
   readonly values: FormValues;
   readonly set: (patch: Partial<FormValues>) => void;
   readonly invalid: InvalidFields | undefined;
   readonly note: string | undefined;
+  readonly unsized?: boolean;
 }) {
-  const unitRefused = invalid?.["pack_size"] !== undefined;
   return (
     <fieldset className="fieldbox wide fieldset" {...(note === undefined ? {} : { "aria-describedby": "note-pack" })}>
       <legend className="field-label">{t("catalog.entries.entry.fieldPack")}</legend>
@@ -275,39 +333,7 @@ export function PackFields({
           invalid={invalid}
           maxLength={40}
         />
-        <TextField
-          name="pack_size"
-          label={t("catalog.entries.edit.packSize")}
-          help={t("catalog.entries.edit.packSizeHelp")}
-          value={values.packSize}
-          onChange={(packSize) => {
-            set({ packSize });
-          }}
-          invalid={invalid}
-          maxLength={12}
-          inputMode="decimal"
-        />
-        <Box>
-          <label htmlFor="field-pack_unit">{t("catalog.entries.edit.packUnit")}</label>
-          <select
-            id="field-pack_unit"
-            name="pack_unit"
-            className={unitRefused ? "select-input invalid" : "select-input"}
-            value={values.packUnit}
-            aria-invalid={unitRefused}
-            aria-describedby="error-pack_size"
-            onChange={(event) => {
-              set({ packUnit: event.target.value });
-            }}
-          >
-            <option value="">{t("catalog.entries.edit.unitNone")}</option>
-            {PACK_UNITS.map((unit) => (
-              <option key={unit} value={unit}>
-                {UNITS[unit]}
-              </option>
-            ))}
-          </select>
-        </Box>
+        {unsized ? null : <SizeFields values={values} set={set} invalid={invalid} each />}
       </div>
     </fieldset>
   );

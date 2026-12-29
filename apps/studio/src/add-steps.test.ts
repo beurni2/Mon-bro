@@ -555,6 +555,14 @@ describe("a press that stops", () => {
     });
   });
 
+  it("asks what the category requires since the page read it of a product without a reference, before it's sent (FQ158)", async () => {
+    const { family } = ASKED;
+    const bare = { ...ASKED, values: { ...ASKED.values, model: "", attributes: {} } };
+    const asked = { ...bare, family: "title" in family ? { ...family, attributes: {} } : family };
+    expect(await run(asked)).toMatchObject({ kind: "fields", fields: { attribute_ecran_pouces: "missing" } });
+    expect(sent()).not.toContain("createCatalogVariant");
+  });
+
   it("marks the new general product's name when that's what is refused", async () => {
     server.on.set("createCatalogFamily", { result: refusal(422, "INVALID_REQUEST", "title") });
     expect(await run()).toMatchObject({ kind: "fields", fields: { family_name: "format" } });

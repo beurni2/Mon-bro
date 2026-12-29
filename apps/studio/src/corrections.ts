@@ -1,10 +1,8 @@
 // The corrections of Mon Bro's accounts on Studio's server and in its pages (spec §16, §17, §19; ux §20; S12, S07; F13;
 // FQ127; T9, T34, T38, T40 to T43): what may be proposed for a difference with the partner or for a payment it took
-// back, what each would do, and those proposed. The fields the pages show are picked from the contract's answers and
+// back, what each would do (in words, ./correction-lines.ts), and those proposed. The fields the pages show are picked from the contract's answers and
 // checked, so a field the contract adds later never reaches a page unread (T9). Every sum is one the API gave:
 // nothing here adds or subtracts (T38), and none is ever sent (T43). src/corrections.test.ts tests it.
-import { formatAmount } from "@monbro/domain/format";
-
 import { HOLD_REASONS, pickPlace, type HoldReason, type Place } from "./payments.ts";
 import {
   amount,
@@ -24,7 +22,6 @@ import {
   whole,
 } from "./reading.ts";
 import { ownDecision } from "./operators.ts";
-import { t, type StringKey } from "./strings.ts";
 
 // ---- The contract's closed lists ----
 
@@ -197,53 +194,3 @@ export const ownProposal = (
   { canApprove, by }: Correction,
   viewer: string | null,
 ): boolean => !canApprove && waitsFor === null && (about === "difference" || by === (viewer ?? ""));
-
-// ---- Words ----
-
-const withAmount = (key: StringKey, xof: number): readonly string[] =>
-  xof === 0 ? [] : [t(key, { amount: formatAmount(xof) })];
-
-/** What a correction would do, a line for each thing; what it frees is `freedLines`'s. */
-export function effectLines(kind: CorrectionKind, effect: Effect): readonly string[] {
-  const { amountXof, refundXof, shopLosesXof, shopOwesXof, lostXof, leftXof, confirmsXof, order } = effect;
-  const what: readonly string[] =
-    kind === "keep_ours"
-      ? confirmsXof === null
-        ? [t("corrections.effect.keep_ours")]
-        : []
-      : kind === "partner_fee" || kind === "own_money"
-        ? [t(`corrections.effect.${kind}`, { amount: formatAmount(amountXof) })]
-        : kind === "match_payment"
-          ? [
-              order === null
-                ? t("corrections.effect.matchNoOrder", { amount: formatAmount(amountXof) })
-                : t("corrections.effect.match_payment", { amount: formatAmount(amountXof), order }),
-            ]
-          : [];
-  return [
-    ...withAmount("corrections.effect.confirms", confirmsXof ?? 0),
-    ...what,
-    ...withAmount("corrections.effect.refund", refundXof),
-    ...withAmount("corrections.effect.shopLoses", shopLosesXof),
-    ...withAmount("corrections.effect.shopOwes", shopOwesXof),
-    ...withAmount("corrections.effect.lost", lostXof),
-    ...withAmount("corrections.effect.left", leftXof),
-  ];
-}
-
-/** What becomes of each sale it would stop holding. */
-export const freedLines = ({ frees }: Effect): readonly string[] =>
-  frees.map(({ reference, place, shareXof, stillHeldBy }) => {
-    const about = { order: reference, shop: `${place.shop} · ${place.zone}`, amount: formatAmount(shareXof) };
-    if (stillHeldBy.length === 0) return t("corrections.effect.frees", about);
-    if (!stillHeldBy.includes("loss_to_cover")) return t("corrections.effect.stillHeld", about);
-    return t(`corrections.effect.${stillHeldBy.length === 1 ? "stillHeldByLoss" : "stillHeldByLossToo"}`, about);
-  });
-
-/** What every correction offered would free alike, said once; null when they differ, or free nothing. */
-export function freedAlike(options: readonly Option[]): readonly string[] | null {
-  const [first, ...others] = options.map(({ effect }) => freedLines(effect));
-  if (first === undefined || first.length === 0) return null;
-  const said = JSON.stringify(first);
-  return others.every((lines) => JSON.stringify(lines) === said) ? first : null;
-}

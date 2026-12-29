@@ -1,10 +1,8 @@
 // What the page that corrects Mon Bro's accounts has to show (S12, S07; spec §16, §17; FQ127; T38, T41, T43), made on
 // Studio's server from what the API says is open now: a correction that waits for somebody else comes first; then those
 // that may be proposed; else nothing, and what's waited for. Words and whole sums alone reach the browser.
+import { effectLines, freedAlike, freedLines } from "../../../../src/correction-lines.ts";
 import {
-  effectLines,
-  freedAlike,
-  freedLines,
   ownProposal,
   proposedIn,
   type Corrected,

@@ -3,9 +3,8 @@
 // waits, or to give the money back; and each one proposed, under the sums it never changes.
 import Link from "next/link";
 
+import { effectLines, freedLines } from "../../../../src/correction-lines.ts";
 import {
-  effectLines,
-  freedLines,
   ownProposal,
   proposedIn,
   type Corrected,

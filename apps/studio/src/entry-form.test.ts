@@ -18,6 +18,7 @@ import {
   startOf,
   statedOtherwise,
   stillInvalid,
+  unasked,
   valuesOf,
   variantCreateBody,
   type FormValues,
@@ -203,9 +204,9 @@ describe("a new variant", () => {
     });
   });
 
-  it("asks an exact variant its brand and model, and a generic one neither (FQ53)", () => {
+  it("asks an exact variant its brand, and a generic one neither brand nor reference (FQ53, FQ158)", () => {
     expect(variantCreateBody("prd_smart_tv_43", SCHEMA, family, { ...EMPTY, title: "TV", conditions: [] })).toEqual({
-      invalid: { brand: "missing", model: "missing", conditions: "missing" },
+      invalid: { brand: "missing", conditions: "missing" },
     });
     const generic = variantCreateBody("prd_smart_tv_43", SCHEMA, family, {
       ...EMPTY,
@@ -215,6 +216,26 @@ describe("a new variant", () => {
       gtin: "12",
     });
     expect(generic).toEqual({ invalid: { gtin: "format" } });
+  });
+
+  it("takes a brand without a reference, and leaves the reference out of what it sends (FQ158)", () => {
+    const soap = { ...EMPTY, title: "Savon · Savonor · 200 g", brand: "Savonor", packSize: "200", packUnit: "g" };
+    const built = variantCreateBody("prd_savon", [], undefined, { ...soap, model: " " });
+    expect(built).toEqual({
+      body: {
+        family_id: "prd_savon",
+        title: "Savon · Savonor · 200 g",
+        brand: "Savonor",
+        generic: false,
+        pack: { count: 1, size: { value: 200, unit: "g" } },
+        attributes: [],
+        conditions: ["new"],
+      },
+    });
+    // A dash typed for the form's sake names nothing.
+    expect(variantCreateBody("prd_savon", [], undefined, { ...soap, brand: "—", model: "- " })).toEqual({
+      invalid: { brand: "format", model: "format" },
+    });
   });
 });
 
@@ -268,6 +289,54 @@ describe("a version's save", () => {
       body: { brand: "Écranor", pack: { count: 2 } },
     });
     expect(changeBody(unpublished, SCHEMA, { ...valuesOf(draft), grade: " " })).toEqual({ invalid: { grade: "kept" } });
+    // Nor the reference: the draft is given up and made again without one (FQ158).
+    expect(changeBody(unpublished, SCHEMA, { ...valuesOf(draft), model: "" })).toEqual({ invalid: { model: "kept" } });
+  });
+
+  it("asks a draft without a reference what its category requires, and one with a reference nothing yet (FQ158)", () => {
+    const unnamed = { ...version({ attributes: [] }) };
+    delete unnamed.model;
+    const required = SCHEMA.map((one) => (one.key === "ecran_pouces" ? { ...one, required: true } : one));
+    const saved = (draft: EntryVersion) =>
+      changeBody(unpublishedEntry({ state: "draft", draft, version: 1 }), required, {
+        ...valuesOf(draft),
+        title: "Un autre nom",
+      });
+    expect(saved(unnamed)).toEqual({ invalid: { attribute_ecran_pouces: "missing" } });
+    expect(saved(version({ attributes: [] }))).toEqual({ body: { title: "Un autre nom" } });
+    // Published, what it states is its own already.
+    expect(
+      changeBody(entry({ published: unnamed }), required, { ...valuesOf(unnamed), title: "Un autre nom" }),
+    ).toEqual({
+      body: { title: "Un autre nom" },
+    });
+    // What its general product states isn't asked again.
+    expect(
+      changeBody(
+        unpublishedEntry({ state: "draft", draft: unnamed, version: 1 }),
+        required,
+        { ...valuesOf(unnamed), title: "Un autre nom" },
+        [{ type: "number", key: "ecran_pouces", value: 43 }],
+      ),
+    ).toHaveProperty("body.title", "Un autre nom");
+    // A reference emptied stays the draft's: that alone is refused.
+    expect(saved({ ...version({ attributes: [] }), title: "Un nom" })).toHaveProperty("body");
+    const named = version({ attributes: [] });
+    expect(
+      changeBody(unpublishedEntry({ state: "draft", draft: named, version: 1 }), required, {
+        ...valuesOf(named),
+        model: "",
+      }),
+    ).toEqual({ invalid: { model: "kept" } });
+  });
+
+  it("refuses a brand or a reference that names nothing, except the ones already published, which no longer change", () => {
+    const dashed = version({ model: "-" });
+    const renamed = { ...valuesOf(dashed), title: "Un autre nom" };
+    expect(changeBody(unpublishedEntry({ state: "draft", draft: dashed, version: 1 }), SCHEMA, renamed)).toEqual({
+      invalid: { model: "format" },
+    });
+    expect(changeBody(entry({ published: dashed }), SCHEMA, renamed)).toEqual({ body: { title: "Un autre nom" } });
   });
 
   it("changes a family's required attributes only before its first publication", () => {
@@ -463,6 +532,16 @@ describe("a refusal once the operator changed the field", () => {
     const counted = values({ packCount: "2" });
     expect(stillInvalid({ pack_container: "missing" }, values(), counted)).toEqual({});
     expect(stillInvalid({ pack_container: "tooLong" }, values(), counted)).toEqual({ pack_container: "tooLong" });
+    // An attribute the page doesn't ask is one its category requires since.
+    expect(unasked({ attribute_ecran_pouces: "missing", title: "missing" }, SCHEMA)).toBe(false);
+    expect(unasked({ attribute_puissance: "missing" }, SCHEMA)).toBe(true);
+    // What one weighs is no longer asked once a reference is typed, or before a brand is (FQ158).
+    const unsized = { pack_size: "unsized" } as const;
+    const soap = values({ brand: "Savonor", model: "" });
+    expect(stillInvalid(unsized, soap, { ...soap, title: "Savon" })).toEqual(unsized);
+    expect(stillInvalid(unsized, soap, { ...soap, model: "C200" })).toEqual({});
+    expect(stillInvalid(unsized, soap, { ...soap, brand: " " })).toEqual({});
+    expect(stillInvalid(unsized, soap, { ...soap, brand: "", generic: true })).toEqual(unsized);
     expect(changedFields(values(), values({ attributes: { ecran_pouces: "32" } }))).toEqual(
       new Set(["attribute_ecran_pouces"]),
     );

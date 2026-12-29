@@ -89,7 +89,7 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
         <div className="record-main">
           <ul className="checks" aria-label={t("catalog.entries.preview.titleBlocked")}>
             {blocking.map((check) => (
-              <ToCorrect key={check} words={wordsFor(check, stop, photosLeft)}>
+              <ToCorrect key={check} words={wordsFor(check, stop, photosLeft, record)}>
                 {check === "duplicates" ? <Duplicates preview={preview} record={record} /> : null}
                 {check === "image" && canEdit ? (
                   <Link className="link-button" href={entryHref(record.id, place, "photo")} prefetch={false}>
@@ -151,8 +151,13 @@ export function ChecksView({ record, place, canEdit, state, act, pending }: Step
 }
 
 /** Which words say what a failed check asks. */
-const wordsFor = (check: BlockingCheck, stop: DuplicatesStop | null, photosLeft: boolean) =>
-  check === "duplicates" ? STOP_WORDS[stop ?? "unlisted"] : check === "image" && photosLeft ? "imageLeft" : check;
+function wordsFor(check: BlockingCheck, stop: DuplicatesStop | null, photosLeft: boolean, record: ProductRecord) {
+  if (check === "image") return photosLeft ? "imageLeft" : check;
+  if (check !== "duplicates") return check;
+  // A general product is told apart by its name alone, and a published product keeps all the rest (T64).
+  if (stop === "held" && (record.kind === "family" || record.published !== null)) return "duplicatesName";
+  return STOP_WORDS[stop ?? "unlisted"];
+}
 
 function ToCorrect({ words, children }: { readonly words: ReturnType<typeof wordsFor>; readonly children: ReactNode }) {
   return (
@@ -219,7 +224,12 @@ function missingText(missing: PublishMissing): string {
   }
 }
 
-export function ReadyView({ record, changes, state, act, pending }: Step) {
+/** Whether a first publication would leave its prices compared to none, for good: neither a reference nor what one
+ * weighs or holds says which product it is (FQ158; cat §9.1), and neither can be added once it's published (T64). */
+const uncompared = (card: Card): boolean =>
+  card.kind === "variant" && card.model === undefined && card.pack.size === undefined;
+
+export function ReadyView({ record, place, changes, canEdit, state, act, pending }: Step) {
   const { preview } = state;
   const [ticked, setTicked] = useState<readonly string[]>(state.ticked);
   const [note, setNote] = useState(state.note);
@@ -232,6 +242,18 @@ export function ReadyView({ record, changes, state, act, pending }: Step) {
       <form action={act} onSubmit={sendWith(act)} className="record">
         <Target record={record} />
         <div className="record-main">
+          {changes !== null || !uncompared(preview.card) ? null : (
+            <StatusPanel tone="neutral" titleId="uncompared-title" title={t("catalog.entries.preview.uncomparedTitle")}>
+              <p>
+                {t(record.generic ? "catalog.entries.preview.uncomparedGeneric" : "catalog.entries.preview.uncompared")}
+              </p>
+              {canEdit ? (
+                <Link className="link-button" href={entryHref(record.id, place, "modifier")} prefetch={false}>
+                  {t("catalog.entries.entry.edit")}
+                </Link>
+              ) : null}
+            </StatusPanel>
+          )}
           {probable.length === 0 ? null : (
             <fieldset className="plain-fieldset stack">
               <legend>

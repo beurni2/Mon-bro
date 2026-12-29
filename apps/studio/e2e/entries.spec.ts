@@ -90,7 +90,7 @@ test("S02 / Produits lists each product once, in words: its name, what it is, it
     "href",
     "/catalogue/produits/nouveau",
   );
-  await expect(search(page).getByRole("searchbox", { name: "Nom, marque, modèle ou code-barres" })).toBeVisible();
+  await expect(search(page).getByRole("searchbox", { name: "Nom, marque, référence ou code-barres" })).toBeVisible();
   await expect(search(page).getByRole("combobox", { name: "Catégorie" }).getByRole("option")).toHaveText([
     "Toutes",
     "Électronique",
@@ -253,7 +253,7 @@ test("S02 / Variante is read first: each thing once, what its draft changes, and
     "Autres noms ajoutés · télé télésahel 43",
     "Caractéristiques ajoutées · Wi-Fi : Oui",
   ]);
-  await expect(changes).toContainText("Marque, modèle et caractéristiques distinctives inchangés.");
+  await expect(changes).toContainText("Ce qui le distingue des autres est inchangé.");
   const versions = page.getByRole("region", { name: "Versions et utilisation" });
   await expect(fact(versions, "Version publiée")).toHaveText(/^Version 1\s· 1er\s+décembre à 10:10$/u);
   await expect(fact(versions, "Brouillon")).toHaveText(/^Version 2\s· 2\s+décembre à 08:35$/u);
@@ -454,6 +454,47 @@ test("a failed check stops the publication and says what to do, each once (FQ53)
   expect(await sent(`${LIST}/var_telesahel_32ts/publications`)).toHaveLength(0);
 });
 
+test("a first publication with neither a reference nor a weight or volume says its prices won't be compared (FQ158, T64)", async ({
+  page,
+  context,
+}) => {
+  const path = "/catalogue/produits/var_telesahel_32ts";
+  await signIn(context, {
+    getStudioCatalogEntry: "example=web-entry-unreferenced",
+    previewCatalogPublish: "example=web-preview-unreferenced",
+  });
+  await page.goto(path);
+  await expect(title(page)).toHaveText("Télésahel · 32 pouces");
+  await check(page, "Publier la version 1");
+  const said = page.getByRole("region", { name: "Ses prix ne seront pas comparés" });
+  await expect(said).toContainText("cela ne change plus une fois publié");
+  await expect(said.getByRole("link", { name: "Modifier le brouillon" })).toHaveAttribute("href", `${path}/modifier`);
+  // It's the founder's to judge: it stops nothing.
+  await expect(page.getByRole("button", { name: "Publier la version 1" })).toBeEnabled();
+  await accessible(page);
+  await shoot(page, "S02-publication-sans-comparaison", ["1280", "390"]);
+
+  // Sold without a brand, it has no reference to add.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entry-unbranded",
+    previewCatalogPublish: "example=web-preview-unreferenced",
+  });
+  await page.goto(path);
+  await check(page, "Publier la version 1");
+  await expect(said).toContainText("S’il en a un, ajoutez-le d’abord.");
+  await expect(said).not.toContainText("référence");
+
+  // With its reference, nothing is said.
+  await mock(context, {
+    getStudioCatalogEntry: "example=web-entry-telesahel-32",
+    previewCatalogPublish: "example=web-preview-first",
+  });
+  await page.goto(path);
+  await check(page, "Publier la version 1");
+  await expect(page.getByRole("heading", { name: "Sur le téléphone" })).toBeVisible();
+  await expect(said).toHaveCount(0);
+});
+
 test("each probable duplicate is said to be another product before publishing", async ({ page, context }) => {
   await openEntry(page, context, {
     previewCatalogPublish: "example=web-preview-duplicate-only",
@@ -504,7 +545,10 @@ test("a product the catalog already holds stops the publication: saying it's ano
   await check(page, "À corriger avant de publier");
   await nothingToPublish(page);
   const taken = toCorrect(page, "Nom ou identité déjà au catalogue");
-  await expect(taken).toContainText("Modifiez le brouillon, ou abandonnez-le si c’est le même produit.");
+  // Published already, its name alone can still change.
+  await expect(taken).toContainText(
+    "Si c’est le même, abandonnez ce brouillon. Sinon, changez son nom, ou ce que ce brouillon ajoute.",
+  );
   // The product the catalog holds first, then the probable duplicate.
   await expect(taken.getByRole("heading", { level: 3 })).toHaveText([
     "Télésahel 43T · 43 pouces",
@@ -519,6 +563,16 @@ test("a product the catalog already holds stops the publication: saying it's ano
   await accessible(page);
   await shoot(page, "S02-publication-deja-au-catalogue");
   expect(await sent(PUBLICATIONS)).toHaveLength(0);
+
+  // Before its first publication, the words also say what would tell the two apart (FQ158).
+  await openEntry(page, context, {
+    getStudioCatalogEntry: "example=web-entry-added",
+    previewCatalogPublish: "example=web-preview-held",
+  });
+  await check(page, "À corriger avant de publier");
+  await expect(taken).toContainText(
+    /Sinon, changez son nom et ajoutez ce qui les distingue\s: qualité, poids ou volume, caractéristique, ou référence s’il en a une\./u,
+  );
 });
 
 test("a duplicates check failed with no product listed stops the publication, and says why", async ({

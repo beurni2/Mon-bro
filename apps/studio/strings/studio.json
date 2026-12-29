@@ -602,8 +602,7 @@
       },
       "photo": {
         "representative": "Photo représentative",
-        "missing": "Pas de photo",
-        "placeholder": "Photo provisoire, sur ce site d’essai"
+        "missing": "Pas de photo"
       },
       "check": {
         "schema": "Caractéristiques de la catégorie suivies",
@@ -636,11 +635,15 @@
         },
         "duplicates": {
           "title": "Nom ou identité déjà au catalogue",
-          "body": "Un produit du catalogue porte déjà ce nom ou cette identité. Modifiez le brouillon, ou abandonnez-le si c’est le même produit."
+          "body": "Un produit du catalogue a déjà ce nom, ou rien ne les distingue. Si c’est le même, abandonnez ce brouillon. Sinon, changez son nom et ajoutez ce qui les distingue : qualité, poids ou volume, caractéristique, ou référence s’il en a une."
+        },
+        "duplicatesName": {
+          "title": "Nom ou identité déjà au catalogue",
+          "body": "Un produit du catalogue a déjà ce nom, ou rien ne les distingue. Si c’est le même, abandonnez ce brouillon. Sinon, changez son nom, ou ce que ce brouillon ajoute."
         },
         "duplicatesTooMany": {
           "title": "Trop de doublons probables",
-          "body": "Une publication en écarte 20 au plus. Si c’est le même produit, ne publiez pas. Sinon, précisez la marque et le modèle."
+          "body": "Une publication en écarte 20 au plus. Si c’est le même produit, ne publiez pas. Sinon, précisez sa marque, sa référence ou sa qualité."
         },
         "duplicatesUnlisted": {
           "title": "Nom ou identité refusés",
@@ -681,25 +684,6 @@
         "merge": "Fusionner avec un autre produit",
         "photoAdd": "Ajouter des photos"
       },
-      "change": {
-        "title": "Titre corrigé · {value}",
-        "aliasesAdded": "Autres noms ajoutés · {values}",
-        "aliasesRemoved": "Autres noms retirés · {values}",
-        "photo": "Photos changées",
-        "photoWithdrawn": "Photos changées, retirées depuis",
-        "photoNone": "Photo provisoire, sur ce site d’essai",
-        "gtin": "Code-barres vérifié · {value}",
-        "attributesAdded": "Caractéristiques ajoutées · {values}",
-        "conditionsAdded": "États ajoutés · {values}",
-        "field": "Champ modifié · {label} : {value}",
-        "fieldRemoved": "Champ retiré · {label}",
-        "attributesChanged": "Caractéristiques modifiées · {values}",
-        "attributesRemoved": "Caractéristiques retirées · {values}",
-        "requiredAdded": "Caractéristiques exigées ajoutées · {values}",
-        "requiredRemoved": "Caractéristiques exigées retirées · {values}",
-        "conditionsRemoved": "États retirés · {values}",
-        "typeLabel": "Type"
-      },
       "preview": {
         "titleBlocked": "À corriger avant de publier",
         "titleReady": "Publier la version {number}",
@@ -734,6 +718,9 @@
         "line": "{title} · {kind}",
         "duplicatesTitle": "Doublons à examiner",
         "passedTitle": "Contrôles validés",
+        "uncomparedTitle": "Ses prix ne seront pas comparés",
+        "uncompared": "Sans référence, poids ni volume, il n’entre pas dans Le Prix du Jour, et cela ne change plus une fois publié. S’il a une référence, un poids ou un volume, ajoutez-le d’abord.",
+        "uncomparedGeneric": "Sans poids ni volume, il n’entre pas dans Le Prix du Jour, et cela ne change plus une fois publié. S’il en a un, ajoutez-le d’abord.",
         "publication": "Publication",
         "first": "Première publication : les boutiques et les acheteurs verront cette fiche.",
         "allPhotos": "Sur la page du produit, toutes ses photos :"
@@ -782,6 +769,7 @@
       "edit": {
         "nameHelp": "Le nom du produit général, sans marque : « Smart TV 43 pouces », « Riz brisé ».",
         "titleHelp": "Le nom que lisent les boutiques et les acheteurs.",
+        "modelHelp": "Facultative. Un téléviseur en a une, un savon non.",
         "gradeHelp": "Facultative : la gamme ou la qualité, quand elle distingue le produit.",
         "gtinHelp": "Facultatif : 8 à 14 chiffres, une fois vérifié sur l’emballage.",
         "numberIn": "Un nombre, en {unit}.",
@@ -792,8 +780,10 @@
         "packCount": "Nombre d’unités",
         "packContainer": "Contenant",
         "packContainerHelp": "Facultatif : « sac », « carton », « bidon ».",
-        "packSize": "Contenance",
-        "packSizeHelp": "Facultative, avec son unité : 25 kg, 1,5 L.",
+        "packSize": "Poids ou volume",
+        "packSizeEach": "Poids ou volume de chaque unité",
+        "packSizeHelp": "Facultatif, avec son unité : 25 kg, 1,5 L.",
+        "packSizeCompares": "Par exemple 200 g ou 1 L : c’est ce qui permet de comparer ses prix dans Le Prix du Jour.",
         "packUnit": "Unité",
         "unitNone": "Aucune",
         "familyValuesHelp": "Les valeurs que chacun de ses produits exacts indique.",
@@ -801,7 +791,7 @@
         "noSchema": "Cette catégorie n’a pas encore de caractéristiques publiées.",
         "aliasesHelp": "Les autres façons de le nommer, séparées par « · » ou une virgule.",
         "fixedHelp": "Fixé par la version publiée",
-        "fixedNote": "Pour un autre modèle, un autre conditionnement ou une autre caractéristique, créez un autre produit.",
+        "fixedNote": "Pour une autre référence, un autre conditionnement ou une autre caractéristique, créez un autre produit.",
         "fixedNoteFamily": "Pour une autre catégorie ou d’autres caractéristiques exigées, créez un autre produit général.",
         "another": "Créer un autre produit",
         "save": "Enregistrer le brouillon",
@@ -826,8 +816,11 @@
         "invalid": {
           "missing": "À renseigner.",
           "missingConditions": "Cochez au moins un état.",
-          "missingPackSize": "Indiquez la contenance et son unité, ou ni l’une ni l’autre.",
-          "missingPack": "Indiquez le contenant, la contenance ou le nombre d’unités.",
+          "missingPackSize": "Indiquez la quantité avec son unité, par exemple 200 g.",
+          "missingPack": "Indiquez le contenant ou le nombre d’unités.",
+          "unsized": "Sans référence, indiquez son poids ou son volume, ou cochez « Ni poids ni volume ».",
+          "formatName": "Écrivez au moins une lettre ou un chiffre.",
+          "keptModel": "Un brouillon garde sa référence. Pour l’enlever, abandonnez ce brouillon et ajoutez le produit à nouveau.",
           "format": "Valeur non valide.",
           "formatCount": "Un nombre entier, à partir de 1.",
           "formatGtin": "8 à 14 chiffres, sans espace.",
@@ -922,8 +915,8 @@
         "stop": "Arrêter le suivi du Prix du Jour",
         "gap": {
           "attribute": "{label}",
-          "model_or_size": "La référence fabricant, ou la contenance (poids ou volume)",
-          "size": "La marque et la référence fabricant, ou la contenance (poids ou volume)",
+          "model_or_size": "La référence fabricant, ou le poids ou le volume",
+          "size": "Son poids ou son volume",
           "new_condition": "L’état neuf, parmi les états autorisés",
           "unpublished": "Une version publiée"
         },
@@ -975,7 +968,9 @@
         "familyStates": "Tous ses produits : {values}.",
         "differs": "La proposition indique {values}.",
         "product": "Le produit",
-        "generic": "Sans marque ni référence",
+        "generic": "Sans marque",
+        "unsized": "Ni poids ni volume",
+        "unsizedHelp": "Ses prix ne seront pas comparés dans Le Prix du Jour.",
         "name": "Nom affiché",
         "nameHelp": "Écrit d’après ce qui précède. Vous pouvez le changer.",
         "sold": "Vendu",
@@ -1229,7 +1224,7 @@
         "resolve": "Confirmer et indiquer ce produit",
         "reject": "Confirmer et refuser"
       },
-      "search": "Nom, marque, modèle ou code-barres",
+      "search": "Nom, marque, référence ou code-barres",
       "searchButton": "Chercher",
       "searchFailed": "La recherche ne répond pas pour le moment. Réessayez.",
       "none": "Aucun produit publié ne correspond à « {q} ».",
@@ -1795,7 +1790,6 @@
       "goneTitle": "Photo introuvable",
       "others": "Elle disparaîtra de ces autres produits :",
       "gone": "Cette photo n’existe pas ou n’est plus accessible.",
-      "unreadTitle": "Photo impossible à lire",
       "failedTitle": "Retrait non enregistré",
       "maybeYours": "Votre envoi resté sans réponse l’a peut-être retirée.",
       "decidedRevokedTitle": "Photo déjà retirée",
@@ -2548,22 +2542,7 @@
     "freesTitle": "Une fois la correction approuvée",
     "propose": "Proposer la correction",
     "effect": {
-      "title": "Ce qui change",
-      "keep_ours": "Nos comptes ne changent pas. Si le partenaire s’est trompé, c’est à lui de corriger son côté.",
-      "confirms": "{amount} comptent comme envoyés.",
-      "partner_fee": "Mon Bro paie {amount} de frais.",
-      "own_money": "La preuve montre que ces {amount} viennent du compte de Mon Bro, pas d’un acheteur ni d’une boutique. Ils remplacent l’argent de ses pertes et de ses frais, en commençant par les plus anciens.",
-      "match_payment": "Ce paiement de {amount} compte pour l’achat {order}.",
-      "matchNoOrder": "Ce paiement de {amount} compte pour son achat.",
-      "refund": "{amount} de trop sont à rendre à l’acheteur.",
-      "shopLoses": "{amount} en moins sur l’argent à verser à la boutique.",
-      "shopOwes": "La boutique a déjà été payée : elle devra rendre {amount}.",
-      "lost": "Mon Bro perd {amount}. Ni l’acheteur ni la boutique ne les paient.",
-      "left": "{amount} resteront à régler par une autre correction.",
-      "frees": "Achat {order} : {amount} pour {shop} ne seront plus bloqués.",
-      "stillHeld": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison.",
-      "stillHeldByLoss": "Achat {order} : {amount} pour {shop} resteront bloqués jusqu’à ce que Mon Bro remette l’argent perdu chez le partenaire.",
-      "stillHeldByLossToo": "Achat {order} : {amount} pour {shop} resteront bloqués pour une autre raison. Mon Bro doit aussi remettre l’argent perdu chez le partenaire."
+      "title": "Ce qui change"
     },
     "decide": {
       "what": "Correction",

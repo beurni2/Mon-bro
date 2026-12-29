@@ -6,13 +6,15 @@ import { describe, expect, it } from "vitest";
 import { displayOf, EMPTY, type FormValues, type SchemaAttribute } from "./entry-form.ts";
 import {
   askedOf,
+  asPiece,
   byPiece,
   commonOf,
   generalOf,
+  inPack,
   lacking,
   nameOf,
   newProductOf,
-  PIECE,
+  sizeAsked,
   statedLine,
   type FamilyAsked,
   type OfferedFamily,
@@ -159,6 +161,12 @@ describe("the name made from what's typed", () => {
     );
     expect(nameOf(typed({ brand: "", model: "", attributes: { ecran_pouces: "43" } }), SCHEMA, NOTHING)).toBe("");
   });
+
+  it("says a brand without a reference, and what one weighs or holds (FQ158)", () => {
+    const soap = typed({ brand: "Savonor", model: "", packSize: "200", packUnit: "g" });
+    expect(nameOf(soap, [], { title: "savon", stated: {} })).toBe(`Savon · Savonor · 200${NBSP}g`);
+    expect(nameOf({ ...soap, packSize: "", packUnit: "" }, [], { title: "savon", stated: {} })).toBe("Savon · Savonor");
+  });
 });
 
 describe("what the form lacks before anything is sent", () => {
@@ -168,9 +176,10 @@ describe("what the form lacks before anything is sent", () => {
     {
       family = { title: "Smart TV 32 pouces", attributes: {} },
       packed = false,
+      unsized = false,
       written = false,
       publish = true,
-    }: { family?: FamilyAsked; packed?: boolean; written?: boolean; publish?: boolean } = {},
+    }: { family?: FamilyAsked; packed?: boolean; unsized?: boolean; written?: boolean; publish?: boolean } = {},
   ) =>
     lacking({
       category: "cat_televiseurs",
@@ -180,6 +189,7 @@ describe("what the form lacks before anything is sent", () => {
       general: "id" in family ? generalOf(TV) : { title: family.title, stated: {}, required: [] },
       values,
       packed,
+      unsized,
       written,
       publish,
     });
@@ -203,6 +213,8 @@ describe("what the form lacks before anything is sent", () => {
     const generic = typed({ generic: true, brand: "", model: "", title: "Téléviseur" });
     expect(lacks(generic, { publish: false })).toEqual({ attribute_ecran_pouces: "missing" });
     expect(lacks(generic, { publish: false, family: { id: TV.id } })).toEqual({});
+    // Nor without a reference (FQ158).
+    expect(lacks(typed({ model: " " }), { publish: false })).toEqual({ attribute_ecran_pouces: "missing" });
     // What its general product requires too, and nothing it already says.
     expect(lacks(typed(), { family: { id: TV.id } })).toEqual({ attribute_resolution: "missing" });
   });
@@ -214,12 +226,43 @@ describe("what the form lacks before anything is sent", () => {
     expect(lacks({ ...complete, packSize: "25", packUnit: "kg" }, { packed: true })).toEqual({});
     // One the form refuses says so alone.
     expect(lacks({ ...complete, packCount: "0" }, { packed: true })).toEqual({ pack_count: "format" });
-    const bag = { ...complete, packContainer: "sac", packSize: "25", packUnit: "kg" };
-    expect(byPiece(bag)).toBe(false);
-    expect(byPiece({ ...bag, ...PIECE })).toBe(true);
+    expect(byPiece({ ...complete, packContainer: "sac", packSize: "25", packUnit: "kg" })).toBe(false);
+    expect(byPiece(complete)).toBe(true);
   });
 
-  it("asks a brand and a reference unless it has none, and a name", () => {
+  it("asks to publish what one weighs or holds without a reference, unless it's said to have neither (FQ158, T64)", () => {
+    const soap = typed({ brand: "Savonor", model: "", attributes: { ecran_pouces: "43" } });
+    expect(sizeAsked(soap)).toBe(true);
+    expect(lacks(soap)).toEqual({ pack_size: "unsized" });
+    expect(lacks(soap, { unsized: true })).toEqual({});
+    expect(lacks({ ...soap, packSize: "200", packUnit: "g" })).toEqual({});
+    // Half said, that's what is refused.
+    expect(lacks({ ...soap, packSize: "200" })).toEqual({ pack_size: "missing" });
+    // Kept for later, it can wait.
+    expect(lacks(soap, { publish: false })).toEqual({});
+    // Sold in a pack too, and without a brand.
+    expect(lacks({ ...soap, packCount: "12", packContainer: "carton" }, { packed: true })).toEqual({
+      pack_size: "unsized",
+    });
+    expect(lacks({ ...soap, brand: "", generic: true })).toEqual({ pack_size: "unsized" });
+    // With a reference, or before it's known who makes it, it isn't asked.
+    expect(sizeAsked({ ...soap, model: "C200" })).toBe(false);
+    expect(lacks({ ...soap, model: "C200" })).toEqual({});
+    expect(sizeAsked({ ...soap, brand: " " })).toBe(false);
+    expect(lacks({ ...soap, brand: " " })).toEqual({ brand: "missing" });
+  });
+
+  it("takes the pack back from one sold by the piece, and what one weighs only where nothing asks it (FQ158)", () => {
+    const carton = { ...complete, packCount: "12", packContainer: "carton", packSize: "200", packUnit: "g" };
+    expect(inPack(carton)).toBe(true);
+    // A shop's proposal that says what one weighs, and no pack, is sold by the piece.
+    expect(inPack({ ...carton, packCount: "1", packContainer: " " })).toBe(false);
+    // With a reference, one piece says nothing more; without, what one weighs stays.
+    expect(asPiece(carton)).toEqual(complete);
+    expect(asPiece({ ...carton, model: "" })).toEqual({ ...complete, model: "", packSize: "200", packUnit: "g" });
+  });
+
+  it("asks a brand unless it has none, and a name", () => {
     const nameless = lacks(typed({ brand: "", model: "", title: "", attributes: { ecran_pouces: "43" } }));
     expect(Object.keys(nameless)).toEqual(expect.arrayContaining(["title", "brand"]));
     // A name written from the brand isn't asked: its brand is.
@@ -230,7 +273,7 @@ describe("what the form lacks before anything is sent", () => {
     expect(unwritten).not.toHaveProperty("title");
     expect(lacks({ ...complete, title: "a".repeat(200) }, { written: true })).toHaveProperty("title", "tooLong");
     expect(lacks({ ...complete, brand: "" })).not.toEqual({});
-    expect(lacks({ ...complete, brand: "", model: "", generic: true })).toEqual({});
+    expect(lacks({ ...complete, brand: "", model: "", generic: true }, { unsized: true })).toEqual({});
   });
 });
 
