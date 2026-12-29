@@ -252,6 +252,20 @@ function Terms({ plan, when }: PartProps) {
             value: when(closesAt),
           },
           { label: t("plans.page.minimum"), value: buyersWords(plan.minimum), figure: true },
+          plan.startingXof === null
+            ? null
+            : {
+                label: t("plans.page.starting"),
+                value: (
+                  <Lines
+                    lines={[
+                      t("plans.page.startingShown", { amount: formatAmount(plan.startingXof) }),
+                      t("plans.page.startingWhat"),
+                    ]}
+                  />
+                ),
+                figure: true,
+              },
           {
             label: t("plans.page.payment"),
             value: (

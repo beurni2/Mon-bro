@@ -237,8 +237,8 @@
         "bodyFees": "Tu ne paieras jamais plus de {amount} pour ce produit, frais à part."
       },
       "starting": {
-        "title": "Prix de départ",
-        "body": "C’est le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
+        "title": "Le prix de départ",
+        "body": "{amount} : le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
       },
       "price": {
         "title": "Le prix",

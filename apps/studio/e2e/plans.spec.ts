@@ -231,6 +231,15 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
   await accessible(page);
   await shoot(page, "S06-edition");
 
+  // The shop's price without the plan, where a false one is noticed.
+  await mock(context, { getStudioCampaign: "example=web-plan-starting" });
+  await page.goto(PLAN);
+  expect(await facts(page, "Conditions du plan")).toContain(
+    `Prix de départ: ${figures(2 * example("running").maximum_xof)} F CFA, barré pour les acheteurs C’est le prix de la boutique sans le plan : personne ne le paie.`,
+  );
+  await accessible(page);
+  await shoot(page, "S06-prix-de-depart");
+
   await mock(context, { getStudioCampaign: "example=web-plan-full" });
   await page.goto(PLAN);
   await expect(badge(page)).toHaveText("Complet pour le moment");

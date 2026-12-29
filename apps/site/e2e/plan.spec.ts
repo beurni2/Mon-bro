@@ -259,7 +259,7 @@ test("W01 / Prix de départ: first, its amount struck out, said in words, explai
   await shoot(page, "W01-prix-de-depart");
 
   expect(await whole(page, "starting_reached")).toMatch(
-    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Prix de départ C’est le prix de la boutique pour un article seul, sans le plan\. Dans ce plan, personne ne le paie\./u,
+    / Prix de départ : 15 000 F 13 500 F prix provisoire Tu ne paieras jamais plus cher\. .*Le prix de départ 15 000 F CFA : le prix de la boutique pour un article seul, sans le plan\. Dans ce plan, personne ne le paie\./u,
   );
   // It stays on a plan that takes nobody new: its price can still move.
   await open(page, "starting_stopped");

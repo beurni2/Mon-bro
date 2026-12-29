@@ -134,6 +134,8 @@ export interface Plan extends PlanLine {
   readonly resultExpectedAt: string;
   /** From the highest price to the lowest. */
   readonly prices: readonly PlanPrice[];
+  /** The shop's price without the plan, which buyers see struck out and nobody pays (ADR-087); null for none. */
+  readonly startingXof: number | null;
   readonly stock: {
     readonly kept: number;
     readonly sold: number;
@@ -362,6 +364,9 @@ export const pickPlan = (value: unknown): Plan | null =>
     agree((cancelled !== null) === (state === "cancelled"));
     // May be more than its places: a payment without an answer gave its seat to another.
     agree((unsettled === null) === isRunning(state));
+    const prices = pickPrices(plan["tiers"], line);
+    const startingXof = may(plan["starting_xof"], price);
+    agree(startingXof === null || prices.every(({ priceXof }) => priceXof < startingXof));
     return {
       ...line,
       merchantId: must(record(plan["branch"])["merchant_id"], idOf),
@@ -376,7 +381,8 @@ export const pickPlan = (value: unknown): Plan | null =>
       },
       pickup: { from: must(pickup["from"], instant), until: must(pickup["until"], instant) },
       resultExpectedAt: must(plan["result_expected_at"], instant),
-      prices: pickPrices(plan["tiers"], line),
+      prices,
+      startingXof,
       stock: pickStock(plan["stock"], line.places),
       close,
       pickups,

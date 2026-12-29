@@ -312,7 +312,9 @@ export function Terms({ plan }: { readonly plan: Plan }) {
         </Term>
         {plan.startingXof === null ? null : (
           <Term title={t("plan.terms.starting.title")}>
-            <p>{t("plan.terms.starting.body")}</p>
+            <p>
+              <Amount words={(amount) => t("plan.terms.starting.body", { amount })} xof={plan.startingXof} />
+            </p>
           </Term>
         )}
         {price === null || !(falls || rises || from !== null) ? null : (
