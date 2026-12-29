@@ -579,6 +579,29 @@ test("a category or a general product the address names is chosen already, one S
   await expect(select(page, "Produit général")).toHaveCount(0);
 });
 
+test("a category chosen while another is on its way is a step of its own: Back finds the first", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, PAGE);
+  // Beside this form Studio is reached before a list is asked for: the second choice waits there as the first one shows.
+  let reach: () => void = () => undefined;
+  const reached = new Promise<void>((resolve) => (reach = resolve));
+  await mock(context, { ...LISTED, listStudioCatalog: "wait=2" });
+  await select(page, "Catégorie").selectOption("cat_televiseurs");
+  await expect.poll(async () => (await sent("/v1/studio/catalog-entries", "GET")).length).toBeGreaterThan(0);
+  await page.route("**/icon.svg", async (route) => {
+    await reached;
+    await route.continue();
+  });
+  await select(page, "Catégorie").selectOption("cat_electronique");
+  await expect(page).toHaveURL(`${BASE}${PAGE}?categorie=cat_televiseurs`);
+  reach();
+  await expect(page).toHaveURL(`${BASE}${PAGE}?categorie=cat_electronique`);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE}${PAGE}?categorie=cat_televiseurs`);
+});
+
 test("a general product still in draft is published with its first product, and says so before the press", async ({
   page,
   context,
