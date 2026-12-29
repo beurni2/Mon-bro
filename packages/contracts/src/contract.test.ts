@@ -706,7 +706,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       of(schema, ["type", "key", "label", "display", "on_card", "value"]),
     );
     const image = [
-      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImage", ["id", "kind", "alt_text", "width", "height", "sizes"]),
       ...of("CatalogImageSize", ["width", "url"]),
     ];
     const pack = [...of("Pack", ["count", "container", "size"]), ...of("PackSize", ["value", "unit"])];
@@ -1457,7 +1457,7 @@ describe("the projection rules (T9, T13, T14)", () => {
     const of = (schema: string, fields: string[]) => fields.map((field) => `${schema}.${field}`);
     const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...of("ZoneRef", ["id", "name"])];
     const image = [
-      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImage", ["id", "kind", "alt_text", "width", "height", "sizes"]),
       ...of("CatalogImageSize", ["width", "url"]),
     ];
     const pack = [...of("Pack", ["count", "container", "size"]), ...of("PackSize", ["value", "unit"])];
@@ -1660,7 +1660,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...["ChoiceValue", "NumberValue", "BooleanValue"].flatMap((schema) =>
         of(schema, ["type", "key", "label", "display", "on_card", "value"]),
       ),
-      ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+      ...of("CatalogImage", ["id", "kind", "alt_text", "width", "height", "sizes"]),
       ...of("CatalogImageSize", ["width", "url"]),
       ...of("Pack", ["count", "container", "size"]),
       ...of("PackSize", ["value", "unit"]),
@@ -2291,7 +2291,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         ]),
         ...of("Pack", ["count", "container", "size"]),
         ...of("PackSize", ["value", "unit"]),
-        ...of("CatalogImage", ["id", "kind", "alt_text", "sizes"]),
+        ...of("CatalogImage", ["id", "kind", "alt_text", "width", "height", "sizes"]),
         ...of("CatalogImageSize", ["width", "url"]),
         ...of("ChoiceRequirement", ["type", "key", "label", "display", "importance", "source", "value"]),
         ...of("NumberRequirement", ["type", "key", "label", "display", "importance", "source", "value", "comparison"]),

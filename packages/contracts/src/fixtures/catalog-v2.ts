@@ -88,23 +88,31 @@ const fullHd = {
   on_card: false,
 };
 
+/** A photograph's own pixels, before its squares: taken square, wide or tall. */
+const SQUARE = { width: 1600, height: 1600 };
+const WIDE = { width: 1600, height: 1000 };
+const TALL = { width: 1200, height: 1600 };
+
 /** An exact photograph, its four squares made. */
 export const exactImage = (id: string, altText: string) => ({
   id,
   kind: "exact",
   alt_text: altText,
+  ...TALL,
   sizes: sizes(id, 1),
 });
 const imageEcranor = {
   id: "img_ecranor_43ex1",
   kind: "exact",
   alt_text: "Téléviseur Écranor 43EX1, vu de face",
+  ...SQUARE,
   sizes: sizes("img_ecranor_43ex1", 1),
 };
 const imageTv43 = {
   id: "img_tv_43_representative",
   kind: "representative",
   alt_text: "Téléviseur de 43 pouces, vu de face",
+  ...WIDE,
   sizes: sizes("img_tv_43_representative", 1),
 };
 
@@ -393,8 +401,7 @@ const libraryImage = <T extends object>(fields: T) => ({
 });
 const ecranorImageRecord = {
   id: imageEcranor.id,
-  width: 1600,
-  height: 1600,
+  ...SQUARE,
   checksum: "3f0a9c1e5b7d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a",
   kind: "exact",
   exact_for: ref(studioEcranor, ecranorCard.title),

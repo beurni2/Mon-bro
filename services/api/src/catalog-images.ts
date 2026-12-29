@@ -204,6 +204,9 @@ export interface ShownImage {
   readonly id: string;
   readonly kind: ImageKind;
   readonly alt_text: string;
+  /** Its checked original's own pixels, upright (./media/check.ts). */
+  readonly width: number | null;
+  readonly height: number | null;
   readonly derivatives: number;
   readonly sides: number[];
 }
@@ -216,10 +219,12 @@ export interface ShownImage {
  */
 export const shownImagesSql = (sql: Sql) => sql`
   (SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', t.id, 'kind', t.kind, 'alt_text', t.alt_text,
+                                                                      'width', u.width, 'height', u.height,
                                                                       'derivatives', t.derivatives, 'sides', t.sides)
                                         ORDER BY shown.place), '[]'::jsonb)
    FROM pg_catalog.unnest(app.images_shown(v.image_id, v.more_image_ids, v.entry_id)) WITH ORDINALITY AS shown (id, place)
-   JOIN app.catalog_image t ON t.id = shown.id)`;
+   JOIN app.catalog_image t ON t.id = shown.id
+   JOIN app.upload u ON u.id = t.upload_id)`;
 
 /** What `shownImagesSql` answered for a version. */
 interface Showing {
@@ -233,9 +238,18 @@ export const readyImages = (version: Showing): ShownImage[] =>
 /** The one image a card, a list or a plan shows of a version: the first a buyer sees, or null for the placeholder. */
 export const mainImage = (version: Showing): ShownImage | null => readyImages(version)[0] ?? null;
 
-/** The contract's CatalogImage for a public card, from the image a version shows. */
+/**
+ * The contract's CatalogImage for a public card, from the image a version shows: with the photograph's own shape, so a
+ * card can draw the picture without the white its squares have around it (./media/squares.ts).
+ */
 export function catalogImageOf(storage: Pick<StorageAdapter, "publicUrl">, shown: ShownImage): Record<string, unknown> {
-  return { id: shown.id, kind: shown.kind, alt_text: shown.alt_text, sizes: sizesOf(storage, shown) };
+  return {
+    id: shown.id,
+    kind: shown.kind,
+    alt_text: shown.alt_text,
+    ...(shown.width === null || shown.height === null ? {} : { width: shown.width, height: shown.height }),
+    sizes: sizesOf(storage, shown),
+  };
 }
 
 const instant = (us: string | null): string => contractInstant(fromMicros(us) ?? 0n);

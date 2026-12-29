@@ -102,7 +102,7 @@ const SCANNED_VALUES = { ...SCANNED_STATED, CatalogFamilyRef: ["id", "title"] } 
  */
 const SCANNED_VARIANT_CARD = {
   CatalogVariantSummary: ["id", "title", "attributes", "image", "brand", "model", "grade", "generic", "pack"],
-  CatalogImage: ["id", "kind", "alt_text", "sizes"],
+  CatalogImage: ["id", "kind", "alt_text", "width", "height", "sizes"],
   CatalogImageSize: ["width", "url"],
 } as const;
 
@@ -2709,7 +2709,7 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     IntentProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image", "archived"],
-    CatalogImage: ["id", "kind", "alt_text", "sizes"],
+    CatalogImage: ["id", "kind", "alt_text", "width", "height", "sizes"],
     CatalogImageSize: ["width", "url"],
     ChoiceRequirement: ["type", "key", "label", "display", "importance", "source", "value"],
     NumberRequirement: ["type", "key", "label", "display", "importance", "source", "value", "comparison"],
