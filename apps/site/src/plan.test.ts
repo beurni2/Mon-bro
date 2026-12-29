@@ -369,7 +369,7 @@ describe("priceSaid", () => {
     expect(priceSaid({ ...before, successXof: 10_000 }).lowestXof).toBeNull();
   });
 
-  it("knows when fees are paid beside the price: « jamais plus cher » would be false", () => {
+  it("knows when fees are paid beside the price: « Maximum » alone would be false", () => {
     expect(priceSaid({ ...FAN_NOW, feesXof: 150 }).fees).toBe(true);
     expect(planPrice(plan("deposit"))?.fees).toBe(false);
   });

@@ -229,7 +229,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     reviews: TWO_OF_24,
   },
   // W03's plans: one open with a deposit, one that opens later, one without a free place and paid in full, and
-  // a fourth behind « Voir tous les plans ».
+  // two more behind « Voir tous les plans ».
   sf_plans: {
     storefront: storefront("sf_plans", {}, allOf([]), [
       plan("pl_ventilateur", "Ventilateur sur pied 16 pouces", { starting_xof: 15_000 }),
@@ -256,6 +256,13 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
         upfront: { kind: "full", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 },
         suspended: true,
         closes_at: "2026-12-07T18:00:00Z",
+      }),
+      plan("pl_bouilloire", "Bouilloire électrique 1,7 L", {
+        provisional_xof: 6_000,
+        maximum_xof: 7_000,
+        lowest_xof: 5_000,
+        upfront: { kind: "deposit", amount_xof: 1_000, fees_xof: 100, total_xof: 1_100 },
+        closes_at: "2026-12-08T18:00:00Z",
       }),
     ]),
     reviews: NO_REVIEWS,

@@ -605,6 +605,10 @@ a {
   gap: 0 var(--mon_bro-space-3);
 }
 
+.lower {
+  color: var(--mon_bro-forest);
+}
+
 .starting s {
   white-space: nowrap;
 }
