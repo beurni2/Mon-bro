@@ -1198,6 +1198,51 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "registered_at",
       "updated_at",
     ],
+    // With its price, for whoever may give one, and its count, for the branch's staff (ADR-090): the shop's own
+    // page of a product, the list of them, and what a save answers.
+    BranchListedProductPage: ["items:BranchListedProduct[]", "prices_hidden_reason", "next_cursor", "server_time"],
+    BranchListedProduct: [
+      "id",
+      "branch:BranchRef",
+      "variant:CatalogVariantSummary",
+      "variant_status",
+      "condition",
+      "state",
+      "availability",
+      "confirmed_at",
+      "version",
+      "registered_at",
+      "updated_at",
+      "price:BranchProductPrice",
+      "stock:BranchProductStock",
+    ],
+    BranchProductPrice: [
+      "version",
+      "availability",
+      "amount_xof",
+      "confirmed_at",
+      "expires_at",
+      "current",
+      "not_current_reason",
+      "withdrawal:PriceWithdrawal",
+    ],
+    BranchProductStock: ["counts:StockCounts", "version"],
+    BranchProductSheet: [
+      "branch:BranchRef",
+      "variant:CatalogVariantEntry",
+      "lines:BranchProductLine[]",
+      "prices_hidden_reason",
+      "server_time",
+    ],
+    BranchProductLine: [
+      "condition",
+      "registration:BranchProductStanding",
+      "price:BranchProductPrice",
+      "stock:BranchProductStock",
+      "no_price_reason",
+    ],
+    BranchProductStanding: ["id", "version", "state", "availability"],
+    BranchProductSaved: ["product:BranchListedProduct", "prices_hidden_reason", "server_time"],
     BranchProductBatch: ["id", "branch:BranchRef", "results:BranchProductResult[]", "server_time"],
     // The branch's own price list in Le Prix du Jour (M08; ADR-045), for its staff holding `confirm_prices`:
     // an amount that no longer counts is read here alone (T2), and who confirmed it nowhere.
@@ -2350,7 +2395,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     // Le Prix du Jour's packs (S02; cat §9.3): whether a variant is followed, what it lacks to be, by its
     // category's own attribute; what rests on one, in counts only, never a shop, a buyer or a target (T8).
-    StudioDailyPack: ["followed", "followed_since", "gaps:DailyPackGap[]"],
+    StudioDailyPack: ["followed", "followed_since", "followed_by", "stopped_at", "gaps:DailyPackGap[]"],
     DailyPackGap: ["kind", "attribute_key"],
     DailyPackUse: ["registrations", "prices", "price_inquiries", "price_alerts"],
     DailyPackStopPreview: [

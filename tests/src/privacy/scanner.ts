@@ -1195,7 +1195,21 @@ const AUDIENCES: Readonly<
     // Mes produits (M07): the branch's registrations, each with its variant's card, condition, state
     // and availability; never who registered or changed one. A batch's rows as sent, each with its
     // registration or its reason.
-    BranchProductPage: ["items", "next_cursor"],
+    BranchListedProductPage: ["items", "next_cursor", "server_time"],
+    // Its price and its count (ADR-090) aren't here before the server sends either: found, they're a leak.
+    BranchListedProduct: [
+      "id",
+      "branch",
+      "variant",
+      "variant_status",
+      "condition",
+      "state",
+      "availability",
+      "confirmed_at",
+      "version",
+      "registered_at",
+      "updated_at",
+    ],
     BranchProduct: [
       "id",
       "branch",

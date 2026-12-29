@@ -126,7 +126,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(320);
+    expect(OPERATIONS.length).toBe(322);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -768,6 +768,49 @@ describe("the projection rules (T9, T13, T14)", () => {
       ...branchProduct,
     ];
     pinned.BranchProductPage = [...of("BranchProductPage", ["items", "next_cursor"]), ...branchProduct];
+    // Mes produits with prices and counts (ADR-090): the same registration, and the shop's own price and count.
+    const priceAndStock = [
+      ...of("BranchProductPrice", [
+        "version",
+        "availability",
+        "amount_xof",
+        "confirmed_at",
+        "expires_at",
+        "current",
+        "not_current_reason",
+        "withdrawal",
+      ]),
+      ...of("PriceWithdrawal", ["reason", "withdrawn_at"]),
+      ...of("BranchProductStock", ["counts", "version"]),
+      ...of("StockCounts", ["on_hand", "free", "reserved", "pooled", "uncovered"]),
+    ];
+    const listedProduct = [
+      ...branchProduct.map((field) => field.replace(/^BranchProduct\./u, "BranchListedProduct.")),
+      ...of("BranchListedProduct", ["price", "stock"]),
+      ...priceAndStock,
+    ];
+    pinned.BranchListedProductPage = [
+      ...of("BranchListedProductPage", ["items", "prices_hidden_reason", "next_cursor", "server_time"]),
+      ...listedProduct,
+    ];
+    pinned.BranchProductSaved = [
+      ...of("BranchProductSaved", ["product", "prices_hidden_reason", "server_time"]),
+      ...listedProduct,
+    ];
+    pinned.BranchProductSheet = [
+      ...of("BranchProductSheet", ["branch", "variant", "lines", "prices_hidden_reason", "server_time"]),
+      ...of("BranchProductLine", ["condition", "registration", "price", "stock", "no_price_reason"]),
+      ...of("BranchProductStanding", ["id", "version", "state", "availability"]),
+      ...of("BranchRef", ["id", "merchant_id", "name", "zone"]),
+      ...of("ZoneRef", ["id", "name"]),
+      ...priceAndStock,
+      ...of("CatalogVariantEntry", ["kind", ...variantCard, "images", ...entry, "family", "conditions", "merged_into"]),
+      ...of("CatalogFamilyRef", ["id", "title"]),
+      ...of("CatalogVariantRef", ["id", "title"]),
+      ...values,
+      ...image,
+      ...pack,
+    ];
     for (const [schema, fields] of Object.entries(pinned)) {
       expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
         [...new Set(fields)].sort(),
@@ -780,7 +823,9 @@ describe("the projection rules (T9, T13, T14)", () => {
       listCatalogBrands: "CatalogBrandPage",
       getCatalogEntry: "CatalogEntry",
       getCategorySchema: "CategorySchema",
-      listBranchProducts: "BranchProductPage",
+      listBranchProducts: "BranchListedProductPage",
+      getBranchProduct: "BranchProductSheet",
+      saveBranchProduct: "BranchProductSaved",
       registerBranchProducts: "BranchProductBatch",
       updateBranchProducts: "BranchProductBatch",
     };
@@ -876,7 +921,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...use,
       ],
       StudioDailyPack: [
-        ...of("StudioDailyPack", ["followed", "followed_since", "gaps"]),
+        ...of("StudioDailyPack", ["followed", "followed_since", "followed_by", "stopped_at", "gaps"]),
         ...of("DailyPackGap", ["kind", "attribute_key"]),
       ],
       DailyPackChange: [

@@ -14987,11 +14987,642 @@
         }
       }
     },
+    "/v1/branches/{branch_id}/product-saves": {
+      "post": {
+        "operationId": "saveBranchProduct",
+        "summary": "List a product, or change it, in one save",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; no published variant, NOT_FOUND naming `variant_id`.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BranchProductSave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "List a product, or change it, in one save",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchProductSaved"
+                },
+                "examples": {
+                  "listed": {
+                    "summary": "Écranor 43EX1 listed new at 125 000 F CFA, six in stock: buyers see it until tomorrow at 8:40",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "available",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 1,
+                        "registered_at": "2026-12-02T08:40:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 1,
+                          "availability": "in_stock",
+                          "amount_xof": 125000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": true
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 6,
+                            "free": 6,
+                            "reserved": 0,
+                            "pooled": 0
+                          },
+                          "version": 1
+                        }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "without_price": {
+                    "summary": "Listed with neither price nor count",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "unknown",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 1,
+                        "registered_at": "2026-12-02T08:40:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 0,
+                          "current": false,
+                          "not_current_reason": "never_priced"
+                        }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "price_again": {
+                    "summary": "The same price confirmed for 24 hours more, by a sales clerk",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "available",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 2,
+                        "registered_at": "2026-12-01T16:00:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 2,
+                          "availability": "in_stock",
+                          "amount_xof": 125000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": true
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 6,
+                            "free": 5,
+                            "reserved": 1,
+                            "pooled": 0
+                          },
+                          "version": 4
+                        }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "sold_out": {
+                    "summary": "Counted none left: unavailable, and its price leaves buyers' pages",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "unavailable",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 2,
+                        "registered_at": "2026-12-01T16:00:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 1,
+                          "availability": "in_stock",
+                          "amount_xof": 125000,
+                          "confirmed_at": "2026-12-02T08:05:00Z",
+                          "expires_at": "2026-12-03T08:05:00Z",
+                          "current": false,
+                          "not_current_reason": "product_unavailable"
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 0,
+                            "free": 0,
+                            "reserved": 0,
+                            "pooled": 0
+                          },
+                          "version": 5
+                        }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "used": {
+                    "summary": "A used one, its count alone",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "used",
+                        "state": "active",
+                        "availability": "available",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 2,
+                        "registered_at": "2026-12-01T16:00:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_telesahel_used",
+                        "variant": {
+                          "id": "var_telesahel_43ts",
+                          "title": "Télésahel 43TS · 43 pouces",
+                          "brand": "Télésahel",
+                          "model": "43TS",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            }
+                          ]
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 2,
+                            "free": 2,
+                            "reserved": 0,
+                            "pooled": 0
+                          },
+                          "version": 1
+                        }
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/branches/{branch_id}/products": {
       "get": {
         "operationId": "listBranchProducts",
         "summary": "Read a branch's products",
-        "description": "Mes produits (M07; cat §5.1): the branch's registrations, with each variant's approved image, condition, state and availability, for its staff. Another branch's answers NOT_FOUND (T7).",
+        "description": "Mes produits (M07; cat §5.1): the branch's registrations, with each variant's approved image, condition, state and availability, for its staff; how many it has, once counted; and its price, where the reader may give one (ADR-090). `prices_hidden_reason`, for those who hold `confirm_prices`, says why none of the branch's prices reaches buyers. Another shop's branch answers NOT_FOUND (T7).",
         "parameters": [
           {
             "name": "branch_id",
@@ -15053,7 +15684,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BranchProductPage"
+                  "$ref": "#/components/schemas/BranchListedProductPage"
                 },
                 "examples": {
                   "all": {
@@ -15186,6 +15817,363 @@
                     "summary": "Nothing registered yet",
                     "value": {
                       "items": []
+                    }
+                  },
+                  "prices_and_counts": {
+                    "summary": "With prices and counts: one buyers see, one sold out, one expired, and a used one",
+                    "value": {
+                      "items": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "new",
+                          "state": "active",
+                          "availability": "available",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_ecranor_new",
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "price": {
+                            "version": 1,
+                            "availability": "in_stock",
+                            "amount_xof": 125000,
+                            "confirmed_at": "2026-12-02T08:05:00Z",
+                            "expires_at": "2026-12-03T08:05:00Z",
+                            "current": true
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        },
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "new",
+                          "state": "active",
+                          "availability": "unavailable",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_telesahel_32_new",
+                          "variant": {
+                            "id": "var_telesahel_32ts",
+                            "title": "Télésahel 32TS · 32 pouces",
+                            "brand": "Télésahel",
+                            "model": "32TS",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 32,
+                                "display": "32 pouces",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "price": {
+                            "version": 3,
+                            "availability": "in_stock",
+                            "amount_xof": 89000,
+                            "confirmed_at": "2026-12-01T08:30:00Z",
+                            "expires_at": "2026-12-02T08:30:00Z",
+                            "current": false,
+                            "not_current_reason": "product_unavailable"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 0,
+                              "free": 0,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 7
+                          }
+                        },
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "new",
+                          "state": "active",
+                          "availability": "available",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_telesahel_new",
+                          "variant": {
+                            "id": "var_telesahel_43ts",
+                            "title": "Télésahel 43TS · 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "price": {
+                            "version": 3,
+                            "availability": "in_stock",
+                            "amount_xof": 89000,
+                            "confirmed_at": "2026-12-01T08:30:00Z",
+                            "expires_at": "2026-12-02T08:30:00Z",
+                            "current": false,
+                            "not_current_reason": "expired"
+                          }
+                        },
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "used",
+                          "state": "active",
+                          "availability": "unknown",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_telesahel_used",
+                          "variant": {
+                            "id": "var_telesahel_43ts",
+                            "title": "Télésahel 43TS · 43 pouces",
+                            "brand": "Télésahel",
+                            "model": "43TS",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              }
+                            ]
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 2,
+                              "free": 2,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 1
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "prices_hidden": {
+                    "summary": "Studio's approval of the shop doesn't cover daily prices: no price is read or asked for",
+                    "value": {
+                      "items": [
+                        {
+                          "branch": {
+                            "id": "br_boutique_a_gounghin",
+                            "merchant_id": "mer_boutique_a",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "variant_status": "published",
+                          "condition": "new",
+                          "state": "active",
+                          "availability": "available",
+                          "confirmed_at": "2026-12-01T16:00:00Z",
+                          "version": 1,
+                          "registered_at": "2026-12-01T16:00:00Z",
+                          "updated_at": "2026-12-01T16:00:00Z",
+                          "id": "bpr_boutique_a_ecranor_new",
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 6,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        }
+                      ],
+                      "prices_hidden_reason": "not_permitted",
+                      "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
                 }
@@ -15653,6 +16641,1963 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/products/{variant_id}": {
+      "get": {
+        "operationId": "getBranchProduct",
+        "summary": "Read one product for its page",
+        "description": "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for. A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "variant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read one product for its page",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchProductSheet"
+                },
+                "examples": {
+                  "not_listed": {
+                    "summary": "Écranor 43EX1, not listed there yet: a price can be given new, none used",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "price": {
+                            "version": 0,
+                            "current": false,
+                            "not_current_reason": "never_priced"
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "listed": {
+                    "summary": "Listed new, with a price buyers see now and six counted, one of them reserved",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "price": {
+                            "version": 1,
+                            "availability": "in_stock",
+                            "amount_xof": 125000,
+                            "confirmed_at": "2026-12-02T08:05:00Z",
+                            "expires_at": "2026-12-03T08:05:00Z",
+                            "current": true
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "expired": {
+                    "summary": "Its price expired ten minutes ago: the amount to confirm again",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "price": {
+                            "version": 3,
+                            "availability": "in_stock",
+                            "amount_xof": 89000,
+                            "confirmed_at": "2026-12-01T08:30:00Z",
+                            "expires_at": "2026-12-02T08:30:00Z",
+                            "current": false,
+                            "not_current_reason": "expired"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 6,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "used": {
+                    "summary": "Télésahel 43TS, listed used: no price can be given, two counted",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_telesahel_43ts",
+                        "title": "Télésahel 43TS · 43 pouces",
+                        "brand": "Télésahel",
+                        "model": "43TS",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          }
+                        ],
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "price": {
+                            "version": 0,
+                            "current": false,
+                            "not_current_reason": "never_priced"
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "unknown",
+                            "id": "bpr_boutique_a_telesahel_used"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 2,
+                              "free": 2,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 1
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "removed_before": {
+                    "summary": "Listed once, then removed: its price's and its count's versions are still there",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "price": {
+                            "version": 3,
+                            "availability": "in_stock",
+                            "amount_xof": 89000,
+                            "confirmed_at": "2026-12-01T08:30:00Z",
+                            "expires_at": "2026-12-02T08:30:00Z",
+                            "current": false
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 0,
+                              "free": 0,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 7
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "stopped": {
+                    "summary": "Studio stopped comparing it: no price is asked, and the page can say why",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 6,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          },
+                          "no_price_reason": "stopped"
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "not_exact": {
+                    "summary": "Its catalog record lacks something to compare it: no price until Studio completes it",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "no_price_reason": "not_exact"
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "cashier": {
+                    "summary": "Read by a cashier, who gives no price: neither a price nor a reason",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        },
+                        {
+                          "condition": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "paused": {
+                    "summary": "Paused: put it back on sale first, then its price",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 2,
+                            "state": "paused",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 6,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "prices_hidden": {
+                    "summary": "Le Prix du Jour is off there: no price reaches buyers",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new"
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ],
+                      "prices_hidden_reason": "prices_off"
+                    }
+                  },
+                  "archived": {
+                    "summary": "Archived since the branch listed it: it can only be removed",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "archived",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 6,
+                              "reserved": 0,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
                   }
                 }
               }
@@ -65982,6 +68927,180 @@
                       "daily_pack": {
                         "followed": true,
                         "followed_since": "2026-12-02T08:40:00Z",
+                        "followed_by": "studio",
+                        "gaps": []
+                      }
+                    }
+                  },
+                  "followed_by_a_shop": {
+                    "summary": "Écranor 43EX1, followed since a shop gave it its first price (ADR-090)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 4,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-01T10:10:00Z",
+                      "daily_pack": {
+                        "followed": true,
+                        "followed_since": "2026-12-02T08:40:00Z",
+                        "followed_by": "shop",
+                        "gaps": []
+                      }
+                    }
+                  },
+                  "stopped": {
+                    "summary": "Écranor 43EX1, stopped by Studio: no shop's price follows it again (ADR-090)",
+                    "value": {
+                      "id": "var_ecranor_43ex1",
+                      "kind": "variant",
+                      "state": "published",
+                      "category_id": "cat_televiseurs",
+                      "family": {
+                        "id": "prd_smart_tv_43",
+                        "title": "Smart TV 43 pouces"
+                      },
+                      "published": {
+                        "number": 1,
+                        "aliases": [
+                          "télé 43 écranor"
+                        ],
+                        "schema_version": 1,
+                        "ready_for_review": false,
+                        "saved_at": "2026-12-01T10:00:00Z",
+                        "saved_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "published_at": "2026-12-01T10:10:00Z",
+                        "published_by": {
+                          "user_id": "usr_founder"
+                        },
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "pack": {
+                          "count": 1
+                        },
+                        "generic": false,
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact"
+                        },
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact"
+                          }
+                        ]
+                      },
+                      "equivalence_key": "televiseurs|ecranor|43ex1|1",
+                      "registrations": 2,
+                      "version": 4,
+                      "created_at": "2026-12-01T10:00:00Z",
+                      "updated_at": "2026-12-01T10:10:00Z",
+                      "daily_pack": {
+                        "followed": false,
+                        "stopped_at": "2026-12-02T08:40:00Z",
                         "gaps": []
                       }
                     }
@@ -105018,6 +108137,107 @@
           "refund_open"
         ]
       },
+      "BranchListedProduct": {
+        "description": "A line of Mes produits: the registration, with its price and its count (M07; ADR-090). A removed one has neither.",
+        "type": "object",
+        "required": [
+          "id",
+          "branch",
+          "variant",
+          "variant_status",
+          "condition",
+          "state",
+          "availability",
+          "confirmed_at",
+          "version",
+          "registered_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The registration's id."
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "variant_status": {
+            "$ref": "#/components/schemas/CatalogEntryStatus"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RegistrationState"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the branch last confirmed it sells it."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The record's version: send it back in `If-Match` to change the record."
+          },
+          "registered_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it was registered."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When it last changed."
+          },
+          "price": {
+            "$ref": "#/components/schemas/BranchProductPrice"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/BranchProductStock"
+          }
+        }
+      },
+      "BranchListedProductPage": {
+        "description": "A page of Mes produits, by the variant's title, then condition, then id.",
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchListedProduct"
+            }
+          },
+          "prices_hidden_reason": {
+            "$ref": "#/components/schemas/PricesHiddenReason"
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "BranchOffer": {
         "description": "The branch's own offer, for its staff: never whether the buyer sees it, so an offer above the budget gets the same answer as any other (T8).",
         "type": "object",
@@ -106168,6 +109388,60 @@
         },
         "additionalProperties": false
       },
+      "BranchProductCountSave": {
+        "description": "How many the shop has, counted: the same inventory count as `recordStockMovement`'s.",
+        "type": "object",
+        "required": [
+          "counted_on_hand",
+          "expected_version"
+        ],
+        "properties": {
+          "counted_on_hand": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "`stock.version` as read: 0 when it was never counted."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchProductLine": {
+        "description": "The product in one condition, at this branch. Without `registration`, the branch doesn't sell it so. `no_price_reason` is for those who hold `confirm_prices`, never beside `price`; a paused or an archived product says so itself, and `prices_hidden_reason` speaks for the whole branch.",
+        "type": "object",
+        "required": [
+          "condition"
+        ],
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/BranchProductStanding"
+          },
+          "price": {
+            "$ref": "#/components/schemas/BranchProductPrice"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/BranchProductStock"
+          },
+          "no_price_reason": {
+            "$ref": "#/components/schemas/BranchProductNoPrice"
+          }
+        }
+      },
+      "BranchProductNoPrice": {
+        "description": "Why this product can't have a price here, whatever its registration says: used (only new goods are compared: FQ108); not_exact (its catalog record lacks something two shops' prices need to be for the same thing: Studio completes it); stopped (Studio stopped comparing it).",
+        "type": "string",
+        "enum": [
+          "used",
+          "not_exact",
+          "stopped"
+        ]
+      },
       "BranchProductPage": {
         "description": "A page of a branch's registrations, by the variant's title, then condition, then id.",
         "type": "object",
@@ -106211,6 +109485,74 @@
             "type": "integer",
             "minimum": 1,
             "description": "The registration's version, as read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchProductPrice": {
+        "description": "The shop's price for the product, as its line in the price list says it (`BranchPrice`). It's there exactly when the reader may give one here, so its presence alone opens the page's price: they hold `confirm_prices`, the branch's prices can reach buyers (no `prices_hidden_reason`), and the product can have one, being new, neither paused nor archived, and one Le Prix du Jour compares or will from its first price on. For a product the branch doesn't sell now, `current` is false without a reason; when `expires_at` is still ahead, listing it again shows this price again.",
+        "type": "object",
+        "required": [
+          "version",
+          "current"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The line's version, sent back to confirm it (`expected_version`): 0 until its first price, then as `DailyPrice.version`."
+          },
+          "availability": {
+            "$ref": "#/components/schemas/PriceAvailability"
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The last amount confirmed, kept once it no longer counts, to confirm again. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop last confirmed the price or said it was unavailable, kept once it expired, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the price counts now, for this line."
+          },
+          "not_current_reason": {
+            "$ref": "#/components/schemas/PriceNotCurrentReason"
+          },
+          "withdrawal": {
+            "$ref": "#/components/schemas/PriceWithdrawal"
+          }
+        }
+      },
+      "BranchProductPriceSave": {
+        "description": "The price a customer pays in the shop. While the product is in stock, buyers read it for 24 hours from the save, an unchanged amount too (T2).",
+        "type": "object",
+        "required": [
+          "amount_xof",
+          "expected_version"
+        ],
+        "properties": {
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary retail price for one. In whole F CFA."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "`price.version` as read: 0 until its first price."
           }
         },
         "additionalProperties": false
@@ -106387,6 +109729,67 @@
         },
         "additionalProperties": false
       },
+      "BranchProductSave": {
+        "description": "A product as the shop lists it or changes it, on one page: that it sells it in this condition and, when it says so, at what price and how many it has, or whether it has any. Left out, the price and the count stay as they are.",
+        "type": "object",
+        "required": [
+          "variant_id",
+          "condition",
+          "expected_version"
+        ],
+        "properties": {
+          "variant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A published variant."
+          },
+          "condition": {
+            "$ref": "#/components/schemas/ItemCondition"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "`registration.version` as read: 0 when the branch doesn't sell it so yet, or no longer does."
+          },
+          "price": {
+            "$ref": "#/components/schemas/BranchProductPriceSave"
+          },
+          "count": {
+            "$ref": "#/components/schemas/BranchProductCountSave"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "description": "Whether it's in stock, said without counting: for those who may not count (a sales clerk), and never together with `count`, which says it by itself."
+          }
+        },
+        "additionalProperties": false
+      },
+      "BranchProductSaved": {
+        "description": "The product after the save, as Mes produits lists it.",
+        "type": "object",
+        "required": [
+          "product",
+          "server_time"
+        ],
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/BranchListedProduct"
+          },
+          "prices_hidden_reason": {
+            "$ref": "#/components/schemas/PricesHiddenReason"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "BranchProductSelection": {
         "description": "One product the branch says it sells: a published variant, never a family, in a condition the variant allows, with what it says of its stock now (M07 / Variante et état): unknown when left out (cat §5.1); unavailable registers it without granting demand until it's available or unknown again (cat §8.1). A row naming an active registration again changes nothing, its availability included: `updateBranchProducts`' `set_availability` changes it.",
         "type": "object",
@@ -106408,6 +109811,90 @@
           }
         },
         "additionalProperties": false
+      },
+      "BranchProductSheet": {
+        "description": "One product for the page that lists it or changes it (M07; ADR-090): its catalog entry, and what the branch has said of it. Every version `saveBranchProduct` asks for is here, also for a product the branch removed.",
+        "type": "object",
+        "required": [
+          "branch",
+          "variant",
+          "lines",
+          "server_time"
+        ],
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchRef"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantEntry"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchProductLine"
+            },
+            "description": "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has. Of an archived variant, those the branch registered: they can only be removed."
+          },
+          "prices_hidden_reason": {
+            "$ref": "#/components/schemas/PricesHiddenReason"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "BranchProductStanding": {
+        "description": "Where the registration stands. A removed one isn't here: listing the product again makes a new one.",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "state",
+          "availability"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The registration's id, for `updateBranchProducts`."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The record's version: send it back in `If-Match` to change the record."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          }
+        }
+      },
+      "BranchProductStock": {
+        "description": "How many the branch has of the product in that condition, as in `listBranchStock`, for all its staff. Absent when no movement was ever recorded: the version to send is then 0. A new count is asked only of those who hold `adjust_stock`.",
+        "type": "object",
+        "required": [
+          "counts",
+          "version"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/StockCounts"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The line's version, sent back with a new count (`count.expected_version`)."
+          }
+        }
       },
       "BranchProductUnchanged": {
         "description": "The row asked for what already held: an active or paused registration registered again (`updateBranchProducts` resumes or changes it), or a change to the state it has.",
@@ -112771,7 +116258,7 @@
           "current_version": {
             "type": "integer",
             "minimum": 1,
-            "description": "With VERSION_CONFLICT: the record's version now."
+            "description": "With VERSION_CONFLICT: the record's version now; absent when it's gone, or never was: read it again."
           },
           "attempts_left": {
             "type": "integer",
@@ -125473,6 +128960,20 @@
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "With `followed`: since when."
           },
+          "followed_by": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "shop"
+            ],
+            "description": "With `followed`: studio (`followDailyPack`) or shop (the first price a shop gave it, `saveBranchProduct`; ADR-090). A shop's start doesn't move the entry's `version`: it changes nothing an operator is editing."
+          },
+          "stopped_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Not followed since Studio stopped it: when. Shops can't give it a price until Studio follows it again. Absent on one never followed: a shop's first price follows it."
+          },
           "gaps": {
             "type": "array",
             "items": {
@@ -133479,7 +136980,7 @@
         }
       },
       "VERSION_CONFLICT": {
-        "summary": "`If-Match` names an older version: someone changed the record since it was read. `current_version` is the record's version now; nothing was written (T54).",
+        "summary": "`If-Match` names an older version: someone changed the record since it was read. `current_version` is the record's version now, absent when there's none left; nothing was written (T54). `param` names the part, where a request sends a version for each.",
         "value": {
           "code": "VERSION_CONFLICT",
           "message": "Ces informations ont été modifiées entre-temps. Recharger la page avant de réessayer.",
@@ -133504,7 +137005,7 @@
         }
       },
       "STATE_CONFLICT": {
-        "summary": "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. A preview's own refusals have their codes below.",
+        "summary": "The record isn't in a state that allows this now (a grant already revoked, a verification or a proposal already decided): nothing was written. `param` names the part refused, where a request sends several. A preview's own refusals have their codes below.",
         "value": {
           "code": "STATE_CONFLICT",
           "message": "Cette action n’est plus possible dans l’état actuel.",
