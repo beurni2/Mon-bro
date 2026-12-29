@@ -853,6 +853,12 @@
     "id": "B11-un-seul-prix"
   },
   {
+    "id": "B11-plusieurs-photos"
+  },
+  {
+    "id": "B11-photo-ouverte"
+  },
+  {
     "id": "B11-aucun-prix",
     "reference": "design/reference/screens/B11-aucun-prix.png"
   },
@@ -1527,6 +1533,9 @@
   {
     "id": "B16-paiement-integral",
     "reference": "design/reference/screens/B16-paiement-integral.png"
+  },
+  {
+    "id": "B16-plusieurs-photos"
   },
   {
     "id": "B16-sous-le-minimum"
@@ -2212,6 +2221,9 @@
   {
     "id": "M07-variante-deja-enregistree",
     "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R06-M07-variante-etat-deja-enregistre.png"
+  },
+  {
+    "id": "M07-variante-photos"
   },
   {
     "id": "M07-verifier-la-selection",

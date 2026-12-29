@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { commandHeaders } from "./commands.ts";
 import { backOf, type PaymentLine } from "./payments.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
-import { buyerVariant, type BuyerEntry } from "./requests.ts";
+import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isCampaign,
@@ -198,6 +198,7 @@ const place = (body: ParticipationBody): MyPlace => {
 
 const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   ...card(body),
+  entry: withPhotos(buyerVariant(body.product.variant), body.images),
   warrantyMonths: body.warranty_months,
   tiers: body.tiers.map((one) => ({ from: one.from, to: one.to, price: one.unit_xof, current: one.current })),
   next: body.next ? { missing: body.next.missing, price: body.next.unit_xof } : null,

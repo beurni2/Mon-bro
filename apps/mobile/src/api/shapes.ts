@@ -905,6 +905,9 @@ const isCatalogImage = (value: unknown) =>
 const CONDITIONS = ["new", "used"];
 const isCondition = (value: unknown) => typeof value === "string" && CONDITIONS.includes(value);
 
+/** All the photos of a product, on what's read about it alone: the main one first. */
+const areCatalogImages = (value: unknown) => isOptional(value, (images) => isListOf(images, isCatalogImage));
+
 /** A variant as a card shows it: its identity, its pack and its distinguishing attributes. */
 const isVariantSummary = (value: unknown) =>
   isObject(value) &&
@@ -921,7 +924,7 @@ const isVariantSummary = (value: unknown) =>
  * conditions a branch may register it in, a family with its variants when read alone. */
 export function isCatalogEntry(value: unknown): value is CatalogEntryBody {
   if (!isObject(value) || !oneOf("published", "archived")(value.status) || !isWhole(value.version, 1)) return false;
-  if (!isText(value.category_id)) return false;
+  if (!isText(value.category_id) || !areCatalogImages(value.images)) return false;
   if (value.kind === "variant")
     return (
       isVariantSummary(value) &&
@@ -2091,6 +2094,7 @@ export const isDailyPriceComparison = (value: unknown): value is DailyPriceCompa
     !isObject(value) ||
     !isVariantSummary(value.variant) ||
     !isWhole(value.variant_version, 1) ||
+    !areCatalogImages(value.images) ||
     typeof value.followed !== "boolean" ||
     !isOptional(value.merged_into, (one) => isObject(one) && isText(one.id)) ||
     !isWhole(value.shops, 0) ||
@@ -2747,6 +2751,7 @@ function areItsDates({
 /** `GET /v1/campaigns/{campaign_id}` (B16). */
 export const isCampaign = (value: unknown): value is CampaignBody =>
   isCampaignCard(value) &&
+  areCatalogImages(value.images) &&
   isWhole(value.warranty_months, 0) &&
   isLadder(value) &&
   isLeft(value) &&

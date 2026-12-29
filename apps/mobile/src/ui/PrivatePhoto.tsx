@@ -2,8 +2,10 @@
 // its box, never cached, in memory or on disk; its label shows until it has loaded. A press opens the whole
 // photo in a sheet, loaded only then (T52, ux §22: « load full photos on demand »), and a press on that one
 // shows it larger, to look at a detail (ux §03: « tap-to-zoom »).
+// `WholePhoto` opens a catalog product's photos too (src/ui/CatalogPhotos.tsx): public ones, which may stay
+// in the phone's cache (`kept`), so that looking twice doesn't load twice (T52).
 import { Image } from "expo-image";
-import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -163,6 +165,10 @@ export function WholePhoto({
   open,
   photo,
   words,
+  title = words.spoken,
+  kept = false,
+  beside = 0,
+  children,
   onRetry,
   onClose,
   returnTo,
@@ -171,15 +177,32 @@ export function WholePhoto({
   open: boolean;
   photo: Photo;
   words: PhotoWords;
+  /** Over it, when that isn't all that a screen reader hears of it. */
+  title?: string;
+  /** A public photo: it may stay in the phone's cache. A private one never does (T14). */
+  kept?: boolean;
+  /** What's under the photo, over « Fermer », and the height it takes. */
+  children?: ReactNode;
+  beside?: number;
   onRetry: () => void;
   onClose: () => void;
   returnTo?: { current: ComponentRef<typeof View> | null } | undefined;
   testID: string;
 }) {
   return (
-    <Sheet open={open} title={words.spoken} onClose={onClose} returnTo={returnTo} testID={testID}>
-      {/* A sheet draws what it holds only while it's open: nothing of the photo loads before, or stays after. */}
-      <Loaded photo={photo} words={words} onRetry={onRetry} testID={testID} />
+    <Sheet open={open} title={title} onClose={onClose} returnTo={returnTo} testID={testID}>
+      {/* A sheet draws what it holds only while it's open: nothing of the photo loads before, or stays after.
+          Another photo in the same sheet starts again, whole. */}
+      <Loaded
+        key={photo.id}
+        photo={photo}
+        words={words}
+        kept={kept}
+        beside={beside}
+        onRetry={onRetry}
+        testID={testID}
+      />
+      {children}
       <Button kind="secondary" label={words.close} onPress={onClose} testID={`${testID}-close`} />
     </Sheet>
   );
@@ -197,17 +220,21 @@ const LEAST = 220;
 function Loaded({
   photo,
   words,
+  kept,
+  beside,
   onRetry,
   testID,
 }: {
   photo: Photo;
   words: PhotoWords;
+  kept: boolean;
+  beside: number;
   onRetry: () => void;
   testID: string;
 }) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const height = Math.max(LEAST, Math.round(window.height * 0.9) - AROUND - insets.bottom);
+  const height = Math.max(LEAST, Math.round(window.height * 0.9) - AROUND - beside - insets.bottom);
   const [width, setWidth] = useState(0);
   const { state, uri, key, onLoad, onError, again } = useLoaded(photo.url, photo.read);
   /** « Réessayer » stays while it's tried again: a reader's focus is on it. */
@@ -282,7 +309,7 @@ function Loaded({
                   <Image
                     key={key}
                     source={{ uri }}
-                    cachePolicy="none"
+                    cachePolicy={kept ? "disk" : "none"}
                     contentFit="contain"
                     style={StyleSheet.absoluteFill}
                     onLoad={onLoad}

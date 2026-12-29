@@ -2896,3 +2896,25 @@ test("a reservation a plan made: sums that don't hold are refused, and the phone
   expect(isPurchase({ ...handed, payment_id: undefined })).toBe(false);
   expect(isPurchase({ ...handed, campaign: undefined })).toBe(false);
 });
+
+test("a product's photos, on what's read about it alone: 1 to 5 in order, the first the main one; one that isn't a photo is refused (T71)", () => {
+  type Photographed = { image?: unknown; variant?: { image?: unknown }; product?: { variant: { image?: unknown } } };
+  type Read = Photographed & { images?: { id: string }[] };
+  const reads: [string, (value: unknown) => boolean, (one: Read) => unknown][] = [
+    ["getCatalogEntry", isCatalogEntry, (one) => one.image],
+    ["getCampaign", isCampaign, (one) => one.product?.variant.image],
+    ["compareDailyPrices", isDailyPriceComparison, (one) => one.variant?.image],
+  ];
+  for (const [operation, guard, mainOf] of reads) {
+    const all = examples(operation) as Read[];
+    const several = all.filter((one) => (one.images?.length ?? 0) > 1);
+    expect(several.length).toBeGreaterThan(0);
+    for (const one of several) {
+      expect(guard(one)).toBe(true);
+      expect(one.images?.[0]).toEqual(mainOf(one));
+      expect(guard({ ...one, images: undefined })).toBe(true);
+      expect(guard({ ...one, images: "photos" })).toBe(false);
+      expect(guard({ ...one, images: [...(one.images ?? []), { id: "img_1" }] })).toBe(false);
+    }
+  }
+});
