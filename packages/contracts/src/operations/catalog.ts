@@ -7,10 +7,13 @@ import { id, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import {
+  BranchListedProductPage,
   BranchProductBatch,
   BranchProductChanges,
-  BranchProductPage,
   BranchProductRegistration,
+  BranchProductSave,
+  BranchProductSaved,
+  BranchProductSheet,
   Availability,
   RegistrationState,
 } from "../schemas/assortment.ts";
@@ -215,9 +218,30 @@ export const CATALOG_V2_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/products",
     summary: "Read a branch's products",
     description:
-      "Mes produits (M07; cat §5.1): the branch's registrations, with each variant's approved image, condition, state and availability, for its staff. Another branch's answers NOT_FOUND (T7).",
+      "Mes produits (M07; cat §5.1): the branch's registrations, with each variant's approved image, condition, state and availability, for its staff; how many it has, once counted; and its price, where the reader may give one (ADR-090). `prices_hidden_reason`, for those who hold `confirm_prices`, says why none of the branch's prices reaches buyers. Another shop's branch answers NOT_FOUND (T7).",
     query: Type.Object({ state: opt(RegistrationState), availability: opt(Availability), ...pageQuery }),
-    ok: { status: 200, json: BranchProductPage },
+    ok: { status: 200, json: BranchListedProductPage },
+  },
+  {
+    id: "getBranchProduct",
+    method: "get",
+    path: "/v1/branches/{branch_id}/products/{variant_id}",
+    summary: "Read one product for its page",
+    description:
+      "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for. A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
+    ok: { status: 200, json: BranchProductSheet },
+  },
+  {
+    id: "saveBranchProduct",
+    method: "post",
+    path: "/v1/branches/{branch_id}/product-saves",
+    summary: "List a product, or change it, in one save",
+    description:
+      "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; no published variant, NOT_FOUND naming `variant_id`.",
+    idempotent: true,
+    body: BranchProductSave,
+    ok: { status: 201, json: BranchProductSaved },
+    errors: ["FORBIDDEN", "VERSION_CONFLICT", "STATE_CONFLICT"],
   },
   {
     id: "registerBranchProducts",

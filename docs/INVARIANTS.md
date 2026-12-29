@@ -33,7 +33,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - A quote is current while `confirmed_at ≤ now < confirmed_at + 24 h`. At exactly 24 hours it is excluded.
     - This is enforced by the read predicate and by the reservation command, whatever the cleanup job has done.
     - A quote whose stock is unavailable leaves the comparison and stays in the branch's history.
-    - Nothing refreshes yesterday's prices at midnight: only "Confirmer mes prix" sets a new `confirmed_at`, with the server's time.
+    - Nothing refreshes yesterday's prices at midnight: only the shop saying its price now, with "Confirmer mes prix" or on the product's own page (ADR-090), sets a new `confirmed_at`, with the server's time.
 
     (spec §6, §31; A06; UX03)
 - **T3. Windows are half-open, and the server enforces every cutoff.**

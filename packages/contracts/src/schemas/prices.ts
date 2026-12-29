@@ -167,26 +167,26 @@ export const PriceAvailability = named(
   Type.Enum(["in_stock", "unavailable"]),
 );
 
+/** What the shop last said of a line's price, whatever else the line shows (`BranchPrice`, `BranchProductPrice`). */
+export const branchPriceFields = {
+  version: Type.Integer({
+    minimum: 0,
+    description:
+      "The line's version, sent back to confirm it (`expected_version`): 0 until its first price, then as `DailyPrice.version`.",
+  }),
+  availability: opt(PriceAvailability),
+  amount_xof: opt(amountXof("The last amount confirmed, kept once it no longer counts, to confirm again.", 1)),
+  confirmed_at: opt(confirmedAt("the shop last confirmed the price or said it was unavailable, kept once it expired")),
+  expires_at: opt(expiresAt()),
+  current: Type.Boolean({ description: "Whether the price counts now, for this line." }),
+  not_current_reason: opt(PriceNotCurrentReason),
+  withdrawal: opt(PriceWithdrawal),
+};
+
 export const BranchPrice = named(
   "BranchPrice",
   "One line of the shop's list: a pack it registered new that Le Prix du Jour follows, with the last the shop said of it: `availability`, `amount_xof`, `confirmed_at` and `expires_at` come together, from its first price on.",
-  Type.Object({
-    variant: CatalogVariantSummary,
-    version: Type.Integer({
-      minimum: 0,
-      description:
-        "The line's version, sent back to confirm it (`expected_version`): 0 until its first price, then as `DailyPrice.version`.",
-    }),
-    availability: opt(PriceAvailability),
-    amount_xof: opt(amountXof("The last amount confirmed, kept once it no longer counts, to confirm again.", 1)),
-    confirmed_at: opt(
-      confirmedAt("the shop last confirmed the price or said it was unavailable, kept once it expired"),
-    ),
-    expires_at: opt(expiresAt()),
-    current: Type.Boolean({ description: "Whether the price counts now, for this line." }),
-    not_current_reason: opt(PriceNotCurrentReason),
-    withdrawal: opt(PriceWithdrawal),
-  }),
+  Type.Object({ variant: CatalogVariantSummary, ...branchPriceFields }),
 );
 
 export const PricesHiddenReason = named(
@@ -295,6 +295,17 @@ export const StudioDailyPack = named(
   Type.Object({
     followed: Type.Boolean(),
     followed_since: opt(instant("With `followed`: since when.")),
+    followed_by: opt(
+      Type.Enum(["studio", "shop"], {
+        description:
+          "With `followed`: studio (`followDailyPack`) or shop (the first price a shop gave it, `saveBranchProduct`; ADR-090). A shop's start doesn't move the entry's `version`: it changes nothing an operator is editing.",
+      }),
+    ),
+    stopped_at: opt(
+      instant(
+        "Not followed since Studio stopped it: when. Shops can't give it a price until Studio follows it again. Absent on one never followed: a shop's first price follows it.",
+      ),
+    ),
     gaps: Type.Array(DailyPackGap, { description: "Empty when it can be followed, or is." }),
   }),
 );

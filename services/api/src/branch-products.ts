@@ -196,7 +196,7 @@ export async function listBranchProducts(
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
-  return send(reply, 200, "branch", "BranchProductPage", answer.page);
+  return send(reply, 200, "branch", "BranchListedProductPage", answer.page);
 }
 
 // ---- Writing.
