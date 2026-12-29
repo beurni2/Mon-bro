@@ -105,7 +105,7 @@ test("W01 / Campagne: what's sold, by whom, the price now and at most, until whe
   expect(await shown(page)).toContain(
     [
       "Les conditions du plan",
-      "Le maximum Tu ne paieras jamais plus de 13 500 F CFA pour ce produit.",
+      "Le maximum 13 500 F CFA pour ce produit.",
       "Pour participer, tu paies 3 000 F CFA. Au retrait, tu paies le reste.",
       "Le prix provisoire Il baisse quand d’autres paient.",
       "La fin du plan Le vendredi 4 décembre 2026 à 18 h.",
@@ -195,7 +195,7 @@ test("W01 / Paiement intégral, avec des frais: what's paid now, the fees apart,
   expect(fees).toMatch(/ À payer : 12 500 F CFA \+ 150 F CFA de frais /u);
   // « Maximum » and « Peut encore baisser à » are said of the price alone.
   expect(fees).toMatch(/ Peut encore baisser à 12 000 F, frais à part /u);
-  expect(fees).toMatch(/ Tu ne paieras jamais plus de 12 500 F CFA pour ce produit, frais à part\. /u);
+  expect(fees).toMatch(/ Le maximum 12 500 F CFA pour ce produit, frais à part\. /u);
   await expect(
     main(page).getByText("Peut encore baisser à 12000 francs CFA, frais à part", { exact: true }),
   ).toHaveCount(1);
@@ -387,6 +387,8 @@ test("W01: until when a buyer can leave, one buyer from the next price, a used p
   }
   await open(page, "one_price_fees");
   expect(await shown(page)).toMatch(/ 13 500 F maximum, frais à part 17 sur 30 /u);
+  await open(page, "one_price_few");
+  expect(await shown(page)).toMatch(/ 13 500 F dès 10 acheteurs, frais à part 4 sur 30 /u);
   await open(page, "price_stopped");
   expect(await shown(page)).toMatch(/ 12 000 F prix provisoire Maximum : 13 500 F 22 sur 30 /u);
 });

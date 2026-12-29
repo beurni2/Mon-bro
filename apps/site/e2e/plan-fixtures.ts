@@ -169,6 +169,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // One price from the minimum to the last place (T31).
   one_price: planted(fan, onePrice),
   one_price_fees: planted(fan, { ...onePrice, upfront: withFees }),
+  one_price_few: planted(example("first_buyers"), { ...onePrice, upfront: withFees }),
   // Paid in full, and published before the highest price was the one at the minimum: it keeps its terms (ADR-085).
   kept_terms: planted(rice, keptTerms(1)),
   kept_terms_few: planted(rice, {
