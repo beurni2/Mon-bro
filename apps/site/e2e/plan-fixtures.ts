@@ -12,54 +12,11 @@ const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
 
 const object = (value: unknown) => value as Record<string, unknown>;
 
-/** Each plan's prices, from how many buyers, said here: the amounts of the contract's examples may change. */
-const PRICES: Readonly<Record<string, readonly (readonly [from: number, xof: number])[]>> = {
-  var_ventilateur_sur_pied: [
-    [1, 15_000],
-    [10, 13_500],
-    [20, 12_000],
-    [30, 10_000],
-  ],
-  var_riz_parfume_marque_du_marche_25kg: [
-    [1, 14_000],
-    [30, 12_500],
-    [75, 12_000],
-  ],
-  var_kit_solaire_100w: [
-    [1, 85_000],
-    [15, 75_000],
-    [25, 70_000],
-  ],
-};
-
-/** An example of the contract at its plan's own prices: the rest is the example's. */
+/** Without a starting price, whatever the example says: `starting` and the like give one (ADR-087). */
 function example(name: string): Body {
   const body = EXAMPLES[name]?.value;
   if (body === undefined) throw new Error(`The contract has no example ${name} of getCampaign`);
-  const prices = PRICES[String(object(object(body["product"])["variant"])["id"])];
-  const [first] = prices ?? [];
-  if (prices === undefined || first === undefined) return body;
-  const [confirmed, places] = [Number(body["confirmed"]), Number(body["places"])];
-  const held = prices.findLastIndex(([from]) => from <= Math.max(confirmed, 1));
-  const priced = "provisional_xof" in body || "final_xof" in body;
-  const [maximum, now, next] = [first[1], prices[held]?.[1] ?? 0, prices[held + 1]];
-  const upfront = object(body["upfront"]);
-  const paid = upfront["kind"] === "full" ? maximum : Number(upfront["amount_xof"]);
-  return {
-    ...body,
-    maximum_xof: maximum,
-    ...("provisional_xof" in body ? { provisional_xof: now } : {}),
-    ...("final_xof" in body ? { final_xof: now } : {}),
-    upfront: { ...upfront, amount_xof: paid, total_xof: paid + Number(upfront["fees_xof"]) },
-    ...("balance" in body ? { balance: { now_xof: Math.max(now - paid, 0), most_xof: maximum - paid } } : {}),
-    ...("next" in body && next !== undefined ? { next: { missing: next[0] - confirmed, unit_xof: next[1] } } : {}),
-    tiers: prices.map(([from, unit_xof], index) => ({
-      from,
-      to: (prices[index + 1]?.[0] ?? places + 1) - 1,
-      unit_xof,
-      current: priced && index === held,
-    })),
-  };
+  return Object.fromEntries(Object.entries(body).filter(([field]) => field !== "starting_xof"));
 }
 
 /** What nobody may read on the page: the ids, and what a later contract could add (T9, T10). */
@@ -106,6 +63,27 @@ const photographed = (kind: "exact" | "representative") => {
   };
 };
 
+/** The rice's own terms before ADR-085: a price from one buyer, which everyone pays now. */
+const keptTerms = (held: number): Body => ({
+  maximum_xof: 14_000,
+  upfront: { kind: "full", amount_xof: 14_000, fees_xof: 0, total_xof: 14_000 },
+  tiers: [{ from: 1, to: 29, unit_xof: 14_000 }, ...(rice["tiers"] as Body[])].map((tier, index) => ({
+    ...tier,
+    current: index === held,
+  })),
+});
+
+/** One of a product's photographs, in the sizes the server makes. */
+const photo = (name: string, kind: "exact" | "representative" = "exact") => ({
+  id: SENTINEL,
+  kind,
+  alt_text: `Ventilateur sur pied, ${name}`,
+  sizes: [160, 320, 640, 1200].map((width) => ({
+    width,
+    url: `${STORAGE}public/catalog/${name}/${String(width)}.webp`,
+  })),
+});
+
 const longest = (body: Body, more: Body = {}): Answer =>
   planted(body, {
     product: {
@@ -124,11 +102,11 @@ const longest = (body: Body, more: Body = {}): Answer =>
       name: "Électroménager Sainte-Thérèse d’Ouagadougou, de Koudougou et de leurs environs X",
       zone: { id: SENTINEL, name: "Zone commerciale de Ouaga 2000" },
     },
-    maximum_xof: 1_310_000,
+    maximum_xof: 1_285_000,
+    lowest_xof: 1_190_000,
     provisional_xof: 1_285_000,
-    upfront: { kind: "full", amount_xof: 1_310_000, fees_xof: 0, total_xof: 1_310_000 },
+    upfront: { kind: "full", amount_xof: 1_285_000, fees_xof: 0, total_xof: 1_285_000 },
     tiers: [
-      { from: 1, to: 29, unit_xof: 1_310_000, current: false },
       { from: 30, to: 74, unit_xof: 1_285_000, current: true },
       { from: 75, to: 75, unit_xof: 1_190_000, current: false },
     ],
@@ -141,7 +119,16 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // Paid in full, with the buyer's fees and the product's photograph.
   fees: planted(rice, {
     ...photographed("exact"),
-    upfront: { kind: "full", amount_xof: 14_000, fees_xof: 150, total_xof: 14_150 },
+    upfront: { kind: "full", amount_xof: 12_500, fees_xof: 150, total_xof: 12_650 },
+  }),
+  // The same at its last price.
+  fees_lowest: planted(rice, {
+    confirmed: 75,
+    provisional_xof: 12_000,
+    tiers: (rice["tiers"] as Body[]).map((tier, index, all) => ({ ...tier, current: index === all.length - 1 })),
+    next: undefined,
+    full_for_now: true,
+    upfront: { kind: "full", amount_xof: 12_500, fees_xof: 150, total_xof: 12_650 },
   }),
   representative: planted(rice, photographed("representative")),
   // Real money, a used product without a warranty, one buyer from a lower price, and leaving no longer possible.
@@ -153,24 +140,62 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     next: { missing: 1, unit_xof: 12_000 },
     cancel_before: "2026-12-03T09:00:00Z",
   }),
-  // The fan with nobody yet: the maximum is the price of the moment (spec §11).
-  nobody: planted(example("first_buyers"), {
+  // The fan with nobody yet, and with one buyer missing for its minimum (spec §11).
+  nobody: planted(example("first_buyers"), { confirmed: 0, next: { missing: 20, unit_xof: 12_000 } }),
+  one_missing: planted(example("first_buyers"), { confirmed: 9, next: { missing: 11, unit_xof: 12_000 } }),
+  // One buyer is enough.
+  one_buyer: planted(example("first_buyers"), {
+    minimum: 1,
     confirmed: 0,
-    next: { missing: 10, unit_xof: 13_500 },
-  }),
-  // Prices that start at the minimum, below which a plan has none (T31), with nobody yet.
-  from_minimum: planted(fan, {
-    confirmed: 0,
-    maximum_xof: 13_500,
-    provisional_xof: 13_500,
-    balance: { now_xof: 0, most_xof: 10_500 },
+    tiers: (fan["tiers"] as Body[]).map((tier, index) => (index === 0 ? { ...tier, from: 1 } : tier)),
     next: { missing: 20, unit_xof: 12_000 },
-    tiers: [
-      { from: 10, to: 19, unit_xof: 13_500, current: true },
-      { from: 20, to: 29, unit_xof: 12_000, current: false },
-      { from: 30, to: 30, unit_xof: 10_000, current: false },
-    ],
   }),
+  // One price from the minimum to the last place (T31).
+  one_price: planted(fan, {
+    lowest_xof: 13_500,
+    tiers: [{ from: 10, to: 30, unit_xof: 13_500, current: true }],
+    next: undefined,
+  }),
+  // Paid in full, and published before the highest price was the one at the minimum: it keeps its terms (ADR-085).
+  kept_terms: planted(rice, keptTerms(1)),
+  kept_terms_few: planted(rice, {
+    ...keptTerms(0),
+    confirmed: 12,
+    provisional_xof: 14_000,
+    next: { missing: 18, unit_xof: 12_500 },
+  }),
+  // The same, whose minimum is its last price.
+  kept_terms_last: planted(rice, {
+    ...keptTerms(0),
+    minimum: 75,
+    tiers: [
+      { from: 1, to: 74, unit_xof: 14_000, current: true },
+      { from: 75, to: 75, unit_xof: 12_000, current: false },
+    ],
+    confirmed: 40,
+    provisional_xof: 14_000,
+    next: { missing: 35, unit_xof: 12_000 },
+  }),
+  // A price reached, once nobody can leave.
+  price_held: planted(fan, {
+    confirmed: 22,
+    provisional_xof: 12_000,
+    tiers: (fan["tiers"] as Body[]).map((one, index) => ({ ...one, current: index === 1 })),
+    next: { missing: 8, unit_xof: 10_000 },
+    cancel_before: "2026-12-03T09:00:00Z",
+  }),
+  // With the shop's price without the plan, before the minimum and after it.
+  starting: planted(example("first_buyers"), { starting_xof: 15_000 }),
+  starting_reached: planted(fan, { starting_xof: 15_000 }),
+  starting_stopped: planted(example("suspended"), { starting_xof: 15_000 }),
+  starting_verifying: planted(example("verifying"), { starting_xof: 15_000 }),
+  starting_final: planted(example("successful"), { starting_xof: 15_000 }),
+  // One day to collect.
+  one_day: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-05T18:00:00Z" } }),
+  until_midnight: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-12T00:00:00Z" } }),
+  // Several photographs of the product (ADR-084), the last one of a product like it; and as many of one kind.
+  photos: planted(fan, { images: [photo("face"), photo("dos"), photo("carton", "representative")] }),
+  five_photos: planted(fan, { images: ["face", "dos", "grille", "pied", "carton"].map((name) => photo(name)) }),
   // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
   // the largest amounts and dates it may meet; and a short name in capitals, used.
   long_names: longest(rice),
@@ -203,7 +228,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // The check of a plan its minimum would end, and what it becomes; one that nobody paid.
   verifying_short: planted(example("verifying"), {
     confirmed: 7,
-    provisional_xof: 15_000,
+    provisional_xof: 13_500,
     tiers: (fan["tiers"] as Body[]).map((one, index) => ({ ...one, current: index === 0 })),
   }),
   unsuccessful_fees: planted(example("unsuccessful"), {

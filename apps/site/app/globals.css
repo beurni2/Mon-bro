@@ -486,91 +486,254 @@ a {
   text-decoration: none;
 }
 
-/* A plan's name on its shop's page, and the shop's on its plan's: each a whole target (48 points). */
-.listed h3 a,
+/* The shop's name on its plan's page: a whole target (48 points). */
 .shop-link a {
   display: flex;
   align-items: center;
   min-height: var(--mon_bro-touch-target);
 }
 
-/* W01, a Plan d'offre (handoff 8's B16 and B21): its blocks stand apart by their space alone. */
+/* A plan's line on its shop's page: its name's link takes the whole line under a finger. */
+.listed .price {
+  position: relative;
+}
+
+.listed h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* W01, a Plan d'offre (the founder's redesign of 29 December 2026): the photo, the price on its pale panel, the
+   prices one under the other, and one filled button. */
 .plan {
   container-type: inline-size;
   gap: var(--mon_bro-space-5);
 }
 
-.plan .row {
-  flex-wrap: wrap;
+.plan-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 22rem;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--mon_bro-radius-card);
+  background: var(--mon_bro-surface);
+  object-fit: contain;
+  /* What the browser prints of a photo that doesn't load: its words. */
+  overflow: hidden;
+  color: var(--mon_bro-secondary);
 }
 
-.plan .row dd {
-  margin-left: auto;
+.plan-photo.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mon_bro-space-1);
+  aspect-ratio: auto;
+  padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
+  border: 1px dashed var(--mon_bro-control);
+  background: var(--mon_bro-cream);
+}
+
+/* Several photos slide beside each other: the next one shows its edge, so that it's seen to be there. */
+.plan-photos {
+  display: flex;
+  gap: var(--mon_bro-space-3);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  list-style: none;
+}
+
+.plan-photos li {
+  flex: 0 0 88%;
+  scroll-snap-align: start;
 }
 
 .plan-name {
-  font-size: var(--type-section-size);
-  line-height: var(--type-section-line-height);
+  margin-top: var(--mon_bro-space-2);
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line-height);
   letter-spacing: -0.014em;
 }
 
-/* The page's one amount on sunshine, while it's provisional (brand p5). */
-.price-now,
-.price-final {
-  /* An amount never breaks (T48): at 200 % on a small phone it grows as far as the page is wide. */
-  font-size: min(var(--type-amount-size), 13.5cqi);
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+.price-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-1);
+  padding: var(--mon_bro-space-4) var(--mon_bro-space-4) var(--mon_bro-space-4) var(--mon_bro-space-7);
+  border-radius: var(--mon_bro-radius-card);
+  background: color-mix(in srgb, var(--mon_bro-forest) 9%, var(--mon_bro-surface)); /* #EAEFE9 */
 }
 
-.price-now > span {
-  display: inline-block;
-  padding: var(--mon_bro-space-1) var(--mon_bro-space-2);
-  border-radius: 4px;
+.price-panel::before {
+  content: "";
+  position: absolute;
+  top: var(--mon_bro-space-4);
+  bottom: var(--mon_bro-space-4);
+  left: var(--mon_bro-space-4);
+  width: 6px;
+  border-radius: 3px;
   background: var(--mon_bro-sunshine);
 }
 
-.ladder {
+.price-panel h2 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 400;
+}
+
+.price-now {
+  /* An amount never breaks (T48): at 200 % on a small phone it grows as far as the page is wide. */
+  font-size: min(2.5rem, 14cqi);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* The price, and beside it or under it which price it is. */
+.price-row {
   display: flex;
-  flex-direction: column;
-  gap: var(--mon_bro-space-4);
-  margin: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--mon_bro-space-3);
+}
+
+.starting s {
+  white-space: nowrap;
+}
+
+.plan-bar {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--mon_bro-ink) 14%, var(--mon_bro-surface));
+}
+
+.plan-bar::-webkit-progress-bar {
+  background: transparent;
+}
+
+.plan-bar::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--mon_bro-forest);
+}
+
+.plan-bar::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--mon_bro-forest);
+}
+
+p.reached {
+  display: flex;
+  align-items: center;
+  gap: var(--mon_bro-space-1);
+  color: var(--mon_bro-forest);
+}
+
+/* The prices, from the plan's minimum down to its best one: the one reached on pale forest, the best on pale
+   sunshine, each said in words too (T49). */
+.ladder {
+  margin: var(--mon_bro-space-1) 0 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+  border-radius: var(--mon_bro-radius-card);
+  background: var(--mon_bro-surface);
   list-style: none;
 }
 
 .ladder li {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--mon_bro-space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--mon_bro-space-3);
+  padding: var(--mon_bro-space-3) var(--mon_bro-space-4);
 }
 
-.ladder li > :first-child {
-  flex: 1 0 100%;
+.ladder li + li {
+  border-top: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
 }
 
 .ladder li > strong {
+  margin-left: auto;
   white-space: nowrap;
 }
 
-.ladder li > .mark {
-  margin-left: auto;
-  text-align: right;
+.ladder .current {
+  background: color-mix(in srgb, var(--mon_bro-forest) 9%, var(--mon_bro-surface)); /* #EAEFE9 */
 }
 
-/* Three columns where the words fit, two lines each where they don't (200 % text). */
-@container (min-width: 17rem) {
-  .ladder li {
-    display: grid;
-    grid-template-columns: minmax(6.9rem, 5fr) minmax(5.5rem, 4fr) minmax(4.5rem, 3fr);
-  }
+.ladder .best {
+  background: var(--mon_bro-sunshine-soft);
+}
 
-  .ladder li > .mark {
-    margin-left: 0;
-    white-space: normal;
-  }
+.ladder .best > strong {
+  color: var(--mon_bro-forest);
+}
+
+.ladder .mark {
+  display: block;
+}
+
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mon_bro-space-2) var(--mon_bro-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dates li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2);
+}
+
+.paid-now {
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+}
+
+.terms {
+  border-top: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+  border-bottom: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+}
+
+.terms summary {
+  padding: var(--mon_bro-space-3) 0;
+  color: var(--mon_bro-forest);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.terms dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-4);
+  margin: 0;
+  padding-bottom: var(--mon_bro-space-4);
+}
+
+.terms dt {
+  font-weight: 700;
+}
+
+.terms dd {
+  margin: 0;
 }
 
 .primary-button {

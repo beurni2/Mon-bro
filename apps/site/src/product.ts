@@ -23,24 +23,32 @@ export interface ProductPhoto {
 export const PRODUCT_PHOTO_KINDS = ["exact", "representative"] as const;
 export type ProductPhotoKind = (typeof PRODUCT_PHOTO_KINDS)[number];
 
+const WIDTH = "width" satisfies keyof ImageSizeBody;
+
 const isPhotoKind = (value: unknown): value is ProductPhotoKind =>
   typeof value === "string" && (PRODUCT_PHOTO_KINDS as readonly string[]).includes(value);
 
-/** A variant's approved photograph in its smallest size, all that a price's place needs, from the
- * public copies alone (cat §4.2); null, so « Pas de photo », for none and for one whose kind or address
- * the page can't trust (T71). */
-export function productPhotoOf(value: unknown, storage: string | null): ProductPhoto | null {
+/** A variant's approved photograph, in its smallest size of at least `least` pixels or in its largest: the
+ * smallest of all is what a price's place needs. From the public copies alone (cat §4.2); null, so « Pas de
+ * photo », for none and for one whose kind or address the page can't trust (T71). */
+export function productPhotoOf(value: unknown, storage: string | null, least = 0): ProductPhoto | null {
   const image = record(value);
   if (image === null) return null;
   const read = (key: Extract<keyof ImageBody, string>) => field(image, key);
   const kind = read("kind");
   const sizes = read("sizes");
   if (!isPhotoKind(kind) || !Array.isArray(sizes)) return null;
-  const smallest = record(sizes[0]);
-  if (smallest === null) return null;
+  const all = sizes.map(record);
+  const wide = (size: (typeof all)[number]) => (size === null ? null : field(size, WIDTH));
+  const fit =
+    all.find((size) => {
+      const width = wide(size);
+      return isSize(width) && width >= least;
+    }) ?? all.at(-1);
+  if (fit === undefined || fit === null) return null;
   const publicCopies = storage === null ? null : `${storage}public/`;
-  const url = storedUrl(field(smallest, "url" satisfies keyof ImageSizeBody), publicCopies);
-  const side = field(smallest, "width" satisfies keyof ImageSizeBody);
+  const url = storedUrl(field(fit, "url" satisfies keyof ImageSizeBody), publicCopies);
+  const side = wide(fit);
   return url === null || !isSize(side) ? null : { url, side, alt: words(read("alt_text")) ?? "", kind };
 }
 

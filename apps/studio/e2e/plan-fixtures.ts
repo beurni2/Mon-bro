@@ -99,6 +99,12 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       upfront: { ...upfront, kind: "full", amount_xof: running["maximum_xof"], fees_xof: 150 },
     },
   },
+  // With the shop's price without the plan (ADR-087), running and over.
+  "web-plan-starting": { ...read, body: { ...running, starting_xof: 2 * Number(running["maximum_xof"]) } },
+  "web-plan-starting-over": {
+    ...read,
+    body: { ...plan("successful"), starting_xof: 2 * Number(running["maximum_xof"]) },
+  },
   // Its result awaited, and the partner gave a payment back since the close, or two, or its only one: each counts for the
   // price (T36), and gets nothing more.
   "web-plan-given-back": { ...read, body: { ...plan("late"), if_cancelled: { buyers: 27, back_xof: 81_000 } } },

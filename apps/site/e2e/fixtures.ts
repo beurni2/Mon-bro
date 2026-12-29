@@ -94,18 +94,18 @@ const HUILE = price("Huile végétale Marque du Marché · bidon de 5 L", 5_700,
 });
 const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ prices, price_count: count });
 
-/** One of the shop's plans, from the contract's own example of a storefront that has one. */
+/** One of the shop's plans, from the contract's own example of a storefront that has one. Without a starting price,
+ * whatever the example says: a plan that has one says it (ADR-087). */
 const [FAN] =
   openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
     .value.campaigns;
 const plan = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
   ...FAN,
-  // Said here: the amounts of the contract's examples may change.
-  maximum_xof: 15_000,
   id,
   product: { ...FAN?.product, variant: { ...FAN?.product.variant, id: SENTINEL, title } },
   shop: { ...FAN?.shop, name: SENTINEL },
   buyers: [{ name: SENTINEL, phone: SENTINEL }],
+  starting_xof: undefined,
   ...fields,
 });
 
@@ -232,12 +232,13 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   // a fourth behind « Voir tous les plans ».
   sf_plans: {
     storefront: storefront("sf_plans", {}, allOf([]), [
-      plan("pl_ventilateur", "Ventilateur sur pied 16 pouces"),
+      plan("pl_ventilateur", "Ventilateur sur pied 16 pouces", { starting_xof: 15_000 }),
       plan("pl_riz", "Riz parfumé Marque du Marché · sac de 25 kg", {
         state: "scheduled",
         confirmed: 0,
         provisional_xof: 14_500,
         maximum_xof: 14_500,
+        lowest_xof: 12_000,
         opens_at: "2026-12-03T08:00:00Z",
         closes_at: "2026-12-05T18:00:00Z",
       }),
@@ -246,10 +247,16 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
         confirmed: 30,
         provisional_xof: 5_200,
         maximum_xof: 5_700,
+        lowest_xof: 5_200,
         upfront: { kind: "full", amount_xof: 5_700, fees_xof: 0, total_xof: 5_700 },
         closes_at: "2026-12-06T18:00:00Z",
       }),
-      plan("pl_marmite", "Marmite en aluminium 10 L", { suspended: true, closes_at: "2026-12-07T18:00:00Z" }),
+      plan("pl_marmite", "Marmite en aluminium 10 L", {
+        // Paid in full, at its maximum.
+        upfront: { kind: "full", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 },
+        suspended: true,
+        closes_at: "2026-12-07T18:00:00Z",
+      }),
     ]),
     reviews: NO_REVIEWS,
   },

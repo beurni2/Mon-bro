@@ -171,11 +171,11 @@ function pickedPrices(view: Fields, serverTime: string, storage: string | null):
 
 /** The shop's plans in the API's order, or null when the answer breaks the contract, even in one plan. One
  * whose end has come by the server's time of the read is left out (T1). */
-function pickedPlans(view: Fields, serverTime: string): Storefront["plans"] {
+function pickedPlans(view: Fields, serverTime: string, storage: string | null): Storefront["plans"] {
   const sent = field(view, "campaigns" satisfies keyof ViewBody);
   if (sent === undefined) return "unsaid";
   if (!Array.isArray(sent)) return null;
-  const plans = sent.map(pickedShopPlan);
+  const plans = sent.map((plan) => pickedShopPlan(plan, storage));
   if (!plans.every((one): one is ShopPlan => one !== null)) return null;
   return plans.filter((one) => microseconds(one.closesAt) > microseconds(serverTime));
 }
@@ -215,7 +215,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
     photos: photos.map((one) => photoOf(one, storage)).filter((one): one is Photo => one !== null),
     standing,
     prices: pickedPrices(view, serverTime, storage),
-    plans: pickedPlans(view, serverTime),
+    plans: pickedPlans(view, serverTime, storage),
     serverTime,
   };
 }

@@ -1,9 +1,9 @@
 // What a Plan d'offre's share image says (spec §21; docs/plans/stage-6-web.md "The share image"; T4, T9, T16,
-// T28, T36, T37, T44): the page's own model in fewer words. It carries the hour it was read, since a messenger
-// keeps it longer than its price stays true; the rest of its words are the page's.
+// T28, T36, T37, T44): the page's own model in fewer words, shorter where a line is short. It carries the hour it
+// was read, since a messenger keeps it longer than its price stays true.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 
-import { isRunning, type Plan } from "./plan.ts";
+import { isRunning, planPrice, type Plan, type PriceSaid } from "./plan.ts";
 import { titleWords } from "./product.ts";
 import { t } from "./strings.ts";
 
@@ -58,27 +58,38 @@ function paidNow({ kind, feesXof, totalXof }: Plan["payment"]): string {
   return t(`plan.image.paid.${kind}${fees}`, { amount: formatAmount(totalXof) });
 }
 
+/** The picture has no line of its own for « jamais plus cher »: below the minimum, its label says the maximum (T28). */
+function imageLabel({ provisional, mostXof, from: count }: PriceSaid): string {
+  if (provisional) return t("plan.image.now");
+  if (count === null) return t("plan.image.most");
+  return t(mostXof === null ? "plan.image.mostFrom" : "plan.image.from", { count });
+}
+
 function panelOf(plan: Plan): PlanImage["panel"] {
-  const { state, confirmed: count, places, priceXof, steps } = plan;
-  if (isRunning(state) && priceXof !== null) {
+  const { state, confirmed: count, places, priceXof } = plan;
+  const price = planPrice(plan);
+  if (price !== null) {
     // Never a provisional price without the most a buyer can pay and what is paid now (T28).
-    const always = [
-      t("plan.image.maximum", { amount: formatAmount(steps[0]?.priceXof ?? priceXof) }),
-      paidNow(plan.payment),
-    ];
-    return state === "scheduled"
-      ? {
-          label: t("plan.image.opens"),
-          main: formatDateTime(plan.opensAt, { now: plan.serverTime }),
-          amount: false,
-          lines: always,
-        }
-      : {
-          label: t("plan.price.now"),
-          main: formatAmount(priceXof),
-          amount: true,
-          lines: [...always, t("plan.confirmed", { count, places })],
-        };
+    const maximum = t("plan.image.maximum", { amount: formatAmount(plan.maximumXof) });
+    if (state === "scheduled") {
+      return {
+        label: t("plan.image.opens"),
+        main: formatDateTime(plan.opensAt, { now: plan.serverTime }),
+        amount: false,
+        lines: [maximum, paidNow(plan.payment)],
+      };
+    }
+    const lower = price.lowestXof === null ? [] : [t("plan.image.lower", { amount: formatAmount(price.lowestXof) })];
+    return {
+      label: imageLabel(price),
+      main: formatAmount(price.xof),
+      amount: true,
+      lines: [
+        ...(!price.provisional && price.mostXof === null ? lower : [maximum]),
+        paidNow(plan.payment),
+        t("plan.image.confirmed", { count, places }),
+      ],
+    };
   }
   if (state === "successful" && priceXof !== null) {
     return {

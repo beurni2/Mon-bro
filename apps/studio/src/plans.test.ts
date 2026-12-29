@@ -337,6 +337,15 @@ describe("one plan", () => {
     expect(pickPlan(nameless)?.decisions[0]?.by).toBe("");
   });
 
+  it("reads the shop's price without the plan, above every price of the plan, and none where there's none (ADR-087)", () => {
+    expect(pickPlan({ ...answer("running"), starting_xof: undefined })?.startingXof).toBeNull();
+    expect(pickPlan({ ...answer("running"), starting_xof: null })?.startingXof).toBeNull();
+    expect(pickPlan({ ...answer("running"), starting_xof: 20_000 })?.startingXof).toBe(20_000);
+    const { prices } = pickPlan(answer("running")) ?? {};
+    for (const starting_xof of [prices?.[0]?.priceXof, 1_000, 20_000.5])
+      expect(pickPlan({ ...answer("running"), starting_xof }), String(starting_xof)).toBeNull();
+  });
+
   it("names no buyer, no payment, and no operator's id (T9, T13)", () => {
     const planted = {
       participants: [{ name: "Awa Kaboré", phone: "+22670000042" }],

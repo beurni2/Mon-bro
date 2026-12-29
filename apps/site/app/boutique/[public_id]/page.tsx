@@ -79,7 +79,7 @@ export default async function StorefrontPage({ params }: Props) {
         {closed || reviews === null ? null : (
           <>
             <PricesSection prices={shop.prices} now={shop.serverTime} />
-            <PlansSection plans={shop.plans} now={shop.serverTime} />
+            <PlansSection plans={shop.plans} />
             <ReviewsSection read={reviews} />
           </>
         )}

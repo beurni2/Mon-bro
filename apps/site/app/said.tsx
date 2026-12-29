@@ -1,4 +1,4 @@
-import { formatAmount, spokenAmount } from "@monbro/domain/format";
+import { formatAmount, formatAmountShort, spokenAmount } from "@monbro/domain/format";
 
 /** What the eye reads, and the same in full for a screen reader (T4, ux §22). */
 export function Said({ shown, spoken }: { readonly shown: string; readonly spoken: string }) {
@@ -12,4 +12,9 @@ export function Said({ shown, spoken }: { readonly shown: string; readonly spoke
 
 export const Money = ({ xof }: { readonly xof: number }) => (
   <Said shown={formatAmount(xof)} spoken={spokenAmount(xof)} />
+);
+
+/** A plan's price, « 14 000 F »: what is paid or comes back keeps « F CFA » (T48). */
+export const Price = ({ xof }: { readonly xof: number }) => (
+  <Said shown={formatAmountShort(xof)} spoken={spokenAmount(xof)} />
 );
