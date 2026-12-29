@@ -137,10 +137,14 @@ async function adds(planId: string): Promise<Json> {
 
 describe("a plan as Mon Bro reads it (S06; T13, T22, T37)", () => {
   it("while it runs: what its shop reads, its pieces, and what cancelling it would give back", async () => {
-    const planId = await joining.plan(at, FOUR);
+    const planId = await joining.plan(at, { ...FOUR, starting_xof: 15_000 });
     await taking.joinsAndPays(planId, awa);
     await taking.takes(planId, moussa);
     const its = await adds(planId);
+    // Its shop's price without the plan, which its shop alone wrote (ADR-087; FQ154).
+    expect(its["starting_xof"]).toBe(15_000);
+    const lines = answered(await list(`?merchant_id=${at.merchantId}`))["items"] as Json[];
+    expect(lines.find((line) => line["id"] === planId)).toMatchObject({ starting_xof: 15_000, maximum_xof: 12_000 });
     expect(its).toMatchObject({
       ...{ id: planId, state: "open", confirmed: 1, being_paid: 1, free: 2, places: 4, late: false, stops: [] },
       ...{ branch: { id: at.branchId }, provisional_xof: 12_000, decisions: [] },

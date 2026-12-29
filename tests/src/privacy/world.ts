@@ -2049,6 +2049,12 @@ const PLANS_IN_PUBLIC = {
   onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront", "createCampaignQuote"],
 } as const satisfies Sentinel["alsoTo"];
 
+/** Everyone, on such a plan's line and page: its shop's price without the plan, which no checkout has (ADR-087). */
+const PLAN_STARTING = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront"],
+} as const satisfies Sentinel["alsoTo"];
+
 /** Everyone, on such a plan's page alone: how to find where it's collected (B16, W01). */
 const PLAN_PICKUP = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
@@ -5283,6 +5289,10 @@ export async function plantWorld(
           (amount) => amount,
         );
         const [high, low] = prices as [Sentinel & { amount: number }, Sentinel & { amount: number }];
+        const starting = {
+          ...priceSentinel(`${label}'s starting price`, readers, true),
+          alsoTo: shown ? [PLAN_STARTING, PLANS_IN_S06] : PLANS_IN_S06,
+        };
         const upfront = Math.min(deposit.amount, low.amount);
         const hash = randomBytes(32).toString("hex");
         // Its branch's whole staff reads the stock's history, which says which plan moved a unit: a plan's id is public.
@@ -5291,6 +5301,7 @@ export async function plantWorld(
         sentinels.push(
           high,
           low,
+          starting,
           deposit,
           shown ? inPublic(itsId) : { ...itsId, alsoTo: [inStockHistory(staff), PLANS_IN_S06] },
           {
@@ -5309,6 +5320,7 @@ export async function plantWorld(
               { threshold: 5, price: low.amount },
             ]),
             upfront_xof: upfront,
+            starting_xof: starting.amount,
             terms_hash: hash,
             ...(shown ? { pickup_landmark: nearby } : {}),
           },

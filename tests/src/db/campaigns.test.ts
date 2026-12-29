@@ -102,6 +102,20 @@ describe("a plan's prices (T31)", () => {
     expect(await answers(right.map(([name, change]) => [name, () => change]))).toEqual(every(right, TAKEN));
   });
 
+  it("may have a starting price beside them, above the first: nobody pays it (ADR-087)", async () => {
+    const wrong = [
+      ["the first price itself", { starting_xof: 15_000 }],
+      ["a price below it", { starting_xof: 12_000 }],
+      ["more than a price may be", { starting_xof: 1_000_000_001 }],
+    ] as const;
+    expect(await answers(wrong.map(([name, change]) => [name, () => change]))).toEqual(every(wrong, CHECK));
+    const right = [
+      ["one franc more", { starting_xof: 15_001 }],
+      ["none", { starting_xof: null }],
+    ] as const;
+    expect(await answers(right.map(([name, change]) => [name, () => change]))).toEqual(every(right, TAKEN));
+  });
+
   it("are the domain's own at each number of buyers (app.price_at)", async () => {
     const steps = [
       [1, 15_000],

@@ -49,6 +49,6 @@ After the website's and Studio's (PR #548) and the app's (PR #549), on `main` si
 - `packages/domain/src/independent.test.ts`: 402 schedules at every count, against the Python.
 - `services/api/src/campaign-terms.test.ts`: the founder's draft refused at each minimum that leaves a price nobody could pay, and taken as the founder kept it; the minimum's own bound; what a draft collects and brings.
 - `tests/src/db/campaigns.test.ts` and `participations.test.ts`: `app.price_at` against the domain at each count; what the database takes and refuses of a quote.
-- `tests/src/pro/campaign-reads.test.ts`: the founder's plan on its page and its line, 15 000 nowhere in either; a plan paid in full from before.
+- `tests/src/pro/campaign-reads.test.ts`: the founder's plan on its page and its line, 15 000 nowhere in either (since ADR-087, as its starting price alone); a plan paid in full from before.
 - `tests/src/pro/campaign-join.test.ts`: a quote from before, accepted at the maximum it named.
 - `tests/src/pro/campaign-close.test.ts`: a plan paid in full that ends at its highest price gives nothing back, and one step lower gives back the difference; one from before is joined, closed and settled at its own terms; one that fails gives all of it back.

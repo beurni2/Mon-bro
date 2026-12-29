@@ -85,6 +85,7 @@ export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = 
     ...("provisional_xof" in page ? { provisional_xof: page.provisional_xof } : {}),
     ...(final === undefined ? {} : { final_xof: final }),
     maximum_xof: page.maximum_xof,
+    ...("starting_xof" in page ? { starting_xof: page.starting_xof } : {}),
     opens_at: page.opens_at,
     stops,
     closes_at: page.closes_at,
@@ -174,6 +175,7 @@ const willSay = {
   minimum: fan.minimum,
   warranty_months: fan.warrantyMonths,
   tiers: published.page.tiers,
+  starting_xof: fan.starting,
   upfront: published.page.upfront,
   closes_at: fan.closes,
   cancel_before: fan.closes,
@@ -263,6 +265,20 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     below_minimum: {
       summary: "15 000, then 13 500 from 10 when ten buyers at least must join: 13 500 is the first price (ADR-085)",
       value: refused([{ field: "tiers", row: 2, problem: "too_low", least: 11 }]),
+    },
+    starting_too_low: {
+      summary: "A starting price of 13 500, which is the plan's own first price (ADR-087)",
+      value: {
+        ...without(preview, "will_say", "terms_hash"),
+        problems: [{ field: "starting_xof", problem: "too_low", least: 13_501 }],
+      },
+    },
+    starting_too_high: {
+      summary: "A starting price of 150 000 for a fan at 13 500: twice its first price at most (FQ154)",
+      value: {
+        ...without(preview, "will_say", "terms_hash"),
+        problems: [{ field: "starting_xof", problem: "too_high", most: 27_000 }],
+      },
     },
     half_typed: {
       summary: "The second price has its buyers and not its sum yet, and the third is for more buyers than the places",
