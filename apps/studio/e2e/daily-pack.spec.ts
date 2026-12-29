@@ -71,7 +71,7 @@ test("a product is followed from its page, with a reason, on the version read, u
   await expect(compared.locator("dt")).toHaveText(["Marque", "Référence fabricant", "Écran", "Conditionnement"]);
   await expect(compared.locator("dd")).toHaveText(["Télésahel", "43TS", "43 pouces", "À l’unité"]);
   await expect(region(page, "Ce qui commence").getByRole("listitem")).toHaveText([
-    "Les acheteurs peuvent demander son prix, même si aucune boutique ne l’a encore donné.",
+    "Les acheteurs peuvent demander son prix aux boutiques qui le vendent neuf, même si aucune ne l’a encore donné.",
     "Les acheteurs comparent les prix confirmés depuis moins de 24 heures dans leurs zones.",
   ]);
   await expect(actions(page).getByRole("link", { name: "Annuler" })).toHaveAttribute("href", ENTRY);
@@ -84,6 +84,9 @@ test("a product is followed from its page, with a reason, on the version read, u
   await button(page, "Suivre ce produit").click();
   await expect(title(page)).toHaveText("Produit suivi");
   await expect(title(page)).toBeFocused();
+  await expect(
+    page.getByText("Les acheteurs peuvent demander son prix, et les boutiques qui le vendent neuf peuvent le donner."),
+  ).toBeVisible();
   await expect(fact(page, "Enregistré")).toHaveText(/^2\s+décembre à 08:40$/u);
   await expect(fact(page, "Par")).toHaveText("Ben");
   await expect(fact(page, "Motif")).toHaveText(WHY);
@@ -235,12 +238,17 @@ test("a shop’s first price follows a product too, and one that Studio stopped 
   await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-to-complete" });
   await page.goto(ENTRY);
   await expect(followed).toHaveText("Non suivi");
+  await mock(context, { getStudioCatalogEntry: "example=web-entry-telesahel-stopped-incomplete" });
+  await page.goto(ENTRY);
+  await expect(followed).toHaveText(/^Suivi arrêté par Studio le /u);
 });
 
 test("a followed product goes by its published name, whatever a draft calls it (T64)", async ({ page, context }) => {
   await open(page, context, { ...FOLLOWED, getStudioCatalogEntry: "example=web-entry-telesahel-followed-renamed" });
   await expect(title(page)).toHaveText("Arrêter le suivi du Prix du Jour");
   await expect(page.locator(".page-head")).toHaveText("Arrêter le suivi du Prix du JourTélésahel 43TS · 43 pouces");
+  await page.goto(ENTRY);
+  await expect(fact(page, "Le Prix du Jour")).toHaveText(/^Suivi depuis le 1er\s+décembre à 10:45$/u);
 });
 
 test("a count the API doesn’t give yet is left out, never shown as zero", async ({ page, context }) => {
@@ -380,7 +388,7 @@ test("the list shows the followed products alone, and says when there is none", 
   await expect(page.getByRole("heading", { name: "Aucun produit suivi" })).toBeVisible();
   await expect(
     page.getByText(
-      "Un produit exact est suivi dès qu’une boutique en donne le prix. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
+      "Un produit exact à la fiche complète est suivi dès qu’une boutique en donne le prix. Vous pouvez aussi l’ouvrir pour le suivre vous-même.",
     ),
   ).toBeVisible();
   await accessible(page);

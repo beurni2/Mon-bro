@@ -206,7 +206,7 @@ test("a duplicate followed in Le Prix du Jour leaves it with the merge, and the 
   await expect(daily.locator("dd")).toHaveText(["2", "1", "3"]);
   await expect(daily).toContainText("Le doublon n’est plus suivi, et ses prix ne s’affichent plus.");
   await expect(daily).toContainText(
-    "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête sinon.",
+    "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête tant qu’il ne l’est pas.",
   );
   await accessible(page);
   await shoot(page, "S02-fusion-suivi");

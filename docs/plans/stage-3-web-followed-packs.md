@@ -40,9 +40,10 @@ Slice 2 of `docs/plans/stage-3-web.md`. An administrator chooses which exact pro
 
 ADR-090, the api lane's `api/st6-list-with-price`: an exact, new product that nobody follows is followed by the first price a shop gives it, and one that Studio stopped comes back from Studio alone. The contract says it in `daily_pack.followed_by` (`studio` or `shop`) and `daily_pack.stopped_at`. Studio's pages say what that changes, each thing once:
 
-- **The product's page,** « Le Prix du Jour »: « Suivi par Studio depuis le … » or « Suivi depuis le …, avec le premier prix d’une boutique »; « Suivi arrêté par Studio le …. Les boutiques ne peuvent plus en donner le prix. »; « Non suivi. Il le sera dès qu’une boutique en donnera le prix. », and « Non suivi » alone where its record lacks something, since no price follows it then. An answer without the new fields reads as before.
+- **The product's page,** « Le Prix du Jour »: « Suivi par Studio depuis le … » or « Suivi depuis le …, avec le premier prix d’une boutique »; « Suivi arrêté par Studio le …. Les boutiques ne peuvent plus en donner le prix. »; « Non suivi. Il le sera dès qu’une boutique en donnera le prix. », and « Non suivi » alone where its record lacks something, since no price follows it then. A followed product whose answer lacks `followed_by` reads « Suivi depuis le … », as before.
 - **To follow:** what Studio's own follow adds is that buyers can ask for a price before any shop gives one. After a stop, it's that shops can give their price again.
 - **To stop:** the shops can't give a price any more, until Studio follows it again.
+- **Merging a followed duplicate:** the shops give their price on the product kept, unless its record is incomplete or Studio stopped it.
 - **Produits, « Suivis », none yet:** a shop's price follows a product, and Studio can too.
 
 Who began it is never the shop's name: the contract gives none, and Studio's page needs none (T9). Nothing else changes: the same actions, for an administrator, with their reason.

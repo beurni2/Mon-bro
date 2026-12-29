@@ -2253,10 +2253,19 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: { ...telesahel, daily_pack: { followed: false, stopped_at: "2026-12-01T10:45:00Z", gaps: [] } },
     bodies: families,
   },
+  "web-entry-telesahel-stopped-incomplete": {
+    ...entry,
+    body: {
+      ...telesahel,
+      daily_pack: { followed: false, stopped_at: "2026-12-01T10:45:00Z", gaps: [{ kind: "new_condition" }] },
+    },
+    bodies: families,
+  },
   // Followed, with a draft that renames it: Le Prix du Jour compares the published version.
   "web-entry-telesahel-followed-renamed": {
     ...entry,
-    body: { ...telesahelMoved, daily_pack: followedPack },
+    // As an API without `followed_by` says it.
+    body: { ...telesahelMoved, daily_pack: { ...followedPack, followed_by: undefined } },
     bodies: families,
   },
   // Archived, or never published: there is no version to compare.

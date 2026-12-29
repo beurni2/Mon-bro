@@ -941,7 +941,7 @@
         "already": "Le produit est déjà suivi, ou sa fiche ne permet plus de le comparer.",
         "again": "Relire la fiche",
         "followedTitle": "Produit suivi",
-        "followedBody": "Les boutiques qui le vendent neuf peuvent confirmer leur prix.",
+        "followedBody": "Les acheteurs peuvent demander son prix, et les boutiques qui le vendent neuf peuvent le donner.",
         "touches": "Ce que l’arrêt touche",
         "registrations": "Boutiques qui le vendent neuf",
         "prices": "Prix confirmés en cours",
@@ -962,8 +962,8 @@
         "at": "Enregistré",
         "by": "Par",
         "leaves": "Il quitte Le Prix du Jour : ses prix ne s’affichent plus.",
-        "duplicateLeaves": "Le doublon n’est plus suivi, et ses prix ne s’affichent plus. Les boutiques confirment le leur sur le produit gardé, s’il est suivi.",
-        "duplicateAsked": "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête sinon."
+        "duplicateLeaves": "Le doublon n’est plus suivi, et ses prix ne s’affichent plus. Les boutiques donnent le leur sur le produit gardé, sauf si sa fiche est incomplète ou si Studio en a arrêté le suivi.",
+        "duplicateAsked": "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête tant qu’il ne l’est pas."
       },
       "new": {
         "what": "De quoi s’agit-il ?",
