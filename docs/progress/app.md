@@ -165,6 +165,7 @@ The short view of the app lane: done, in progress, next, blockers. Only the app 
     - « Tu ne paieras jamais plus cher » taken away; « Peut encore baisser à … » while a plan's price can, « Maximum : … » once it's below it, PR #556 (`843c9df6f`), on 2026-12-29.
     - The rulebook in the words of the redesigned Plans d'offre (T4, T28, T48, T49; FQ7 decided), PR #558 (`10c4bdabd`), on 2026-12-29.
     - The product's photo first and one price a card on Le Prix du Jour and comparing offers (B09, B10, B11), from the founder's two mockups (ADR-088), PR #560 (`bc6ca9277`), on 2026-12-29.
+    - The photo first and one large sum on a reservation, its pickup and a shop's page (B22, B23, B31; ADR-088), PR #562 (`c85979479`), on 2026-12-29.
 - **In progress:**
     - `app/st6-listing` (PR #564): a shop lists a product in three pages, with its price and its count in one save (ADR-089, ADR-090). Built, reviewed twice and tested on the mock; `ci`, the emulator's pictures, its PR; it merges after the api lane's migration 0106 is on `dev`.
 - **Next (Stage 6):** what the founder finds on their first plan on `dev` (`pl_ZQ2UbEq9kzIXhMWr7KHlmw`), then the founder's design rules on the app's other pages, then Stage 7's app plan when they start it.

@@ -226,7 +226,7 @@ describe("its last day passed (FQ135)", () => {
   test("Mes réservations keeps it to collect, and says so (T43)", async () => {
     late();
     await open("/moi/reservations");
-    expect(said("reservation-card-res_1-words")).toContain("Le délai de retrait est passé");
+    expect(said("reservation-card-res_1-open")).toContain("Le délai de retrait est passé");
     expect(shown()).toContain(tb("reserve.toCollect"));
     expect(shown()).not.toContain(tb("reserve.badges.expired"));
     expect(shown()).not.toContain("Avant le");

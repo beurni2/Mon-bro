@@ -133,17 +133,14 @@ export function FindZones({ zones }: { zones: readonly string[] }) {
 /** A catalog product's head, as every handoff 4 frame draws it (`.mediahead`): its title and lines
  * beside the photo's column, their tops aligned; the photo under them, across the card, when the
  * text is large for the screen. A badge or label over the product sits above the head, not in it.
- * `photoHidden`: a card read as one (B22's) doesn't read the photo again. `opens`: the product's own page,
- * with all its photos. */
+ * `opens`: the product's own page, with all its photos. */
 export function MediaHead({
   photo,
-  photoHidden = false,
   opens = false,
   testID,
   children,
 }: {
   photo: BuyerEntry;
-  photoHidden?: boolean;
   opens?: boolean;
   testID?: string | undefined;
   children: ReactNode;
@@ -152,9 +149,7 @@ export function MediaHead({
     <HeadLayout
       testID={testID}
       several={opens && severalPhotos(photo)}
-      photo={(size) =>
-        opens ? <EntryPhotos entry={photo} size={size} /> : <EntryPhoto entry={photo} size={size} quiet={photoHidden} />
-      }
+      photo={(size) => (opens ? <EntryPhotos entry={photo} size={size} /> : <EntryPhoto entry={photo} size={size} />)}
     >
       {children}
     </HeadLayout>

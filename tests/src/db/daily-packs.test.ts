@@ -7,6 +7,7 @@ import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
 import { randomId as id } from "../random.ts";
+import { branch as shopBranch } from "./pack-rows.ts";
 
 const sql = appSql(2);
 afterAll(() => sql.end({ timeout: 5 }));
@@ -98,6 +99,47 @@ describe("a pack's starts and ends (app.daily_pack_change)", () => {
       // A first change is a start.
       const other = await variant(tx);
       expect(await sqlState(tx, (sp) => change(sp, other, { change: "archived" }))).toBe(CHECK);
+    });
+  });
+
+  it("are Studio's, with a reason, or a shop's first price, once and before anyone else's (0106)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { id: branch } = await shopBranch(tx);
+      const opened = (
+        variantId: string,
+        fields: Partial<Record<"number" | "change" | "operator" | "reason", unknown>>,
+      ) =>
+        sqlState(
+          tx,
+          (sp) => sp`
+            INSERT INTO app.daily_pack_change (id, variant_id, number, change, reason, operator_id, branch_id, changed_at)
+            VALUES (${id("dpc")}, ${variantId}, ${(fields.number as number | undefined) ?? 1},
+                    ${(fields.change as string | undefined) ?? "followed"}, ${(fields.reason as string | undefined) ?? null},
+                    ${(fields.operator as string | undefined) ?? null}, ${branch}, ${LATER})`,
+        );
+      const made = await variant(tx);
+      expect(await opened(made, { operator: "usr_admin" })).toBe(CHECK); // both a shop's and Studio's
+      expect(await opened(made, { reason: REASON })).toBe(CHECK);
+      expect(await opened(made, {})).toBe("none");
+      // Nobody's.
+      const other = await variant(tx);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`INSERT INTO app.daily_pack_change (id, variant_id, number, change, changed_at)
+                     VALUES (${id("dpc")}, ${other}, 1, 'followed', ${AT})`,
+        ),
+      ).toBe(CHECK);
+      // What Studio stopped, no shop starts again.
+      const { id: stopped, start } = await followed(tx);
+      await change(tx, stopped, {
+        number: 2,
+        change: "stopped",
+        preview: await preview(tx, stopped, start),
+        at: LATER,
+      });
+      expect(await opened(stopped, { number: 3 })).toBe(CHECK);
+      expect(await opened(await variant(tx), { change: "archived" })).toBe(CHECK);
     });
   });
 

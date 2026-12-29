@@ -8,7 +8,7 @@ import type { Period } from "../api/pro.ts";
 import { ASPECTS } from "../api/receipt.ts";
 import type { PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
-import { frontPricesOf, type FrontPriceView } from "../daily/dayWords.ts";
+import { frontPricesOf, type HomePackView } from "../daily/dayWords.ts";
 import { planLineOf, type PlanLineView } from "../plans/planWords.ts";
 import { hoursLines } from "../pro/hours.ts";
 import { WEEK } from "../pro/words.ts";
@@ -20,14 +20,17 @@ export type ShopView = {
   /** « Gounghin · Ouagadougou ». */
   place: string;
   standing: Standing;
-  address: string;
-  landmark: string;
+  /** Its photos, public; empty: « Pas de photo ». None of a shop that welcomes no buyer for now, as on W03 (F59). */
+  photos: readonly string[];
+  /** Null when the shop gave none: its zone stands under its name already. */
+  address: string | null;
+  landmark: string | null;
   /** « Lundi–samedi · 8 h–18 h », « Dimanche · fermé »; empty when the shop gave no hours. */
   hours: readonly string[];
   /** F58: closed today, when it opens next, and which day today is. */
   closed: { next: Said; today: string } | null;
   /** Its prices of the day that still count (T2), the latest confirmed first; empty: nothing said of them. */
-  prices: readonly FrontPriceView[];
+  prices: readonly HomePackView[];
   /** Its Plans d'offre that run, the soonest to close first; empty: nothing said of them. */
   plans: readonly PlanLineView[];
   /** One of them at least is the simulated partner's (T44). */
@@ -89,8 +92,9 @@ export function shopViewOf(shop: Shop, now: number): ShopView {
     name: front.name,
     place,
     standing: front.standing,
-    address: front.address || place,
-    landmark: front.landmark ?? tb("shop.noLandmark"),
+    photos: front.standing === "closed" ? [] : shop.photos,
+    address: front.address === "" || front.address === place ? null : front.address,
+    landmark: front.landmark ? tb("reserve.landmark", { landmark: front.landmark }) : null,
     hours: hoursLines(front.hours),
     // A shop that welcomes no buyer for now says that alone (F59).
     closed: front.standing === "closed" ? null : closedTodayOf(front.hours, now),

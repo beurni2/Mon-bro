@@ -12,7 +12,7 @@
 // - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
 //   components. « Proposer ce produit » (FQ68) waits for a suggestion that says where it came from.
 // The flow (src/daily/DayFlow.tsx) holds every piece of state and src/daily/dayWords.ts the words.
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { MOST_MESSAGE } from "../api/guidance.ts";
 import type { BuyerEntry } from "../api/requests.ts";
@@ -22,18 +22,16 @@ import { zonesText, type DayPricesView, type DayPriceView, type HomePackView } f
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, useStacked } from "../ui/Card.tsx";
-import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
-import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Ask, type AskAction } from "./Ask.tsx";
 import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./DayGuided.tsx";
 import { EntryPhotos, severalPhotos } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
-import { PackTile } from "./PackTile.tsx";
+import { Packs } from "./PackTile.tsx";
 
 /** What stands in place of the page. */
 export type DayStopped =
@@ -140,58 +138,6 @@ const Zones = ({ zones }: { zones: readonly string[] }) => (
 const Widen = ({ onPress }: { onPress: () => void }) => (
   <Link label={tb("daily.widen")} onPress={onPress} testID="day-widen" />
 );
-
-/** One pack at large text (B10, B04), where two cards side by side have no room: its words, the whole line its target.
- * B11 has its photo. */
-export function PackLine({ pack, onOpen }: { pack: HomePackView; onOpen: (id: string) => void }) {
-  return (
-    <Pressable
-      onPress={() => {
-        onOpen(pack.id);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={pack.spoken}
-      testID={`day-pack-${pack.id}`}
-      style={({ pressed }) => [styles.pack, pressed && styles.pressed]}
-    >
-      <View style={styles.words}>
-        <Txt variant="strong">{pack.entry.title}</Txt>
-        {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-        <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt>
-        {pack.confirmed ? <Txt variant="sub">{pack.confirmed}</Txt> : null}
-      </View>
-      <Icon name="forward" color={color.ink} />
-    </Pressable>
-  );
-}
-
-/** B10's packs, two to a row (ADR-088). */
-function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpen: (id: string) => void }) {
-  const stacked = useStacked();
-  if (stacked)
-    return (
-      <View>
-        {packs.map((pack) => (
-          <PackLine key={pack.id} pack={pack} onOpen={onOpen} />
-        ))}
-      </View>
-    );
-  const rows = packs.flatMap((pack, index) => (index % 2 === 0 ? [[pack, packs[index + 1]] as const] : []));
-  return (
-    <View style={styles.stack}>
-      {rows.map(([left, right]) => (
-        <View key={left.id} style={styles.pair}>
-          <PackTile pack={left} across onOpen={onOpen} />
-          {right ? (
-            <PackTile pack={right} across onOpen={onOpen} />
-          ) : (
-            <View style={styles.half} testID="day-row-rest" />
-          )}
-        </View>
-      ))}
-    </View>
-  );
-}
 
 export type DayListProps = {
   onBack: () => void;
@@ -447,18 +393,4 @@ const styles = StyleSheet.create({
   lines: { gap: 2 },
   words: { flex: 1, gap: 2 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
-  // At large text: handoff 6's lines, a rule after each.
-  pack: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: touch,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: hairline.row,
-  },
-  pressed: { opacity: 0.7 },
-  // Two cards to a row, as tall as one another.
-  pair: { flexDirection: "row", gap: 12 },
-  half: { flex: 1 },
 });

@@ -68,6 +68,9 @@ function signIn() {
   world.profile = ben();
 }
 
+/** « À retirer avant le … », by the reservation's own deadline. */
+const dueBy = (made: { deadline: string } | undefined) => deadlineOf(made?.deadline ?? "", Date.now()).text;
+
 const settle = (ms = 400) =>
   act(async () => {
     await jest.advanceTimersByTimeAsync(ms);
@@ -85,7 +88,11 @@ async function press(testID: string) {
 
 const text = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
-  return Array.isArray(children) ? children.join("") : String(children);
+  // The room kept after a last word (src/ui/Txt.tsx `Room`) isn't one of its words.
+  return [children]
+    .flat()
+    .filter((one) => typeof one === "string")
+    .join("");
 };
 
 const now = Date.parse(SERVER_TIME);
@@ -115,7 +122,7 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
   expect(screen.getByText(WEND_PICKUP.address)).toBeTruthy();
   expect(screen.getByText(tb("reserve.landmark", { landmark: WEND_PICKUP.landmark }))).toBeTruthy();
   expect(screen.getByText(deadlineOf(TOMORROW, now).text)).toBeTruthy();
-  expect(screen.getByText(tb("reserve.holdDay"))).toBeTruthy();
+  expect(screen.getByText(tb("reserve.kept"))).toBeTruthy();
   // The review reserved nothing: one preview, with the terms B09 showed.
   expect(sent("POST", "/v1/reservations")).toHaveLength(0);
   const previews = sent("POST", "/v1/reservation-previews");
@@ -138,7 +145,7 @@ test("B09's Réserver opens the review, which holds nothing; Réserver then rese
   expect(world.reservations).toHaveLength(1);
   expect(screen).toHavePathname("/reservations/res_1");
   expect(screen.getByTestId("reservation-ready")).toBeTruthy();
-  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByText(dueBy(world.reservations[0]))).toBeTruthy();
   expect(text("reserve-pay-amount")).toBe(formatAmount(125_000));
   expect(screen.getByTestId("reservation-cancel")).toBeTruthy();
   // Nothing of it on the phone, and never the purchase, the storefront's id or a code said (T9, T13,
@@ -208,6 +215,7 @@ test("a lost answer is retried with the same key, and the server makes one reser
   });
   await press("reserve-confirm");
   expect(screen.getByText(tb("reserve.unconfirmedTitle"))).toBeTruthy();
+  expect(screen.queryByText(tb("reserve.kept"))).toBeNull();
   expect(screen.getByText(tb("reserve.retry"))).toBeTruthy();
   reply("POST /v1/reservations", kept.reply);
   await fireEvent.press(screen.getByTestId("reserve-confirm"));
@@ -368,6 +376,7 @@ test("an offer changed since B09: the old total beside the new, nothing sent unt
   await open(reviewUrl(intent.id, offer.id, 1, 125_000));
   expect(screen.getByTestId("reserve-changed-page")).toBeTruthy();
   expect(screen.getByText(tb("reserve.changedTitle"))).toBeTruthy();
+  expect(screen.queryByText(tb("reserve.kept"))).toBeNull();
   expect(text("reserve-old-total")).toBe(formatAmount(125_000));
   expect(text("reserve-new-total")).toBe(formatAmount(135_000));
   expect(screen.getByText(newTotalLabel(1))).toBeTruthy();
@@ -564,12 +573,12 @@ test("offline, B09 holds Réserver; the review says so and sends nothing, even w
   expect(sent("POST", "/v1/reservations")).toHaveLength(0);
 });
 
-test("a hold to the end of the next opening says so (FQ47)", async () => {
+test("a hold to the end of the next opening gives that hour as its deadline (FQ47)", async () => {
   signIn();
   const { intent, offer } = offered();
   world.holdUntil = "2026-12-10T18:00:00.000Z";
   await open(reviewUrl(intent.id, offer.id));
-  expect(screen.getByText(tb("reserve.holdOpening"))).toBeTruthy();
+  expect(screen.getByText(deadlineOf("2026-12-10T18:00:00.000Z", Date.now()).text)).toBeTruthy();
 });
 
 test("cancel: asked first, then sent once with the version read; the request may resume (T54)", async () => {
@@ -579,7 +588,7 @@ test("cancel: asked first, then sent once with the version read; the request may
   intent.state = "reserved";
   const made = reservation(offer);
   await open(`/reservations/${made.id}`);
-  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByText(dueBy(made))).toBeTruthy();
   await press("reservation-cancel");
   expect(screen.getByTestId("reservation-cancel-ask")).toBeTruthy();
   expect(sent("POST", `/v1/reservations/${made.id}/cancellation`)).toHaveLength(0);
@@ -609,7 +618,7 @@ test("a reservation from no request (a day's price, Stage 3): no conversation, c
   // Even if the server named a conversation: its page is a request's.
   made.thread_id = "thr_1";
   await open(`/reservations/${made.id}`);
-  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByText(dueBy(made))).toBeTruthy();
   expect(screen.getByTestId("reserve-shop")).toBeTruthy();
   expect(screen.queryByTestId("reservation-conversation")).toBeNull();
   await press("reservation-cancel");
@@ -680,12 +689,12 @@ test("at its deadline by the server's time it reads expired, nothing to cancel (
   const { offer } = offered();
   const made = reservation(offer, { deadline: "2026-12-09T08:01:00.000Z" });
   await open(`/reservations/${made.id}`);
-  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByText(dueBy(made))).toBeTruthy();
   // The screen reads the phone's clock every 30 seconds, and at the deadline.
   await act(async () => {
     await jest.advanceTimersByTimeAsync(30_000);
   });
-  expect(screen.getByText(tb("reserve.badges.reserved"))).toBeTruthy();
+  expect(screen.getByText(dueBy(made))).toBeTruthy();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(30_000);
   });

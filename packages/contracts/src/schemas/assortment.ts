@@ -124,7 +124,7 @@ export const BranchProductSheet = named(
     variant: CatalogVariantEntry,
     lines: Type.Array(BranchProductLine, {
       description:
-        "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has. Of an archived variant, those the branch registered: they can only be removed.",
+        "One for each condition the variant allows, new first, and for one it no longer allows that the branch still has registered. Of an archived variant, those the branch registered: they can only be removed.",
     }),
     prices_hidden_reason: pricesHidden,
     server_time: serverTime(),

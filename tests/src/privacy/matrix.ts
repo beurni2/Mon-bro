@@ -3527,6 +3527,52 @@ function priceBatch(
   };
 }
 
+/**
+ * A product saved whole (saveBranchProduct; M07; ADR-090) at the branch `at`, as `kind` names it: `priced`, the pack
+ * followed from the start at its versions now, with an amount drawn for this cell, readable by `readers` alone;
+ * `opening`, the same of a new pack nobody follows, listed by this save; the same key and body sent just before by a
+ * caller who may (`replay`); a price at a version it hasn't reached (`stale`); a new product and its count, without a
+ * price (`counted`); or without a key.
+ */
+function productSave(
+  kind: "priced" | "opening" | "replay" | "stale" | "counted" | "keyless",
+  at: (w: ReturnType<typeof planted>) => string,
+  readers: readonly ActiveRole[],
+) {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const branchId = at(w);
+    const fresh = kind === "opening" || kind === "counted" || kind === "replay";
+    const variantId = fresh ? await w.dailyPacks.followable() : w.dailyPacks.shown;
+    const versions = await w.productVersions(branchId, variantId);
+    const amount = priceSentinel("a price a save sends", readers);
+    const body = {
+      variant_id: variantId,
+      condition: "new",
+      expected_version: versions.product,
+      ...(kind === "counted"
+        ? { count: { counted_on_hand: 3, expected_version: versions.count } }
+        : {
+            price: {
+              amount_xof: amount.amount,
+              expected_version: kind === "stale" ? versions.price + 5 : versions.price,
+            },
+          }),
+    };
+    const { key, headers } = keyed(kind === "keyless");
+    if (kind === "replay" && credentials && readers.includes(role)) {
+      await inject({
+        method: "POST",
+        url: `/v1/branches/${branchId}/product-saves`,
+        headers: { authorization: `Bearer ${credentials.access}`, "idempotency-key": key },
+        payload: body,
+        as: { role, audience: "branch" },
+      });
+    }
+    return { body, headers, sentinels: [amount] };
+  };
+}
+
 /** A price asked for (getPriceInquiry), for the path. */
 const inquiryAt = (which: "owners" | "others" | "ended" | "taken" | "unheld") => (world: World) => ({
   inquiry_id: planted(world).inquiries[which],
@@ -9015,6 +9061,13 @@ export const MATRIX: readonly Row[] = [
         cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
       },
       {
+        // Its prices are open: their amounts, times and ends are its sales clerk's to read here (world.ts plantPrices).
+        name: "the requests place's products, with their prices",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
         name: "a cursor at the competitor's branch",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
@@ -9037,6 +9090,74 @@ export const MATRIX: readonly Row[] = [
         name: "an unknown branch",
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // One product for its page (M07; ADR-090; T7, T20): the branch's own staff, with its count; its price for those
+    // who hold `confirm_prices` there. At the requests place, whose prices are open, its sales clerk reads the one that
+    // counts and the one that expired; at the others, whose prices reach no buyer, nobody reads any.
+    operationId: "getBranchProduct",
+    states: [
+      {
+        name: "a product of the first branch's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, variant_id: planted(world).catalog.variant }),
+        cells: stockReaders(FIRST_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "the requests place's, whose price counts",
+        database: "answers",
+        params: (world) => ({ ...leadAt("place")(world), variant_id: planted(world).dailyPacks.counted }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the requests place's, whose price expired",
+        database: "answers",
+        params: (world) => ({ ...leadAt("place")(world), variant_id: planted(world).dailyPacks.shown }),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "a product the competitor's branch lists",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          variant_id: planted(world).catalog.variant,
+        }),
+        cells: stockReaders(["seller.competing_branch"], ofBranch(200)),
+      },
+      {
+        name: "a pack the suspended branch doesn't list",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.suspendedBranch,
+          variant_id: planted(world).dailyPacks.lacking,
+        }),
+        cells: stockReaders(SUSPENDED_BRANCH_STAFF, ofBranch(200)),
+      },
+      {
+        name: "a family, which no shop lists",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, variant_id: planted(world).entries.family }),
+        cells: shopCells({}),
+      },
+      {
+        name: "a draft Studio saved",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, variant_id: planted(world).entries.draft }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown product",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, variant_id: unknownId("var") }),
+        cells: shopCells({}),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: (world) => ({ branch_id: unknownId("brn"), variant_id: planted(world).catalog.variant }),
         cells: shopCells({}),
       },
     ],
@@ -10254,6 +10375,79 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ branch_id: unknownId("brn") }),
         request: movementRequest("receipt"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A product saved whole (M07; ADR-090; T7, T20, T54): whoever holds a catalog task at the branch, with the task of
+    // each part sent, a price's (`confirm_prices`) and a count's (`adjust_stock`), a sales clerk holding the first
+    // alone. At the first branch, whose merchant isn't approved, no price: STATE_CONFLICT and nothing written. An
+    // amount is found in no answer but those of its branch's staff who may give one. After the prices' and the
+    // stock's reads and commands, whose cells start from what's planted: a count here is in the line's history.
+    operationId: "saveBranchProduct",
+    states: [
+      {
+        name: "a price refused at a version it hasn't reached",
+        database: "answers",
+        params: leadAt("place"),
+        request: productSave("stale", (w) => w.requests.branch, []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(409, "VERSION_CONFLICT") }),
+      },
+      {
+        name: "a product and its price at the requests place's branch",
+        database: "answers",
+        params: leadAt("place"),
+        request: productSave("priced", (w) => w.requests.branch, ["seller.eligible_branch"]),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "a pack nobody followed, listed there with its first price",
+        database: "answers",
+        params: leadAt("place"),
+        request: productSave("opening", (w) => w.requests.branch, ["seller.eligible_branch"]),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: leadAt("place"),
+        request: productSave("replay", (w) => w.requests.branch, ["seller.eligible_branch"]),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(201) }),
+      },
+      {
+        name: "a price at the first branch, its merchant not approved",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: productSave("priced", (w) => w.shops.branch, []),
+        cells: proposerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "a new product and its count there",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        request: productSave("counted", (w) => w.shops.branch, []),
+        cells: managerCells(ofBranch(201)),
+      },
+      {
+        name: "a new product and its count at the competitor's branch, by its sales clerk",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: productSave("counted", (w) => w.shops.competitorBranch, []),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "a save without a key",
+        database: "answers",
+        params: leadAt("place"),
+        request: productSave("keyless", (w) => w.requests.branch, []),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(422, "INVALID_REQUEST") }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: productSave("priced", (w) => w.requests.branch, []),
         cells: shopCells({}),
       },
     ],

@@ -47,7 +47,7 @@ import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/u
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
-import { color, font, touch, type } from "../src/ui/theme.ts";
+import { color, font, ground, touch, type } from "../src/ui/theme.ts";
 import { LabMark, STILL_MS } from "../src/ui/Screen.tsx";
 import { HANG, ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
 import { BringToTop } from "../src/ui/a11y.ts";
@@ -1871,21 +1871,26 @@ describe("B22's status cards (F39, F41, F43)", () => {
       }
     ).borderLeftColor;
 
-  // The frames draw these cards on the neutral panel's control edge, not forest or critical: the
-  // shots of `6c6c5de` had the expired and cancelled cards in forest and the suspended one in red.
-  test.each([
-    ["B22-reservation-expiree", "reservation-status"],
-    ["B22-annulee", "reservation-status"],
-    ["B22-boutique-suspendue", "reservation-suspended"],
-  ])("%s: %s on the control edge, its words saying the state", async (id, testID) => {
-    await show(id);
-    expect(edgeOf(screen.getByTestId(testID))).toBe(color.control);
+  // On the neutral panel's control edge, not forest or critical: the shots of `6c6c5de` had it in red.
+  test("B22-boutique-suspendue: its notice on the control edge", async () => {
+    await show("B22-boutique-suspendue");
+    expect(edgeOf(screen.getByTestId("reservation-suspended"))).toBe(color.control);
   });
 
-  // Handed over, on the forest edge (F46).
-  test("B23-deja-remis: its status on the forest edge", async () => {
-    await show("B23-deja-remis");
-    expect(edgeOf(screen.getByTestId("reservation-status"))).toBe(color.forest);
+  // One that's over says so at the head of its page, as a plan that's over does (ADR-088), in the middle, before
+  // anything else.
+  test.each([
+    ["B22-reservation-expiree", tb("reserve.expiredTitle")],
+    ["B22-annulee", tb("reserve.cancelledTitle")],
+    ["B23-deja-remis", tb("pickup.collectedTitle")],
+  ])("%s: what happened leads the page", async (id, title) => {
+    await show(id);
+    const status = screen.getByTestId("reservation-status");
+    expect(edgeOf(status)).toBeUndefined();
+    const said = screen.getByText(title, { exact: false });
+    expect(StyleSheet.flatten(said.props.style as StyleProp<TextStyle>)?.textAlign).toBe("center");
+    const page = JSON.stringify(screen.toJSON());
+    expect(page.indexOf('"reservation-status"')).toBeLessThan(page.indexOf('"reservation-head"'));
   });
 
   // One page: the code's card is on it while the reservation can be collected, and nowhere else.
@@ -1899,8 +1904,10 @@ describe("B22's status cards (F39, F41, F43)", () => {
   ])("%s: the code's card on the page: %s", async (id, there) => {
     await show(id);
     expect(screen.queryByTestId("pickup-code-card") !== null).toBe(there);
-    // « À retirer » says it can be collected; otherwise the status says what happened, once.
-    expect(screen.queryByTestId("reservation-state") !== null).toBe(there);
+    // « À retirer avant le … » says it can be collected, with no badge saying it too; otherwise the status says what
+    // happened, once.
+    expect(screen.queryByTestId("reserve-deadline") !== null).toBe(there);
+    expect(screen.queryByTestId("reservation-state")).toBeNull();
     expect(screen.queryByTestId("reservation-status") !== null).toBe(!there);
   });
 });
@@ -2339,7 +2346,6 @@ describe("the catalog product's head as handoff 4 draws it", () => {
   test.each([
     ["B08-fermer", tb("find.family")],
     ["B08-verifier-modifications", tb("find.family")],
-    ["B22-mes-reservations", null],
   ] as const)("%s: the words, then the photo's place in a small column, tops aligned", async (id, above) => {
     await show(id);
     expect(headPhotos().length).toBeGreaterThan(0);
@@ -2626,16 +2632,11 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     // The shop is in its card: beside the product, its condition and quantity alone.
     expect(texts(screen.getByTestId("reservation-head")).join(" ")).not.toContain("Wend");
 
-    // The week's two lines, then « Voir la boutique » (B31, slice 9), which closes the branch's card.
-    const pickup = textNodes(screen.getByTestId("reserve-pickup"));
-    const link = textNodes(screen.getByTestId("reserve-shop")).length;
-    const hours = pickup.slice(-2 - link, -link);
-    expect(hours).toHaveLength(2);
-    const [opening, closed] = hours;
-    // The first beside its clock; the second under it, alone, in the small type.
-    expect(opening && holdsIcon(rowOf(opening) ?? opening)).toBe(true);
-    expect(closed && rowOf(closed)).toBeNull();
-    expect(closed && flat(closed).fontSize).toBe(type.secondary.fontSize);
+    // The week's two lines beside their clock, the second in the small type.
+    const opening = screen.getByTestId("reserve-hours-0");
+    const closed = screen.getByTestId("reserve-hours-1");
+    expect(holdsIcon(rowOf(opening) ?? opening)).toBe(true);
+    expect(flat(closed).fontSize).toBe(type.secondary.fontSize);
 
     for (const id of ["reservation-conversation", "reservation-report"])
       expect(screen.getByTestId(id).props.accessibilityRole).toBe("link");
@@ -2650,7 +2651,7 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     expect(screen.queryByTestId("reservation-cancel")).toBeNull();
   });
 
-  test("F03: part 3's notice with the clock, « Réessayer » outlined, the hold's length not said", async () => {
+  test("F03: part 3's notice with the clock, « Réessayer » outlined, the deadline as before", async () => {
     await show("B22-a-retirer");
     const said = texts(screen.getByTestId("reserve-deadline"));
     expect(style("reserve-confirm")).not.toMatchObject(outlined);
@@ -2660,7 +2661,7 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     expect(holdsIcon(notice)).toBe(true);
     expect(texts(notice)).toEqual([tb("reserve.unconfirmedTitle"), ROOM, tb("reserve.unconfirmedBody")]);
     expect(style("reserve-confirm")).toMatchObject(outlined);
-    expect(texts(screen.getByTestId("reserve-deadline"))).toEqual(said.slice(0, -1));
+    expect(texts(screen.getByTestId("reserve-deadline"))).toEqual(said);
   });
 
   test("F04, F10: a reservation that can't be found says it in plain words beside the sign, on the neutral edge", async () => {
@@ -2674,17 +2675,19 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     expect(words && flat(words).fontFamily).not.toBe(font.semibold);
   });
 
-  test("F05: each card's « Voir ma réservation » a text button", async () => {
+  test("F05: each card opens its reservation, whole, with nothing else to press in it (ADR-088)", async () => {
     await show("B22-mes-reservations-historique");
     const opens = screen.getAllByTestId(/^reservation-card-[^-]+-open$/u);
     expect(opens.length).toBeGreaterThan(1);
     for (const open of opens) {
-      expect(flat(open)).toMatchObject(bare);
-      expect(texts(open).map((one) => one.trim())).toEqual([tb("reserve.open")]);
+      expect(open.props.accessibilityRole).toBe("link");
+      expect(String(open.props.accessibilityLabel).startsWith(`${tb("reserve.open")}. `)).toBe(true);
+      expect(holdsIcon(open)).toBe(true);
+      expect(within(open).queryAllByRole("button")).toHaveLength(0);
     }
   });
 
-  test("F06: the notice with the last visit's words, the deadline beside its clock, « Voir ma réservation » outlined", async () => {
+  test("F06: the notice with the last visit's words, the deadline beside its clock", async () => {
     await show("B22-mes-reservations-hors-ligne");
     const stale = screen.getByTestId("my-reservations-stale");
     expect(flat(stale).borderLeftColor).toBe(color.control);
@@ -2692,9 +2695,6 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     expect(within(stale).getByTestId("my-reservations-retry")).toBeTruthy();
     const [deadline] = screen.getAllByTestId(/^reservation-card-[^-]+-deadline$/u);
     expect(deadline && holdsIcon(rowOf(deadline) ?? deadline)).toBe(true);
-    const [open] = screen.getAllByTestId(/^reservation-card-[^-]+-open$/u);
-    expect(open && flat(open)).toMatchObject(outlined);
-    expect(open && texts(open).map((one) => one.trim())).toEqual([tb("reserve.open")]);
   });
 
   test("F07: nothing said of « maintenant », the check behind, the code in its own area with the deadline above it, the question a plain card", async () => {
@@ -2704,7 +2704,7 @@ describe("« Ma réservation » with handoff 4's part 5's parts (F01 to F10), on
     expect(screen.queryByTestId("pickup-check")).toBeNull();
     expect(screen.queryByTestId("pickup-show")).toBeNull();
     const area = screen.getByTestId("pickup-code");
-    expect(flat(area)).toMatchObject({ backgroundColor: color.cream, borderWidth: 1 });
+    expect(flat(area)).toMatchObject({ backgroundColor: ground.panel });
     expect(within(area).getByTestId("pickup-digits")).toBeTruthy();
     expect(texts(area)).toEqual([labPickup.code]);
     expect(screen.getAllByTestId("reserve-deadline")).toHaveLength(1);
@@ -3714,19 +3714,18 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
       .map((text) => text.replace(/[\u00a0\u202f\u2060]/g, " ").trim())
       .filter((text) => text !== "");
 
-  test("F56: the name, what Mon Bro checked on the forest edge, the details, then the reviews with their five ratings", async () => {
+  test("F56: the name, what it sells, what Mon Bro checked, the details, its other branches, then the reviews with their five ratings", async () => {
     await show("B31-fiche");
     const order = drawn().filter((id) => id.startsWith("shop-"));
-    const at = ["shop-name", "shop-change", "shop-standing", "shop-details", "shop-categories"].map((id) =>
-      order.indexOf(id),
+    const at = ["shop-photo", "shop-name", "shop-categories", "shop-standing", "shop-details", "shop-change"].map(
+      (id) => order.indexOf(id),
     );
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(style("shop-standing").borderLeftColor).toBe(color.forest);
     expect(screen.queryByTestId("shop-closed-today")).toBeNull();
 
     const review = order.find((id) => id.startsWith("shop-review-"));
-    expect(review && words(review)[0]).toBe("Achat vérifié");
+    expect(review && words(review)[0]).toBe("Achat vérifié · Novembre 2026");
     for (const aspect of ["Respect du prix", "Conformité du produit", "Disponibilité", "Service", "Retrait"])
       expect(review && words(review)).toContain(aspect);
   });
@@ -3867,7 +3866,7 @@ describe("B09's comparison and one offer, each thing said once", () => {
   });
 });
 
-describe("« Voir la boutique » closes the branch's card where its page is known", () => {
+describe("the branch's card opens its page where it's known, whole", () => {
   function ids(node: TestInstance): string[] {
     const own = typeof node.props.testID === "string" ? [node.props.testID] : [];
     return [...own, ...node.children.flatMap((child) => (typeof child === "string" ? [] : ids(child)))];
@@ -3880,12 +3879,15 @@ describe("« Voir la boutique » closes the branch's card where its page is know
     ["B23-pret-a-retirer", "reserve-pickup", "reserve-shop"],
   ])("%s", async (id, card, link) => {
     await show(id);
-    expect(ids(screen.getByTestId(card)).at(-1)).toBe(link);
     const control = screen.getByTestId(link);
+    expect(ids(control)).toContain(card);
     expect(control.props.accessibilityRole).toBe("link");
-    // A link's box is as wide as its words: they end in the room their ink needs, then in a hair space
-    // that hangs past the line, so it never breaks before the last word on Android (B30's « Voir mon
-    // dossier » took two lines on the emulator; src/ui/Txt.tsx ROOM, HANG).
-    expect(texts(control)).toEqual([`Voir la boutique${HANG}`, ROOM]);
+    // Heard whole, since the card is one control: what it does, the shop, where it is, when it opens.
+    const heard = String(control.props.accessibilityLabel);
+    expect(heard.startsWith("Voir la boutique. ")).toBe(true);
+    for (const line of texts(control)
+      .map((one) => one.trim())
+      .filter(Boolean))
+      expect(heard).toContain(line);
   });
 });

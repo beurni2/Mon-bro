@@ -25,7 +25,6 @@ import { toShop } from "./open.ts";
 import {
   deadlineOf,
   endingOf,
-  holdLine,
   newTotalLabel,
   payOf,
   pickupLines,
@@ -63,7 +62,6 @@ export function reviewOf(offer: TheirOffer, preview: ReservationPreviewed, now: 
     rows: [...priceRowsOf(offer), { label: tb("reserve.warranty"), value: warrantyWord(offer.warrantyMonths) }],
     pickup: { title: place(preview), ...pickup },
     deadline: deadlineOf(preview.deadline, now),
-    hold: holdLine(preview.deadline, preview.serverTime),
   };
 }
 

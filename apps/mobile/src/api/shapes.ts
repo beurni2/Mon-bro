@@ -788,8 +788,12 @@ export const isStockMovementPage = (value: unknown): value is MovementPageBody =
 
 const STANDINGS = ["verified", "restricted", "closed"];
 
+/** A branch's public photo (`StorefrontPhoto`), which B31 draws. */
+export const isPublicPhoto = (value: unknown) =>
+  isObject(value) && typeof value.url === "string" && value.url.startsWith("https://");
+
 /** The public projection of a branch (`PublicStorefront`, T9), as M20's preview and B31 read it. Its
- * photos are only checked to be a list: neither frame draws one, so neither screen reads them. */
+ * photos are only checked to be a list: B31 leaves out one it can't draw, and the preview shows none. */
 const isPublicFront = (front: unknown) =>
   isObject(front) &&
   isText(front.public_id) &&

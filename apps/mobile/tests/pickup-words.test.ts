@@ -86,7 +86,7 @@ test("expired and cancelled: what happened, no amount, no code, and the request 
   expect(expired.status).toMatchObject({ icon: "clock", title: tb("reserve.expiredTitle") });
   expect(expired.status?.line?.text).toBe(tb("reserve.endedAt", { date: "3\u00A0décembre à 14\u00A0h" }));
   const cancelled = reservationViewOf(labReserve.cancelled, Date.parse(labReserve.cancelledAt), { request });
-  expect(cancelled.status).toMatchObject({ icon: "check", title: tb("reserve.cancelledTitle"), line: null });
+  expect(cancelled.status).toMatchObject({ icon: "info", title: tb("reserve.cancelledTitle"), line: null });
   for (const view of [expired, cancelled]) {
     expect(view.badge).toBeNull();
     expect([view.pay, view.pickup, view.deadline, view.code, view.check]).toEqual([null, null, null, null, null]);
