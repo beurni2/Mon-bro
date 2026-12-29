@@ -907,6 +907,13 @@ a.primary {
   border-radius: var(--mon_bro-radius-control);
 }
 
+/* "Ajouter un produit": its few ticks side by side, so the page stays short. */
+.add-product .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mon_bro-space-5);
+}
+
 .fieldbox + .long-list {
   margin-top: var(--mon_bro-space-2);
 }

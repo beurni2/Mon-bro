@@ -778,7 +778,7 @@
         "gone": "Ce produit n’est plus accessible."
       },
       "edit": {
-        "nameHelp": "Le nom du produit général, sans marque : « Smart TV 43 pouces ».",
+        "nameHelp": "Le nom du produit général, sans marque : « Smart TV 43 pouces », « Riz brisé ».",
         "titleHelp": "Le nom que lisent les boutiques et les acheteurs.",
         "gradeHelp": "Facultative : la gamme ou la qualité, quand elle distingue le produit.",
         "gtinHelp": "Facultatif : 8 à 14 chiffres, une fois vérifié sur l’emballage.",
@@ -819,12 +819,13 @@
         "meanwhile": "Enregistré entre-temps : {value}",
         "archivedTitle": "Produit archivé",
         "archived": "Ce produit est archivé : il ne se modifie plus.",
-        "createdTitle": "Brouillon créé",
-        "created": "Vérifiez-le avant de le publier.",
+        "createdTitle": "Produit gardé en brouillon",
+        "created": "Vérifiez-le quand vous voudrez le publier.",
         "invalid": {
           "missing": "À renseigner.",
           "missingConditions": "Cochez au moins un état.",
           "missingPackSize": "Indiquez la contenance et son unité, ou ni l’une ni l’autre.",
+          "missingPack": "Indiquez le contenant, la contenance ou le nombre d’unités.",
           "format": "Valeur non valide.",
           "formatCount": "Un nombre entier, à partir de 1.",
           "formatGtin": "8 à 14 chiffres, sans espace.",
@@ -835,7 +836,8 @@
           "tooManyRequired": "20 caractéristiques exigées au plus.",
           "kept": "Ce champ ne peut pas être vidé : gardez la valeur enregistrée ou remplacez-la.",
           "fixed": "Fixé par la version publiée : créez un autre produit.",
-          "photoWithdrawn": "Sa photo a été retirée : ajoutez-en une autre d’abord."
+          "photoWithdrawn": "Sa photo a été retirée : ajoutez-en une autre d’abord.",
+          "known": "Il existe déjà : « {title} ». Choisissez-le dans la liste."
         },
         "fixedTitle": "Fixé par la version publiée",
         "anotherFamily": "Créer un autre produit général",
@@ -848,26 +850,9 @@
         "photoDraftTitle": "Photo ajoutée au brouillon",
         "photoDraft": "Vérifiez le produit, puis publiez-le : Mon Bro la montrera alors.",
         "photoFirstTitle": "Il lui faut d’abord une photo",
-        "photoFirst": "Sa photo a été retirée. Ajoutez-en une autre, puis revenez changer le reste."
-      },
-      "create": {
-        "titleFamily": "Créer un produit général",
-        "titleVariant": "Ajouter un produit exact",
-        "kindLegend": "Marque et référence",
-        "exact": "Avec une marque et une référence fabricant",
-        "generic": "Sans marque ni référence",
-        "submit": "Créer le brouillon",
-        "submitHelp": "Le brouillon n’est visible que dans Studio jusqu’à sa publication.",
-        "problemTitle": "Brouillon non créé",
-        "nothing": "Rien n’a été créé.",
-        "unreachable": "Le service ne répond pas. Rien n’a été créé.",
-        "unknown": "Le service n’a pas répondu : le brouillon a peut-être été créé. Créez-le à nouveau sans rien modifier : il ne sera créé qu’une fois.",
-        "parentGoneFamily": "Cette catégorie ne prend plus de produit général.",
-        "parentGoneVariant": "Ce produit général ne prend plus de produit exact.",
-        "doubtChanged": "Une création précédente est restée sans réponse : elle a peut-être abouti, et rien d’autre n’a été créé. Cherchez d’abord le produit dans le catalogue ; s’il n’y est pas, recommencez avec un nouveau formulaire.",
-        "alreadyUsed": "Ce formulaire a déjà créé un produit. Pour en créer un autre, vérifiez les champs, puis créez-le à nouveau.",
-        "newForm": "Recommencer avec un nouveau formulaire",
-        "searchCatalog": "Chercher dans le catalogue"
+        "photoFirst": "Sa photo a été retirée. Ajoutez-en une autre, puis revenez changer le reste.",
+        "addedTitle": "Produit publié",
+        "addedChecks": "Il n’est pas encore publié : un point reste à vérifier. Ouvrez « Vérifier avant publication »."
       },
       "archive": {
         "title": "Archiver le produit",
@@ -927,9 +912,7 @@
         "title": "Proposition d’une boutique",
         "variant": "Pour la proposition {id} : publiez ce produit exact, et son produit général d’abord s’il est encore un brouillon, puis revenez à la proposition pour l’approuver avec lui.",
         "variantPublished": "Pour la proposition {id} : revenez-y pour l’approuver avec ce produit.",
-        "family": "Pour la proposition {id} : ajoutez à ce produit général le produit exact de la proposition.",
-        "back": "Revenir à la proposition",
-        "addVariant": "Ajouter le produit exact de la proposition"
+        "back": "Revenir à la proposition"
       },
       "daily": {
         "fact": "Le Prix du Jour",
@@ -980,6 +963,48 @@
         "leaves": "Il quitte Le Prix du Jour : ses prix ne s’affichent plus.",
         "duplicateLeaves": "Le doublon n’est plus suivi, et ses prix ne s’affichent plus. Les boutiques confirment le leur sur le produit gardé, s’il est suivi.",
         "duplicateAsked": "Ce que les acheteurs ont demandé passe au produit gardé s’il est suivi, et s’arrête sinon."
+      },
+      "new": {
+        "what": "De quoi s’agit-il ?",
+        "category": "Catégorie",
+        "family": "Produit général",
+        "familyHelp": "Ce qu’un acheteur demande quand la marque lui est égale.",
+        "familyMore": "Les 500 premiers seulement.",
+        "familyDraft": "{title} (brouillon)",
+        "familyNew": "Un autre, à créer…",
+        "familyName": "Nom du nouveau produit général",
+        "familyCommon": "Sans marque. Tous ses produits auront : {values}.",
+        "familyStates": "Tous ses produits : {values}.",
+        "differs": "La proposition indique {values}.",
+        "product": "Le produit",
+        "generic": "Sans marque ni référence",
+        "name": "Nom affiché",
+        "nameHelp": "Écrit d’après ce qui précède. Vous pouvez le changer.",
+        "sold": "Vendu",
+        "soldPiece": "À l’unité",
+        "soldPack": "En sac, bidon, carton ou lot",
+        "conditions": "Les boutiques peuvent le vendre",
+        "more": "Autres précisions (facultatif)",
+        "photo": "Sa photo",
+        "submitHelp": "Publié, il est visible des boutiques et des acheteurs.",
+        "familyToo": "Son produit général « {title} » est publié avec lui, et montre la même photo.",
+        "familyAlong": "Son produit général « {title} » est publié avec lui.",
+        "noSchema": "Cette catégorie n’est pas encore prête : publiez d’abord ses caractéristiques.",
+        "toSchema": "Ouvrir cette catégorie",
+        "narrower": "Choisissez une catégorie plus précise, comme « {category} ».",
+        "waiting": "Le formulaire s’ouvre une fois la page chargée.",
+        "publish": "Publier ce produit",
+        "keep": "Garder pour plus tard",
+        "adding": "Ajout du produit…",
+        "stoppedTitle": "Produit pas encore ajouté",
+        "maybe": "Le service n’a pas répondu. Réessayez : le produit ne sera ajouté qu’une fois.",
+        "gone": "Cette catégorie ou ce produit général ne prend plus de produit. Choisissez-en un autre.",
+        "changed": "Le produit général a changé entre-temps. Relisez ses caractéristiques, puis réessayez.",
+        "refused": "Le service a refusé ce produit : vérifiez les champs.",
+        "far": {
+          "family": "Son produit général est créé, en brouillon.",
+          "product": "Le produit est créé. Réessayez pour terminer."
+        }
       }
     },
     "schemas": {

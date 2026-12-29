@@ -1246,7 +1246,8 @@ h3 {
 }
 
 .text-input.invalid,
-.select-input.invalid {
+.select-input.invalid,
+.photo-fields [aria-invalid="true"]:is(.text-input, .select-input) {
   border: 2px solid var(--mon_bro-critical);
   padding: 9px 11px;
 }

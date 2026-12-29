@@ -471,18 +471,21 @@ test("a send that waits stays when a link opens elsewhere, and is given up when 
   await expect(cut(page)).toHaveCount(0);
 });
 
-test("a creation sent empty, lost, then sent again says what to correct and that it may have gone, once", async ({
+test("a form sent with a field to correct, lost, then sent again says what to correct and that it may have gone, once", async ({
   page,
   context,
 }) => {
-  await open(page, context, "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs", {});
+  await open(page, context, "/catalogue/produits/var_telesahel_43ts/modifier", {
+    getStudioCatalogEntry: "example=web-entry-telesahel",
+  });
+  await text(page, "Titre").fill("");
   await dropAnswers(page, { arrived: true });
-  await button(page, "Créer le brouillon").click();
+  await button(page, "Enregistrer le brouillon").click();
   await button(page, "Renvoyer").click();
   await expect(cut(page)).toHaveCount(0);
   const said = page.getByRole("alert", { name: "Cet envoi n’a pas abouti" });
   await expect(said).toContainText(
-    /Corrigez les champs signalés\. Un envoi précédent est resté sans réponse\s: il a peut-être été enregistré\./u,
+    /Corrigez les champs signalés\.\s*Un envoi précédent est resté sans réponse\s: il a peut-être été enregistré\./u,
   );
   await expect(page.getByText("Réponse non reçue")).toHaveCount(0);
 });

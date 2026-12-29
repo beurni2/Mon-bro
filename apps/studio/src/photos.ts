@@ -6,7 +6,7 @@
 // src/photos.test.ts tests it.
 import { clip } from "./command.ts";
 import { PUBLIC_PATH, underStorage } from "./storage.ts";
-import { foldPhrase } from "./term-form.ts";
+import { foldPhrase } from "./phrase.ts";
 
 /** An image's state (the contract's CatalogImageState), read by the API, never stored twice. */
 export type PhotoState = "uploading" | "checking" | "to_review" | "refused" | "approved" | "rejected" | "revoked";

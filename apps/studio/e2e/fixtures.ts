@@ -45,6 +45,8 @@ export interface WebFixture {
   /** Bodies answered in turn, one a request since the test's last reset, the last one repeated:
    * an entry read before a save, then read again after it. */
   readonly inTurn?: readonly unknown[];
+  /** The same for each id apart: two entries a page reads by turns, each as its own saves leave it. */
+  readonly inTurnById?: Readonly<Record<string, readonly unknown[]>>;
 }
 
 const SERVER_TIME = "2026-12-02T08:40:00Z";
@@ -747,6 +749,13 @@ const telesahel32Pictured = {
   },
   version: 2,
 };
+const telesahel32Published = {
+  ...telesahel32Pictured,
+  state: "published",
+  draft: undefined,
+  published: { ...telesahel32Pictured.draft, published_at: SERVER_TIME, published_by: ben },
+  version: 3,
+};
 // Télésahel 43TS's draft saved again with an alias added: version 4 of the entry.
 const telesahelSaved = {
   ...telesahelDraft,
@@ -854,6 +863,34 @@ const telesahelForProposal = {
   created_at: SERVER_TIME,
   updated_at: SERVER_TIME,
 };
+/** The same, added with its photo (ADR-083): saved with it, then published. */
+const telesahelAdded = {
+  ...telesahelForProposal,
+  draft: { ...telesahelForProposal.draft, image: { id: "img_web_new", kind: "exact" } },
+  version: 2,
+};
+const telesahelAddedPublished = {
+  ...telesahelAdded,
+  state: "published",
+  draft: undefined,
+  published: { ...telesahelAdded.draft, published_at: SERVER_TIME, published_by: ben },
+  version: 3,
+};
+/** Smart TV 32 pouces, created with its first product: the same file, a photo of one like it. */
+const familyTv32Pictured = {
+  ...familyTv32,
+  draft: { ...familyTv32.draft, image: { id: "img_web_copy", kind: "representative" } },
+  version: 2,
+};
+const familyTv32Published = {
+  ...familyTv32Pictured,
+  state: "published",
+  draft: undefined,
+  published: { ...familyTv32Pictured.draft, published_at: SERVER_TIME, published_by: ben },
+  version: 3,
+};
+/** The checks of a draft whose general product isn't published yet, and nothing else. */
+const familyLeft = allPassed.map((c) => (c.check === "family" ? { ...c, passed: false } : c));
 const catalogList = { operation: "listStudioCatalog", method: "GET", path: ENTRIES, status: 200 } as const;
 // S02's publication against the API's duplicates (FQ78): a probable duplicate by exact attributes,
 // which the operator may name as a different product; an entry whose label the catalog already holds
@@ -2285,6 +2322,62 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
     inTurn: [telesahel32, telesahel32Pictured],
   },
   "web-telesahel-32-photo-saved": { ...saveDraft, body: telesahel32Pictured },
+  // "Ajouter un produit" (ADR-083): Télésahel 43TS in Smart TV 43 pouces, as its photo is put on it, then published;
+  // and Télésahel 32TS with its new general product, whose draft is saved first.
+  "web-entry-added": {
+    ...entry,
+    body: telesahelAddedPublished,
+    bodies: families,
+    inTurn: [telesahelForProposal, telesahelAddedPublished],
+  },
+  "web-added-saved": { ...saveDraft, body: telesahelAdded },
+  "web-entry-added-both": {
+    ...entry,
+    body: telesahel32Published,
+    inTurnById: {
+      prd_smart_tv_32: [familyTv32, familyTv32Pictured, familyTv32Pictured, familyTv32Published],
+      var_telesahel_32ts: [telesahel32, telesahel32Pictured, telesahel32Published],
+    },
+  },
+  // The same, in a general product still in draft, which is read first; changed since the page read it; and both left
+  // in draft.
+  "web-entry-added-to-draft": {
+    ...entry,
+    body: telesahel32Published,
+    inTurnById: {
+      prd_smart_tv_32: [familyTv32, familyTv32, familyTv32Pictured, familyTv32Pictured, familyTv32Published],
+      var_telesahel_32ts: [telesahel32, telesahel32Pictured, telesahel32Published],
+    },
+  },
+  "web-entry-family-changed": { ...entry, body: { ...familyTv32, version: 2 } },
+  "web-entry-added-kept": {
+    ...entry,
+    body: telesahel32Pictured,
+    inTurnById: {
+      prd_smart_tv_32: [familyTv32, familyTv32, familyTv32Pictured],
+      var_telesahel_32ts: [telesahel32, telesahel32Pictured],
+    },
+  },
+  // Its checks before either is published: its general product's publication is all that's left; or the catalog has one
+  // like it already.
+  "web-preview-with-general": {
+    ...publishPreview,
+    body: { ...duplicatesPreview(), entry_id: "var_telesahel_32ts", draft_number: 1, checks: familyLeft },
+  },
+  "web-preview-with-general-known": {
+    ...publishPreview,
+    body: {
+      ...duplicatesPreview(probableTv),
+      entry_id: "var_telesahel_32ts",
+      draft_number: 1,
+      checks: familyLeft.map((c) => (c.check === "duplicates" ? { ...c, passed: false } : c)),
+    },
+  },
+  "web-added-both-saved": {
+    ...saveDraft,
+    body: telesahel32Pictured,
+    inTurn: [familyTv32Pictured, telesahel32Pictured],
+  },
   // A draft never published: Télésahel 32TS, in the family Smart TV 32 pouces.
   "web-entry-telesahel-32": { ...entry, body: telesahel32, bodies: families },
   // Its draft given up: never published, it's archived (the contract's own answer, `never_published`).

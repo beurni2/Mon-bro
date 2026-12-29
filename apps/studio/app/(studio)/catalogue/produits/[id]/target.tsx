@@ -11,6 +11,7 @@ export interface ProductRecord {
   readonly version: number;
   readonly kind: EntryKind;
   readonly title: string;
+  readonly category: string;
   readonly generic: boolean;
   readonly archived: boolean;
   /** The number of its draft, and of its published version, when it has one. */

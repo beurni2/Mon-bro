@@ -82,8 +82,8 @@ function header(headers: IncomingHttpHeaders, name: string): string | null {
 }
 
 let seen: Seen[] = [];
-/** How many times each fixture with bodies in turn has answered since the last reset. */
-const turns = new Map<WebFixture, number>();
+/** How many times each list of bodies in turn has answered since the last reset. */
+const turns = new Map<readonly unknown[], number>();
 
 /** A path's last segment, decoded: the id a fixture's `bodies` answers by. A malformed escape
  * stays as sent, and then matches no id. */
@@ -205,14 +205,14 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
         // Prism took the request; the fixture answers it, with Prism's other headers (its Date).
         answer.resume();
         // A fixture can answer per id: the body named by the path's last segment; or in turn, one
-        // body a request since the last reset; else its body.
-        // A request answered by id doesn't take a turn.
-        const byId = fixture.bodies?.[lastSegment(path)];
-        const turn = turns.get(fixture) ?? 0;
-        if (byId === undefined && fixture.inTurn !== undefined) turns.set(fixture, turn + 1);
-        const text = JSON.stringify(
-          byId ?? fixture.inTurn?.[Math.min(turn, fixture.inTurn.length - 1)] ?? fixture.body,
-        );
+        // body a request since the last reset, for each id or for any other; else its body.
+        // A request answered by its id's one body doesn't take a turn.
+        const id = lastSegment(path);
+        const byId = fixture.bodies?.[id];
+        const inTurn = fixture.inTurnById?.[id] ?? (byId === undefined ? fixture.inTurn : undefined);
+        const turn = (inTurn === undefined ? undefined : turns.get(inTurn)) ?? 0;
+        if (inTurn !== undefined) turns.set(inTurn, turn + 1);
+        const text = JSON.stringify(inTurn?.[Math.min(turn, inTurn.length - 1)] ?? byId ?? fixture.body);
         const headers = { ...answer.headers };
         delete headers["content-length"];
         delete headers["transfer-encoding"];

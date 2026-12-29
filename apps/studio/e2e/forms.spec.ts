@@ -110,32 +110,27 @@ test.describe("before the page's scripts run", () => {
     });
   }
 
-  test("a family's creation goes to Studio's server with the page's own key, so the same press sent twice makes one family (cat §2.1; T13, T54)", async ({
+  test("a category's creation goes to Studio's server with the page's own key, so the same press sent twice makes one category (T13, T54)", async ({
     page,
     context,
   }) => {
-    await signIn(context, { getStudioCatalogEntry: "example=web-entries-by-id" });
-    const here = "/catalogue/produits/nouvelle-famille";
-    await page.goto(`${here}?categorie=cat_televiseurs`);
-    await expect(title(page)).toHaveText("Créer un produit général");
+    await signIn(context, { listStudioCategories: "example=web-categories" });
+    const here = "/catalogue/schemas/nouvelle";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Créer une catégorie");
     expect(refused).toBeGreaterThan(0);
-    const form = page.locator("form.edit-form");
-    await form.getByRole("textbox", { name: "Nom", exact: true }).fill("Smart TV 32 pouces");
-    await form
-      .getByRole("group", { name: "Caractéristiques communes" })
-      .getByRole("textbox", { name: "Écran" })
-      .fill("32");
+    await page.getByRole("textbox", { name: "Nom", exact: true }).fill("Réfrigérateurs");
     await twice(page, here);
     const pressed = page.waitForResponse(pressedTo(here));
-    await page.getByRole("button", { name: "Créer le brouillon" }).click();
+    await page.getByRole("button", { name: "Créer la catégorie" }).click();
     await pressed;
-    await expect(page).toHaveURL(/\/catalogue\/produits\/prd_smart_tv_32(?:\?cree=1)?$/u);
-    const posts = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/catalog-families");
+    await expect(page).toHaveURL(/\/catalogue\/schemas\/cat_[a-z_]+(?:\?.*)?$/u);
+    const posts = (await seenByApi()).filter((r) => r.method === "POST" && r.path === "/v1/studio/categories");
     expect(posts).toHaveLength(2);
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
     expect(posts[1]?.idempotencyKey).toBe(posts[0]?.idempotencyKey);
     expect(posts[1]?.body).toEqual(posts[0]?.body);
-    expect(posts[0]?.body).toMatchObject({ category_id: "cat_televiseurs", title: "Smart TV 32 pouces" });
+    expect(posts[0]?.body).toMatchObject({ name: "Réfrigérateurs" });
   });
 
   test("a case's internal note goes to Studio's server with the case's version, never to the address (spec §19; T13, T54)", async ({

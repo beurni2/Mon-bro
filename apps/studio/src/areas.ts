@@ -220,12 +220,7 @@ export const AREAS: readonly Area[] = [
         label: "nav.products",
         operation: "listStudioCatalog",
         keeps: ["q", "categorie", "statut", "curseur"],
-        apart: [
-          "/catalogue/produits/nouveau",
-          "/catalogue/produits/nouvelle-famille",
-          "/catalogue/produits/nouvelle-variante",
-          "/catalogue/fusion",
-        ],
+        apart: ["/catalogue/produits/nouveau", "/catalogue/fusion"],
         under: ["/catalogue/produits", "/catalogue/fusion"],
         record: "nav.product",
       },

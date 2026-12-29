@@ -1,24 +1,17 @@
 "use client";
 // A product's next version, changed (studio §6.3, §12 FS-04; cat §2.3, §8.2; T54, T64, T71): what may
-// still change as fields (../../entry-fields.tsx), then "Enregistrer le brouillon"; what
+// still change as fields (./fields.tsx), then "Enregistrer le brouillon"; what
 // the published version fixes, or its family states, is read. Saving publishes nothing, and opens the
 // product again (./actions.ts).
 // The page keeps what was typed when a save is refused, or when the entry is read again after a
-// conflict: then only what the operator changed is laid over the version now (src/entry-form.ts
-// rebase). A field someone else changed too says the value saved meanwhile, and a change the
+// conflict: then only what the operator changed is laid over the version now (src/entry-rebase.ts). A field someone else changed too says the value saved meanwhile, and a change the
 // published version now fixes is dropped, and said. Focus moves to how a save ended (T51).
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { entryHref, type Attribute, type EntryKind, type EntryPlace } from "../../../../../../src/entries.ts";
-import {
-  rebase,
-  sameValues,
-  stillInvalid,
-  type Fixed,
-  type FormValues,
-  type SchemaAttribute,
-} from "../../../../../../src/entry-form.ts";
+import { stillInvalid, type Fixed, type FormValues, type SchemaAttribute } from "../../../../../../src/entry-form.ts";
+import { rebase, sameValues } from "../../../../../../src/entry-rebase.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { useStep } from "../../../../../use-step.ts";
 import { Leave } from "../../../../leave.tsx";
@@ -26,11 +19,12 @@ import { PageHead } from "../../../../head.tsx";
 import { Refused } from "../../../../refused.tsx";
 import { sendWith } from "../../../../send-with.ts";
 import { StatusPanel } from "../../../../status.tsx";
-import { EntryFields, invalidText, placed } from "../../entry-fields.tsx";
+import { invalidText, placed } from "../../entry-fields.tsx";
 import { ProblemPanel } from "../problem.tsx";
 import type { EntryState } from "../steps.ts";
 import { Target } from "../target.tsx";
 import { saveStep } from "./actions.ts";
+import { EntryFields } from "./fields.tsx";
 
 /** What the form is made from, as the page read it. */
 export interface EditedRecord {

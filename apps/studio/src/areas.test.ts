@@ -86,8 +86,6 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/reglages/ia/indexation/x": "settings/ai/indexing",
   "/catalogue/produits": "catalog/products",
   "/catalogue/produits/nouveau": "catalog/products",
-  "/catalogue/produits/nouvelle-famille": "catalog/products",
-  "/catalogue/produits/nouvelle-variante": "catalog/products",
   "/catalogue/produits/x": "catalog/products",
   "/catalogue/produits/x/archiver": "catalog/products",
   "/catalogue/produits/x/modifier": "catalog/products",
@@ -327,12 +325,7 @@ describe("where a page stands", () => {
   });
 
   it("opens the list as it starts from a page whose own address speaks the same words", () => {
-    for (const path of [
-      "/catalogue/produits/nouveau",
-      "/catalogue/produits/nouvelle-famille",
-      "/catalogue/produits/nouvelle-variante",
-      "/catalogue/fusion",
-    ]) {
+    for (const path of ["/catalogue/produits/nouveau", "/catalogue/fusion"]) {
       const found = wayfinding(path, ["admin"]);
       const href = found?.kind === "back" ? backTo(found, new URLSearchParams("q=tv&categorie=cat_1")) : null;
       expect(href, path).toBe("/catalogue/produits");

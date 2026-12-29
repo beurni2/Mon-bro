@@ -1,9 +1,12 @@
-// S02's "Ajouter un produit" (studio §6.3: "category → family or variant → attributes"; cat §2.1,
-// §2.2): where a new product goes, before its fields. First its category, from Studio's list
-// (listStudioCategories), kept in the address (`?categorie=`); then a family of it to add a variant to
-// (listStudioCatalog `kind=family`, ../family-choice.tsx), or a new family. A category Studio doesn't
-// have says so, and is chosen again. Creating is an administrator's (cat §13.1): another role gets the
-// refused state; a session the API no longer takes (401) is signed out.
+// S02's "Ajouter un produit" (studio §6.3; cat §2.1, §2.2, §3.2; ADR-083): the whole of it on one page
+// (./add-product.tsx). The address keeps its category (`?categorie=`), whose fields come from Studio's list
+// (listStudioCategories) and whose general products are all read (listStudioCatalog `kind=family`), the archived ones
+// left out; the general product it was opened from (`?famille=`); and the shop's proposal it's made for
+// (`?proposition=`, slice 4c; getStudioCatalogProposal), which chooses the category and starts the form
+// (src/entry-form.ts proposalValues), its description beside it (./proposal.tsx). A proposal Studio can't read, or one
+// the API doesn't show, is missing (T7); one decided or withdrawn has nothing to prepare. A category Studio doesn't
+// have is chosen again. Creating is an administrator's (cat §13.1): another role gets the refused state; a session the
+// API no longer takes (401) is signed out.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,25 +15,56 @@ import {
   call,
   type ApiErrorBody,
   type ApiResult,
+  type CatalogEntryBody,
   type CatalogPageBody,
+  type ProposalBody,
   type StudioCategoryListBody,
 } from "../../../../../src/api.ts";
+import { idOf } from "../../../../../src/catalog.ts";
 import { mockCookie, sessionState } from "../../../../../src/cookies.ts";
-import { entryIdOf } from "../../../../../src/entries.ts";
-import { allows } from "../../../../../src/roles.ts";
-import { categoryOptions } from "../../../../../src/schemas.ts";
+import { entryIdOf, titleOf } from "../../../../../src/entries.ts";
+import { proposalValues, schemaOf } from "../../../../../src/entry-form.ts";
+import type { OfferedFamily } from "../../../../../src/new-product.ts";
 import { t } from "../../../../../src/page-strings.ts";
+import { pickProposal } from "../../../../../src/proposal-pick.ts";
+import { allows, type StudioOperation } from "../../../../../src/roles.ts";
+import { categoryOptions, readyBelow } from "../../../../../src/schemas.ts";
+import { describedNow, statusWord } from "../../../../../src/submissions.ts";
 import { viewerRoles } from "../../../../../src/viewer.ts";
 import { PageHead } from "../../../head.tsx";
 import { Refused } from "../../../refused.tsx";
+import type { Auth } from "../../../signed-step.ts";
 import { StatusPanel } from "../../../status.tsx";
-import { FamilyChoice, familyQueryOf } from "../family-choice.tsx";
-import { NEW_PRODUCT, newFamilyHref, newProductHref, newVariantHref } from "../links.ts";
+import { newProductHref, proposalHref } from "../links.ts";
+import { AddProduct } from "./add-product.tsx";
+import { preparable, ShopDescription } from "./proposal.tsx";
 
 export const metadata: Metadata = { title: t("catalog.entries.add.title") };
 
-const errorOf = (result: ApiResult<unknown>): ApiErrorBody | null =>
-  !result.ok && result.kind === "error" ? result.error : null;
+const errorOf = (result: ApiResult<unknown> | null): ApiErrorBody | null =>
+  result !== null && !result.ok && result.kind === "error" ? result.error : null;
+
+/** The most pages of a category's general products read, 100 on each. */
+const PAGES = 5;
+
+/** The general products of a category and of those under it: all of them, or the first 500. */
+async function familiesOf(
+  category: string,
+  { token, mock }: Auth,
+): Promise<ApiResult<{ readonly items: readonly CatalogEntryBody[]; readonly more: boolean }>> {
+  const items: CatalogEntryBody[] = [];
+  let cursor: string | undefined;
+  for (let page = 1; ; page += 1) {
+    const query = new URLSearchParams({ kind: "family", category_id: category, limit: "100" });
+    if (cursor !== undefined) query.set("cursor", cursor);
+    const path = `/v1/studio/catalog-entries?${query.toString()}`;
+    const result = await call<CatalogPageBody>("listStudioCatalog", { method: "get", path, token, mock });
+    if (!result.ok) return result;
+    items.push(...result.data.items);
+    cursor = result.data.next_cursor;
+    if (cursor === undefined || page === PAGES) return { ...result, data: { items, more: cursor !== undefined } };
+  }
+}
 
 export default async function NewProductPage({
   searchParams,
@@ -39,121 +73,164 @@ export default async function NewProductPage({
 }) {
   const session = await sessionState();
   if (session === null) redirect("/connexion");
-  const { categorie, q } = await searchParams;
-  const asked = entryIdOf(categorie);
-  const words = familyQueryOf(q);
-  const mock = await mockCookie();
-  const token = session.access_token;
-  const query = new URLSearchParams({
-    kind: "family",
-    ...(asked === null ? {} : { category_id: asked }),
-    ...(words === null ? {} : { q: words }),
+  const { categorie, famille, proposition } = await searchParams;
+  const auth: Auth = { token: session.access_token, mock: await mockCookie() };
+  const { token, mock } = auth;
+  const title = t("catalog.entries.add.title");
+  const here = newProductHref({
+    category: entryIdOf(categorie),
+    family: entryIdOf(famille),
+    proposal: idOf(proposition),
   });
-  const [categories, listed, roles] = await Promise.all([
-    call<StudioCategoryListBody>("listStudioCategories", { method: "get", path: "/v1/studio/categories", token, mock }),
-    asked === null
-      ? null
-      : call<CatalogPageBody>("listStudioCatalog", {
+
+  // The proposal, when the address names one; null for an id Studio wouldn't send.
+  const proposalId = proposition === undefined ? undefined : idOf(proposition);
+  const [read, categories, roles] = await Promise.all([
+    typeof proposalId === "string"
+      ? call<ProposalBody>("getStudioCatalogProposal", {
           method: "get",
-          path: `/v1/studio/catalog-entries?${query.toString()}`,
+          path: `/v1/studio/catalog-proposals/${encodeURIComponent(proposalId)}`,
           token,
           mock,
-        }),
+        })
+      : null,
+    call<StudioCategoryListBody>("listStudioCategories", { method: "get", path: "/v1/studio/categories", token, mock }),
     viewerRoles(),
   ]);
-  const title = t("catalog.entries.add.title");
-  const failed = errorOf(categories) ?? (listed === null ? null : errorOf(listed));
-  if (failed?.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
-  if (failed?.code === "FORBIDDEN" || (roles !== null && !allows(roles, "createCatalogVariant"))) {
-    return (
-      <>
-        <PageHead title={t("refused.title")} />
-        <Refused
-          operation="createCatalogVariant"
-          scope="page"
-          roles={roles}
-          {...(failed === null ? {} : { reference: failed.request_id })}
-        />
-      </>
-    );
-  }
-  const unavailable = (heading: string) => (
+  const refused = (operation: StudioOperation, error: ApiErrorBody | null) => (
+    <>
+      <PageHead title={t("refused.title")} />
+      <Refused
+        operation={operation}
+        scope="page"
+        roles={roles}
+        {...(error === null ? {} : { reference: error.request_id })}
+      />
+    </>
+  );
+  const unavailable = (heading: string, error: ApiErrorBody | null) => (
     <>
       <PageHead title={title} />
       <StatusPanel tone="critical" title={heading} role="alert">
-        {failed === null ? (
+        {error === null ? (
           <p>{t("common.unavailable")}</p>
         ) : (
           <>
             <p>{t("common.refusedRequest")}</p>
-            <p className="secondary">{t("common.reference", { reference: failed.request_id })}</p>
+            <p className="secondary">{t("common.reference", { reference: error.request_id })}</p>
           </>
         )}
         <p className="secondary">{t("common.help")}</p>
-        <Link className="link-button" href={newProductHref(asked)} prefetch={false}>
+        <Link className="link-button" href={here} prefetch={false}>
           {t("common.retry")}
         </Link>
       </StatusPanel>
     </>
   );
-  if (!categories.ok) return unavailable(t("catalog.entries.create.categoriesUnavailableTitle"));
+  const nothing = (heading: string, body: string, href: string, label: string) => (
+    <>
+      <PageHead title={heading} />
+      <p>{body}</p>
+      <Link className="link-button" href={href} prefetch={false}>
+        {label}
+      </Link>
+    </>
+  );
+  const [unread, unlisted] = [errorOf(read), errorOf(categories)];
+  if (unread?.code === "UNAUTHENTICATED" || unlisted?.code === "UNAUTHENTICATED") {
+    redirect("/deconnexion?motif=session");
+  }
+  if (unread?.code === "FORBIDDEN") return refused("getStudioCatalogProposal", unread);
+  if (unlisted?.code === "FORBIDDEN") return refused("listStudioCategories", unlisted);
+  if (roles !== null && !allows(roles, "createCatalogVariant")) return refused("createCatalogVariant", null);
+
+  let proposal: ProposalBody | null = null;
+  if (proposalId !== undefined) {
+    if (read === null || unread?.code === "NOT_FOUND") {
+      const alone = newProductHref({ category: entryIdOf(categorie), family: entryIdOf(famille) });
+      return nothing(
+        t("catalog.proposal.notFoundTitle"),
+        t("catalog.proposal.notFound"),
+        alone,
+        t("catalog.entries.create.withoutProposal"),
+      );
+    }
+    if (!read.ok) return unavailable(t("catalog.entries.entry.unavailableTitle"), unread);
+    // Only the fields the contract names go on (T9).
+    proposal = pickProposal(read.data);
+    if (!preparable(proposal.status)) {
+      return nothing(
+        t("catalog.entries.create.proposalClosedTitle"),
+        t("catalog.entries.create.proposalClosed", { status: statusWord(proposal.status) }),
+        proposalHref(proposal.id),
+        t("catalog.entries.proposal.back"),
+      );
+    }
+  }
+  if (!categories.ok) return unavailable(t("catalog.entries.create.categoriesUnavailableTitle"), unlisted);
   const { items } = categories.data;
-  const category = items.find((one) => one.id === asked);
-  if (category === undefined || listed === null) {
-    return (
-      <>
-        <PageHead title={title} />
-        {categorie === undefined ? null : (
-          <StatusPanel tone="neutral" role="status" title={t("catalog.entries.create.categoryMissingTitle")}>
-            <p>{t("catalog.entries.create.categoryMissing")}</p>
-          </StatusPanel>
-        )}
-        {items.length === 0 ? (
-          <p>{t("catalog.entries.create.noCategories")}</p>
-        ) : (
-          <form method="get" action={NEW_PRODUCT} className="filters">
-            <label className="filter">
-              <span className="secondary">{t("catalog.entries.add.category")}</span>
-              <select name="categorie" className="select-input">
-                {categoryOptions(items).map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="primary">
-              {t("catalog.entries.create.continue")}
-            </button>
-          </form>
-        )}
-      </>
+  if (items.length === 0) {
+    return nothing(
+      title,
+      t("catalog.entries.create.noCategories"),
+      "/catalogue/produits",
+      t("catalog.entries.entry.back"),
     );
   }
-  if (!listed.ok) return unavailable(t("catalog.entries.unavailableTitle"));
+
+  const described = proposal === null ? null : describedNow(proposal);
+  const wanted = categorie === undefined ? (described?.category_id ?? null) : entryIdOf(categorie);
+  const category = items.find((one) => one.id === wanted)?.id ?? null;
+  const listed = category === null ? null : await familiesOf(category, auth);
+  if (listed !== null && !listed.ok) {
+    const error = errorOf(listed);
+    if (error?.code === "UNAUTHENTICATED") redirect("/deconnexion?motif=session");
+    if (error?.code === "FORBIDDEN") return refused("listStudioCatalog", error);
+    return unavailable(t("catalog.entries.unavailableTitle"), error);
+  }
+  const schema = category === null ? [] : schemaOf(items, category);
+  const families = (listed?.data.items ?? [])
+    .filter((family) => family.kind === "family" && family.state !== "archived")
+    .map((family): OfferedFamily => {
+      const version = family.published ?? family.draft;
+      return {
+        id: family.id,
+        title: titleOf(family),
+        attributes: version?.attributes ?? [],
+        required: version?.required_attribute_keys ?? [],
+        aliases: version?.aliases ?? [],
+        draft: family.published === undefined ? family.version : null,
+        pictured: version?.image !== undefined,
+        ...(family.category_id === category ? {} : { schema: schemaOf(items, family.category_id) }),
+      };
+    });
+  const start = proposal === null || described === null ? null : proposalValues(described, proposal.condition, schema);
   return (
     <>
-      <PageHead title={title}>
-        <div className="head-line">
-          <p>{t("catalog.entries.add.inCategory", { name: category.name })}</p>
-          <Link className="link-button" href={newProductHref()} prefetch={false}>
-            {t("catalog.entries.add.change")}
-          </Link>
-        </div>
-      </PageHead>
-      <section className="stack" aria-labelledby="families">
-        <h2 id="families">{t("catalog.entries.add.familiesTitle")}</h2>
-        <p>{t("catalog.entries.add.familiesHelp")}</p>
-        <FamilyChoice
-          families={listed.data.items}
-          more={listed.data.next_cursor !== undefined}
-          q={words}
-          here={{ path: NEW_PRODUCT, kept: { categorie: category.id } }}
-          add={t("catalog.entries.entry.addVariant")}
-          addHref={(family) => newVariantHref(family)}
-          newFamily={newFamilyHref(category.id)}
-        />
-      </section>
+      <PageHead title={title}>{proposal === null ? null : <p>{t("catalog.entries.create.prefilled")}</p>}</PageHead>
+      <AddProduct
+        categories={categoryOptions(items)}
+        category={category}
+        schema={items.find((one) => one.id === category)?.schema === undefined ? null : schema}
+        narrower={category === null ? null : readyBelow(items, category)}
+        families={families}
+        more={listed?.data.more === true}
+        family={entryIdOf(famille)}
+        proposal={
+          proposal === null || described === null || start === null
+            ? null
+            : { id: proposal.id, start: start.values, attributes: described.attributes ?? [] }
+        }
+        aside={
+          proposal === null || described === null || start === null ? null : (
+            <ShopDescription
+              proposal={proposal}
+              category={items.find((one) => one.id === described.category_id)?.name ?? described.category_id}
+              start={start}
+            />
+          )
+        }
+      />
     </>
   );
 }

@@ -10,7 +10,6 @@ import { contractExample } from "./contract-examples.ts";
 import {
   baseOf,
   checkedTerm,
-  foldPhrase,
   formCategories,
   holderIn,
   numberOf,
@@ -22,6 +21,7 @@ import {
   type TermBase,
   type TermTyped,
 } from "./term-form.ts";
+import { foldPhrase } from "./phrase.ts";
 import { pickTerm, pickVocabularyPage, type PickedTerm } from "./vocabulary.ts";
 
 const named = (value: unknown): unknown => JSON.parse(JSON.stringify(value).replace(/"user_id":"[^"]*",?/gu, ""));

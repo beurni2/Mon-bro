@@ -1129,3 +1129,20 @@ Alternatives:
 - **Publish nothing with the press:** two more pages for the one change the operator came to make, and a product that keeps its old photo without saying so.
 Consequences: Studio no longer refuses a photo: another file is chosen. A photo left to check, because the page was closed between the sending and the approval, has no page of its own, and the file is sent again. A replacement chosen with a withdrawal before this change is still shown by the app; Studio says « retirée » of the product, and offers to add one. To undo: the library's pages and their tests are in the commit before this one.
 Links: cat §3.1, §3.2, §4.1 to §4.3; studio §6.3; T14, T15, T54, T64, T71, T72; ADR-046, ADR-073; FQ19, FQ56; `docs/plans/studio-photos-and-search.md`.
+
+## ADR-083 · A product is added on one page, with its general product and its photo · 2026-12-28 · approved with its PR
+Context: a first product took up to eight pages: its category; its general product, chosen or created on a page of its own; the exact product; the photo of each; the publication of each. The founder, 28 December 2026: « and also the process of adding a new product is all confusing and not straightforward simple »; then, on the page's pictures, « Build this ». The first Plan d'offre needs a published product with an approved photo.
+Decision:
+- **« Ajouter un produit » is one page** (`apps/studio/app/(studio)/catalogue/produits/nouveau/`): what it is, the product, its photo. It asks first only what the category or the general product requires, and whether it's sold by the piece or in a pack, which one then (T64); the rest is folded. The name is written from the brand, the reference and what's required, until another is typed.
+- **The general product is chosen or created there.** A new one is named without a brand and takes, for all its products, what the category requires, as typed for the first one. What it requires besides, its other names and its other attributes are changed on its own page, as before.
+- **One press publishes.** « Publier ce produit » sends the photo's file, creates what's new, approves the photo on each entry and publishes them, the general product first, new or still a draft, by the API's same operations and through the publication's own checks (cat §3.2). « Garder pour plus tard » makes drafts. Once the product is made, what stops its publication is said on its own page.
+- **The general product shows the same file, as a photo of one like it,** and says so to buyers. An exact photo fits its variant alone (cat §4.1), so the file is sent twice: two photos, each approved for what it shows.
+- **A shop's proposal opens the same page,** prefilled, the shop's description beside it. Its photo is never taken (T71).
+- **The four pages it replaces leave** (`nouvelle-famille`, `nouvelle-variante`, the choice of a general product). Studio's links lead to the one page, with the category and the general product they know.
+Alternatives:
+- **A guided sequence of short pages:** still a page a question, and nothing seen whole before it's published.
+- **No general product in the form, made by the server from the category:** the name buyers read without a brand would be nobody's choice, and two would soon say the same thing.
+- **Publish the product and leave its general product a draft:** the API refuses it, since a published product needs its general product published (cat §2.1).
+- **One command in the API for all of it:** a new contract operation and its own locks for what six existing ones already do safely, each with its key.
+Consequences: the operator's one tick that they compared the photo with the product stands for the general product's photo too, since it's the same file. A press stopped half-way may leave a general product in draft with no product: it's in the list, chosen next time. To undo: the pages and their tests are in the commit before this one.
+Links: cat §2.1, §2.2, §3.2, §4.1, §6.1; studio §6.3; T7, T9, T14, T15, T54, T64, T71; FQ53, FQ79; ADR-073, ADR-081, ADR-082; `docs/plans/studio-photos-and-search.md`.

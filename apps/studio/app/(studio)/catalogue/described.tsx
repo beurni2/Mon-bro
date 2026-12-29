@@ -1,7 +1,6 @@
 // A shop's proposal as it stands, in words: its identity and its description in one line, for its
-// record (./submission-record.tsx), and as facts beside the family's choice and the prefilled form of
-// the variant prepared for it (./produits/nouvelle-variante/proposal.tsx). Only the proposal's
-// description and its condition reach it (T9).
+// record (./submission-record.tsx), and as facts beside the form of the product prepared for it
+// (./produits/nouveau/proposal.tsx). Only the proposal's description and its condition reach it (T9).
 import type { ProposalBody } from "../../../src/api.ts";
 import { capitalised, packText } from "../../../src/catalog.ts";
 import { t } from "../../../src/page-strings.ts";

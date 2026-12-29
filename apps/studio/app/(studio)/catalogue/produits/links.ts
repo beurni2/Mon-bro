@@ -1,24 +1,24 @@
-// The catalog's own addresses for creating a product (./nouveau/page.tsx, ./nouvelle-famille/page.tsx,
-// ./nouvelle-variante/page.tsx), each with the shop's proposal it's created for, when there is one
-// (slice 4c).
+// The catalog's own addresses for adding a product (./nouveau/page.tsx; ADR-083), with what's known of it: its
+// category, its general product, and the shop's proposal it's made for.
 export const NEW_PRODUCT = "/catalogue/produits/nouveau";
-export const NEW_FAMILY = "/catalogue/produits/nouvelle-famille";
-export const NEW_VARIANT = "/catalogue/produits/nouvelle-variante";
 
-function href(path: string, params: Readonly<Record<string, string | null>>): string {
+/** The page that adds a product. A general product goes with its category, whose own the page offers. */
+export function newProductHref({
+  category = null,
+  family = null,
+  proposal = null,
+}: {
+  readonly category?: string | null;
+  readonly family?: string | null;
+  readonly proposal?: string | null;
+} = {}): string {
   const query = new URLSearchParams();
-  for (const [name, value] of Object.entries(params)) if (value !== null) query.set(name, value);
+  if (category !== null) query.set("categorie", category);
+  if (family !== null) query.set("famille", family);
+  if (proposal !== null) query.set("proposition", proposal);
   const text = query.toString();
-  return text === "" ? path : `${path}?${text}`;
+  return text === "" ? NEW_PRODUCT : `${NEW_PRODUCT}?${text}`;
 }
 
-/** A new variant of this family. */
-export const newVariantHref = (familyId: string, proposal: string | null = null) =>
-  href(NEW_VARIANT, { famille: familyId, proposition: proposal });
-
-/** A new family of this category. */
-export const newFamilyHref = (categoryId: string, proposal: string | null = null) =>
-  href(NEW_FAMILY, { categorie: categoryId, proposition: proposal });
-
-/** Choosing where a new product goes, from a category once it's known. */
-export const newProductHref = (categoryId: string | null = null) => href(NEW_PRODUCT, { categorie: categoryId });
+/** A shop's proposal, on its own page. */
+export const proposalHref = (proposal: string) => `/catalogue/${encodeURIComponent(proposal)}`;

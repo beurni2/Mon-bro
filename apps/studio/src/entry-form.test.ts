@@ -15,15 +15,15 @@ import {
   packOf,
   proposalValues,
   changedFields,
-  rebase,
-  sameValues,
   startOf,
+  statedOtherwise,
   stillInvalid,
   valuesOf,
   variantCreateBody,
   type FormValues,
   type SchemaAttribute,
 } from "./entry-form.ts";
+import { rebase, sameValues } from "./entry-rebase.ts";
 
 // An operator as call() keeps it (src/operators.ts): its name alone, here none.
 const founder = {};
@@ -459,6 +459,10 @@ describe("a refusal once the operator changed the field", () => {
       form: "format",
     });
     expect(stillInvalid(undefined, refused, now)).toBeUndefined();
+    // A pack that isn't said is any of its controls; a container refused is its own.
+    const counted = values({ packCount: "2" });
+    expect(stillInvalid({ pack_container: "missing" }, values(), counted)).toEqual({});
+    expect(stillInvalid({ pack_container: "tooLong" }, values(), counted)).toEqual({ pack_container: "tooLong" });
     expect(changedFields(values(), values({ attributes: { ecran_pouces: "32" } }))).toEqual(
       new Set(["attribute_ecran_pouces"]),
     );
@@ -478,7 +482,7 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
   };
 
   it("takes the shop's words, its pack, its attributes by the schema's keys and its condition, with no alias and no image", () => {
-    const start = proposalValues(described, "used", SCHEMA, []);
+    const start = proposalValues(described, "used", SCHEMA);
     expect(start.values).toEqual({
       ...EMPTY,
       title: "Smart TV 43 pouces",
@@ -489,16 +493,15 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
       conditions: ["used"],
     });
     expect(start.left).toEqual([]);
-    expect(start.differs).toEqual([]);
   });
 
   it("leaves the shop's barcode out of the form, to be checked before it's typed (cat §3.3)", () => {
-    const start = proposalValues(described, "used", SCHEMA, []);
+    const start = proposalValues(described, "used", SCHEMA);
     expect(start.values.gtin).toBe("");
     expect(start.barcode).toBe("6181234567890");
     const { gtin, ...withoutBarcode } = described;
     expect(gtin).toBeDefined();
-    expect(proposalValues(withoutBarcode, "used", SCHEMA, []).barcode).toBeUndefined();
+    expect(proposalValues(withoutBarcode, "used", SCHEMA).barcode).toBeUndefined();
   });
 
   it("starts new when the proposal says no condition, and a pack's size and container as the form writes them", () => {
@@ -515,7 +518,6 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
       } as never,
       undefined,
       SCHEMA,
-      [],
     );
     expect(start.values).toMatchObject({
       title: "Riz parfumé",
@@ -533,22 +535,17 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
 
   it("is exact as soon as it names a brand or a model, so the form asks for the other", () => {
     const noBrand = { ...described, brand: undefined } as never;
-    expect(proposalValues(noBrand, "new", SCHEMA, []).values.generic).toBe(false);
+    expect(proposalValues(noBrand, "new", SCHEMA).values.generic).toBe(false);
     const noModel = { ...described, model: undefined } as never;
-    expect(proposalValues(noModel, "new", SCHEMA, []).values).toMatchObject({ generic: false, model: "" });
+    expect(proposalValues(noModel, "new", SCHEMA).values).toMatchObject({ generic: false, model: "" });
   });
 
-  it("leaves the family's values to the family, and says those the proposal states otherwise", () => {
-    const start = proposalValues(
-      { ...described, attributes: [{ ...screen, value: 50, display: "50 pouces" }, wifi] },
-      "new",
-      SCHEMA,
-      [screen],
-    );
-    expect(start.values.attributes).toEqual({ wifi: "true" });
-    expect(start.differs).toEqual([{ label: "Écran", value: "50 pouces" }]);
+  it("keeps what the proposal says of what its general product may say too, and says what it states otherwise", () => {
+    const other = { ...described, attributes: [{ ...screen, value: 50, display: "50 pouces" }, wifi] };
+    expect(proposalValues(other, "new", SCHEMA).values.attributes).toEqual({ ecran_pouces: "50", wifi: "true" });
+    expect(statedOtherwise(other, [screen])).toEqual([{ label: "Écran", value: "50 pouces" }]);
     // The same value is no difference.
-    expect(proposalValues(described, "new", SCHEMA, [screen]).differs).toEqual([]);
+    expect(statedOtherwise(described, [screen])).toEqual([]);
   });
 
   it("says what the form can't take: an attribute the schema lacks or states another way, an unknown choice, a free spec", () => {
@@ -565,7 +562,6 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
       },
       "new",
       SCHEMA,
-      [],
     );
     expect(start.values.attributes).toEqual({ ecran_pouces: "43" });
     expect(start.left).toEqual([
@@ -577,7 +573,7 @@ describe("a new variant's start from a shop's proposal (slice 4c; cat §6.1; T71
   });
 
   it("starts a body the API takes once the family is chosen, with no barcode until one is typed", () => {
-    const start = proposalValues(described, "new", SCHEMA, [screen]);
+    const start = proposalValues(described, "new", SCHEMA);
     expect(variantCreateBody("prd_smart_tv_43", SCHEMA, version({ attributes: [screen] }), start.values)).toEqual({
       body: {
         family_id: "prd_smart_tv_43",

@@ -60,23 +60,13 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: TELESAHEL,
   },
-  { path: "/catalogue/produits/nouveau", heading: "Ajouter un produit", forms: 1 },
+  // Its category's own form, then the product's, whose buttons wait for the scripts.
+  { path: "/catalogue/produits/nouveau", heading: "Ajouter un produit", forms: 2 },
   {
-    path: "/catalogue/produits/nouveau?categorie=cat_televiseurs",
+    path: "/catalogue/produits/nouveau?categorie=cat_televiseurs&famille=prd_smart_tv_43",
     heading: "Ajouter un produit",
-    forms: 1,
+    forms: 2,
     choices: { listStudioCatalog: "example=web-tv-families" },
-  },
-  {
-    path: "/catalogue/produits/nouvelle-famille?categorie=cat_televiseurs",
-    heading: "Créer un produit général",
-    forms: 1,
-  },
-  {
-    path: "/catalogue/produits/nouvelle-variante?famille=prd_smart_tv_43",
-    heading: "Ajouter un produit exact",
-    forms: 1,
-    choices: { getStudioCatalogEntry: "example=web-entries-by-id" },
   },
   {
     path: "/catalogue/produits/var_telesahel_43ts/archiver",

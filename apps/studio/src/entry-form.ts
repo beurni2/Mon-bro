@@ -6,6 +6,7 @@
 // pages are app/(studio)/catalogue/produits/; src/entry-form.test.ts tests these.
 import type { CatalogEntryBody, ProposalBody, StudioCategoryListBody } from "./api.ts";
 import type { Attribute, Condition, EntryKind, EntryVersion } from "./entries.ts";
+import { t } from "./strings.ts";
 
 export type StudioCategory = StudioCategoryListBody["items"][number];
 export type SchemaAttribute = NonNullable<StudioCategory["schema"]>["attributes"][number];
@@ -49,7 +50,7 @@ export interface FormValues {
 }
 
 /** Why a field is refused, as the form says it next to the field. */
-export type Invalid = "missing" | "format" | "tooLong" | "tooMany" | "kept" | "fixed";
+export type Invalid = "missing" | "format" | "tooLong" | "tooMany" | "kept" | "fixed" | "known";
 /** The refused fields, by name: "title", "pack_count", "attribute_<key>", "conditions"… */
 export type InvalidFields = Readonly<Record<string, Invalid>>;
 
@@ -97,7 +98,7 @@ export function aliasesOf(typed: string): readonly string[] {
 }
 
 /** An attribute's value as the form holds it. */
-function typedOf(value: { readonly type: string; readonly value: unknown }): string {
+export function typedOf(value: { readonly type: string; readonly value: unknown }): string {
   if (value.type === "number" && typeof value.value === "number") return String(value.value).replace(".", ",");
   if (value.type === "boolean" && typeof value.value === "boolean") return value.value ? "true" : "false";
   return typeof value.value === "string" ? value.value : "";
@@ -136,14 +137,12 @@ export interface StatedWords {
 }
 
 /** A new variant's form as it starts from a shop's proposal (slice 4c; cat §6.1), with what it
- * couldn't take and what the family states otherwise. */
+ * couldn't take. */
 export interface ProposalStart {
   readonly values: FormValues;
   /** What the shop stated that the form can't take: an attribute the category's schema doesn't have
    * (or has with another type, or without that choice), and Stage 1's free specs. */
   readonly left: readonly StatedWords[];
-  /** The proposal's attributes the family states with another value: the family's stays. */
-  readonly differs: readonly StatedWords[];
   /** The barcode the shop gave, never put in the form: a catalog barcode is one verified, and exact
    * lookup reads it once published (cat §3.3), so the operator types it after checking it. */
   readonly barcode?: string;
@@ -160,8 +159,7 @@ function fits(schema: SchemaAttribute, stated: Attribute): boolean {
  * A new variant's form from a shop's proposal as it stands now (cat §6.1, §3.2): its product's name
  * as the title, its brand, model, grade, barcode and pack, the attributes the category's published
  * schema has, keyed by it, and the condition sold as the one allowed (new when it says none). Exact
- * when it names a brand or a model (the form then asks for the other), generic otherwise (FQ53). The
- * family's values are the family's (shown read, and the body states them, variantCreateBody). No
+ * when it names a brand or a model (the form then asks for the other), generic otherwise (FQ53). No
  * alias, and no image: the shop's reference photos never become the catalog's image (T71). Every
  * field stays the operator's to change.
  */
@@ -169,14 +167,11 @@ export function proposalValues(
   described: ProposalBody["proposed"],
   condition: Condition | undefined,
   schema: readonly SchemaAttribute[],
-  family: readonly Attribute[],
 ): ProposalStart {
   const bySchema = new Map(schema.map((a) => [a.key, a]));
-  const byFamily = new Set(family.map((a) => a.key));
   const attributes: Record<string, string> = {};
   const left: StatedWords[] = [];
   for (const stated of described.attributes ?? []) {
-    if (byFamily.has(stated.key)) continue;
     const attribute = bySchema.get(stated.key);
     if (attribute !== undefined && fits(attribute, stated)) attributes[stated.key] = typedOf(stated);
     else left.push({ label: stated.label, value: stated.display });
@@ -199,7 +194,6 @@ export function proposalValues(
       conditions: [condition ?? "new"],
     },
     left,
-    differs: statedOtherwise(described, family),
     ...(described.gtin === undefined ? {} : { barcode: described.gtin }),
   };
 }
@@ -207,7 +201,7 @@ export function proposalValues(
 /** The proposal's attributes a family states with another value ("Écran", "50 pouces"): a variant of
  * that family would state the family's (the check `family`), so the family may not be the one. */
 export function statedOtherwise(
-  described: ProposalBody["proposed"],
+  described: { readonly attributes?: readonly Attribute[] },
   family: readonly Attribute[],
 ): readonly StatedWords[] {
   const byFamily = new Map(family.map((a) => [a.key, a]));
@@ -611,9 +605,20 @@ export function schemaOf(categories: readonly StudioCategory[] | null, categoryI
   return categories?.find((c) => c.id === categoryId)?.schema?.attributes ?? [];
 }
 
+/** A value as the form holds it, in words: "43 pouces", "Oui", "Full HD". */
+export function displayOf(attribute: SchemaAttribute, value: string): string {
+  if (value === "") return t("catalog.entries.edit.unset");
+  if (attribute.type === "boolean") return t(value === "true" ? "catalog.entries.edit.yes" : "catalog.entries.edit.no");
+  if (attribute.type === "number") {
+    const unit = "unit" in attribute && typeof attribute.unit === "string" ? attribute.unit : "";
+    return unit === "" ? value : `${value}\u00A0${unit}`;
+  }
+  return ("choices" in attribute ? attribute.choices.find((c) => c.value === value)?.label : undefined) ?? value;
+}
+
 /** A form's fields as compared: text trimmed and its spaces collapsed, numbers as numbers, aliases
  * and ticks as sets, so "1,5" and "1.5", or "a, b" and "a · b", are the same. */
-function canonical(values: FormValues): Readonly<Record<string, string>> {
+export function canonical(values: FormValues): Readonly<Record<string, string>> {
   const text = (value: string) => value.trim().replace(/\s+/gu, " ");
   const number = (value: string) => {
     const parsed = numberOf(value);
@@ -641,94 +646,9 @@ function canonical(values: FormValues): Readonly<Record<string, string>> {
   return fields;
 }
 
-const fieldNames = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) => [
+export const fieldNames = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) => [
   ...new Set([...Object.keys(a), ...Object.keys(b)]),
 ];
-
-/** True when two forms say the same thing. */
-export function sameValues(a: FormValues, b: FormValues): boolean {
-  const left = canonical(a);
-  const right = canonical(b);
-  return fieldNames(left, right).every((name) => (left[name] ?? "") === (right[name] ?? ""));
-}
-
-/** The form once the entry was read again (`rebase`), with the controls whose change wasn't kept
- * (`dropped`: the published version now fixes them) and those someone else changed too
- * (`collided`: the form keeps the operator's value, and says the one saved meanwhile). The pack is
- * one control ("pack"); an attribute is "attribute_<key>". */
-export interface Rebased {
-  readonly values: FormValues;
-  readonly dropped: readonly string[];
-  readonly collided: readonly string[];
-}
-
-const PACK = ["packCount", "packSize", "packUnit", "packContainer"] as const;
-const NOTHING_FIXED: Fixed = { identity: false, attributes: new Set(), conditions: new Set() };
-type Single = "title" | "brand" | "model" | "grade" | "gtin" | "generic" | "required" | "aliases";
-
-/**
- * The form once the entry was read again (a conflict, a save): the version now (`next`), with only
- * the controls the operator changed from the version the form started from (`base`) laid over it,
- * the pack as one. A control the operator didn't touch shows what the entry says now, so a save
- * never writes back a value someone else changed meanwhile; one the published version now fixes
- * (`fixed`) shows what it fixes, and an allowed condition stays ticked.
- */
-export function rebase(base: FormValues, edited: FormValues, next: FormValues, fixed: Fixed = NOTHING_FIXED): Rebased {
-  const was = canonical(base);
-  const now = canonical(edited);
-  const then = canonical(next);
-  const differs = (
-    a: Readonly<Record<string, string>>,
-    b: Readonly<Record<string, string>>,
-    names: readonly string[],
-  ) => names.some((name) => (a[name] ?? "") !== (b[name] ?? ""));
-  const dropped: string[] = [];
-  const collided: string[] = [];
-  /** Whether the operator's value is kept: changed by them, and not fixed now. */
-  const keep = (control: string, names: readonly string[], locked: boolean): boolean => {
-    if (!differs(was, now, names)) return false;
-    if (locked) {
-      dropped.push(control);
-      return false;
-    }
-    if (differs(was, then, names) && differs(now, then, names)) collided.push(control);
-    return true;
-  };
-  const one = <K extends Single>(key: K, locked = false): FormValues[K] =>
-    keep(key, [key], locked) ? edited[key] : next[key];
-  const pack = keep("pack", PACK, fixed.identity) ? edited : next;
-  let conditions = next.conditions;
-  if (keep("conditions", ["conditions"], false)) {
-    const missing = [...fixed.conditions].filter((c) => !edited.conditions.includes(c));
-    if (missing.length > 0) dropped.push("conditions");
-    conditions = [...edited.conditions, ...missing];
-  }
-  const attributes: Record<string, string> = { ...next.attributes };
-  for (const key of new Set([...Object.keys(base.attributes), ...Object.keys(edited.attributes)])) {
-    const name = `attribute_${key}`;
-    if (keep(name, [name], fixed.attributes.has(key))) attributes[key] = edited.attributes[key] ?? "";
-  }
-  return {
-    values: {
-      title: one("title"),
-      brand: one("brand", fixed.identity),
-      model: one("model", fixed.identity),
-      grade: one("grade", fixed.identity),
-      gtin: one("gtin"),
-      generic: one("generic", fixed.identity),
-      packCount: pack.packCount,
-      packSize: pack.packSize,
-      packUnit: pack.packUnit,
-      packContainer: pack.packContainer,
-      attributes,
-      conditions,
-      required: one("required", fixed.identity),
-      aliases: one("aliases"),
-    },
-    dropped,
-    collided,
-  };
-}
 
 /** The form's control a compared field belongs to ("packUnit" is the pack's size). */
 const CONTROL: Readonly<Record<string, string>> = {
@@ -758,5 +678,11 @@ export function stillInvalid(
 ): InvalidFields | undefined {
   if (invalid === undefined || refused === null) return invalid;
   const changed = changedFields(refused, now);
-  return Object.fromEntries(Object.entries(invalid).filter(([name]) => !changed.has(name)));
+  // A pack that isn't said is any of its controls.
+  const pack = [...new Set(Object.values(CONTROL))].some((name) => changed.has(name));
+  return Object.fromEntries(
+    Object.entries(invalid).filter(
+      ([name, why]) => !changed.has(name) && !(name === "pack_container" && why === "missing" && pack),
+    ),
+  );
 }

@@ -68,7 +68,8 @@ test("every web fixture is an answer its operation's contract allows", () => {
     expect("json" in operation.ok, `${name}: ${fixture.operation} answers JSON`).toBe(true);
     if (!("json" in operation.ok)) continue;
     const check = Schema.Compile(operation.ok.json);
-    const inTurn = (fixture.inTurn ?? []).map((body, turn) => [`turn ${String(turn + 1)}`, body] as const);
+    const turns = [...(fixture.inTurn ?? []), ...Object.values(fixture.inTurnById ?? {}).flat()];
+    const inTurn = turns.map((body, turn) => [`turn ${String(turn + 1)}`, body] as const);
     for (const [id, body] of [["body", fixture.body], ...Object.entries(fixture.bodies ?? {}), ...inTurn] as const) {
       expect(check.Check(body), `${name} (${id}): ${JSON.stringify(check.Errors(body))}`).toBe(true);
     }
