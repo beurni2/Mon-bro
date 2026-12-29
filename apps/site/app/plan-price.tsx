@@ -16,30 +16,49 @@ function StartingPrice({ xof }: { readonly xof: number }) {
   );
 }
 
-/** « Tu ne paieras jamais plus cher. », or « … plus de 14 000 F. » once the price is lower (T28). */
-function NeverMore({ mostXof, fees }: Pick<PriceSaid, "mostXof" | "fees">) {
-  if (mostXof === null) return <p>{t(fees ? "plan.neverMoreFees" : "plan.neverMore")}</p>;
-  const words = (amount: string) => t(fees ? "plan.neverMoreThanFees" : "plan.neverMoreThan", { amount });
+/** « Peut encore baisser à 12 500 F », while the price can still fall for whoever joins. */
+function Lower({ xof, fees }: { readonly xof: number; readonly fees: boolean }) {
+  const apart = fees ? t("plan.feesApart") : "";
   return (
     <p>
-      <Said shown={words(formatAmountShort(mostXof))} spoken={words(spokenAmount(mostXof))} />
+      <span aria-hidden="true">
+        {t("plan.lower")} <strong className="lower">{formatAmountShort(xof)}</strong>
+        {apart}
+      </span>
+      <span className="visually-hidden">{`${t("plan.lower")} ${spokenAmount(xof)}${apart}`}</span>
     </p>
   );
 }
 
-/** « prix provisoire » once enough have paid; before, « dès 3 acheteurs », since with fewer the plan brings nothing. */
-function About({ price, asMost }: { readonly price: PriceSaid; readonly asMost: boolean }) {
-  if (price.provisional && !asMost) return <p>{t("plan.price.now")}</p>;
-  if (price.from === null) return <p>{t("plan.maximum")}</p>;
-  const from = t("plan.from", { count: price.from });
-  return <p>{asMost ? <Said shown={from} spoken={t("plan.fromSpoken", { from })} /> : from}</p>;
+/** « Maximum : 14 000 F », once the price has come down: it can climb back if a buyer leaves (T28). */
+function Most({ xof, fees }: { readonly xof: number; readonly fees: boolean }) {
+  const words = (amount: string) => `${t("plan.most", { amount })}${fees ? t("plan.feesApart") : ""}`;
+  return (
+    <p>
+      <Said shown={words(formatAmountShort(xof))} spoken={words(spokenAmount(xof))} />
+    </p>
+  );
 }
 
-/** A plan's price before its decision, each number with one meaning (T28). The plan's own page lists its prices
- * below. A card doesn't: it says « Peut baisser à … » while its price is still the most anyone pays, then that most. */
+/** Which price it is. « dès 3 acheteurs » until enough have paid, since with fewer the plan brings nothing, and on a
+ * card while it's the most anyone pays. Then « prix provisoire », which never stands alone: a price at its highest that
+ * can't fall any more is « maximum » (T28). By ear, the most anyone pays is always said to be that. */
+function About({ price, card }: { readonly price: PriceSaid; readonly card: boolean }) {
+  const { from: count, provisional, mostXof, lowestXof, fees } = price;
+  const isMost = mostXof === null;
+  const isLast = isMost && lowestXof === null;
+  if (provisional && !(card ? isMost : isLast)) return <p>{t("plan.price.now")}</p>;
+  const apart = !card && fees && isLast ? t("plan.feesApart") : "";
+  if (count === null || (provisional && !card)) return <p>{`${t("plan.maximum")}${apart}`}</p>;
+  const from = `${t("plan.from", { count })}${apart}`;
+  return <p>{isMost ? <Said shown={from} spoken={t("plan.fromSpoken", { from })} /> : from}</p>;
+}
+
+/** A plan's price before its decision, each number with one meaning: the price, how low it can still go, and the most
+ * anyone pays once the price is below it (T28). The fees are said apart, after the last of them; a card says them only
+ * after « Maximum ». */
 export function PlanPrice({ price, card = false }: { readonly price: PriceSaid; readonly card?: boolean }) {
-  const { xof, mostXof, lowestXof, startingXof } = price;
-  const asMost = card && mostXof === null;
+  const { xof, mostXof, lowestXof, startingXof, fees } = price;
   return (
     <>
       {startingXof === null ? null : <StartingPrice xof={startingXof} />}
@@ -47,17 +66,10 @@ export function PlanPrice({ price, card = false }: { readonly price: PriceSaid; 
         <p className={card ? "amount" : "price-now"}>
           <Price xof={xof} />
         </p>
-        <About price={price} asMost={asMost} />
+        <About price={price} card={card} />
       </div>
-      {asMost ? null : <NeverMore {...price} />}
-      {!asMost || lowestXof === null ? null : (
-        <p>
-          {t("plan.lower")}{" "}
-          <strong>
-            <Price xof={lowestXof} />
-          </strong>
-        </p>
-      )}
+      {lowestXof === null ? null : <Lower xof={lowestXof} fees={!card && fees && mostXof === null} />}
+      {mostXof === null ? null : <Most xof={mostXof} fees={fees} />}
     </>
   );
 }

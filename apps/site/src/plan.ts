@@ -341,11 +341,11 @@ export interface PriceSaid {
   readonly provisional: boolean;
   /** The most anyone pays, when it's above the price in large; null when it's that price. */
   readonly mostXof: number | null;
-  /** The least it can become; null once it's there, while nobody can join, or where the API doesn't say it. */
+  /** The least it can become; null once it's there, once the plan takes nobody new, or where the API doesn't say it. */
   readonly lowestXof: number | null;
   /** « Prix de départ ». */
   readonly startingXof: number | null;
-  /** Whether the buyer pays fees beside the price: « jamais plus cher » would be false without them. */
+  /** Whether the buyer pays fees beside the price: « Maximum » alone would be false. */
   readonly fees: boolean;
 }
 

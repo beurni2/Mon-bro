@@ -63,6 +63,22 @@ const photographed = (kind: "exact" | "representative") => {
   };
 };
 
+/** The fan at its second price. */
+const comeDown: Body = {
+  confirmed: 22,
+  provisional_xof: 12_000,
+  tiers: (fan["tiers"] as Body[]).map((one, index) => ({ ...one, current: index === 1 })),
+  next: { missing: 8, unit_xof: 10_000 },
+};
+
+/** The fan with one price for all; its deposit with the partner's fees. */
+const onePrice: Body = {
+  lowest_xof: 13_500,
+  tiers: [{ from: 10, to: 30, unit_xof: 13_500, current: true }],
+  next: undefined,
+};
+const withFees = { kind: "deposit", amount_xof: 3_000, fees_xof: 150, total_xof: 3_150 };
+
 /** The rice's own terms before ADR-085: a price from one buyer, which everyone pays now. */
 const keptTerms = (held: number): Body => ({
   maximum_xof: 14_000,
@@ -151,11 +167,8 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     next: { missing: 20, unit_xof: 12_000 },
   }),
   // One price from the minimum to the last place (T31).
-  one_price: planted(fan, {
-    lowest_xof: 13_500,
-    tiers: [{ from: 10, to: 30, unit_xof: 13_500, current: true }],
-    next: undefined,
-  }),
+  one_price: planted(fan, onePrice),
+  one_price_fees: planted(fan, { ...onePrice, upfront: withFees }),
   // Paid in full, and published before the highest price was the one at the minimum: it keeps its terms (ADR-085).
   kept_terms: planted(rice, keptTerms(1)),
   kept_terms_few: planted(rice, {
@@ -176,14 +189,13 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     provisional_xof: 14_000,
     next: { missing: 35, unit_xof: 12_000 },
   }),
-  // A price reached, once nobody can leave.
-  price_held: planted(fan, {
-    confirmed: 22,
-    provisional_xof: 12_000,
-    tiers: (fan["tiers"] as Body[]).map((one, index) => ({ ...one, current: index === 1 })),
-    next: { missing: 8, unit_xof: 10_000 },
-    cancel_before: "2026-12-03T09:00:00Z",
+  // A price that has come down and can still fall: once nobody can leave, with fees, in a plan stopped since.
+  price_held: planted(fan, { ...comeDown, cancel_before: "2026-12-03T09:00:00Z" }),
+  price_fees: planted(fan, {
+    ...comeDown,
+    upfront: withFees,
   }),
+  price_stopped: planted(fan, { ...comeDown, suspended: true }),
   // With the shop's price without the plan, before the minimum and after it.
   starting: planted(example("first_buyers"), { starting_xof: 15_000 }),
   starting_reached: planted(fan, { starting_xof: 15_000 }),
