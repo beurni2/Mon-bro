@@ -501,6 +501,7 @@ export interface AuditEvent {
     | "account"
     | "review_report"
     | "thread_message_report"
+    | "product_details_report"
     | "intent"
     | "indexing_job"
     | "ai_vocabulary_term"
@@ -611,6 +612,8 @@ export interface OutboxEvent {
     | "participation.ended"
     | "review.hidden"
     | "thread.message_hidden"
+    | "product_details.reported"
+    | "product_details.hidden"
     | "intent.removed"
     | "daily_pack.followed"
     | "daily_pack.ended"
@@ -659,7 +662,8 @@ export interface OutboxEvent {
     | "payment"
     | "refund"
     | "campaign"
-    | "participation";
+    | "participation"
+    | "product_details";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

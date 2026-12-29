@@ -15,8 +15,8 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; createPriceInquiry takes price_inquiries': ./price-inquiries.ts,
-// askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn; sendThreadMessage takes thread_messages' and reportThreadMessage thread_reports': ./threads.ts,
-// accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
+// askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn; sendThreadMessage takes thread_messages', reportThreadMessage thread_reports' and
+// reportShopDetails (./shop-details.ts) details_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
 // pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
 // account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
 // back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
@@ -50,6 +50,11 @@ export const READ_LIMITS = {
    * can't flood Studio's queue (slice 8's part 3); the contract says so.
    */
   thread_reports: { reads: 20, window: 10 * MINUTE },
+  /**
+   * reportShopDetails (B09, B11): an account's reports of what shops say of their products, across them all, for the
+   * same reason; the contract says so.
+   */
+  details_reports: { reads: 20, window: 10 * MINUTE },
   /**
    * reportIntent (M05): a staff account's reports of requests, across its branches and requests, so one account
    * can't flood S05's queue (slice 8's part 4); the contract says so.

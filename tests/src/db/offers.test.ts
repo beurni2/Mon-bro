@@ -155,6 +155,8 @@ interface Terms {
   /** The places its photos fill: 0 unless said. */
   readonly photos?: number;
   readonly sentAt?: string;
+  /** What the shop says of the product (0108): nothing unless said. */
+  readonly details?: string;
 }
 
 /** Inserts version `terms.version` (1) of offer `off`: 2 units at 80 000 F CFA with a 5 000 F CFA fee. */
@@ -163,7 +165,8 @@ const sent =
   (sp: TransactionSql) =>
     sp`INSERT INTO app.offer_version (offer_id, version, intent_id, intent_revision, intent_expires_at, variant_id,
                                       catalog_version, condition, alternative, quantity, unit_price_xof, fees,
-                                      total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at)
+                                      total_xof, valid_until, warranty_months, note, photo_count, sent_by, sent_at,
+                                      details_id)
        VALUES (${off}, ${terms.version ?? 1}, ${w.int}, ${terms.revision ?? 1}, ${terms.expires ?? WEEK},
                ${terms.variant ?? w.vrt},
                ${terms.catalogVersion ?? 1}, ${terms.condition ?? "new"}, ${terms.alternative ?? false},
@@ -171,7 +174,7 @@ const sent =
                ${sp.json(terms.fees ?? [{ label: "Livraison", amount_xof: 5000 }])},
                ${terms.total ?? 165000}, ${terms.validUntil ?? DAY}, ${terms.warranty ?? 12},
                ${terms.note === undefined ? "Carton d’origine" : terms.note}, ${terms.photos ?? 0}, ${w.clerk},
-               ${terms.sentAt ?? AT})`;
+               ${terms.sentAt ?? AT}, ${terms.details ?? null})`;
 
 /** A ready upload of `merchant` for `purpose`, by `w.clerk`. */
 async function upload(tx: TransactionSql, w: World, merchant: string | null, purpose = "offer_photo") {
@@ -450,6 +453,7 @@ describe("app.offer_version", () => {
       "alternative",
       "catalog_version",
       "condition",
+      "details_id",
       "fees",
       "intent_expires_at",
       "intent_id",
@@ -468,6 +472,38 @@ describe("app.offer_version", () => {
       "warranty_months",
     ]);
     expect(await columns("offer_photo")).toEqual(["offer_id", "position", "upload_id", "version"]);
+  });
+});
+
+describe("an offer's own words of its product (app.offer_version.details_id, 0108; ADR-092; T72)", () => {
+  it("are its registration's, as they are when it's sent, and kept", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const details = async (registration: string, ended = false) => {
+        const made = id("pdt");
+        await tx`INSERT INTO app.product_details (id, registration_id, note, saved_by, saved_at)
+                 VALUES (${made}, ${registration}, 'Livré avec sa télécommande', ${w.clerk}, ${AT})`;
+        if (ended) await tx`UPDATE app.product_details SET ended_at = ${AT} WHERE id = ${made}`;
+        return made;
+      };
+      const [ended, now, theirs] = [await details(w.bpr, true), await details(w.bpr), await details(w.rivalBpr)];
+      const off = id("off");
+      await offered(w, { id: off })(tx);
+      for (const wrong of [ended, theirs, id("pdt")]) {
+        expect(await sqlState(tx, sent(w, off, { details: wrong }))).toBe(REFUSED);
+      }
+      await tx`UPDATE app.product_details SET hidden_at = ${LATER} WHERE id = ${theirs}`;
+      await sent(w, off, { details: now })(tx);
+      const other = id("off");
+      await offered(w, { id: other, branch: w.rivalBrn, registration: w.rivalBpr })(tx);
+      expect(await sqlState(tx, sent(w, other, { details: theirs }))).toBe(REFUSED);
+      expect(await sqlState(tx, sent(w, other))).toBe("none");
+      // Changed since, the offer keeps them.
+      await tx`UPDATE app.product_details SET ended_at = ${LATER} WHERE id = ${now}`;
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.offer_version SET details_id = NULL WHERE offer_id = ${off}`),
+      ).toBe(REFUSED);
+    });
   });
 });
 

@@ -482,11 +482,11 @@ export async function openOfferThread(deps: Deps, request: FastifyRequest, reply
  * seconds left, nothing kept, so the same key may be sent again; a key already answered passes, never
  * limited. A guest UNAUTHENTICATED first.
  */
-function accountTurn(
+export function accountTurn(
   deps: Deps,
   request: FastifyRequest,
   receipt: { readonly callerId: string; readonly operationId: string; readonly key: string },
-  scope: "thread_messages" | "thread_reports",
+  scope: "thread_messages" | "thread_reports" | "details_reports",
 ): Promise<Refused | undefined> {
   return deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);

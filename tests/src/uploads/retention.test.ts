@@ -535,11 +535,16 @@ describe("the database's backstops for attaches (FQ40)", () => {
       SELECT pg_catalog.pg_get_functiondef('app.upload_in_use'::regproc) AS body`;
     // The library's image is made with its upload, in one command, so its guard is its own insert
     // check (db/migrations/0017, `app.keep_catalog_image`): the uploader's own library upload, never a
-    // discarded one, read under a share lock as app.attachable_upload reads it.
-    const guards: Record<string, string> = { "app.catalog_image": "app.keep_catalog_image" };
+    // discarded one, read under a share lock as app.attachable_upload reads it. A shop's own details take a
+    // ready recording of their branch, read the same way (0108, `app.keep_product_details`).
+    const guards: Record<string, string> = {
+      "app.catalog_image": "app.keep_catalog_image",
+      "app.product_details": "app.keep_product_details",
+    };
     const guarded = await kit.sql<{ name: string; guard: string }[]>`
       SELECT t.tgrelid::regclass::text AS name, t.tgfoid::regproc::text AS guard FROM pg_catalog.pg_trigger t
-      WHERE t.tgfoid IN ('app.attachable_upload'::regproc, 'app.keep_catalog_image'::regproc)
+      WHERE t.tgfoid IN ('app.attachable_upload'::regproc, 'app.keep_catalog_image'::regproc,
+                         'app.keep_product_details'::regproc)
         AND (t.tgtype & 4) <> 0`;
     for (const table of tables) {
       const guard = guards[table] ?? "app.attachable_upload";

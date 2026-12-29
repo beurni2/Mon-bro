@@ -96,21 +96,25 @@ export interface Ticket {
   readonly now: ServerNow;
 }
 
-/** A new pending upload of `uploaderId`'s, the merchant's or nobody's but theirs, with its check due. */
+/**
+ * A new pending upload of `uploaderId`'s, the merchant's or nobody's but theirs, with its check due. A shop's recording
+ * (./shop-details.ts) is for one of its branches, `branchId`; no other upload names one.
+ */
 export async function issue(
   tx: postgres.TransactionSql,
   uploaderId: string,
   merchantId: string | null,
   file: { readonly purpose: string; readonly content_type: string; readonly byte_size: number },
   now: ServerNow,
+  branchId: string | null = null,
 ): Promise<Prepared<Ticket>> {
   const uploadId = newId("upl");
   const at = pgInstant(now.epochMicroseconds);
   const expiresUs = now.epochMicroseconds + URL_LIFE_US;
   await tx`
-    INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status,
+    INSERT INTO app.upload (id, merchant_id, branch_id, uploader_id, purpose, content_type, byte_size, status,
                             url_expires_at, created_at, updated_at)
-    VALUES (${uploadId}, ${merchantId}, ${uploaderId}, ${file.purpose}, ${file.content_type}, ${file.byte_size},
+    VALUES (${uploadId}, ${merchantId}, ${branchId}, ${uploaderId}, ${file.purpose}, ${file.content_type}, ${file.byte_size},
             'pending', ${pgInstant(expiresUs)}, ${at}, ${at})
   `;
   await jobDue(tx, "upload.check", uploadId, newId("job"), now);
@@ -195,12 +199,16 @@ export async function issuedAgain(
   };
 }
 
+/** The contract's tickets: an upload's, and a shop's recording's, which names it otherwise. */
+const TICKETS = { UploadTicket: "upload_id", ShopRecordingTicket: "recording_id" } as const;
+
 /** Signs the ticket's upload URL, after the commit with no lock held (T24), and answers it. */
 export async function sendTicket(
   deps: Deps,
   reply: FastifyReply,
   ticket: Ticket,
   audience: "self" | "studio" = "self",
+  schema: keyof typeof TICKETS = "UploadTicket",
 ): Promise<FastifyReply> {
   let url: string;
   try {
@@ -211,8 +219,8 @@ export async function sendTicket(
     if (error instanceof StorageFault && error.kind === "exists") return problem(reply, "STATE_CONFLICT");
     throw error;
   }
-  return send(reply, 201, audience, "UploadTicket", {
-    upload_id: ticket.uploadId,
+  return send(reply, 201, audience, schema, {
+    [TICKETS[schema]]: ticket.uploadId,
     upload_url: url,
     headers: [
       { name: "Content-Type", value: ticket.contentType },
@@ -226,18 +234,21 @@ export async function sendTicket(
 /** An upload as the database has it. */
 interface UploadRow {
   merchant_id: string | null;
+  /** A shop's recording's branch (./shop-details.ts); null for every other upload. */
+  branch_id: string | null;
   uploader_id: string;
   purpose: UploadPurpose;
   content_type: string;
   status: string;
   rejection: string | null;
+  sound_ms: number | null;
   created_us: string;
   ready_us: string | null;
 }
 
 export async function uploadAt(tx: postgres.TransactionSql, uploadId: string): Promise<UploadRow | undefined> {
   const [row] = await tx<UploadRow[]>`
-    SELECT merchant_id, uploader_id, purpose, content_type, status, rejection,
+    SELECT merchant_id, branch_id, uploader_id, purpose, content_type, status, rejection, sound_ms,
            (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM ready_at) * 1000000)::int8::text AS ready_us
     FROM app.upload WHERE id = ${uploadId}
@@ -247,12 +258,14 @@ export async function uploadAt(tx: postgres.TransactionSql, uploadId: string): P
 
 /**
  * An upload's state, for its uploader alone, while they may still make it (getUpload). Never a URL
- * (T14). A discarded one answers NOT_FOUND, as one that never was: the contract's statuses are four.
+ * (T14). A discarded one answers NOT_FOUND, as one that never was: the contract's statuses are four. So does a shop's
+ * recording, which has a read of its own (./shop-details.ts `getShopRecordingUpload`).
  */
 export async function getUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { upload_id: uploadId } = request.params as { upload_id: string };
   const answer = await deps.sql.begin(async (tx) => {
-    const row = await uploadAt(tx, uploadId);
+    const found = await uploadAt(tx, uploadId);
+    const row = found?.branch_id === null ? found : undefined;
     // A missing upload is asked about as one of nobody's, so it answers as a hidden one does (T7).
     const who = await allowed(deps, tx, request, {
       action: "upload.read",

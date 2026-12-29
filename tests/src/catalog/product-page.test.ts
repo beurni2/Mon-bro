@@ -266,8 +266,6 @@ describe("what a save refuses, writing nothing", () => {
       [{ count: count(0), price: price(5_000) }, [422, "INVALID_REQUEST", "price"]],
       [{ availability: "unavailable", price: price(5_000) }, [422, "INVALID_REQUEST", "price"]],
       [{ condition: "used" }, [422, "INVALID_REQUEST", "condition"]],
-      // Its own words, until the server keeps them: refused rather than dropped (ADR-092).
-      [{ details: { note: "Livré avec sa télécommande." } }, [422, "INVALID_REQUEST", "details"]],
       [{ price: price(0) }, [422, "INVALID_REQUEST"]],
       [{ expected_version: 1 }, [409, "VERSION_CONFLICT", "expected_version"]],
       [{ price: price(5_000, 1) }, [409, "VERSION_CONFLICT", "price"]],
