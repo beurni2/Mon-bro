@@ -12,8 +12,8 @@ Where a render breaks a rule, the build follows the rule until the founder decid
 
 | Id | Where | What the render does | The rule | What the build does |
 |---|---|---|---|---|
-| KD1 | B04 / Entrée, B15 / Plans d'offre, W01 / Campagne | The Plan d'offre cards and page omit the accepted maximum and the upfront amount | ux §03 (opportunity card), spec §5 (presentation), spec §23 (B15–B18) | Show both, beside the provisional price (T28) |
-| KD2 | B04 / Entrée, B15 / Plans d'offre, the offering share template | "24/30 acomptes confirmés" where B16 and ux §11 say "paiements confirmés" for the same deposit campaign | ux §10, §11; spec §3 | FQ7's default: "paiements confirmés" |
+| KD1 | B04 / Entrée, B15 / Plans d'offre, W01 / Campagne | The Plan d'offre cards and page omit the accepted maximum and the upfront amount | ux §03 (opportunity card), spec §5 (presentation), spec §23 (B15–B18) | Show both, beside the provisional price (T28). Since ADR-086 (29 December 2026), the upfront amount is on the plan's page and at checkout, no longer on a card |
+| KD2 | B04 / Entrée, B15 / Plans d'offre, the offering share template | "24/30 acomptes confirmés" where B16 and ux §11 say "paiements confirmés" for the same deposit campaign | ux §10, §11; spec §3 | FQ7, decided on 29 December 2026: « acheteurs confirmés » on a buyer's pages (ADR-086) |
 | KD3 | B04 / Suite, M08 / Confirmer mes prix | "Riz parfumé · 25 kg" without its brand, where B11 names "Marque du Marché · sac de 25 kg" | spec §6 (catalog keys), ux §08 | Every price names its exact variant (T2, T28) |
 | KD4 | B09 / Comparer | The offers show model, price, branch, condition and warranty, but not charges, availability or expiry | ux §06 (B09) | Show all of ux §06's list; since 23 December 2026, on the founder's word, on the offer's own page rather than its card (KD19) |
 | KD5 | B09 / Comparer | The tab bar marks Accueil; B09 is reached from Recherches (B08) | ux §01, §24 | Recherches is the active tab |

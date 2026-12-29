@@ -47,7 +47,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - It reopens if a library with encryption of its own arrives. Build 2.1, uploaded before the key, still needs the answer by hand in App Store Connect ("None of the algorithms mentioned above").
     - Apple's year-end self-classification report, which an app using exempt encryption "might alternatively be required to submit": for counsel, with FQ22.
 - **FQ7. The count on a Plan d'offre.**
-    - Decided by the founder on 29 December 2026, in their two mockups of the redesigned Plans d'offre: « 0 sur 10 acheteurs confirmés » (ADR-086). A buyer's pages and the public page say « acheteurs confirmés », whatever the payment model; a shop's own plan (M14) keeps « paiements confirmés », since it's the money it follows there.
+    - Decided by the founder on 29 December 2026, in their mockup of Accueil and a plan's page: « 0 sur 10 acheteurs confirmés » (ADR-086). A buyer's pages and the public page say « acheteurs confirmés », whatever the payment model.
+    - A shop's own plan (M14) keeps the default, « paiements confirmés »: the mockup doesn't draw it, and there the shop follows its money.
     - The sources disagreed, « paiements confirmés » (ux §10, §11, and B16's render) or « acomptes confirmés » (the Home and B15 renders, spec §3), and the default was « paiements confirmés ».
     - What is counted doesn't change: the payments the partner confirmed (T30).
 
@@ -69,6 +70,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - a selected chip (B35).
     - **Default:** the token semantics. Sunshine marks only Plans d'offre and provisional prices, and pale coral buyer-authored plans and interest. Handoff 0 asks Claude Design for one treatment of notices and money statuses with the existing tokens.
     - Needed by: handoff 0's design PR.
+    - Since 29 December 2026 (ADR-086, the founder's mockups): in a Plan d'offre, sunshine marks the plan and its best price, and no longer lies behind every provisional price. The question stays open for the other uses above.
 - **FQ10. Pro, the merchants' subscription.**
     - Spec §35 proposes trying an optional Pro at 2 500 to 5 000 F CFA a month after merchants see value, with limits and pricing for the founder to approve. M22 shows entitlements and billing. Neither spec says how a merchant pays for Pro.
     - **Default:** no paid Pro in the pilot. The founder grants entitlements in Studio (S13), M22 shows them, and no subscription payment is built.

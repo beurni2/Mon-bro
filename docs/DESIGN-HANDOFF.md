@@ -151,11 +151,11 @@ A state with no frame at all shows the snapshot alone, marked with its status: "
 | 2, Stage 1 | 54 frames: what Stage 0 had built from the component sheet, and Stage 1's states | On `main` since PR #43 |
 | 3, Stage 2 | 142 frames, in three parts: requests and offers, the catalog, Mes produits and Studio's pages, revised for the catalog and AI specifications | On `main` since PR #91 |
 | 4, Stage 2A | 335 frames, in eight parts: every state no handoff had drawn, in all lanes | On `main` since PR #225 |
-| 5, Studio | Not sent: the founder redesigned Founder Studio on 23 December 2026 (`docs/plans/studio-redesign.md`) | Dropped |
+| 5 | Never sent: it asked for frames of existing pages, which the founder's simplification has since changed (ADR-067). The app's own screenshots are their reference | None (`docs/design/handoff-6/brief.md`) |
 | 6, Stage 3 | 20 frames: Le Prix du Jour, alerts, favourites and savings | On `main` since PR #329 |
 | 7, Stage 4 | 12 frames: payments, refunds and the shop's money | On `main` since PR #368 |
 | 8, Stage 6 | 17 frames: Plans d'offre, for the buyer and the shop | On `main` since PR #438 |
-| The founder's two mockups of 29 December 2026 | Accueil, a plan, « Confirmer ma participation » and a cancelled one (ADR-086): they lead over handoff 8's frames of the same screens | On `main` since PR #553, in `design/reference/screens/founder-plans-d-offre/` |
+| The founder's two mockups of 29 December 2026 | Accueil, a plan, « Confirmer ma participation » and « Participation annulée »: they lead over handoff 8's frames of the same screens, and ADR-086 says which of their words the founder changed since | On `main` since PR #553, in `design/reference/screens/founder-plans-d-offre/` |
 | 9, Stage 7 | 13 frames: Plans d'achat | Came back on 28 December 2026; it enters the repository with Stage 7's app plan |
 
 Read each handoff's `check.md`, once it exists, before its design PR: it lists the files with their hashes, what was checked, what the founder decided, and the differences that remain.
