@@ -119,6 +119,14 @@ describe("the checks before publishing", () => {
 
   it("fails `family` when the family is unpublished, archived at a first publication, or states another value", () => {
     expect(failing({ family: { published: null, archived: false } })).toEqual(["family"]);
+    // Its draft says already what it will require, and stands for nothing else.
+    const requires = { ...family, required_attribute_keys: ["autonomie"] };
+    expect(failing({ family: { published: null, draft: requires, archived: false } })).toEqual([
+      "required_attributes",
+      "family",
+    ]);
+    expect(failing({ family: { published: null, draft: family, archived: false } })).toEqual(["family"]);
+    expect(failing({ family: { published: family, draft: requires, archived: false } })).toEqual([]);
     expect(failing({ family: { published: family, archived: true } })).toEqual(["family"]);
     expect(failing({ family: null })).toEqual(["family"]);
     // A variant already published may still publish a correction in an archived family (FQ78).
