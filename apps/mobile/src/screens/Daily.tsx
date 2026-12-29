@@ -1,12 +1,11 @@
 // Le Prix du Jour for a buyer or a guest (Stage 3, slice 4a; ux §08; spec §6; cat §9; T2, T4, T17, T19,
-// T66; docs/plans/stage-3-app-compare.md), as handoff 6 draws it, its differences in
-// docs/design/handoff-6/check.md:
-// - B10 / Produits: the zones, « Quel produit cherches-tu ? », then the packs followed, each its photo's
-//   place, its title and « 3 boutiques · dès 14 000 F », the whole line opening its prices, with the
-//   chevron every such line has (D8).
-// - B11 / Plusieurs prix, Un seul prix: the pack, the zones, how many shops and their prices' range, then
-//   each shop's price, when it was confirmed and one button, drawn the same on every line, so the look
-//   recommends nobody: « Réserver » where the server says one can be reserved (slice 7; FQ111), « Voir la
+// T66; docs/plans/stage-3-app-compare.md), handoff 6's pages in the look of the founder's mockups of 29 December 2026,
+// the product's photo first and each price on a card (ADR-088; docs/plans/stage-6-app-photos-first.md):
+// - B10 / Produits: the zones, « Quel produit cherches-tu ? », then the packs followed, two cards to a row, each as
+//   Accueil draws it (src/screens/PackTile.tsx); one line each at large text.
+// - B11 / Plusieurs prix, Un seul prix: the pack's photo across the page, its name, the zones, how many shops and their
+//   prices' range, then each shop's price, when it was confirmed and one button on a card, drawn the same for every shop,
+//   so the look recommends nobody: « Réserver » where the server says one can be reserved (slice 7; FQ111), « Voir la
 //   boutique » elsewhere; then « Créer une alerte de prix » (slice 8). The heart comes with slice 9.
 // - B11 / Aucun prix: said once, with « Demander le prix » (src/screens/Ask.tsx) and « Élargir mes zones »,
 //   which adds zones to this comparison alone.
@@ -19,21 +18,22 @@ import { MOST_MESSAGE } from "../api/guidance.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { AskWords } from "../daily/askWords.ts";
-import { zonesText, type DayPackView, type DayPricesView, type DayPriceView } from "../daily/dayWords.ts";
+import { zonesText, type DayPricesView, type DayPriceView, type HomePackView } from "../daily/dayWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { FailurePanel, useStacked } from "../ui/Card.tsx";
+import { Card, FailurePanel, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { SearchField } from "../ui/TextField.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { Ask, type AskAction } from "./Ask.tsx";
 import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./DayGuided.tsx";
-import { EntryPhoto, EntryPhotos, entryPhotoSpoken, severalPhotos } from "./Find.tsx";
+import { EntryPhotos, severalPhotos } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
+import { PackTile } from "./PackTile.tsx";
 
 /** What stands in place of the page. */
 export type DayStopped =
@@ -141,40 +141,55 @@ const Widen = ({ onPress }: { onPress: () => void }) => (
   <Link label={tb("daily.widen")} onPress={onPress} testID="day-widen" />
 );
 
-/** One pack (B10, and B04 at large text, without the photo), the whole line its target. At large text its photo's place
- * goes: B11 has it. */
-export function PackLine({
-  pack,
-  onOpen,
-  photo = true,
-}: {
-  /** `confirmed`: when its lowest price was, on Accueil. */
-  pack: DayPackView & { confirmed?: string | null };
-  onOpen: (id: string) => void;
-  photo?: boolean;
-}) {
-  const stacked = useStacked();
+/** One pack at large text (B10, B04), where two cards side by side have no room: its words, the whole line its target.
+ * B11 has its photo. */
+export function PackLine({ pack, onOpen }: { pack: HomePackView; onOpen: (id: string) => void }) {
   return (
     <Pressable
       onPress={() => {
         onOpen(pack.id);
       }}
       accessibilityRole="button"
-      accessibilityLabel={[pack.spoken, photo ? entryPhotoSpoken(pack.entry) : ""].filter(Boolean).join(". ")}
+      accessibilityLabel={pack.spoken}
       testID={`day-pack-${pack.id}`}
       style={({ pressed }) => [styles.pack, pressed && styles.pressed]}
     >
-      {stacked || !photo ? null : <EntryPhoto entry={pack.entry} size="row" quiet />}
       <View style={styles.words}>
         <Txt variant="strong">{pack.entry.title}</Txt>
         {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-        <Txt variant={photo ? "sub" : "body"} testID={`day-pack-${pack.id}-prices`}>
-          {pack.line}
-        </Txt>
+        <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt>
         {pack.confirmed ? <Txt variant="sub">{pack.confirmed}</Txt> : null}
       </View>
       <Icon name="forward" color={color.ink} />
     </Pressable>
+  );
+}
+
+/** B10's packs, two to a row (ADR-088). */
+function Packs({ packs, onOpen }: { packs: readonly HomePackView[]; onOpen: (id: string) => void }) {
+  const stacked = useStacked();
+  if (stacked)
+    return (
+      <View>
+        {packs.map((pack) => (
+          <PackLine key={pack.id} pack={pack} onOpen={onOpen} />
+        ))}
+      </View>
+    );
+  const rows = packs.flatMap((pack, index) => (index % 2 === 0 ? [[pack, packs[index + 1]] as const] : []));
+  return (
+    <View style={styles.stack}>
+      {rows.map(([left, right]) => (
+        <View key={left.id} style={styles.pair}>
+          <PackTile pack={left} across onOpen={onOpen} />
+          {right ? (
+            <PackTile pack={right} across onOpen={onOpen} />
+          ) : (
+            <View style={styles.half} testID="day-row-rest" />
+          )}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -185,7 +200,7 @@ export type DayListProps = {
   words: string;
   onWords: (words: string) => void;
   /** The packs to show; null until they're read. */
-  packs: readonly DayPackView[] | null;
+  packs: readonly HomePackView[] | null;
   /** None in the format typed: these are the product's others. */
   otherFormats: boolean;
   /** « 50 produits affichés… », when more answer what's typed. */
@@ -245,13 +260,7 @@ export function DayList(props: DayListProps) {
         </>
       ) : null}
       {packs && props.otherFormats ? <Txt testID="day-other-formats">{tb("daily.otherFormats")}</Txt> : null}
-      {packs && packs.length > 0 ? (
-        <View>
-          {packs.map((pack) => (
-            <PackLine key={pack.id} pack={pack} onOpen={props.onOpen} />
-          ))}
-        </View>
-      ) : null}
+      {packs && packs.length > 0 ? <Packs packs={packs} onOpen={props.onOpen} /> : null}
       {props.capped ? (
         <Txt variant="sub" testID="day-capped">
           {props.capped}
@@ -278,8 +287,8 @@ export function DayList(props: DayListProps) {
   );
 }
 
-/** The pack over its prices: its photo's place, then its title; the photo under it at large text, and
- * several in a row under it. They open large. */
+/** The pack an alert or a question is about: its photo's place, then its title; the photo under it at large text,
+ * and several in a row under it. They open large. */
 export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string }) {
   const large = useStacked();
   const stacked = large || severalPhotos(entry);
@@ -295,42 +304,45 @@ export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string 
   );
 }
 
-/** One shop's price. */
-function PriceLine({
+/** One shop's price on its card: whose it is, the amount in large, the hour it was confirmed, then the one way on. */
+function PriceCard({
   price,
   onShop,
   onReserve,
 }: { price: DayPriceView } & Pick<DayPricesProps, "onShop" | "onReserve">) {
+  const stacked = useStacked();
   return (
-    <View style={styles.price} testID={`day-price-${price.id}`}>
+    <Card testID={`day-price-${price.id}`}>
       <View accessible accessibilityLabel={price.spoken} testID={`day-price-${price.id}-words`}>
         <Txt variant="strong">{price.shop}</Txt>
-        <Txt variant="amount">{price.amount}</Txt>
+        {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
+        <Txt variant={stacked ? "section" : "amount"}>
+          {price.amount}
+          <Room />
+        </Txt>
         <Txt variant="sub">{price.says}</Txt>
       </View>
-      <View style={styles.action}>
-        {price.reservable ? (
-          <Button
-            kind="secondary"
-            label={tb("reserve.action")}
-            spoken={tb("daily.reserveAt", { shop: price.shop })}
-            onPress={() => onReserve?.(price.id)}
-            disabled={onReserve === null}
-            testID={`day-reserve-${price.id}`}
-          />
-        ) : (
-          <Button
-            kind="secondary"
-            label={tb("shop.open")}
-            spoken={tb("daily.shopOf", { shop: price.shop })}
-            onPress={() => {
-              onShop(price.publicId);
-            }}
-            testID={`day-shop-${price.id}`}
-          />
-        )}
-      </View>
-    </View>
+      {price.reservable ? (
+        <Button
+          kind="secondary"
+          label={tb("reserve.action")}
+          spoken={tb("daily.reserveAt", { shop: price.shop })}
+          onPress={() => onReserve?.(price.id)}
+          disabled={onReserve === null}
+          testID={`day-reserve-${price.id}`}
+        />
+      ) : (
+        <Button
+          kind="secondary"
+          label={tb("shop.open")}
+          spoken={tb("daily.shopOf", { shop: price.shop })}
+          onPress={() => {
+            onShop(price.publicId);
+          }}
+          testID={`day-shop-${price.id}`}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -372,7 +384,18 @@ export function DayPrices(props: DayPricesProps) {
     >
       {props.stale ? <Stale stale={props.stale} /> : null}
       <KeptLine heart={props.heart} />
-      {view ? <PackHead entry={view.entry} detail={view.detail} /> : null}
+      {view ? (
+        <>
+          <EntryPhotos entry={view.entry} size="card" />
+          <View testID="day-head">
+            <Txt variant="section">
+              {view.entry.title}
+              <Room />
+            </Txt>
+            {view.detail === "" ? null : <Txt variant="sub">{view.detail}</Txt>}
+          </View>
+        </>
+      ) : null}
       {stopped?.kind !== "notFollowed" && props.zones.length > 0 ? <Zones zones={props.zones} /> : null}
       {stopped ? <Stopped stopped={stopped} /> : null}
       {view ? (
@@ -396,9 +419,9 @@ export function DayPrices(props: DayPricesProps) {
       ) : null}
       {props.ask ? <Ask {...props.ask} answered={props.answers !== null} /> : null}
       {view && view.prices.length > 0 ? (
-        <View style={styles.prices}>
+        <View style={styles.stack}>
           {view.prices.map((price) => (
-            <PriceLine key={price.id} price={price} onShop={props.onShop} onReserve={props.onReserve} />
+            <PriceCard key={price.id} price={price} onShop={props.onShop} onReserve={props.onReserve} />
           ))}
         </View>
       ) : null}
@@ -424,7 +447,7 @@ const styles = StyleSheet.create({
   lines: { gap: 2 },
   words: { flex: 1, gap: 2 },
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
-  // Handoff 6's lines: no card, a rule after each.
+  // At large text: handoff 6's lines, a rule after each.
   pack: {
     flexDirection: "row",
     alignItems: "center",
@@ -435,8 +458,7 @@ const styles = StyleSheet.create({
     borderBottomColor: hairline.row,
   },
   pressed: { opacity: 0.7 },
-  prices: { borderTopWidth: 1, borderTopColor: hairline.row },
-  price: { gap: 8, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: hairline.row },
-  // As wide as its words, 170 points at least, as the frame draws it: not across the page.
-  action: { alignSelf: "flex-start", minWidth: 170, maxWidth: "100%" },
+  // Two cards to a row, as tall as one another.
+  pair: { flexDirection: "row", gap: 12 },
+  half: { flex: 1 },
 });

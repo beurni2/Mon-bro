@@ -7,6 +7,7 @@
 // lists one above the budget (T8).
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
+import type { BuyerEntry } from "../api/requests.ts";
 import type { MatchState, TheirOffer, TheirTerms } from "../api/matches.ts";
 import { tb } from "../copy/index.ts";
 import { countText } from "./terms.ts";
@@ -85,8 +86,8 @@ const productOf = (offer: Pick<TheirOffer, "variant">) =>
   [offer.variant.title, entryLine(offer.variant)].filter((one) => one !== "").join(" · ");
 
 /** One of B09 / Comparer's cards (docs/plans/simple-compare.md): every card these fields, in this order
- * (T73): the total, the shop and its zone, the product, then the three facts. The rest is on the
- * offer's own page. */
+ * (T73): the shop and its zone, the product with its photo, the total, then the three facts. The rest is
+ * on the offer's own page. */
 export type MatchCardView = {
   id: string;
   /** « Offre expirée », « À reconfirmer »…: none while it's active. */
@@ -98,13 +99,15 @@ export type MatchCardView = {
   place: string;
   /** The product as the offer names it: on every card or none (`compareOf`). */
   product: string | null;
+  /** What its catalog photo is drawn from: on every card that names a product, unless none of them has one. */
+  entry: BuyerEntry | null;
   facts: string;
   /** The whole card, as a screen reader hears it: what it opens, then its fields in their order. */
   spoken: string;
 };
 
-/** `named`: whether the comparison's cards name their product. */
-export function cardOf(offer: TheirOffer, now: number, named: boolean): MatchCardView {
+/** `named`: whether the comparison's cards name their product; `pictured`: whether they show its photo. */
+export function cardOf(offer: TheirOffer, now: number, named: boolean, pictured = named): MatchCardView {
   const state = stateAt(offer, now);
   const card = {
     id: offer.id,
@@ -114,14 +117,15 @@ export function cardOf(offer: TheirOffer, now: number, named: boolean): MatchCar
     total: amountSaid(offer.total),
     place: place(offer),
     product: named ? productOf(offer) : null,
+    entry: pictured ? offer.variant : null,
     facts: factsLine(offer, state),
   };
   const spoken = [
     tb("compare.seeOf", { branch: card.place }),
     card.state,
     card.alternative ? tb("compare.badges.alternative") : null,
-    totalSpoken(card.totalLabel, offer.total),
     card.product,
+    totalSpoken(card.totalLabel, offer.total),
     card.facts,
   ];
   return { ...card, spoken: spoken.filter((one) => one !== null).join(". ") };
@@ -135,6 +139,8 @@ export const SORT_FROM = 3;
  * then, the latest first (F31; T26). */
 export type CompareView = {
   line: string;
+  /** The one product every offer is for, when the cards don't name theirs and it has a photo: over them all. */
+  entry: BuyerEntry | null;
   /** F31's change, when offers wait for their shop after the buyer's edit. */
   changed: string | null;
   /** Whether there are enough offers to put in order (`SORT_FROM`). */
@@ -163,9 +169,11 @@ export function compareOf(offers: readonly TheirOffer[], request: RequestFacts, 
   // its own product: the same fields on every one (T73).
   const named =
     request.kind === "family" || offers.some((one) => one.alternative || one.variant.id !== request.entryId);
-  const card = (one: TheirOffer) => cardOf(one, now, named);
+  const pictured = offers.find((one) => one.variant.image)?.variant ?? null;
+  const card = (one: TheirOffer) => cardOf(one, now, named, named && pictured !== null);
   return {
     line: tb("compare.line", { title: request.title, count: countText(request.quantity) }),
+    entry: named ? null : pictured,
     changed,
     sortable: offers.length >= SORT_FROM,
     current: current.map(card),

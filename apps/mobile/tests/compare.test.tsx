@@ -20,7 +20,7 @@
 //   request from an offer not there (F29).
 import { formatAmount, formatFullDateTime } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
@@ -91,7 +91,8 @@ const held = (testID: string) =>
 
 const text = (testID: string) => {
   const children: unknown = screen.getByTestId(testID).props.children;
-  return Array.isArray(children) ? children.join("") : String(children);
+  // Its words alone: a large amount ends with the room an Android phone needs (src/ui/Txt.tsx).
+  return (Array.isArray(children) ? children : [children]).filter((one) => typeof one !== "object").join("");
 };
 
 /** Every word inside one element, as read: a badge holds its icon and its words. */
@@ -383,6 +384,60 @@ test("an alternative says what it offers in place of what was asked (F30, T28)",
   ).toBeTruthy();
   expect(screen.getByText(tb("compare.badges.alternative"))).toBeTruthy();
   expect(screen.queryAllByText(new RegExp(intent.product.title))).toHaveLength(1);
+});
+
+test("the product's photo: once over offers for the same one, on each card when they differ, nowhere without one (ADR-088, T73)", async () => {
+  signIn();
+  const image = {
+    id: "img_hisense",
+    kind: "exact",
+    alt_text: "Hisense, de face",
+    sizes: [{ width: 480, url: "https://photos.monbro.test/hisense-480.jpg" }],
+  };
+  const pictured = { variant: { ...HISENSE, image }, catalog_version: 1, condition: "new", alternative: false };
+  const photos = () =>
+    screen
+      .queryAllByTestId(/^find-photo-[^.]*(?<!-image)$/u, { includeHiddenElements: true })
+      .map((one) => String(one.props.testID).slice(11));
+  const page = (intent: { id: string }) => `/recherches/${intent.id}/offres`;
+
+  const model = { kind: "variant" as const, entry_id: HISENSE.id, version: 1, title: HISENSE.title, archived: false };
+  const same = published({ offers_received: 2, product: model });
+  theirOffer(same, { product: pictured });
+  theirOffer(same, { branch: AWA_GOUNGHIN, product: pictured });
+  await open(page(same));
+  expect(cards()).toHaveLength(2);
+  expect(photos()).toEqual([HISENSE.id]);
+  await screen.unmount();
+
+  const mixed = published({ offers_received: 2, accepts_alternatives: true });
+  const asked = theirOffer(mixed, { product: pictured });
+  theirOffer(mixed, {
+    branch: AWA_GOUNGHIN,
+    product: { variant: { ...TCL }, catalog_version: 1, condition: "new", alternative: true },
+  });
+  await open(page(mixed));
+  expect(photos().sort()).toEqual([HISENSE.id, TCL.id].sort());
+  // A card is heard as one, in the order it's read, its photo last.
+  const heard = String(screen.getByTestId(`compare-open-${asked.id}`).props.accessibilityLabel);
+  const order = [HISENSE.title, "Total pour", image.alt_text].map((words) => heard.indexOf(words));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order).not.toContain(-1);
+  // On the offer's page the product's photo leads, and opens large as on any product's page: it says it's the
+  // product's, never the shop's own (T71).
+  await press(`compare-open-${asked.id}`);
+  await press(`find-photo-${HISENSE.id}`);
+  const sheet = within(screen.getByTestId(`find-photo-${HISENSE.id}-whole`));
+  expect(sheet.getByRole("header")).toHaveTextContent("Photo du produit");
+  expect(sheet.getByText("exacte", { includeHiddenElements: true })).toBeTruthy();
+  await press(`find-photo-${HISENSE.id}-whole-close`);
+  await screen.unmount();
+
+  // Neither over them nor on a card that names its product: « Pas de photo » on each would say nothing.
+  const none = published({ offers_received: 1 });
+  theirOffer(none);
+  await open(page(none));
+  expect(photos()).toEqual([]);
 });
 
 test("decline: asked first, then one key for its retries with the version read (T54)", async () => {

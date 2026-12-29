@@ -9,7 +9,7 @@
 // - a private answer is its buyer's alone (T7, T11), and nothing of a reservation is kept on the phone (T14).
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -174,6 +174,12 @@ test("compared, then reserved at the shop chosen, once, at the total the server 
   const reserve = `day-reserve-${dayPriceId(pack, { shop: "Maison Awa" })}`;
   expect(screen.queryByTestId("day-shop-qte_maison_awa_var_riz_25")).toBeNull();
   expect(screen.getByTestId(reserve).props.accessibilityLabel).toBe("Réserver · Maison Awa · Gounghin");
+  // Reservable or not, a shop's card and its button look the same: a filled « Réserver » would recommend one (T73).
+  const look = (testID: string) => JSON.stringify(StyleSheet.flatten(screen.getByTestId(testID).props.style));
+  expect(look(reserve)).toBe(look("day-shop-qte_alimentation_wend_var_riz_25"));
+  expect(look(`day-price-${dayPriceId(pack, { shop: "Maison Awa" })}`)).toBe(
+    look("day-price-qte_alimentation_wend_var_riz_25"),
+  );
   await press(reserve);
   expect(screen).toHavePathname(`${page}/reserver`);
   expect(screen.getByTestId("reserve")).toBeTruthy();

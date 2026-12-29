@@ -3775,9 +3775,9 @@ describe("B09's comparison and one offer, each thing said once", () => {
     ["B09-comparer-hors-ligne", 2, true],
     ["B09-a-reconfirmer", 2, true],
   ] as const)(
-    "%s: %i cards, each its total, its shop, its product (%s) and three facts, in that order",
+    "%s: %i cards, each its shop, its product (%s), its total and three facts, in that order",
     async (id, cards, named) => {
-      const drawn = named ? ["total", "place", "product", "facts"] : ["total", "place", "facts"];
+      const drawn = named ? ["place", "product", "total", "facts"] : ["place", "total", "facts"];
       await show(id);
       const totals = screen.getAllByTestId(/^compare-total-/);
       expect(totals).toHaveLength(cards);
@@ -3791,9 +3791,12 @@ describe("B09's comparison and one offer, each thing said once", () => {
         expect(card.queryByTestId(/^find-photo-/)).toBeNull();
         const whole = screen.getByTestId(`compare-open-${offer}`);
         expect(whole.props.accessibilityRole).toBe("link");
-        for (const field of drawn.slice(1))
+        // The total is heard in full, « francs CFA ».
+        for (const field of drawn.filter((one) => one !== "total"))
           expect(String(whole.props.accessibilityLabel)).toContain(
-            texts(screen.getByTestId(`compare-${field}-${offer}`)).join(""),
+            texts(screen.getByTestId(`compare-${field}-${offer}`))
+              .filter((one) => one !== ROOM)
+              .join(""),
           );
       }
       expect(count(tb("compare.title"))).toBe(1);
@@ -3806,9 +3809,11 @@ describe("B09's comparison and one offer, each thing said once", () => {
     "%s: the product, the shop and the total once; what happened to the offer first",
     async (id) => {
       await show(id);
-      const amount = texts(screen.getByTestId("offer-total-amount")).join("");
+      const amount = texts(screen.getByTestId("offer-total-amount"))
+        .filter((one) => one !== ROOM)
+        .join("");
       expect(count(amount)).toBe(1);
-      const [title, place] = texts(screen.getByTestId("offer-head"));
+      const [title, place] = texts(screen.getByTestId("offer-head")).filter((one) => one !== ROOM);
       for (const words of [title, place]) expect(count(String(words).trim())).toBe(1);
       const order = ids();
       // Its fees, and until when it holds or held, are nowhere else: under the total.

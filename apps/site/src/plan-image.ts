@@ -52,43 +52,38 @@ export function drawable(words: string): string | null {
 /** One of the site's own sentences or amounts, all of which the fonts write. */
 const said = (words: string): string => drawable(words) ?? "";
 
-/** What is paid online now: with fees, their sum, said so (T32). */
-function paidNow({ kind, feesXof, totalXof }: Plan["payment"]): string {
-  const fees = feesXof === 0 ? "" : "Fees";
-  return t(`plan.image.paid.${kind}${fees}`, { amount: formatAmount(totalXof) });
-}
-
-/** Below the minimum, the price's label says it's the maximum, which has no line of its own yet (T28). */
+/** Beside a price at its highest, the label says so, since the maximum then has no line of its own (T28). */
 function imageLabel({ provisional, mostXof, from: count }: PriceSaid): string {
-  if (provisional) return t("plan.image.now");
-  if (count === null) return t("plan.image.most");
-  return t(mostXof === null ? "plan.image.mostFrom" : "plan.image.from", { count });
+  if (mostXof === null) return count === null ? t("plan.image.most") : t("plan.image.mostFrom", { count });
+  // A minimum of one makes the first price the maximum: `count` is a number here.
+  return provisional || count === null ? t("plan.image.now") : t("plan.image.from", { count });
 }
 
+/** Never a price of the moment without the most a buyer can pay (T28), and fees apart from both (T32). What is paid
+ * now is on the plan's page, as it is for the app's cards (ADR-086). */
 function panelOf(plan: Plan): PlanImage["panel"] {
   const { state, confirmed: count, places, priceXof } = plan;
   const price = planPrice(plan);
   if (price !== null) {
-    // Never a provisional price without the most a buyer can pay and what is paid now (T28).
-    const maximum = t("plan.image.maximum", { amount: formatAmount(plan.maximumXof) });
+    const { mostXof, lowestXof, fees } = price;
+    const amount = formatAmount(plan.maximumXof);
+    const lower = lowestXof === null ? [] : [t("plan.image.lower", { amount: formatAmount(lowestXof) })];
     if (state === "scheduled") {
       return {
         label: t("plan.image.opens"),
         main: formatDateTime(plan.opensAt, { now: plan.serverTime }),
         amount: false,
-        lines: [maximum, paidNow(plan.payment)],
+        lines: [t("plan.image.maximum", { amount }), ...lower, ...(fees ? [t("plan.image.fees")] : [])],
       };
     }
-    const lower = price.lowestXof === null ? [] : [t("plan.image.lower", { amount: formatAmount(price.lowestXof) })];
+    // Three lines fit: with a line for the maximum, the fees share it.
+    const withFees = fees ? "plan.image.maximumFees" : "plan.image.maximum";
+    const most = mostXof !== null ? [t(withFees, { amount })] : fees ? [t("plan.image.fees")] : [];
     return {
       label: imageLabel(price),
       main: formatAmount(price.xof),
       amount: true,
-      lines: [
-        ...(!price.provisional && price.mostXof === null ? lower : [maximum]),
-        paidNow(plan.payment),
-        t("plan.image.confirmed", { count, places }),
-      ],
+      lines: [...lower, ...most, t("plan.image.confirmed", { count, places })],
     };
   }
   if (state === "successful" && priceXof !== null) {

@@ -10,7 +10,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
 
 import { CACHE_KEY } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -61,6 +61,7 @@ const pack = (id: string, title: string): Entry => ({ ...TCL, id, title, brand: 
 const RIZ = pack("var_riz_25", "Riz parfumé · Marque du Marché · sac de 25 kg");
 const RIZ_50 = pack("var_riz_50", "Riz parfumé · Marque du Marché · sac de 50 kg");
 const HUILE = pack("var_huile", "Huile végétale · bidon de 5 L");
+const LAIT = { ...RIZ, id: "var_lait", title: "Lait en poudre · boîte de 400 g" };
 const page = (entry: Entry) => `${LIST}/${entry.id}`;
 const READ = `GET /v1/daily-prices/${RIZ.id}`;
 
@@ -123,8 +124,16 @@ test("the list shows every pack followed with its lowest price in Mes zones, and
   await open(LIST);
   expect(screen.getByTestId("day-zones")).toHaveTextContent("Gounghin et Pissy");
   expect(packs()).toEqual([RIZ.id, HUILE.id]);
-  expect(screen.getByTestId(`day-pack-${RIZ.id}-prices`)).toHaveTextContent("3 boutiques · dès 14 000 F");
+  // As on Accueil's card: the lowest price, when it was confirmed (T4), and how many shops have one (ADR-088).
+  expect(screen.getByTestId(`day-pack-${RIZ.id}-prices`)).toHaveTextContent(
+    /^Dès 14 000 F ?Confirmé aujourd’hui à 07:403 boutiques$/u,
+  );
   expect(screen.getByTestId(`day-pack-${HUILE.id}-prices`)).toHaveTextContent(tb("daily.none"));
+  // Each with its photo, or its place: quiet, since the card is heard as one.
+  expect(screen.getAllByTestId(/^find-photo-/u, { includeHiddenElements: true })).toHaveLength(2);
+  const card = plain(String(screen.getByTestId(`day-pack-${RIZ.id}`).props.accessibilityLabel));
+  expect(card).toContain("3 boutiques · dès 14000 francs CFA");
+  expect(card).toContain("confirmé le mercredi 9 décembre 2026 à 07:40");
   const asked = new URLSearchParams(sent("GET", "/v1/daily-prices")[0]?.query);
   expect(asked.getAll("zone_id")).toEqual([gounghin.id, pissy.id]);
   await press(`day-pack-${RIZ.id}`);
@@ -132,11 +141,38 @@ test("the list shows every pack followed with its lowest price in Mes zones, and
   expect(shops()).toEqual(["Alimentation Wend · Pissy", "Maison Awa · Gounghin", "Boutique A · Gounghin"]);
 });
 
+test("two packs to a row, the last alone keeping its half; at large text a line each, without photos (T51)", async () => {
+  rice();
+  follow(HUILE);
+  follow(LAIT);
+  await open(LIST);
+  expect(packs()).toHaveLength(3);
+  for (const id of packs()) expect(screen.getByTestId(`day-pack-${id}`)).toHaveStyle({ flex: 1 });
+  expect(screen.getAllByTestId("day-row-rest")).toHaveLength(1);
+  const window = Dimensions.get("window");
+  await act(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 2 } });
+  });
+  expect(packs()).toHaveLength(3);
+  expect(screen.queryByTestId("day-row-rest")).toBeNull();
+  expect(screen.queryAllByTestId(/^find-photo-/u, { includeHiddenElements: true })).toEqual([]);
+  expect(screen.getByTestId(`day-pack-${RIZ.id}-prices`)).toHaveTextContent("3 boutiques · dès 14 000 F");
+  await act(() => {
+    Dimensions.set({ window });
+  });
+});
+
 test("a pack's shops: cheapest first, how many and from what to what, each with its hour, and the shop's page (B11)", async () => {
   rice();
   await open(page(RIZ));
   expect(summary()).toBe("3 boutiques · 14 000 à 15 000 F CFA");
   expect(screen.getByText(tb("daily.retail"))).toBeTruthy();
+  // The product's photo, or its place, leads (ADR-088); every shop's card is the same one.
+  expect(screen.getByTestId(`find-photo-${RIZ.id}`)).toBeTruthy();
+  const looks = ["alimentation_wend", "maison_awa", "boutique_a"].map((shop) =>
+    JSON.stringify(StyleSheet.flatten(screen.getByTestId(`day-price-qte_${shop}_${RIZ.id}`).props.style)),
+  );
+  expect(new Set(looks).size).toBe(1);
   expect(screen.getAllByText("En stock · confirmé aujourd’hui à 07:40")).toHaveLength(3);
   // Nobody is recommended, and what later slices bring isn't promised.
   expect(screen.queryByText("Réserver")).toBeNull();
@@ -154,7 +190,7 @@ test("one shop shows its amount and « 1 boutique » (ux §08)", async () => {
 test("a guest reads the same page in the zones kept on the phone, and no account is asked (T19)", async () => {
   rice();
   await openAsGuest(LIST);
-  expect(screen.getByTestId(`day-pack-${RIZ.id}-prices`)).toHaveTextContent("2 boutiques · dès 14 500 F");
+  expect(screen.getByTestId(`day-pack-${RIZ.id}-prices`)).toHaveTextContent(/^Dès 14 500 F.*2 boutiques$/u);
   await press(`day-pack-${RIZ.id}`);
   expect(shops()).toEqual(["Maison Awa · Gounghin", "Boutique A · Gounghin"]);
   expect(world.calls.every((call) => !("authorization" in call.headers))).toBe(true);

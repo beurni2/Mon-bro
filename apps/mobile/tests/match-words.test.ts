@@ -113,7 +113,7 @@ test("an active offer reads expired from the instant its validity ends, by the s
   );
 });
 
-test("every card has the same fields in the same order, whatever its state or kind: the total, the shop, the product, three facts (T73)", () => {
+test("every card has the same fields in the same order, whatever its state or kind: the shop, the product, the total, three facts (T73)", () => {
   const states = ["active", "to_reconfirm", "withdrawn", "declined", "reserved", "suspended"] as const;
   for (const state of states) {
     const one = cardOf(offer({ state }), NOW, true);
@@ -121,8 +121,8 @@ test("every card has the same fields in the same order, whatever its state or ki
     expect(one.spoken.split(". ")).toEqual([
       tb("compare.seeOf", { branch: one.place }),
       ...(state === "active" ? [] : [tb(`compare.badges.${state}`)]),
-      totalSpoken(one.totalLabel, 170_000),
       one.product,
+      totalSpoken(one.totalLabel, 170_000),
       one.facts,
     ]);
     // Only an offer that still stands is in stock, as its page says.
