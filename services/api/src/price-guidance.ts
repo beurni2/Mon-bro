@@ -162,7 +162,6 @@ async function lookingFor(
       ...(brand === undefined ? {} : { brand: brand.value }),
     },
     query,
-    true,
   );
   const [unit = "", amount = "0"] = size === undefined ? [] : baseSize(size.value).split(":");
   const fits = tx`
@@ -622,7 +621,7 @@ async function contextFor(
 async function categoriesOf(tx: Tx, name: string): Promise<ReadonlySet<string>> {
   const query = await queryOf(tx, name);
   if (query === null) return new Set();
-  const { where } = matching(tx, { kind: "variant" }, query, true);
+  const { where } = matching(tx, { kind: "variant" }, query);
   const rows = await tx<{ id: string }[]>`
     SELECT DISTINCT line.id FROM (
       SELECT s.category_id FROM app.daily_pack d JOIN app.catalog_search s ON s.entry_id = d.variant_id
