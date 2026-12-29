@@ -213,6 +213,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
     - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51, decided 11 December 2026).
     - A campaign shows its provisional price with its accepted maximum and its upfront amount, and matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
+    - A Plan d'offre may show its shop's price for one piece without the plan, « Prix de départ » (ADR-087): labelled, above every price of the plan and at most twice the highest. It's never a price to pay, and never counts in a tier, an amount, a sort, a budget match or a saving.
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
     - Eligibility follows spec §5's order, and every predicate is checked again at checkout, because search indexes lag.
     - Sorting is transparent (comparable total or recency), with a stable id as tie-break.

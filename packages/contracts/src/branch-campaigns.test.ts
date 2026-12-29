@@ -39,7 +39,7 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
         .map((field) => field.slice(schema.length + 1));
     const card = [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-      ...["provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at"],
+      ...["provisional_xof", "maximum_xof", "starting_xof", "final_xof", "opens_at", "stops", "closes_at"],
     ];
     const terms = ["warranty_months", "tiers", "upfront", "closes_at", "cancel_before", "pickup"];
     const page = [
@@ -66,7 +66,7 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
           ...["terms_hash", "server_time"],
         ],
       ],
-      ["previewBranchCampaign", "CampaignWillSay", ["places", "minimum", ...terms, "opens_at"]],
+      ["previewBranchCampaign", "CampaignWillSay", ["places", "minimum", "starting_xof", ...terms, "opens_at"]],
       [
         "getBranchCampaignReadiness",
         "CampaignReadiness",

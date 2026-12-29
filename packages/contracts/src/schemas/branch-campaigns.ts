@@ -14,6 +14,7 @@ import {
   CampaignState,
   CampaignTier,
   CampaignUpfront,
+  STARTING,
 } from "./campaigns.ts";
 import { currency, PaymentKind, simulated } from "./payments.ts";
 import { BranchCheckState, CampaignEligibility } from "./pro.ts";
@@ -92,6 +93,11 @@ export const CampaignTerms = named(
           "In the order typed: buyers rise, prices fall. The first price holds from `minimum` buyers, since the plan brings nothing with fewer, until the second, which asks for more than `minimum` (ADR-085).",
       }),
     ),
+    starting_xof: opt(
+      amountXof(
+        "« Prix de départ (facultatif) »: the shop's price for one piece without the plan, above the first of `tiers` and at most twice it (ADR-087; FQ154). Buyers see it beside the plan's prices, and nobody pays it.",
+      ),
+    ),
     upfront: opt(PaymentKind),
     deposit_xof: opt(amountXof("With a deposit: how much (FQ132). With the full price, INVALID_REQUEST.")),
     opens_at: opt(instant("When it opens. Absent: as soon as it's published.")),
@@ -120,6 +126,7 @@ export const CampaignTermsField = named(
     "minimum",
     "warranty_months",
     "tiers",
+    "starting_xof",
     "upfront",
     "deposit_xof",
     "opens_at",
@@ -200,6 +207,12 @@ export const CampaignWillSay = named(
     places: atLeast(2, "« 30 places »."),
     minimum: atLeast(1, "« Au moins 10 acheteurs »."),
     ...publicTerms,
+    starting_xof: opt(
+      amountXof(
+        "« Prix de départ »: the shop's price for one piece without the plan, as the draft gives it. Nobody pays it.",
+        1,
+      ),
+    ),
     opens_at: opt(instant("Absent: as soon as it's published.")),
   }),
 );
@@ -261,10 +274,9 @@ export const shopCardFields = {
   free: count("« 3 places libres »: neither paid nor being paid. 0 once it has closed."),
   places: atLeast(2, "How many can take part: the pieces set aside when it was published."),
   minimum: atLeast(1, "Fewer buyers at the close, and what everyone paid for the product goes back."),
-  provisional_xof: opt(
-    amountXof("« Prix collectif provisoire ». Absent once the plan is decided or cancelled (T37).", 1),
-  ),
+  provisional_xof: opt(amountXof("« Prix provisoire ». Absent once the plan is decided or cancelled (T37).", 1)),
   maximum_xof: amountXof("« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085).", 1),
+  starting_xof: opt(amountXof(STARTING, 1)),
   final_xof: opt(amountXof("« Prix final »: with `successful` alone (T36).", 1)),
   opens_at: instant("When it opens, or opened."),
   stops: Type.Array(CampaignStop, {

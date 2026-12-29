@@ -333,7 +333,17 @@ const DIFFERENCES = {
 /** A plan's line in Studio (S06). */
 const SCANNED_STUDIO_PLAN_LINE = [
   ...["id", "state", "simulated", "currency", "product", "branch", "confirmed", "being_paid", "free", "places"],
-  ...["minimum", "provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at", "late"],
+  ...[
+    "minimum",
+    "provisional_xof",
+    "maximum_xof",
+    "starting_xof",
+    "final_xof",
+    "opens_at",
+    "stops",
+    "closes_at",
+    "late",
+  ],
   "cancelled_at",
 ];
 
@@ -353,6 +363,7 @@ const SCANNED_PLAN_LINE_FIELDS = [
   "provisional_xof",
   "maximum_xof",
   "lowest_xof",
+  "starting_xof",
   "final_xof",
   "upfront",
   "opens_at",
@@ -1354,7 +1365,7 @@ const AUDIENCES: Readonly<
     CampaignYield: ["from", "unit_xof", "online_xof", "counter_xof"],
     CampaignWillSay: [
       ...["places", "minimum", "warranty_months", "tiers", "upfront", "opens_at", "closes_at", "cancel_before"],
-      "pickup",
+      ...["pickup", "starting_xof"],
     ],
     CampaignTier: ["from", "to", "unit_xof", "current"],
     CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
@@ -1363,13 +1374,13 @@ const AUDIENCES: Readonly<
     BranchCampaignPage: ["items", "next_cursor", "server_time"],
     BranchCampaignSummary: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-      ...["provisional_xof", "maximum_xof", "final_xof", "opens_at", "stops", "closes_at"],
+      ...["provisional_xof", "maximum_xof", "starting_xof", "final_xof", "opens_at", "stops", "closes_at"],
     ],
     BranchCampaign: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
       ...["provisional_xof", "opens_at", "closes_at", "registration_id", "maximum_xof", "warranty_months", "tiers"],
-      // The one price of all, once it has succeeded (T36).
-      "final_xof",
+      // The shop's price without the plan (ADR-087), and the one price of all, once it has succeeded (T36).
+      ...["starting_xof", "final_xof"],
       ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
       // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
       ...["decided_at", "back_xof", "cancelled", "result"],
