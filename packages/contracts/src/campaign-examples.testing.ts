@@ -6,7 +6,7 @@ import type { JsonObject } from "./document.ts";
 
 const xof = (row: JsonObject, field: string) => row[field] as number;
 
-/** Its prices, from one buyer to its last place; the one marked, which is the price it gives; the next; its minimum. */
+/** Its prices, from its minimum of buyers to its last place; the one marked, which is the price it gives; the next (ADR-085). */
 export function pricesAgree(where: string, value: JsonObject): void {
   const tiers = value.tiers as JsonObject[];
   const confirmed = value.confirmed as number;
@@ -17,7 +17,7 @@ export function pricesAgree(where: string, value: JsonObject): void {
   if (value.state === "unsuccessful") expect(confirmed, where).toBeLessThan(xof(value, "minimum"));
   tiers.forEach((tier, i) => {
     const before = tiers[i - 1];
-    expect(tier.from, where).toBe(before === undefined ? 1 : xof(before, "to") + 1);
+    expect(tier.from, where).toBe(before === undefined ? value.minimum : xof(before, "to") + 1);
     if (before !== undefined) expect(xof(tier, "unit_xof"), where).toBeLessThan(xof(before, "unit_xof"));
   });
   expect(tiers.at(-1)?.to, where).toBe(value.places);
@@ -31,7 +31,7 @@ export function pricesAgree(where: string, value: JsonObject): void {
   const over = ["unsuccessful", "cancelled"].includes(value.state as string);
   expect(current.length, where).toBe(over ? 0 : 1);
   if (current[0] === undefined) return;
-  const reached = Math.max(1, confirmed);
+  const reached = Math.max(xof(value, "minimum"), confirmed);
   expect(xof(current[0], "from") <= reached && reached <= xof(current[0], "to"), where).toBe(true);
   expect(current[0].unit_xof, where).toBe(value.final_xof ?? value.provisional_xof);
   const following = tiers[tiers.indexOf(current[0]) + 1];

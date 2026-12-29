@@ -219,14 +219,15 @@ interface Join {
  * Whether what's accepted is what this buyer was quoted for this plan, and still holds: a quote that isn't theirs, that
  * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones or of the
  * partner's networks made untrue. Then the highest price, the network and the pickup outside their zones, each as the
- * quote said it, or INVALID_REQUEST naming it (T18, T33; A11).
+ * quote said it, or INVALID_REQUEST naming it (T18, T33; A11). With the highest price they accepted, which is their
+ * order's.
  */
-async function refusedConsent(
+async function consentOf(
   tx: Tx,
   body: Join,
   its: { readonly userId: string; readonly plan: CampaignRow; readonly partner: PartnerAdapter },
   now: ServerNow,
-): Promise<Refused | undefined> {
+): Promise<Refused | { readonly maximumXof: number }> {
   const { userId, plan, partner } = its;
   const [quote] = await tx<{ maximum_xof: string; networks: string[]; outside_zones: boolean; expires_us: string }[]>`
     SELECT q.maximum_xof, q.networks, q.outside_zones,
@@ -237,19 +238,20 @@ async function refusedConsent(
       AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)`;
   if (quote === undefined || now.epochMicroseconds >= (fromMicros(quote.expires_us) ?? 0n)) return STALE;
   if (!quote.outside_zones && (await outsideZones(tx, userId, plan.zone_id))) return STALE;
-  if (body.accepts_maximum_xof !== Number(quote.maximum_xof)) return invalid("accepts_maximum_xof");
+  const maximumXof = Number(quote.maximum_xof);
+  if (body.accepts_maximum_xof !== maximumXof) return invalid("accepts_maximum_xof");
   if (!quote.networks.includes(body.network_id)) return invalid("network_id");
   if (!partner.collectionNetworks.some(({ id }) => id === body.network_id)) return STALE;
   if (quote.outside_zones && body.accepts_pickup_outside_my_zones !== true)
     return invalid("accepts_pickup_outside_my_zones");
-  return undefined;
+  return { maximumXof };
 }
 
 /**
  * « Payer » (joinCampaign; B17; T32 to T34). The policy; the locks in T24's order: the zones and the switches, shared,
  * the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after them (T1).
  * Then, in turn: the place they already have, with its payment, as it is (F01); a payment not settled, or a plan that
- * takes nobody, STATE_CONFLICT; what they accepted (`refusedConsent`); no place free, CAMPAIGN_FULL (F02). The place is
+ * takes nobody, STATE_CONFLICT; what they accepted (`consentOf`); no place free, CAMPAIGN_FULL (F02). The place is
  * held from that clock, with its order at the plan's terms and its payment (T33).
  */
 export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
@@ -282,8 +284,8 @@ export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: F
     const plan = await planAt(tx, campaignId, now);
     const partner = partnerFor(deps, plan);
     if (partner === undefined) return CONFLICT;
-    const refused = await refusedConsent(tx, body, { userId, plan, partner }, now);
-    if (refused) return refused;
+    const consent = await consentOf(tx, body, { userId, plan, partner }, now);
+    if ("refusal" in consent) return consent;
     if (isFull(plan)) return FULL;
 
     const orderId = await openOrder(
@@ -296,7 +298,7 @@ export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: F
         catalogVersion: plan.catalog_version,
         condition: plan.condition,
         paymentModel: plan.upfront,
-        maximumXof: maximumOf(plan),
+        maximumXof: consent.maximumXof,
         dueNowXof: plan.upfront_xof,
         buyerFeesXof: FEES_XOF,
       },

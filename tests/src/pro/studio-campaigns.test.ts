@@ -16,13 +16,12 @@ import { Paying } from "./paying.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
 import { MINUTE, SECOND, type Taken, Taking } from "./taking.ts";
 
-/** Four places: 15 000 alone, 12 000 at two, 10 000 at four; 3 000 to join, the rest at the shop. */
+/** Four places, two buyers at least: 12 000, then 10 000 at four; 3 000 to join, the rest at the shop. */
 const FOUR: Json = {
   places: 4,
   minimum: 2,
   tiers: [
-    { from: 1, unit_xof: 15_000 },
-    { from: 2, unit_xof: 12_000 },
+    { from: 1, unit_xof: 12_000 },
     { from: 4, unit_xof: 10_000 },
   ],
 };
@@ -144,7 +143,7 @@ describe("a plan as Mon Bro reads it (S06; T13, T22, T37)", () => {
     const its = await adds(planId);
     expect(its).toMatchObject({
       ...{ id: planId, state: "open", confirmed: 1, being_paid: 1, free: 2, places: 4, late: false, stops: [] },
-      ...{ branch: { id: at.branchId }, provisional_xof: 15_000, decisions: [] },
+      ...{ branch: { id: at.branchId }, provisional_xof: 12_000, decisions: [] },
       ...{ stock: { kept: 4, sold: 0, given_back: 0, short: 0 }, if_cancelled: { buyers: 1, back_xof: 3_000 } },
     });
     for (const field of ["close", "pickups", "back_xof", "cancelled", "unsettled", "cancelled_at"])

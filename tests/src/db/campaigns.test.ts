@@ -4,6 +4,7 @@
 // photo; one unit set aside for each place, by the commit that publishes it; and nothing changes it afterwards. It ends
 // once, as 0081_campaign_end.sql has it: decided from its close on, or cancelled, and only then are its units given back.
 // Each test writes its own rows, with random ids, in a transaction that is rolled back.
+import { provisionalPrice } from "@monbro/domain/money";
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -99,6 +100,26 @@ describe("a plan's prices (T31)", () => {
       ["the full price", { upfront: "full", upfront_xof: 15_000 }],
     ] as const;
     expect(await answers(right.map(([name, change]) => [name, () => change]))).toEqual(every(right, TAKEN));
+  });
+
+  it("are the domain's own at each number of buyers (app.price_at)", async () => {
+    const steps = [
+      [1, 15_000],
+      [3, 14_000],
+      [5, 13_000],
+      [7, 12_000],
+    ] as const;
+    const said = await sql<{ price: string | null }[]>`
+      SELECT app.price_at(${tiers(...steps)}, n) AS price FROM generate_series(0, 8) n ORDER BY n`;
+    const schedule = {
+      tiers: steps.map(([threshold, price]) => ({ threshold, price })),
+      ...{ capacity: 8, minimum: 1, allocated: 8 },
+    };
+    // Nobody at all has no price.
+    expect(said.map(({ price }) => (price === null ? null : Number(price)))).toEqual([
+      null,
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => provisionalPrice(schedule, n)),
+    ]);
   });
 });
 

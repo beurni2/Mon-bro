@@ -33,8 +33,8 @@ No migration.
 
 - **The product:** registered at this branch, sold now, in the catalog, in a condition its published version still allows, with an approved photo (T65, T71; FQ67). What isn't sold is said before a missing photo. A registration of another branch answers as one that never was.
 - **The places:** 2 to 1,000, and no more than the branch has free in that condition (FQ141, A09), counting what a reservation past its deadline gives back, as the shop's stock page does.
-- **The prices:** two to four, the first from one buyer; buyers rise, prices fall (FQ131, T31). A row half typed, or with a 0, is `missing` on its row; the rows whole are still judged beside each other.
-- **The minimum and the warranty:** at least one buyer, and none to sixty months, as an offer's.
+- **The prices:** two to four, the first from one buyer; buyers rise, prices fall (FQ131, T31), and each price after the first asks for more buyers than the minimum (ADR-085), so a high minimum leaves room for fewer prices. A row half typed, or with a 0, is `missing` on its row; the rows whole are still judged beside each other.
+- **The minimum and the warranty:** at least one buyer, and at least one place above it, for a second price; none to sixty months, as an offer's.
 - **The payment:** the full price, or one deposit: 20 to 30 % of the lowest price, by steps of 500 F CFA; none under 1 500 F CFA (FQ132).
 - **The dates:** open at once, or within 14 days if the shop says when (a limit of the server's, added to FQ133: the app's page doesn't offer it yet), for 1 to 14 days; collected from at most 7 days after the close, for 3 to 14 days; the first and last on days the branch opens (FQ133). A branch's day is a UTC day.
 - **A bound is one the shop can take:** a whole minute, a day the shop opens, and places no more than its free units. When what it depends on is refused itself, it's measured from the nearest value allowed; when that's missing, from the earliest and the latest it could be. An earlier end of cancellations is judged only when the shop gave one.

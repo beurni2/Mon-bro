@@ -1,8 +1,9 @@
 // Plans d'offre as the mock serves them (design handoff 8's brief): Debby's zones are Gounghin, Pissy and Patte d'Oie, and
 // it's Thursday 3 December 2026 at 10:00 until an example says otherwise. The fan at Boutique A: 30 places, at least 10
-// buyers, 15 000, 13 500, 12 000 then 10 000, a deposit of 3 000, until Friday 4 December at 18:00. The rice, paid in
-// full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All of it is the
-// simulated partner's money (T44), and everything is synthetic (T60).
+// buyers, 13 500, 12 000 from 20 then 10 000, a deposit of 3 000, until Friday 4 December at 18:00. The specification's fan
+// starts at 15 000 for one to nine buyers: nobody pays that when ten must join, so no plan has such a price (ADR-085). The
+// rice, paid in full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All
+// of it is the simulated partner's money (T44), and everything is synthetic (T60).
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, NETWORK, products, ventilateur, without } from "./payments.ts";
 import { alimentationWend, rizCard } from "./prices.ts";
@@ -23,6 +24,7 @@ export interface Terms {
   readonly shop: { public_id: string; name: string; zone: object };
   readonly places: number;
   readonly minimum: number;
+  /** As the shop writes them: the first from one buyer, each of the others from more than the minimum (ADR-085). */
   readonly steps: readonly Step[];
   readonly deposit?: number;
   readonly fees?: number;
@@ -58,8 +60,7 @@ export const fan: Terms = {
   places: 30,
   minimum: 10,
   steps: [
-    [1, 15_000],
-    [10, 13_500],
+    [1, 13_500],
     [20, 12_000],
     [30, 10_000],
   ],
@@ -75,8 +76,13 @@ export const fan: Terms = {
   result: at(4, "18:10"),
   pickup: [at(5, "08:00"), at(11, "18:00")],
 };
-/** The same fan in another plan of the shop's, paid in full. */
-const fanInFull: Terms = { ...without(fan, "deposit"), id: "pl_ventilateur_boutique_a_total" };
+/** The same fan in another plan of the shop's, paid in full: five buyers are enough, at 15 000 until the tenth. */
+export const fanInFull: Terms = {
+  ...without(fan, "deposit"),
+  id: "pl_ventilateur_boutique_a_total",
+  minimum: 5,
+  steps: [[1, 15_000], [10, 13_500], ...fan.steps.slice(1)],
+};
 const rice: Terms = {
   id: "pl_riz_alimentation_wend",
   product: productOf(rizCard),
@@ -84,8 +90,7 @@ const rice: Terms = {
   places: 75,
   minimum: 30,
   steps: [
-    [1, 14_000],
-    [30, 12_500],
+    [1, 12_500],
     [75, 12_000],
   ],
   warrantyMonths: 0,
@@ -108,8 +113,7 @@ const solar: Terms = {
   places: 25,
   minimum: 15,
   steps: [
-    [1, 85_000],
-    [15, 75_000],
+    [1, 75_000],
     [25, 70_000],
   ],
   deposit: 15_000,
@@ -134,8 +138,7 @@ const blender: Terms = {
   places: 20,
   minimum: 10,
   steps: [
-    [1, 11_000],
-    [10, 9_500],
+    [1, 9_500],
     [20, 8_500],
   ],
   deposit: 2_000,
@@ -157,13 +160,19 @@ export interface Now {
   readonly decidedAt?: string;
 }
 
+/** The prices a plan can end at: its first one from its minimum of buyers, since it fails with fewer (ADR-085). */
+export function endsOf({ steps: [first, ...others], minimum }: Pick<Terms, "steps" | "minimum">): Step[] {
+  return [[minimum, first?.[1] ?? 0], ...others];
+}
+
 /** A plan with that many payments confirmed: each amount the server would work out from its terms (spec §10 to §13). */
 export function plan(terms: Terms, now: Now) {
   const { state = "open", confirmed, full = false, suspended = false, readAt = READ, decidedAt } = now;
-  const prices = terms.steps.map(([, unit]) => unit);
-  const reached = Math.max(0, terms.steps.filter(([from]) => from <= confirmed).length - 1);
+  const steps = endsOf(terms);
+  const prices = steps.map(([, unit]) => unit);
+  const reached = Math.max(0, steps.filter(([from]) => from <= confirmed).length - 1);
   const price = prices[reached] ?? 0;
-  const next = terms.steps[reached + 1];
+  const next = steps[reached + 1];
   const maximum = prices[0] ?? 0;
   const paidNow = terms.deposit ?? maximum;
   const fees = terms.fees ?? 0;
@@ -182,6 +191,7 @@ export function plan(terms: Terms, now: Now) {
     minimum: terms.minimum,
     ...(provisional ? { provisional_xof: price } : {}),
     maximum_xof: maximum,
+    lowest_xof: prices.at(-1) ?? 0,
     ...(state === "successful" ? { final_xof: price } : {}),
     upfront: {
       kind: terms.deposit === undefined ? "full" : "deposit",
@@ -195,10 +205,9 @@ export function plan(terms: Terms, now: Now) {
   const page = {
     ...card,
     warranty_months: terms.warrantyMonths,
-    lowest_xof: prices.at(-1) ?? 0,
-    tiers: terms.steps.map(([from, unit], step) => ({
+    tiers: steps.map(([from, unit], step) => ({
       from,
-      to: (terms.steps[step + 1]?.[0] ?? terms.places + 1) - 1,
+      to: (steps[step + 1]?.[0] ?? terms.places + 1) - 1,
       unit_xof: unit,
       current: step === reached && state !== "unsuccessful" && state !== "cancelled",
     })),
@@ -556,15 +565,15 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       ),
     },
     counted_full: {
-      summary: "The rice at 12 000, paid 14 000: 2 000 on their way back, nothing left at the shop",
+      summary: "The rice at 12 000, paid 12 500: 500 on their way back, nothing left at the shop",
       value: mine(riceDone.page, {
         ...counted,
         id: "ppn_debby_riz",
         campaign_id: rice.id,
         payment_id: "pay_debby_riz_plan",
-        paid_xof: 14_000,
+        paid_xof: 12_500,
         pickup_balance_xof: 0,
-        refund_owed_xof: 2_000,
+        refund_owed_xof: 500,
         refund_state: "in_progress",
         reservation_id: "res_debby_riz_plan",
         purchase_id: "pur_debby_riz_plan",

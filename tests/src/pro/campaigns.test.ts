@@ -79,25 +79,25 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       currency: "XOF",
       product: { variant, catalog_version: 1, condition: "new" },
       ...{ confirmed: 0, being_paid: 0, free: 30, places: 30, minimum: 10 },
-      ...{ provisional_xof: 15_000, maximum_xof: 15_000, warranty_months: 12 },
+      // From its ten buyers: it brings nothing with fewer (ADR-085).
+      ...{ provisional_xof: 13_000, maximum_xof: 13_000, warranty_months: 12 },
       ...{ registration_id: at.sells, opens_at: now(), closes_at: "2026-12-05T18:00:00.000Z" },
       tiers: [
-        { from: 1, to: 9, unit_xof: 15_000, current: true },
-        { from: 10, to: 19, unit_xof: 13_000, current: false },
+        { from: 10, to: 19, unit_xof: 13_000, current: true },
         { from: 20, to: 29, unit_xof: 12_000, current: false },
         { from: 30, to: 30, unit_xof: 10_000, current: false },
       ],
       upfront: { kind: "deposit", amount_xof: 3_000, fees_xof: 0, total_xof: 3_000 },
       cancel_before: plan["cancel_before"],
       pickup: plan["pickup"],
-      next: { missing: 10, unit_xof: 13_000 },
+      next: { missing: 20, unit_xof: 12_000 },
       result_expected_at: "2026-12-05T18:10:00.000Z",
       stops: [],
       if_cancelled: { buyers: 0, back_xof: 0 },
       server_time: now(),
     });
     // The dates and the place are the check's own words.
-    const will = (await planning.previewed(at, { places: 8, minimum: 2, tiers: FEW }))["will_say"] as Json;
+    const will = (await planning.previewed(at, { places: 8, minimum: 1, tiers: FEW }))["will_say"] as Json;
     expect([plan["cancel_before"], plan["pickup"]]).toEqual([will["cancel_before"], will["pickup"]]);
     expect(variant).toMatchObject({ id: idOf(planning.fan), image: { kind: "representative" } });
     expect(await units(at)).toEqual([38, 8, 30]);
@@ -138,9 +138,9 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
   it("asks the whole of the highest price at once, when the shop chose it (T32)", async () => {
     const at = await planning.ready();
     const plan = await published(at, { upfront: "full", deposit_xof: undefined });
-    expect(plan["upfront"]).toEqual({ kind: "full", amount_xof: 15_000, fees_xof: 0, total_xof: 15_000 });
+    expect(plan["upfront"]).toEqual({ kind: "full", amount_xof: 13_000, fees_xof: 0, total_xof: 13_000 });
     const [kept] = await kit.sql`SELECT upfront, upfront_xof::int4 FROM app.campaign WHERE id = ${idOf(plan)}`;
-    expect(kept).toEqual({ upfront: "full", upfront_xof: 15_000 });
+    expect(kept).toEqual({ upfront: "full", upfront_xof: 13_000 });
   });
 
   it("answers a manager's own press again, but not once they've left the shop (T6, T54)", async () => {
@@ -246,7 +246,7 @@ describe("two at once, and one that waits (T24)", () => {
       UPDATE app.branch_product SET availability = 'available', version = version + 1 WHERE id = ${ready.sells}`;
     const awa = await counter.shopper([planning.zone]);
     const offer = await counter.offered(await counter.published(awa), at);
-    const change = { places: 2, minimum: 2, tiers: FEW };
+    const change = { places: 2, minimum: 1, tiers: FEW };
     const asked = await read(at, change);
     const [reserved, plan] = await Promise.all([counter.reserving(awa, offer), publish(at, asked)]);
     const won = [reserved, plan].filter((answer) => answer.statusCode === 201);
@@ -553,8 +553,8 @@ describe("a plan as its days pass (T1, T3)", () => {
       expect.objectContaining({ state: "open", free: 30, stops: ["shop_restricted"] }),
     ]);
     const { owner, seen } = await around(closes);
-    expect(seen[0]).toMatchObject({ state: "open", free: 30, next: { missing: 10, unit_xof: 13_000 } });
-    expect(seen[1]).toMatchObject({ state: "verifying", free: 0, confirmed: 0, provisional_xof: 15_000, stops: [] });
+    expect(seen[0]).toMatchObject({ state: "open", free: 30, next: { missing: 20, unit_xof: 12_000 } });
+    expect(seen[1]).toMatchObject({ state: "verifying", free: 0, confirmed: 0, provisional_xof: 13_000, stops: [] });
     expect(seen[1]?.["next"]).toBeUndefined();
     const [card] = answered(await line(at, "", owner))["items"] as Json[];
     expect(card).toMatchObject({ id: idOf(plan), state: "verifying", free: 0 });
@@ -582,7 +582,7 @@ describe("a plan as its days pass (T1, T3)", () => {
       return new Date(day.getTime() + (day.getUTCDay() === 0 ? DAY_MS : 0)).toISOString().slice(0, 10);
     };
     return {
-      ...{ places: count, minimum: 2, tiers: FEW, closes_at: `${open(4)}T18:00:00Z` },
+      ...{ places: count, minimum: 1, tiers: FEW, closes_at: `${open(4)}T18:00:00Z` },
       ...{ pickup_from: open(6), pickup_until: open(12) },
     };
   };

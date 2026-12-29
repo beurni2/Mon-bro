@@ -237,11 +237,11 @@ describe("a draft's check (M13; T31; spec §10.2)", () => {
       expect(["will_say" in value, "terms_hash" in value], where).toEqual([good, good]);
       const yields = value.yields as JsonObject[];
       for (const line of yields) expect(xof(line, "online_xof") + xof(line, "counter_xof"), where).toBe(line.unit_xof);
-      // Nothing about the prices or the payment is wrong exactly when each price says what it brings.
+      // Nothing about the prices, the minimum or the payment is wrong exactly when each price says what it brings.
       for (const short of (value.problems as JsonObject[]).filter(({ problem }) => problem === "not_enough_stock"))
         expect(short.most, where).toBe(value.free_units);
       const priced = (value.problems as JsonObject[]).every(
-        ({ field }) => !["tiers", "upfront", "deposit_xof"].includes(field as string),
+        ({ field }) => !["minimum", "tiers", "upfront", "deposit_xof"].includes(field as string),
       );
       const typed = (value.problems as JsonObject[]).every(({ problem }) => problem !== "missing");
       if (yields.length > 0) expect(priced, where).toBe(true);

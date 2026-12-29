@@ -9,7 +9,7 @@ import { call, operator, Places, uid } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { nextVersion } from "./campaign-rows.ts";
-import { answered, Planning, said, SIMULATED, type Ready } from "./planning.ts";
+import { answered, FOUNDERS, Planning, said, SIMULATED, type Ready } from "./planning.ts";
 import { patchBranch, verify } from "./shops.ts";
 
 const kit = makeKit({ partner: SIMULATED });
@@ -86,10 +86,10 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       suspended: false,
       images: [((own["product"] as Json)["variant"] as Json)["image"]],
       lowest_xof: 10_000,
-      balance: { now_xof: 12_000, most_xof: 12_000 },
+      balance: { now_xof: 10_000, most_xof: 10_000 },
       server_time: planning.now(),
     });
-    expect(page).toMatchObject({ state: "open", provisional_xof: 15_000, maximum_xof: 15_000, confirmed: 0 });
+    expect(page).toMatchObject({ state: "open", provisional_xof: 13_000, maximum_xof: 13_000, confirmed: 0 });
     // The same for its own shop, for a buyer, and for nobody in particular.
     const buyer = await counter.shopper([planning.zone]);
     for (const who of [at.owner.access, buyer.access])
@@ -136,9 +136,53 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
     const at = await planning.ready();
     const page = await open(idOf(await planning.published(at, { upfront: "full", deposit_xof: undefined })));
     expect([page["upfront"], page["balance"]]).toEqual([
-      { kind: "full", amount_xof: 15_000, fees_xof: 0, total_xof: 15_000 },
+      { kind: "full", amount_xof: 13_000, fees_xof: 0, total_xof: 13_000 },
       { now_xof: 0, most_xof: 0 },
     ]);
+  });
+
+  it("never names a price for fewer buyers than it needs, on its page or on its line (ADR-085, T28)", async () => {
+    const at = await alone();
+    // The founder's own plan, published before the rule.
+    const id = await planning.older(at, FOUNDERS);
+    const page = await open(id);
+    expect(page).toMatchObject({
+      ...{ provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500 },
+      tiers: [
+        { from: 3, to: 6, unit_xof: 14_000, current: true },
+        { from: 7, to: 9, unit_xof: 13_000, current: false },
+        { from: 10, to: 10, unit_xof: 12_500, current: false },
+      ],
+      next: { missing: 7, unit_xof: 13_000 },
+      balance: { now_xof: 11_000, most_xof: 11_000 },
+    });
+    const [line] = items(answered(await listed([at.zone])));
+    expect(line).toMatchObject({ id, provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500 });
+    expect(JSON.stringify([page, line])).not.toContain("15000");
+    // One from before that needs every place has one price left, and no next one.
+    const single = await open(await planning.older(at, { ...FOUNDERS, minimum: 10 }));
+    expect(single["tiers"]).toEqual([{ from: 10, to: 10, unit_xof: 12_500, current: true }]);
+    expect(single).not.toHaveProperty("next");
+  });
+
+  it("keeps the terms of a plan paid in full that was published before: from one buyer (ADR-085, T31)", async () => {
+    const at = await planning.ready();
+    const steps = [
+      [1, 15_000],
+      [2, 13_000],
+      [4, 12_000],
+    ] as const;
+    expect(await open(await planning.older(at, { places: 4, minimum: 2, steps, full: true }))).toMatchObject({
+      ...{ provisional_xof: 15_000, maximum_xof: 15_000, lowest_xof: 12_000 },
+      upfront: { kind: "full", amount_xof: 15_000 },
+      tiers: [
+        { from: 1, to: 1, unit_xof: 15_000, current: true },
+        { from: 2, to: 3, unit_xof: 13_000, current: false },
+        { from: 4, to: 4, unit_xof: 12_000, current: false },
+      ],
+      next: { missing: 2, unit_xof: 13_000 },
+      balance: { now_xof: 0, most_xof: 0 },
+    });
   });
 
   it("keeps the product, the place and the hours as published, whatever changes after (T72; CAT-08)", async () => {
@@ -174,7 +218,7 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
     // Its shop's switch changes nothing any more: nobody joins a plan that has closed.
     await counter.switched("offer_plans", "branch", at.branchId, false);
     const verifying = await open(closing);
-    expect(verifying).toMatchObject({ state: "verifying", suspended: false, provisional_xof: 15_000 });
+    expect(verifying).toMatchObject({ state: "verifying", suspended: false, provisional_xof: 13_000 });
     expect(verifying["next"]).toBeUndefined();
     await kit.sql`
       UPDATE app.job SET run_at = '2020-01-01T00:00:00Z' WHERE kind = 'campaign.close' AND subject_id = ${closing}`;

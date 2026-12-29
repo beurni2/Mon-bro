@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
+import { attainable } from "@monbro/domain/money";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { judged, LIMITS, unreadable, type Draft, type Facts, type Problem, type Terms } from "./campaign-terms.ts";
@@ -121,21 +122,25 @@ const problemOf = (found: Problem): Record<string, unknown> => ({
 });
 
 /** « Voici ce que l’acheteur verra. » (the contract's CampaignWillSay). */
-const willSay = (terms: Terms, place: Place): Record<string, unknown> => ({
-  places: terms.places,
-  minimum: terms.minimum,
-  warranty_months: terms.warrantyMonths,
-  tiers: tiersOf(terms.tiers, terms.places, terms.tiers[0]?.price ?? 0),
-  upfront: upfrontOf(terms.model.kind === "deposit" ? "deposit" : "full", terms.upfrontXof),
-  closes_at: contractInstant(terms.closes),
-  cancel_before: contractInstant(terms.cancelBefore),
-  pickup: {
-    place: pickupOf(place.address, place.landmark, place.hours),
-    from: contractInstant(terms.pickupFrom),
-    until: contractInstant(terms.pickupUntil),
-  },
-  ...(terms.opens === null ? {} : { opens_at: contractInstant(terms.opens) }),
-});
+function willSay(terms: Terms, place: Place): Record<string, unknown> {
+  const { places, minimum, tiers } = terms;
+  const prices = attainable({ tiers, capacity: places, minimum, allocated: places });
+  return {
+    places,
+    minimum,
+    warranty_months: terms.warrantyMonths,
+    tiers: tiersOf(prices, places, prices[0].price),
+    upfront: upfrontOf(terms.model.kind === "deposit" ? "deposit" : "full", terms.upfrontXof),
+    closes_at: contractInstant(terms.closes),
+    cancel_before: contractInstant(terms.cancelBefore),
+    pickup: {
+      place: pickupOf(place.address, place.landmark, place.hours),
+      from: contractInstant(terms.pickupFrom),
+      until: contractInstant(terms.pickupUntil),
+    },
+    ...(terms.opens === null ? {} : { opens_at: contractInstant(terms.opens) }),
+  };
+}
 
 /** A draft judged at `now`: the contract's preview, and the terms a publication writes when nothing is wrong. */
 export interface Previewed {

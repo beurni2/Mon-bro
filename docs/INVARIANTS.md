@@ -240,8 +240,8 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T31. Terms are validated and versioned.** At publication:
     - thresholds are unique, positive, increasing and reachable within capacity, and the first band starts at one buyer;
     - prices are positive whole francs that strictly fall as thresholds rise;
-    - the minimum lies between one and the capacity, and the allocated stock is at least the capacity;
-    - a deposit is positive and no more than the lowest tier's price; full prepayment collects the maximum product price;
+    - the minimum lies between one and the capacity, each price after the first of a new plan asks for more buyers than it (ADR-085), and the allocated stock is at least the capacity;
+    - a deposit is positive and no more than the lowest tier's price; full prepayment collects the maximum product price, which is the price at the minimum of buyers (ADR-085);
     - every fee is a separate, disclosed component;
     - start < close, opening ≤ cancellation cutoff ≤ close, and the pickup period follows the close.
 

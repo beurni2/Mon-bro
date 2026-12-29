@@ -39,6 +39,7 @@ const CARD = [
   "minimum",
   "provisional_xof",
   "maximum_xof",
+  "lowest_xof",
   "final_xof",
   "upfront",
   "opens_at",
@@ -98,7 +99,6 @@ describe("who reads what (T7, T9, T10)", () => {
         ...CARD,
         "images",
         "warranty_months",
-        "lowest_xof",
         "tiers",
         "next",
         "balance",
@@ -192,11 +192,14 @@ describe("every plan the mock shows", () => {
     }
   });
 
-  it("has its prices in order, from one buyer to its last place, and the right one marked (T31, T36)", () => {
+  it("has the prices it can end at, from its minimum of buyers to its last place, and the right one marked (T31, T36; ADR-085)", () => {
     for (const { where, value } of pages()) {
       pricesAgree(where, value);
       expect((value.tiers as JsonObject[]).at(-1)?.unit_xof, where).toBe(value.lowest_xof);
     }
+    // On a line too, whose lowest price is never above its maximum: the server says it on every one.
+    for (const { where, value } of cards())
+      expect(xof(value, "lowest_xof"), where).toBeLessThanOrEqual(xof(value, "maximum_xof"));
   });
 
   it("says what would be left at the shop, now and at most, and nothing when all is paid online (T38)", () => {

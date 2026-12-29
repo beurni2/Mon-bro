@@ -3,7 +3,7 @@
 // list, the last payments' check, and one decision whose price nothing changes. Over the routes, the partner's page, its
 // messages and the worker. What the database refuses by itself is ../db/campaign-close.test.ts's.
 import { randomUUID } from "node:crypto";
-import { fakeEmbedding, PAYERS_AT_ONCE, runWorker, type PartnerAdapter } from "@monbro/api/testing";
+import { fakeEmbedding, jobDue, PAYERS_AT_ONCE, runWorker, type PartnerAdapter } from "@monbro/api/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { unkept } from "../accounts.ts";
 import { Counter, made, type Person } from "../counter/counter.ts";
@@ -16,13 +16,12 @@ import { Paying, tokenOf } from "./paying.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
 import { MINUTE, SECOND, type Taken, Taking } from "./taking.ts";
 
-/** The specification's own example (spec §10.1, §12). */
+/** The specification's own example (spec §10.1, §12), without its price for fewer buyers than it needs (ADR-085). */
 const THIRTY: Json = {
   places: 30,
   minimum: 10,
   tiers: [
-    { from: 1, unit_xof: 15_000 },
-    { from: 10, unit_xof: 13_500 },
+    { from: 1, unit_xof: 13_500 },
     { from: 20, unit_xof: 12_000 },
     { from: 30, unit_xof: 10_000 },
   ],
@@ -38,6 +37,15 @@ const THREE: Json = {
   ],
 };
 const FULL: Json = { upfront: "full", deposit_xof: undefined };
+/** Two buyers at least, so 15 000 is the most anyone pays; 12 000 with the third. */
+const PAIR: Json = {
+  places: 3,
+  minimum: 2,
+  tiers: [
+    { from: 1, unit_xof: 15_000 },
+    { from: 3, unit_xof: 12_000 },
+  ],
+};
 const partner: PartnerAdapter = { ...SIMULATED };
 const kit = makeKit({ partner });
 const paying = new Paying(kit, partner);
@@ -212,11 +220,65 @@ describe("the final price (F07, F08; T28, T36)", () => {
     expect(await shopPage(deposit)).toMatchObject({ state: "successful", final_xof: 12_000, confirmed: 2, free: 0 });
     expect(said(await shopPage(deposit))).toEqual([]);
   });
+
+  it("gives back nothing of a full payment at its highest price, and the difference at the next (ADR-085; T39)", async () => {
+    const [two, three] = [await joining.plan(at, { ...PAIR, ...FULL }), await joining.plan(at, { ...PAIR, ...FULL })];
+    expect(await joining.quoted(two, awa())).toMatchObject({ maximum_xof: 15_000, provisional_xof: 15_000 });
+    const mine: Taken[] = [];
+    for (const planId of [two, three]) {
+      mine.push(await taking.joinsAndPays(planId, awa()));
+      await taking.joinsAndPays(planId, moussa());
+    }
+    await taking.joinsAndPays(three, binta());
+    until(await lastMinutes(three));
+    for (const planId of [two, three]) expect(await close(planId)).toBe("successful");
+    expect([await says(two), await says(three)]).toEqual([
+      ["successful", 2, 15_000],
+      ["successful", 3, 12_000],
+    ]);
+    await paying.heard();
+    kit.clock.advance(20 * SECOND);
+    await paying.heard();
+    expect(await Promise.all(mine.map((its) => taking.booked(its)))).toEqual([
+      ["successful", null, []],
+      ["successful", null, ["3000 price_difference"]],
+    ]);
+    const [first, second] = await Promise.all(mine.map(placeOf));
+    expect(first).toMatchObject({ paid_xof: 15_000, pickup_balance_xof: 0, refund_owed_xof: 0, refunded_xof: 0 });
+    expect(second).toMatchObject({ paid_xof: 15_000, pickup_balance_xof: 0, refunded_xof: 3_000 });
+  });
+
+  it("closes a plan paid in full from before ADR-085 at its own terms: its first price paid, the rest given back (T31)", async () => {
+    const steps = [
+      [1, 15_000],
+      [2, 12_000],
+      [3, 10_000],
+    ] as const;
+    const planId = await planning.older(at, { places: 3, minimum: 2, steps, full: true });
+    const hers = await taking.joinsAndPays(planId, awa());
+    await taking.joinsAndPays(planId, moussa());
+    expect(await placeOf(hers)).toMatchObject({ paid_xof: 15_000 });
+    const closes = await lastMinutes(planId);
+    until(closes);
+    // Planted, so nothing had its close queued.
+    await kit.sql.begin(async (tx) =>
+      jobDue(tx, "campaign.close", planId, `job_${randomUUID().replaceAll("-", "")}`, await kit.clock.sample(tx)),
+    );
+    expect(await close(planId)).toBe("successful");
+    expect(await says(planId)).toEqual(["successful", 2, 12_000]);
+    await paying.heard();
+    kit.clock.advance(20 * SECOND);
+    await paying.heard();
+    expect(await taking.booked(hers)).toEqual(["successful", null, ["3000 price_difference"]]);
+    expect(await placeOf(hers)).toMatchObject({ paid_xof: 15_000, pickup_balance_xof: 0, refunded_xof: 3_000 });
+  });
 });
 
 it("a plan below its minimum gives everything back, once, and its pieces with it (F07; T22, T39, T55)", async () => {
-  const planId = await joining.plan(at, { ...THREE, minimum: 2 });
+  const planId = await joining.plan(at, PAIR);
+  const inFull = await joining.plan(at, { ...PAIR, ...FULL });
   const hers = await taking.joinsAndPays(planId, awa());
+  const whole = await taking.joinsAndPays(inFull, awa());
   // Moussa looked at what joining would cost, and didn't.
   await joining.quoted(planId, moussa());
   const quotes = async () => {
@@ -227,7 +289,7 @@ it("a plan below its minimum gives everything back, once, and its pieces with it
   expect(await quotes()).toEqual([awa().id, moussa().id].sort());
   const before = await planning.units(at);
   until(await lastMinutes(planId));
-  expect(await close(planId)).toBe("unsuccessful");
+  expect([await close(planId), await close(inFull)]).toEqual(["unsuccessful", "unsuccessful"]);
   // Everyone reads it from the decision, before the worker has done the rest.
   const back = { ended_because: "minimum_not_met", paid_xof: 3_000, refund_owed_xof: 3_000, refund_state: "due" };
   expect(await placeOf(hers)).toMatchObject({ state: "ended", ...back });
@@ -237,12 +299,15 @@ it("a plan below its minimum gives everything back, once, and its pieces with it
   kit.clock.advance(20 * SECOND);
   await paying.heard();
   expect(await taking.booked(hers)).toEqual(["failed", "minimum_not_met", ["3000 minimum_not_met"]]);
+  expect(await taking.booked(whole)).toEqual(["failed", "minimum_not_met", ["15000 minimum_not_met"]]);
+  expect(await placeOf(whole)).toMatchObject({ paid_xof: 15_000, refund_owed_xof: 0, refunded_xof: 15_000 });
   expect(await placeOf(hers)).toMatchObject({
     ...{ ended_because: "minimum_not_met", refund_owed_xof: 0, refunded_xof: 3_000 },
   });
   expect((await taking.events(hers)).at(-1)).toBe("participation.ended");
   const [hand, free, pooled] = before as [number, number, number];
-  expect(await planning.units(at)).toEqual([hand, free + 3, pooled - 3]);
+  // Three pieces of each plan.
+  expect(await planning.units(at)).toEqual([hand, free + 6, pooled - 6]);
   expect(await quotes()).toEqual([awa().id]);
   expect(await says(planId)).toEqual(["unsuccessful", 1, null]);
 });

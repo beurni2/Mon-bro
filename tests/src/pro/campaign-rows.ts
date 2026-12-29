@@ -211,7 +211,8 @@ export async function plantPlace(
   const { campaignId, userId, partner, read = now } = of;
   const [plan] = await tx<(Omit<OrderTerms, "source" | "buyerId"> & { readonly hash: string })[]>`
     SELECT branch_id AS "branchId", variant_id AS "variantId", catalog_version AS "catalogVersion", condition,
-           upfront AS "paymentModel", (tiers -> 0 ->> 'price')::int AS "maximumXof", upfront_xof::int AS "dueNowXof",
+           upfront AS "paymentModel", upfront_xof::int AS "dueNowXof",
+           CASE upfront WHEN 'full' THEN upfront_xof ELSE app.price_at(tiers, minimum) END::int AS "maximumXof",
            0 AS "buyerFeesXof", terms_hash AS hash
     FROM app.campaign WHERE id = ${campaignId} FOR UPDATE`;
   const [network] = partner.collectionNetworks;

@@ -1,5 +1,6 @@
 export {
   afterSuccess,
+  attainable,
   closeOutcome,
   maximumPrice,
   nextTier,
