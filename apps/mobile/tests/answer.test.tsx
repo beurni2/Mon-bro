@@ -849,7 +849,7 @@ test("Accueil counts the products a buyer waits for, once each, and its line ope
   const asked = morning();
   askedOf(BRANCH, HUILE, [EARLY]);
   await open("/pro/accueil");
-  expect(screen.getByText("2\u00a0prix demandés")).toBeTruthy();
+  expect(screen.getByTestId("pro-home-asked").props.accessibilityLabel).toBe("2\u00a0prix demandés");
   await press("pro-home-asked");
   await press(`asked-${HUILE.id}`);
   await answerWith("5500");
@@ -862,6 +862,6 @@ test("Accueil counts the products a buyer waits for, once each, and its line ope
     navigation.navigate("/pro/accueil");
   });
   await settle();
-  expect(screen.getByText("1\u00a0prix demandé")).toBeTruthy();
+  expect(screen.getByTestId("pro-home-asked").props.accessibilityLabel).toBe("1\u00a0prix demandé");
   expect(asked.askers.every((one) => one.answer === undefined)).toBe(true);
 });

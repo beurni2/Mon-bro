@@ -12,6 +12,7 @@ import { stateAt } from "../requests/reservationWords.ts";
 import { countText } from "../requests/terms.ts";
 import { deadlineSaid } from "./counterWords.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
+import type { SaleCardView } from "../screens/SaleCard.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 
 /** A line as a screen shows it and as a screen reader hears it. */
@@ -105,28 +106,28 @@ const referenceOf = (reference: string): Said => ({
   spoken: tp("reservations.reference", { reference: spokenReference(reference) }),
 });
 
-/** The amount's row: while reserved, what the counter collects; once expired or cancelled, the amount
- * that was planned (nothing is collected); none once handed over or closed. */
+/** Its amount: while reserved, what the counter collects; once expired or cancelled, what was planned, since nothing is
+ * collected; none once handed over or closed. */
 function amountOf(state: ReservationState, amount: number) {
   const key = state === "reserved" ? "due" : state === "expired" || state === "cancelled" ? "planned" : null;
   if (!key) return null;
   return {
+    due: state === "reserved",
     label: tp(`reservations.${key}`),
     text: formatAmount(amount),
     spoken: tp("reservations.amountSpoken", { label: tp(`reservations.${key}`), amount: spokenAmount(amount) }),
   };
 }
 
-/** The clock's line: « Échéance · 3 décembre à 14 h » while reserved (none while a case holds it:
- * the case decides), « Échéance passée · 2 décembre à 10 h » once expired; said « Échéance le
- * mercredi 3 décembre 2026 à 14 h ». */
+/** The clock's line: « Retrait avant le 3 décembre à 14 h » while reserved (none while a case holds it: the case
+ * decides), « Délai passé le 2 décembre à 10 h » once expired. */
 function timeOf(reservation: ShopReservation, state: ReservationState, now: number): Said | null {
   const key = state === "reserved" && !reservation.onHold ? "deadline" : state === "expired" ? "passed" : null;
   if (!key) return null;
   if (key === "deadline") return deadlineSaid(reservation, now);
   return {
-    text: tp(`reservations.${key}`, { date: at(reservation.deadline, now) }),
-    spoken: tp(`reservations.${key}Spoken`, { date: formatFullDateTime(reservation.deadline) }),
+    text: tp("reservations.passed", { date: at(reservation.deadline, now) }),
+    spoken: tp("reservations.passed", { date: formatFullDateTime(reservation.deadline) }),
   };
 }
 
@@ -135,28 +136,10 @@ function timeOf(reservation: ShopReservation, state: ReservationState, now: numb
  * list doesn't say which (slice 8 reads the case). */
 const isReleased = (state: ReservationState) => state === "expired" || state === "cancelled";
 
-/** One of F28's cards. */
-export type ShopCardView = {
-  id: string;
-  /** It says a sum, in the simulated partner's money (T44): said over its state's cards, or in this one. */
-  simulated: boolean;
-  badge: string;
-  title: string;
-  line: string;
-  reference: Said;
-  amount: { label: string; text: string; spoken: string } | null;
-  time: Said | null;
-  /** A case holds it: the counter can't hand it over until the case is decided (part 6's F35). */
-  held: { title: string; body: string } | null;
+/** One of F28's cards, under its state's heading. */
+export type ShopCardView = SaleCardView & {
   /** The line's stock falls short of it (spec §9): still collectable. */
   stockException: string | null;
-  /** « Ouvrir cette réservation »: M12 / Libérée for one released; a reserved one opens the counter's
-   * handover (M17, slice 8b), and one a plan made its own page there, which says how it ended. */
-  opens: boolean;
-  /** What a screen reader hears for its button: « Ouvrir la réservation K 7 Q M, 4 T X D ». */
-  openLabel: string;
-  /** What a screen reader hears for the whole card. */
-  spoken: string;
 };
 
 export function shopCardOf(reservation: ShopReservation, now: number): ShopCardView {
@@ -169,10 +152,13 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
   const held =
     live && reservation.onHold ? { title: tp("counter.suspended.title"), body: tp("reservations.held") } : null;
   const stockException = live && reservation.stockException ? tp("reservations.stockException") : null;
+  // M12 / Libérée for one released; a reserved one opens the counter's handover (M17, slice 8b), and one a plan made its
+  // own page there, which says how it ended.
+  const opens = live || isReleased(state) || (state === "resolved" && reservation.plan !== undefined);
   return {
     id: reservation.id,
     simulated: amount !== null && (reservation.plan?.simulated ?? false),
-    badge: shopBadgeOf(state),
+    photo: reservation.image ?? null,
     title: reservation.title,
     line,
     reference,
@@ -180,8 +166,7 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
     time,
     held,
     stockException,
-    opens: live || isReleased(state) || (state === "resolved" && reservation.plan !== undefined),
-    openLabel: tp("reservations.openLabel", { reference: spokenReference(reservation.reference) }),
+    opens: opens ? tp("reservations.open") : null,
     spoken: [
       tp("reservations.cardSpoken", { title: reservation.title, state: shopBadgeOf(state) }),
       line,
@@ -197,51 +182,24 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
   };
 }
 
-/** F29, M12 / Libérée: what was reserved, and its units back in free stock, once. */
+/** M12 / Libérée: what was reserved, as its card in the list says it, and its units back in free stock, once (T23).
+ * Expired: they're free from its last day, which the card says. Cancelled: the list names no time, so none is said. */
 export type ReleasedView = {
-  reference: Said;
-  line: string;
-  amount: { label: string; text: string; spoken: string };
-  /** Expired: « Échéance passée · 2 décembre à 10 h »; cancelled by its buyer: none. */
-  passed: Said | null;
+  card: ShopCardView;
+  units: string;
   /** Cancelled: the buyer cancelled it. */
   cancelled: string | null;
-  units: string;
-  /** Expired: its units are free from its deadline. Cancelled: the list names no time, so none. */
-  recordedAt: Said | null;
 };
 
 export function releasedOf(reservation: ShopReservation, now: number): ReleasedView | null {
   const state = stateAt(reservation, now);
   if (!isReleased(state)) return null;
-  const expired = state === "expired";
-  const recorded = expired
-    ? {
-        text: tp("reservations.released.recordedAt", { date: at(reservation.deadline, now) }),
-        spoken: tp("reservations.released.recordedAt", { date: formatFullDateTime(reservation.deadline) }),
-      }
-    : null;
   return {
-    reference: referenceOf(reservation.reference),
-    line: tp("reservations.released.line", {
-      title: reservation.title,
-      details: detailsOf(reservation),
-      count: countText(reservation.quantity),
-    }),
-    amount: {
-      label: tp("reservations.planned"),
-      text: formatAmount(reservation.amountDue),
-      spoken: tp("reservations.amountSpoken", {
-        label: tp("reservations.planned"),
-        amount: spokenAmount(reservation.amountDue),
-      }),
-    },
-    passed: timeOf(reservation, state, now),
-    cancelled: expired ? null : tp("reservations.released.cancelled"),
+    card: { ...shopCardOf(reservation, now), opens: null },
     units:
       reservation.quantity === 1
         ? tp("reservations.released.unitsOne")
         : tp("reservations.released.unitsMany", { count: countText(reservation.quantity) }),
-    recordedAt: recorded,
+    cancelled: state === "cancelled" ? tp("reservations.released.cancelled") : null,
   };
 }

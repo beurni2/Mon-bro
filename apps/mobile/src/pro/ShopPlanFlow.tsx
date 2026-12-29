@@ -334,8 +334,8 @@ function OnePlan({ planId }: { planId: string }) {
               const { name, zone } = active.branch;
               sharePlan({
                 id: planId,
-                title: view.title,
-                exact: view.exact,
+                title: view.card.title,
+                exact: view.card.line,
                 shop: tp("branches.scope", { business: name, zone: zone.name }),
                 simulated: view.simulated,
               });

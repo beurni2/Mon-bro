@@ -179,7 +179,7 @@ export const keys = {
  * src/api/cache.ts drops one it can't tell the age of. A new read of prices is added here. */
 export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   // Stage 3, slice 3 (M08): the branch's price list, read offline with the time of its last refresh; its
-  // fields whitelisted (src/api/prices.ts `ownPrice`): the product, the amount the shop last said, its
+  // fields whitelisted (src/api/prices.ts `ownPrice`): the product with its catalog photo, the amount the shop last said, its
   // end, and why buyers don't see it. Whether one still counts is judged again when it's read (T2).
   ["branch", "*", "prices"],
   // Mes produits (M07; ADR-089): the branch's products, each with its price for whoever may give one, and its count,
@@ -258,13 +258,14 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // their last refresh; their fields whitelisted (src/api/reservations.ts `shopReservation`): the
   // reference, state, variant, condition, quantity, amount, deadline and, since slice 8b, the
   // purchase's id (M12's reserved card opens M17), and with one a plan made whether its last day has
-  // passed and its money is simulated (T44), never a code, a buyer's name or phone (T13) or a
-  // photo. Under the branch, they go with its access.
+  // passed and its money is simulated (T44), and since Stage 6 its product's catalog photo: one public
+  // address with its words and kind (src/api/products.ts `soldCard`), as Mes réservations keeps it. Never a
+  // code, a buyer's name or phone (T13). Under the branch, they go with its access.
   ["branch", "*", "reservations"],
   // Slice 8b (M16): the branch's purchases, so the counter's board reads offline with the time of its
   // last refresh; their fields whitelisted (src/api/purchases.ts `shopPurchase`): the reference,
   // state, title, attributes and condition, quantity, amount to collect, hold, deadline and time of the
-  // handover, and the same two of one a plan made, never a code, a buyer's name or phone (T13). One purchase at the counter
+  // handover, the same two of one a plan made and the same photo, never a code, a buyer's name or phone (T13). One purchase at the counter
   // (`["branch", id, "purchase", id]`) and the counter's search (`["branch", id, "purchase-reference",
   // reference]`) stay in memory: M17 reads the purchase before any action (spec §14).
   ["branch", "*", "purchases"],

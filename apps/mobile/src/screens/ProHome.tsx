@@ -1,10 +1,11 @@
 // M04 · Espace Pro's Accueil (ux §16; spec §18), as the founder asked for it on 23 December 2026: one
-// list of what to do now, in a shop's words (ADR-067; docs/plans/simple-home.md):
+// list of what to do now, in a shop's words (ADR-067; docs/plans/simple-home.md), drawn from their mockups of the 29th
+// (ADR-088; docs/plans/stage-6-app-pro-pages.md):
 // - `Dashboard` (handoff 0's F19, handoff 2's F12): « À faire maintenant », one line for each thing that
-//   waits and how many, the reservations to hand over and what to put right before the requests (KD11), or
-//   F12's panel when nothing does. « Répondre aux recherches » is the tab Demandes, below.
+//   waits, how many in front of it in large, pressed as a whole: the reservations to hand over and what to put
+//   right before the requests (KD11), or F12's panel when nothing does. « Répondre aux recherches » is the tab Demandes, below.
 // - `CounterDashboard` (handoff 3's part 2, F01), for someone whose only task there is the counter:
-//   « Réservations à remettre », the next ones as M16's cards, without the badge the title says already, and
+//   « Réservations à remettre », the next ones as M16's cards (src/screens/SaleCard.tsx), and
 //   « Rechercher une réservation » held above the tabs, as on Ventes.
 // - « Revenir à mes achats » closes both: the frames draw no way back but Android's Back, and iOS has
 //   none.
@@ -13,16 +14,18 @@
 // Every word comes from src/pro/homeWords.ts, src/pro/counterWords.ts or the strings; this file only
 // draws it.
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { BoardCardView } from "../pro/counterWords.ts";
 import type { Todo, TodoKind } from "../pro/homeWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
+import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { Txt } from "../ui/Txt.tsx";
+import { color, ground, hairline, radius, touch } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { BoardCards } from "./Counter.tsx";
 import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 
@@ -54,6 +57,62 @@ const Loading = () => (
 const Back = ({ onBack }: { onBack: () => void }) => (
   <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
 );
+
+/** The width of a screen, at the user's text size, under which how many stands over its words: 390 points at 200 %
+ * keep them side by side, 320 don't. */
+const UNDER = 180;
+
+/** One thing to do: how many, then what, the whole line its way there. */
+function Way({
+  first,
+  label,
+  count,
+  what = label,
+  icon,
+  onPress,
+  testID,
+}: {
+  /** The first of its card has no rule over it. */
+  first: boolean;
+  label: string;
+  count?: string;
+  what?: string;
+  /** Where there's nothing to count. */
+  icon?: IconName;
+  onPress: () => void;
+  testID: string;
+}) {
+  // On a narrow phone with large text the words need the whole line: « réservations » would break in two.
+  const { width, fontScale } = useWindowDimensions();
+  const under = width / fontScale < UNDER;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.way, !first && styles.rule, pressed && styles.pressed]}
+      testID={testID}
+    >
+      <View style={[styles.grow, under ? styles.under : styles.beside]}>
+        <View style={styles.many}>
+          {count === undefined ? (
+            <Icon name={icon ?? "forward"} color={color.forest} />
+          ) : (
+            <Txt variant="section" tone="forest" accessibilityRole="text">
+              {count}
+              <Room />
+            </Txt>
+          )}
+        </View>
+        <Txt variant="strong" style={under ? undefined : styles.grow}>
+          {what}
+          <Room />
+        </Txt>
+      </View>
+      <Icon name="forward" color={color.ink} />
+    </Pressable>
+  );
+}
 
 export type DashboardProps = {
   header: ReactNode;
@@ -87,14 +146,18 @@ export function Dashboard(props: DashboardProps) {
           <Loading />
         )
       ) : todos.length > 0 || check ? (
-        <Card testID="pro-home-todos">
-          <View style={styles.todos}>
-            {check ? <Link label={check.label} chevron onPress={check.onOpen} testID="pro-home-check" /> : null}
-            {todos.map((one) => (
-              <Link
+        <Card style={styles.ways} testID="pro-home-todos">
+          <View>
+            {check ? (
+              <Way first icon="shield" label={check.label} onPress={check.onOpen} testID="pro-home-check" />
+            ) : null}
+            {todos.map((one, index) => (
+              <Way
                 key={one.kind}
+                first={index === 0 && !check}
                 label={one.label}
-                chevron
+                count={one.count}
+                what={one.what}
                 onPress={() => {
                   onOpen(one.kind);
                 }}
@@ -109,8 +172,8 @@ export function Dashboard(props: DashboardProps) {
         </StatusCard>
       )}
       {props.onMoney ? (
-        <Card testID="pro-home-money">
-          <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" />
+        <Card style={styles.ways} testID="pro-home-money">
+          <Way first icon="receipt" label={tp("money.title")} onPress={props.onMoney} testID="sales-money" />
         </Card>
       ) : null}
       <Refreshing since={props.refreshing} id="pro-home" />
@@ -156,7 +219,7 @@ export function CounterDashboard(props: CounterDashboardProps) {
           <Loading />
         )
       ) : props.cards.length > 0 ? (
-        <BoardCards cards={props.cards} onOpen={props.onOpen} stateSaid />
+        <BoardCards cards={props.cards} onOpen={props.onOpen} />
       ) : (
         <Txt variant="sub" testID="pro-home-none">
           {tp("counter.none.ready")}
@@ -172,6 +235,28 @@ export function CounterDashboard(props: CounterDashboardProps) {
 }
 
 const styles = StyleSheet.create({
-  // F19's lines: 48-point links, 8 apart.
-  todos: { gap: 8 },
+  // The lines run to the card's edges, a rule between them.
+  ways: { padding: 0, overflow: "hidden" },
+  way: {
+    minHeight: touch + 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  rule: { borderTopWidth: 1, borderTopColor: hairline.row },
+  pressed: { backgroundColor: ground.panel },
+  many: {
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    borderRadius: radius.control,
+    backgroundColor: ground.panel,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  grow: { flex: 1 },
+  beside: { flexDirection: "row", alignItems: "center", gap: 14 },
+  under: { alignItems: "flex-start", gap: 4 },
 });

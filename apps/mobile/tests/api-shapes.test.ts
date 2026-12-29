@@ -16,6 +16,7 @@ import { blockedMoneyQuery, shopMoneyQuery } from "../src/api/shopMoney.ts";
 import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
+import { shopPurchase } from "../src/api/purchases.ts";
 import { branchPurchaseQuery } from "../src/api/purchases.ts";
 
 import {
@@ -1194,6 +1195,30 @@ test("the branch's counts are read as the contract gives them, each absent for a
   expect(isBranchDashboard({ ...owner, branch: undefined })).toBe(false);
 });
 
+/** A catalog photo as the server sends it, with its id and every size. */
+const PLANTED = {
+  id: "img_sentinel",
+  kind: "exact",
+  alt_text: "Un sac de riz",
+  sizes: [
+    { width: 480, url: "https://storage.example/480.jpg" },
+    { width: 1200, url: "https://storage.example/1200.jpg" },
+  ],
+};
+
+test("a sale keeps of its product's photo one public address with its words and kind, never its id or its other sizes (M16; T9, T14)", () => {
+  const [sale] = (examples("listBranchPurchases") as { items: Record<string, unknown>[] }[]).flatMap(
+    ({ items }) => items,
+  );
+  const { product } = sale as { product: { variant: object } };
+  const kept = shopPurchase({
+    ...sale,
+    product: { ...product, variant: { ...product.variant, image: PLANTED } },
+  } as unknown as Parameters<typeof shopPurchase>[0]);
+  expect(kept.image).toEqual({ kind: "exact", alt: "Un sac de riz", url: "https://storage.example/480.jpg" });
+  expect(JSON.stringify(kept)).not.toContain("img_sentinel");
+});
+
 test("the shop's price list and its confirmation are read as the contract gives them; a line that doesn't agree with itself is refused (M08, app/st3-shop-prices)", () => {
   const lists = examples("listBranchPrices") as { items: Record<string, unknown>[] }[];
   expect(lists.length).toBeGreaterThan(1);
@@ -1235,6 +1260,16 @@ test("the shop's price list and its confirmation are read as the contract gives 
   expect(Object.keys(kept).sort()).toEqual(["last", "reason", "variant", "version"]);
   expect(Object.keys(kept.last ?? {}).sort()).toEqual(["amount", "availability", "expiresAt"]);
   expect(Object.keys(kept.variant).sort()).toEqual(["attributes", "id", "title"]);
+  // Of the catalog's photo, one public address with its words and kind: never its id or its other sizes.
+  const pictured = ownPrice({
+    ...priced,
+    variant: { ...(priced as { variant: object }).variant, image: PLANTED },
+  } as unknown as Parameters<typeof ownPrice>[0]);
+  expect(pictured.variant.image).toEqual({
+    kind: "exact",
+    alt: "Un sac de riz",
+    url: "https://storage.example/480.jpg",
+  });
 
   const refused = results.flatMap((one) => one.results).find((one) => one.outcome === "refused") ?? {};
   const withRow = (row: Record<string, unknown>) => isBranchPriceResults({ ...results[0], results: [row] });

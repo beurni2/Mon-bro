@@ -115,15 +115,9 @@ async function type(testID: string, text: string) {
   await settle();
 }
 
-/** A badge's words, its short words kept together by no-break spaces. */
-const badge = (testID: string) =>
-  String((screen.getByTestId(testID).props.children as { props: { children: unknown } }).props.children)
-    .replace(/\s+/gu, " ")
-    .trim();
-
 /** The product each purchase here is, as the counter names it (tests/fake-api.ts's reservation). */
 const TITLE = "Hisense 43″ Smart TV Wi-Fi";
-const PRODUCT_LINE = "43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1";
+const PRODUCT_LINE = "43 pouces · Smart TV · Wi-Fi · Neuf · quantité\u00a01";
 
 /** The phone's seconds going by, one at a time, as a countdown reads them. */
 async function tick(seconds: number) {
@@ -156,9 +150,10 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
 
   // À remettre: the one to hand over alone (the lapsed one has left the board, T1).
   const card = "counter-card-pur_ready";
-  expect(badge(`${card}-state`)).toBe(tp("counter.badges.ready"));
+  // The filter says where they stand: no badge says it on each (docs/plans/stage-6-app-pro-pages.md).
+  expect(screen.queryByTestId(`${card}-state`)).toBeNull();
   expect(screen.getByTestId(`${card}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(125_000)}`);
-  expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Échéance · 9 décembre à 14 h");
+  expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Retrait avant le 9 décembre à 14 h");
   // The answer's product: its attributes, its condition, the quantity (part 6's F39).
   expect(screen.getByText(PRODUCT_LINE)).toBeTruthy();
   expect(screen.queryByTestId("counter-card-pur_done")).toBeNull();
@@ -167,15 +162,17 @@ test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30
 
   // Remis: the receipt's way, when it was handed over.
   await press("counter-board-filter-collected");
-  expect(badge("counter-card-pur_done-state")).toBe(tp("counter.badges.collected"));
   expect(screen.getByTestId("counter-card-pur_done-time")).toHaveTextContent(/^Remis le 9\sdécembre à 07:10$/);
-  expect(screen.getByTestId("counter-card-pur_done-open")).toHaveTextContent(tp("counter.openReceipt"));
+  expect(String(screen.getByTestId("counter-card-pur_done-open").props.accessibilityLabel)).toMatch(
+    new RegExp(`^${tp("counter.openReceipt")}\\. ${TITLE}\\. `, "u"),
+  );
 
-  // Contestés: F32's head card, then the sale's, which waits for the case.
+  // Contestés: the same card, and why it waits for the case.
   await press("counter-board-filter-held");
-  expect(screen.getByTestId("counter-card-pur_held-head")).toBeTruthy();
-  expect(badge("counter-card-pur_held-state")).toBe(tp("counter.badges.held"));
-  expect(screen.getByTestId("counter-card-pur_held-held")).toHaveTextContent(tp("reservations.held"));
+  expect(screen.getByTestId("counter-card-pur_held-held")).toHaveTextContent(
+    `${tp("counter.suspended.title")} ${tp("reservations.held")}`,
+  );
+  expect(screen.queryByTestId("counter-card-pur_held-time")).toBeNull();
 
   // Kept by the cards' fields alone: no code, no buyer (T9, T13).
   const kept = queryClient.getQueryData<{ data: ShopPurchases }>(keys.branch(BRANCH, "purchases"));
@@ -637,7 +634,11 @@ test("the counter's search finds the branch's order by its reference, typed in a
   expect(told()).toEqual([tp("counter.search.none")]);
   await type("counter-search-reference", one.reference.toLowerCase().replace("-", " "));
   await press("counter-search-send");
-  expect(told()).toEqual([expect.stringContaining(`${TITLE}, ${tp("counter.badges.ready")}`)]);
+  // Where it stands is heard with it: no filter says it over the search.
+  expect(told()).toEqual([expect.stringContaining(`${TITLE}, ${tp("counter.filters.ready")}. `)]);
+  // Where it stands: what's to collect, until when.
+  expect(screen.getByTestId("counter-card-pur_ready-amount")).toBeTruthy();
+  expect(screen.getByTestId("counter-card-pur_ready-time")).toBeTruthy();
   // One off the board opens straight away: the last search's answer isn't said again over it.
   const past = at(BRANCH, "pur_past", { deadline: "2026-12-09T07:00:00.000Z" });
   await type("counter-search-reference", past.reference);

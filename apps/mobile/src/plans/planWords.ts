@@ -210,6 +210,7 @@ const SHORT_MONTHS: Readonly<Record<string, string>> = {
 
 /** The day an end without its hour is said to be: at midnight, the one that has just passed. */
 const lastDay = (at: string) => new Date(Date.parse(at) - 1).toISOString();
+export const endsAtMidnight = (at: string) => formatDay(at, { now: at }) !== formatDay(lastDay(at), { now: at });
 
 /** « Fin le 1er janv. », and « à 20 h » on the plan's page. */
 const endSaid = (at: string, hour: boolean): Said => ({

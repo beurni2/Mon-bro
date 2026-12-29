@@ -1,15 +1,9 @@
-// M12 · Réservations, Espace Pro's Ventes (ux §16; spec §9, §14, §18; docs/plans/stage-2-app-reservations.md,
-// part 7c), as handoff 3's part 2 draws it:
-// - F28 · Liste: « Réservations de la boutique », the filters « Toutes »,
-//   « Réservées · 1 », « Expirées · 1 », then a section per state. Each card: its state's badge, the
-//   product's title, « Neuf · quantité 1 », « Réservation R3K8-4TXD »; while reserved « À encaisser au
-//   comptoir » with the amount and « Échéance · 3 décembre à 14 h »; once expired or cancelled
-//   « Montant prévu », expired with « Échéance passée · … ». Handoff 4's part 6 draws the card again
-//   (F35 to F37): a case holding it in a panel of its own, « Remise suspendue »; a stock exception in
-//   the critical colour; « Ouvrir cette réservation » a centred text button. On one released it opens
-//   F29; a reserved one opens the counter's handover (M17, slice 8b). F28's « En attente » (a Plan
-//   d’offre's seats held while a buyer pays, spec §9) comes with the campaigns' checkout.
-// - F29 · Libérée: the reservation, its units back in free stock once (T23), when, and M11's line.
+// M12 · Réservations, Espace Pro's Ventes (ux §16; spec §9, §14, §18; docs/plans/stage-2-app-reservations.md, part 7c),
+// drawn again from the founder's mockups (ADR-088; docs/plans/stage-6-app-pro-pages.md):
+// - The list: the filters « Toutes », « Réservées · 1 », « Expirées · 1 », then a section per state, whose heading says
+//   it for its cards (src/screens/SaleCard.tsx). A reserved one opens the counter's handover (M17, slice 8b), one
+//   released its own page, one a plan made its page there.
+// - Libérée: the same card, its units back in free stock once (T23), and M11's line.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends anything.
 // Every word comes from src/pro/reservationWords.ts; this file only draws it.
 import type { ReactNode } from "react";
@@ -19,17 +13,16 @@ import { tp } from "../copy/index.ts";
 import { allSimulated } from "../payments/paymentWords.ts";
 import type { ReleasedView, ShopCardView, ShopFilter } from "../pro/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
+import { FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Chip } from "../ui/Choice.tsx";
 import { firstOf, Growing } from "../ui/Growing.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { TimeLine } from "./Leads.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { SaleCard } from "./SaleCard.tsx";
 
-/** A label and its amount at the row's end, as F28 and F29 draw them; the amount under its label when
+/** A label and its amount at the row's end, as the counter's pages draw them (M17); the amount under its label when
  * the text is large for the screen (T51). Not a node of its own for a screen reader: the card's
  * words are heard once, as one. */
 export function AmountRow({ label, amount, testID }: { label: string; amount: string; testID: string }) {
@@ -43,62 +36,6 @@ export function AmountRow({ label, amount, testID }: { label: string; amount: st
         {amount}
       </Txt>
     </View>
-  );
-}
-
-/** One of F28's cards. */
-export function ShopReservationCard({
-  card,
-  onOpen,
-  simulationSaid = false,
-}: {
-  card: ShopCardView;
-  onOpen: (id: string) => void;
-  /** « Simulation » is over the cards, for them all (T44). */
-  simulationSaid?: boolean;
-}) {
-  const id = `shop-reservation-${card.id}`;
-  return (
-    <Card testID={id}>
-      {card.simulated && !simulationSaid ? <Simulated /> : null}
-      <View style={styles.stack} accessible accessibilityLabel={card.spoken} testID={`${id}-words`}>
-        <View style={styles.badges}>
-          <Badge label={card.badge} testID={`${id}-state`} />
-        </View>
-        <Txt variant="strong">{card.title}</Txt>
-        <Txt variant="sub">{card.line}</Txt>
-        <Txt variant="sub" testID={`${id}-reference`}>
-          {card.reference.text}
-        </Txt>
-        {card.amount ? <AmountRow label={card.amount.label} amount={card.amount.text} testID={`${id}-amount`} /> : null}
-        {card.time || card.held || card.stockException ? (
-          <View style={card.amount ? styles.ruled : styles.stack}>
-            {card.time ? <TimeLine bare when={card.time} testID={`${id}-time`} /> : null}
-            {card.stockException ? (
-              <Txt variant="sub" tone="critical" testID={`${id}-stock`}>
-                {card.stockException}
-              </Txt>
-            ) : null}
-            {card.held ? (
-              <StatusCard icon="lock" title={card.held.title} testID={`${id}-held`}>
-                <Txt>{card.held.body}</Txt>
-              </StatusCard>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
-      {card.opens ? (
-        <Button
-          kind="text"
-          label={tp("reservations.open")}
-          spoken={card.openLabel}
-          onPress={() => {
-            onOpen(card.id);
-          }}
-          testID={`${id}-open`}
-        />
-      ) : null}
-    </Card>
   );
 }
 
@@ -119,7 +56,7 @@ export type ShopReservationsProps = {
   onOpen: (id: string) => void;
 };
 
-/** F28 · Liste. */
+/** The list. */
 export function ShopReservations(props: ShopReservationsProps) {
   // Said of a whole section, whatever part of it is drawn.
   const sections = (props.sections ?? []).map((section) => ({
@@ -184,11 +121,15 @@ export function ShopReservations(props: ShopReservationsProps) {
                   </Txt>
                   {section.simulated ? <Simulated /> : null}
                   {section.cards.map((card) => (
-                    <ShopReservationCard
+                    <SaleCard
                       key={card.id}
                       card={card}
-                      onOpen={props.onOpen}
                       simulationSaid={section.simulated}
+                      problem={card.stockException}
+                      onOpen={() => {
+                        props.onOpen(card.id);
+                      }}
+                      testID={`shop-reservation-${card.id}`}
                     />
                   ))}
                 </View>
@@ -210,7 +151,7 @@ export type ReleasedReservationProps = {
   onBack: () => void;
 };
 
-/** F29 · Libérée. */
+/** One released. */
 export function ReleasedReservation(props: ReleasedReservationProps) {
   const released = props.released;
   return (
@@ -229,34 +170,9 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
       </Txt>
       {released ? (
         <>
-          <Card testID="shop-reservation-card">
-            <View style={styles.badges}>
-              <Badge label={tp("reservations.released.badge")} />
-            </View>
-            <Txt variant="section" accessibilityLabel={released.reference.spoken}>
-              {released.reference.text}
-            </Txt>
-            <Txt>{released.line}</Txt>
-            <View accessible accessibilityLabel={released.amount.spoken}>
-              <AmountRow label={released.amount.label} amount={released.amount.text} testID="shop-reservation-amount" />
-            </View>
-            {released.passed || released.cancelled ? (
-              <View style={styles.ruled}>
-                {released.passed ? <TimeLine when={released.passed} testID="shop-reservation-passed" /> : null}
-                {released.cancelled ? (
-                  <Txt variant="sub" testID="shop-reservation-cancelled">
-                    {released.cancelled}
-                  </Txt>
-                ) : null}
-              </View>
-            ) : null}
-          </Card>
+          <SaleCard card={released.card} testID="shop-reservation-card" />
           <StatusCard icon="check" title={released.units} edge="confirmed" testID="shop-reservation-units">
-            {released.recordedAt ? (
-              <Txt variant="sub" accessibilityLabel={released.recordedAt.spoken} testID="shop-reservation-recorded">
-                {released.recordedAt.text}
-              </Txt>
-            ) : null}
+            {released.cancelled ? <Txt testID="shop-reservation-cancelled">{released.cancelled}</Txt> : null}
           </StatusCard>
           {props.onMovement ? (
             <Button
@@ -277,11 +193,8 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 4 },
   section: { gap: 12 },
-  badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  ruled: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 12, gap: 8 },
   // `Rows`' row (src/ui/Card.tsx), without a node of its own for a screen reader.
   amountRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 10 },
   amountStacked: { gap: 2, paddingVertical: 10 },

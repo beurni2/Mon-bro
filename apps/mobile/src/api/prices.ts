@@ -8,7 +8,7 @@
 import { commandHeaders } from "./commands.ts";
 import { priceSaid, type HiddenReason, type PriceSaid } from "./priceSaid.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
-import { ownCard, type OwnAttribute } from "./products.ts";
+import { soldCard, type OwnAttribute, type OwnImage } from "./products.ts";
 import type { Send } from "./session.ts";
 import {
   isBranchPriceList,
@@ -20,11 +20,13 @@ import {
 
 type LineBody = BranchPriceListBody["items"][number];
 
-export type OwnPrice = PriceSaid & { variant: { id: string; title: string; attributes: OwnAttribute[] } };
+export type OwnPrice = PriceSaid & {
+  variant: { id: string; title: string; attributes: OwnAttribute[]; image?: OwnImage };
+};
 
 export const ownPrice = (line: LineBody): OwnPrice => {
-  const { id, title, attributes } = ownCard(line.variant);
-  return { variant: { id, title, attributes }, ...priceSaid(line) };
+  const { id, title } = line.variant;
+  return { variant: { id, title, ...soldCard(line.variant) }, ...priceSaid(line) };
 };
 
 export type PriceList = {

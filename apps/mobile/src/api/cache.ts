@@ -61,7 +61,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // "17": a shop's own plan says it too.
 // "18": Mes produits says each product's price and how many are left (ADR-089), so those kept without them are dropped
 // and read again.
-export const BUSTER = "18";
+// "19": a branch's reservations, sales and prices keep their product's photo (ADR-088), so those kept without it, whose
+// cards would say « Pas de photo », are dropped and read again.
+export const BUSTER = "19";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

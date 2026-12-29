@@ -1675,7 +1675,7 @@ describe("M07 and M11 (slice 6)", () => {
     );
   });
 
-  test("a reservation held by a case says « Remise suspendue » in a panel of its own; a stock exception in the critical colour; the way to it a button (F35)", async () => {
+  test("a reservation held by a case says « Remise suspendue » in a panel of its own; a stock exception in the critical colour; the whole card opens it (F35, ADR-088)", async () => {
     await show("M12-dossier-et-ecart");
     const held = `shop-reservation-${labShopReservations.held.id}`;
     expect(texts(screen.getByTestId(`${held}-held`))).toEqual([
@@ -1683,18 +1683,17 @@ describe("M07 and M11 (slice 6)", () => {
       ROOM,
       tp("reservations.held"),
     ]);
-    expect(screen.getByTestId(`${held}-words`).props.accessibilityLabel).toContain(
+    expect(screen.getByTestId(`${held}-open`).props.accessibilityLabel).toContain(
       `${tp("counter.suspended.title")}. ${tp("reservations.held")}`,
     );
     const short = `shop-reservation-${labShopReservations.short.id}`;
     expect(StyleSheet.flatten(screen.getByTestId(`${short}-stock`).props.style as StyleProp<TextStyle>)).toMatchObject({
       color: color.critical,
-      fontSize: type.secondary.fontSize,
+      fontSize: type.body.fontSize,
     });
     expect(screen.getByTestId(`${held}-open`).props.accessibilityRole).toBe("button");
-    expect(screen.getByTestId(`${held}-open`).props.accessibilityLabel).toBe(
-      tp("reservations.openLabel", { reference: spokenReference(labShopReservations.held.reference) }),
-    );
+    for (const said of [tp("reservations.open"), spokenReference(labShopReservations.held.reference)])
+      expect(screen.getByTestId(`${held}-open`).props.accessibilityLabel).toContain(said);
   });
 
   test("no request yet: Mes produits is a button under the panel (R03)", async () => {
@@ -3568,7 +3567,7 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
         tp("counter.handover.head", {
           reference: shownReference(labCounter.ready.reference),
           title: labCounter.ready.title,
-          line: "Taille M · coton · Neuf · quantité 1",
+          line: `Taille M · coton · Neuf · quantité\u00a01`,
         }),
       );
       expect(screen.queryByTestId("handover-line")).toBeNull();

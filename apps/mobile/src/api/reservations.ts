@@ -19,8 +19,9 @@
 // reads them offline with the time of their last refresh (T52): the reference, the state, the
 // variant and condition, the quantity, the amount and the deadline, whether a case holds it and
 // whether the line's stock falls short of it, and (slice 8b) its purchase's id, which opens M17.
-// Never a code, a buyer's name or phone (T13; FQ48): the answer carries none; never the total or a
-// photo: nothing else is kept.
+// Since Stage 6 (ADR-088) its product's catalog photo too, for its card: one public address with its words
+// and kind (`soldCard`), never the image's id. Never a code, a buyer's name or phone (T13; FQ48): the answer
+// carries none; never the total: nothing else is kept.
 // Slice 8a (B23; docs/plans/stage-2-app-pickup.md): the buyer's pickup code (`getPickupCode`), read
 // only on « Ma réservation » once the buyer checked the product and the amount, whitelisted to the
 // code alone (`TheirCode`), and kept by its query in memory alone while the page is open
@@ -30,7 +31,7 @@
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { isSimulated } from "./payments.ts";
-import { ownCard, type OwnAttribute } from "./products.ts";
+import { soldCard, type OwnAttribute, type OwnImage } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -419,6 +420,8 @@ export type ShopReservation = {
   variantId: string;
   title: string;
   attributes: OwnAttribute[];
+  /** Its catalog photo; none without one. */
+  image?: OwnImage;
   condition: "new" | "used";
   quantity: number;
   /** « À encaisser au comptoir » while reserved; « Montant prévu » once it ended. */
@@ -440,15 +443,15 @@ export type ShopReservations = { items: ShopReservation[]; serverTime: string };
 
 type BranchReservationBody = BranchReservationPageBody["items"][number];
 
-/** The fields kept, by name (T9's whitelist, on this side): never the total, the catalog photo or the
- * time it was made. */
+/** The fields kept, by name (T9's whitelist, on this side): of the catalog photo, one public address with its words and
+ * kind; never the total or the time it was made. */
 export const shopReservation = (body: BranchReservationBody): ShopReservation => ({
   id: body.id,
   reference: body.reference,
   state: body.state,
   variantId: body.product.variant.id,
   title: body.product.variant.title,
-  attributes: ownCard(body.product.variant).attributes,
+  ...soldCard(body.product.variant),
   condition: body.product.condition,
   quantity: body.quantity,
   amountDue: body.amount_due_xof,

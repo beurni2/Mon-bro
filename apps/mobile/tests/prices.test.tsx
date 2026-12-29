@@ -553,8 +553,9 @@ test("Boutique lists « Confirmer mes prix » for whoever may, and Accueil's « 
     navigation.navigate("/pro/accueil");
   });
   await settle();
-  expect(plain(String(screen.getByTestId("pro-home-prices").props.accessibilityLabel ?? ""))).toBe("");
-  expect(screen.getByText("2 prix à confirmer", { exact: false })).toBeTruthy();
+  // Its number in large, its words beside it, heard as one.
+  expect(plain(String(screen.getByTestId("pro-home-prices").props.accessibilityLabel))).toBe("2 prix à confirmer");
+  expect(screen.getByTestId("pro-home-prices")).toHaveTextContent(/^2\s*prix à confirmer/u);
   await press("pro-home-prices");
   expect(screen.getByTestId("prices")).toBeTruthy();
 });

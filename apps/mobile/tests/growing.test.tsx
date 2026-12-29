@@ -260,9 +260,10 @@ describe("a shop with many products", () => {
   });
 
   const card = (at: number, simulated: boolean) => ({
-    ...{ id: `sale_${String(at)}`, simulated, badge: "À remettre", title: `Produit ${String(at)}`, line: "Neuf" },
+    ...{ id: `sale_${String(at)}`, simulated, photo: null, title: `Produit ${String(at)}`, line: "Neuf" },
     ...{ reference: { text: "R3K8-4TXD", spoken: "R 3 K 8" }, time: null, held: null, spoken: `Produit ${String(at)}` },
-    amount: { label: "Payé", text: "15 000 F CFA", spoken: "15000 francs CFA" },
+    opens: "Ouvrir",
+    amount: { due: true, label: "Payé", text: "15 000 F CFA", spoken: "15000 francs CFA" },
   });
   const nothing = () => undefined;
   const drawn = () => screen.queryAllByText(/^Produit \d+/).length;
@@ -270,7 +271,7 @@ describe("a shop with many products", () => {
   it("opens Ventes on its first cards, and says « Simulation » over them only when it's true of them all", async () => {
     const cards = Array.from({ length: MANY }, (_, at): BoardCardView => ({
       ...card(at, at < 60),
-      ...{ filter: "ready", head: null, open: { label: "Remettre", spoken: "Remettre" }, spokenStateSaid: "" },
+      filter: "ready",
     }));
     const board = (read: typeof cards | null) => (
       <SalesBoard
@@ -296,7 +297,7 @@ describe("a shop with many products", () => {
     const some = (from: number, count: number, simulated: (at: number) => boolean) =>
       Array.from({ length: count }, (_, at): ShopCardView => ({
         ...card(from + at, simulated(at)),
-        ...{ stockException: null, opens: false, openLabel: "" },
+        ...{ stockException: null, opens: null },
       }));
     const sections = [
       { state: "reserved", title: "Réservées", cards: some(0, 30, (at) => at < 25) },
