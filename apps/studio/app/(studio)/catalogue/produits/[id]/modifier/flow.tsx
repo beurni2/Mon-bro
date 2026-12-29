@@ -1,6 +1,6 @@
 "use client";
 // A product's next version, changed (studio §6.3, §12 FS-04; cat §2.3, §8.2; T54, T64, T71): what may
-// still change as fields (../../entry-fields.tsx), its image, then "Enregistrer le brouillon"; what
+// still change as fields (../../entry-fields.tsx), then "Enregistrer le brouillon"; what
 // the published version fixes, or its family states, is read. Saving publishes nothing, and opens the
 // product again (./actions.ts).
 // The page keeps what was typed when a save is refused, or when the entry is read again after a
@@ -10,13 +10,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import {
-  entryHref,
-  type Attribute,
-  type EntryKind,
-  type EntryPlace,
-  type EntryVersion,
-} from "../../../../../../src/entries.ts";
+import { entryHref, type Attribute, type EntryKind, type EntryPlace } from "../../../../../../src/entries.ts";
 import {
   rebase,
   sameValues,
@@ -37,7 +31,6 @@ import { ProblemPanel } from "../problem.tsx";
 import type { EntryState } from "../steps.ts";
 import { Target } from "../target.tsx";
 import { saveStep } from "./actions.ts";
-import { ImageField, type EditorImages } from "./image-field.tsx";
 
 /** What the form is made from, as the page read it. */
 export interface EditedRecord {
@@ -75,8 +68,7 @@ export function EditorFlow({
   record,
   schema,
   family,
-  image,
-  images,
+  withdrawn,
   head,
   place,
   another,
@@ -85,8 +77,8 @@ export function EditorFlow({
   readonly schema: readonly SchemaAttribute[];
   /** A variant's family values; none for a family. */
   readonly family: readonly Attribute[];
-  readonly image: NonNullable<EntryVersion["image"]> | null;
-  readonly images: EditorImages;
+  /** Its photo was withdrawn: the API keeps none of its changes until it has another (cat §4.3). */
+  readonly withdrawn: boolean;
   readonly head: ReactNode;
   readonly place: EntryPlace;
   /** Where another product like it is created, once the published version fixes what it is. */
@@ -172,13 +164,30 @@ export function EditorFlow({
       </>
     );
   }
+  const photo = entryHref(record.id, place, "photo");
+  if (withdrawn) {
+    return (
+      <>
+        {head}
+        <StatusPanel tone="neutral" title={t("catalog.entries.edit.photoFirstTitle")}>
+          <p>{t("catalog.entries.edit.photoFirst")}</p>
+          <div className="actions-row">
+            <Link className="secondary-button" href={photo} prefetch={false}>
+              {t("catalog.entries.entry.photoAdd")}
+            </Link>
+            {toRecord(t("catalog.entries.preview.back"))}
+          </div>
+        </StatusPanel>
+      </>
+    );
+  }
   const change = (next: FormValues) => {
     setForm({ ...current, values: next });
   };
   return (
     <>
       {head}
-      <SaveOutcome state={state} form={current} />
+      <SaveOutcome state={state} form={current} photo={photo} />
       <form action={act} onSubmit={sendWith(act)} className="edit-form" noValidate>
         <Target record={record} />
         <input type="hidden" name="place" value={back.split("?")[1] ?? ""} />
@@ -196,19 +205,6 @@ export function EditorFlow({
           meanwhile={current.meanwhile === null ? null : { values: current.meanwhile, collided: current.collided }}
           another={another}
           pending={pending}
-          image={
-            <ImageField
-              image={image}
-              images={images}
-              current={start.image}
-              value={values.image}
-              onChange={(chosen) => {
-                change({ ...values, image: chosen });
-              }}
-              invalid={invalid?.["image"]}
-              collided={current.collided.has("image")}
-            />
-          }
         />
         <div className="stack">
           {record.next === null ? null : <p>{t("catalog.entries.edit.saveNew", { number: record.next })}</p>}
@@ -234,7 +230,16 @@ export function EditorFlow({
 
 /** What a save that didn't go through said: the entry changed meanwhile, nothing to save, the fields
  * refused, no answer, or the API's refusal. */
-function SaveOutcome({ state, form }: { readonly state: EntryState; readonly form: EditorForm }) {
+function SaveOutcome({
+  state,
+  form,
+  photo,
+}: {
+  readonly state: EntryState;
+  readonly form: EditorForm;
+  /** Where the product takes another photo. */
+  readonly photo: string;
+}) {
   if (state.view !== "entry") return null;
   if (state.notice !== undefined) {
     return (
@@ -279,6 +284,11 @@ function SaveOutcome({ state, form }: { readonly state: EntryState; readonly for
         {elsewhere.map(([name, why]) => (
           <p key={name}>{name === "form" ? t("catalog.entries.edit.invalidForm") : invalidText(name, why)}</p>
         ))}
+        {state.invalid["image"] === undefined ? null : (
+          <Link className="link-button" href={photo} prefetch={false}>
+            {t("catalog.entries.entry.photoAdd")}
+          </Link>
+        )}
       </StatusPanel>
     );
   }

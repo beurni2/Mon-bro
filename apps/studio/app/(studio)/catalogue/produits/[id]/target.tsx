@@ -16,8 +16,8 @@ export interface ProductRecord {
   /** The number of its draft, and of its published version, when it has one. */
   readonly draft: number | null;
   readonly published: number | null;
-  /** Its latest version shows no image, which a publication asks for. */
-  readonly needsImage: boolean;
+  /** Its latest version has no photo to show, which a publication asks for. */
+  readonly needsPhoto: boolean;
   /** Whether Le Prix du Jour follows it; null for a product that is never compared, or not yet. */
   readonly followed: boolean | null;
 }

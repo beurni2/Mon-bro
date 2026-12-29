@@ -20,10 +20,15 @@ Tests: `src/live-search.test.ts`; `e2e/live-search.spec.ts`; every spec that pre
 
 ## 2. A product's photo on the product (`web/st6-product-photos`, ADR-082)
 
-- **« Photothèque » leaves** Studio's menu and its pages. An old address goes to the products.
-- **On a product's page,** its photo at a modest size, with « Ajouter une photo », « Changer la photo » and « Retirer la photo ».
-- **One page adds or changes it:** choose a file, or a photo already approved; see it at the size of a card; say what T71 asks (this very product or one like it, why Mon Bro may show it, where it comes from, its description, compared with the product); and one button puts it on the product, published at once when the photo is all that changes.
-- **Removing it** is the withdrawal of cat §4.3: the reason, what its products show instead, and the confirmation, since it can't be undone.
+- **« Photothèque » leaves** Studio's menu and its pages. An old address goes to the products (`src/old-addresses.ts`).
+- **On a product's page** (`catalogue/produits/[id]/record.tsx`), its photo in a square of 160 points at every width, whether it shows this very product or one like it, « Changer la photo » and « Retirer », or « Ajouter une photo ». It's the photo buyers see; one the draft holds in its place is said under it, small, with its own « Retirer ». Its description, its rights and who approved it are folded.
+- **One page adds or changes it** (`photo/`): choose a file, seen at once in the same square, or a photo already approved, folded; say what T71 asks (this very product or one like it, why Mon Bro may show it, who made it, its description); then « Mettre cette photo ». The press sends the file, waits for its check, approves it, waits for its public sizes, puts it on the draft and, when the product is published and the photo is all that changes, publishes it (`photo/steps.ts`).
+- **A press after a stop** reads what's done and goes on from there, under the same keys (T54). While a send is in doubt, the file and its words stay as they were sent.
+- **A photo someone else changed since** the page was read stays theirs, and the page shows it; a second press replaces it.
+- **Another file or photo** keeps nothing said of the last one.
+- **Removing it** (`photo/retirer/`) is the withdrawal of cat §4.3: the reason, the products that show it when there are several, and the tick, since it can't be undone. No replacement is asked for there any more. It withdraws the photo its address names (`?photo=`), or the one buyers see; one of the approved photos of the fold is withdrawn there too.
+- **The product's form** no longer holds the photo. A draft that keeps a withdrawn one can't be saved: the form says so, with the way to add another first.
+- **The sending is shared** with a case's proof: `send-file.ts` holds what both did.
 - T71 stands: nothing is public before Studio's approval, with its rights and its label.
 
-The slice's own plan is written with it.
+Tests: `src/photos.test.ts`, `src/photo-steps.test.ts`, `src/revoke-steps.test.ts`, `src/revocation.test.ts`, `src/entries.test.ts`; `e2e/photos.spec.ts`, and the product's pages in `e2e/entries.spec.ts` and `e2e/editor.spec.ts`; `e2e/proofs.spec.ts` for the shared sending.

@@ -1,6 +1,6 @@
-// S02 / Photo retirée's form and answer on Studio's server (src/revocation.ts; cat §4.3; ADR-046; T9,
-// T54, T72): what the form sent, the body it makes (a reason, a replacement only as an image's id, the
-// tick), and the revocation made read field by field, so only what F27 shows reaches the page.
+// S02 / Photo retirée's form and answer on Studio's server (src/revocation.ts; cat §4.3; ADR-046, ADR-082; T9, T54,
+// T72): what the form sent, the body it makes (a reason, once ticked), and the withdrawal made read field by field, so
+// only what F27 shows reaches the page.
 import { describe, expect, it } from "vitest";
 
 import { REASON_MAX } from "./command.ts";
@@ -40,77 +40,36 @@ const answer = {
   server_time: "2026-12-02T11:00:00Z",
 };
 
-describe("the revocation's form", () => {
+describe("the withdrawal's form", () => {
   const typed = (fields: Partial<RevokeTyped> = {}): RevokeTyped => ({
     reason: "Droits de la photographie à vérifier.",
-    replacement: "",
     confirmed: true,
     ...fields,
   });
 
   it("is read as sent: the reason kept a little past the limit, the tick only as Studio sends it", () => {
-    const read = revokeTypedOf({ reason: "x".repeat(REASON_MAX + 400), replacement: "img_a", confirm: "yes" });
+    const read = revokeTypedOf({ reason: "x".repeat(REASON_MAX + 400), confirm: "yes" });
     expect(read.reason).toHaveLength(REASON_MAX + 100);
-    expect(read.replacement).toBe("img_a");
     expect(read.confirmed).toBe(true);
-    expect(revokeTypedOf({ reason: 3, replacement: null, confirm: "on" })).toEqual({
-      reason: "",
-      replacement: "",
-      confirmed: false,
-    });
+    expect(revokeTypedOf({ reason: 3, confirm: "on" })).toEqual({ reason: "", confirmed: false });
   });
 
-  it("tells no choice from the placeholder chosen: a form that offered replacements lacks one until it's made", () => {
-    // After a replacement refused, nothing is chosen (part 7's F57): the send names the field, and
-    // never revokes with the placeholder in its place.
-    const none = revokeTypedOf({ reason: "Droits à vérifier.", asked: "yes", confirm: "yes" });
-    expect(none.replacement).toBeNull();
-    expect(revokeBody(none)).toEqual({ missing: ["replacement"] });
-    const placeholder = revokeTypedOf({ reason: "Droits à vérifier.", replacement: "", asked: "yes", confirm: "yes" });
-    expect(revokeBody(placeholder)).toEqual({ body: { reason: "Droits à vérifier." } });
-    // An image no entry shows: nothing asked, nothing to replace.
-    expect(revokeBody(revokeTypedOf({ reason: "Droits à vérifier.", confirm: "yes" }))).toEqual({
-      body: { reason: "Droits à vérifier." },
-    });
-  });
-
-  it("revokes with the reason trimmed and, without a replacement, nothing else: the placeholder", () => {
+  it("withdraws with the reason trimmed, and nothing else: each product shows no photo", () => {
     expect(revokeBody(typed({ reason: "  Droits à vérifier.  " }))).toEqual({ body: { reason: "Droits à vérifier." } });
-  });
-
-  it("names the replacement chosen by its id", () => {
-    expect(revokeBody(typed({ replacement: "img_tv_43_representative" }))).toEqual({
-      body: { reason: "Droits de la photographie à vérifier.", replacement_image_id: "img_tv_43_representative" },
-    });
   });
 
   it("names every field a send lacks, and refuses a reason too long rather than cut it", () => {
     expect(revokeBody(typed({ reason: " ", confirmed: false }))).toEqual({ missing: ["reason", "confirm"] });
     expect(revokeBody(typed({ reason: "x".repeat(REASON_MAX + 1) }))).toEqual({ missing: ["reason"] });
-    expect(revokeBody(typed({ replacement: "img a/../b" }))).toEqual({ missing: ["replacement"] });
     expect(revokeBody(typed({ confirmed: false }))).toEqual({ missing: ["confirm"] });
   });
 });
 
-describe("the revocation made", () => {
-  it("is read field by field: the image revoked, who and why, each entry and what it shows now", () => {
+describe("the withdrawal made", () => {
+  it("is read field by field: the photo, who withdrew it and when, and each product that showed it", () => {
     expect(pickRevocation(answer)).toEqual({
       id: "img_telesahel_43ts",
-      version: 4,
-      kind: "exact",
-      entries: [
-        {
-          entry: { id: "cat_telesahel_43ts", kind: "variant", title: "Télésahel 43TS" },
-          nowShows: "placeholder",
-          imageId: null,
-        },
-        {
-          entry: { id: "cat_tv_43", kind: "family", title: "Smart TV 43 pouces" },
-          nowShows: "image",
-          imageId: "img_tv_43_representative",
-        },
-      ],
-      reason: "Droits de la photographie à vérifier.",
+      entries: [telesahel, family],
       by: "Ben",
       revokedAt: "2026-12-02T11:00:00Z",
       serverTime: "2026-12-02T11:00:00Z",
@@ -125,7 +84,7 @@ describe("the revocation made", () => {
     expect(shown).not.toContain(revokedImage.source);
   });
 
-  it("reads no entry at all", () => {
+  it("reads no product at all", () => {
     expect(pickRevocation({ ...answer, entries: [] })?.entries).toEqual([]);
   });
 
@@ -136,10 +95,7 @@ describe("the revocation made", () => {
     expect(pickRevocation({ ...answer, entries: "none" })).toBeNull();
     expect(pickRevocation(null)).toBeNull();
     const entry = (value: unknown) => pickRevocation({ ...answer, entries: [value] });
-    expect(entry({ entry: telesahel, now_shows: "image" })).toBeNull();
-    expect(entry({ entry: telesahel, now_shows: "placeholder", image_id: "img_a" })).toBeNull();
-    expect(entry({ entry: telesahel, now_shows: "photo" })).toBeNull();
     expect(entry({ entry: { id: "cat x" }, now_shows: "placeholder" })).toBeNull();
-    expect(entry({ entry: telesahel, now_shows: "image", image_id: "img a" })).toBeNull();
+    expect(entry(telesahel)).toBeNull();
   });
 });

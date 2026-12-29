@@ -1,25 +1,23 @@
-// S02 / Photothèque's steps on Studio's server, with the API client and the viewer's roles replaced:
-// the upload's ticket (app/(studio)/catalogue/photos/nouvelle/steps.ts: one key per file kept across
-// retries, the replay after the file arrived, nothing asked or sent without the storage origin or to
-// a URL elsewhere; T15, T54) and an image's decision (app/(studio)/catalogue/photos/[id]/steps.ts:
-// If-Match the version read, one key per image, version and body, the doubt kept until its own key
-// answers, each refusal the contract allows; T54, T71), and the state the browser sends back,
-// checked before it's used.
+// A product's photo on Studio's server (app/(studio)/catalogue/produits/[id]/photo/steps.ts), with the API client and
+// the viewer's roles replaced: the file's ticket (app/(studio)/upload-steps.ts: one key per file kept across retries,
+// the replay after the file arrived, nothing asked or sent without the storage origin or to a URL elsewhere; T15, T54);
+// and the photo put on its product (cat §4.1; ADR-082): approved with what the operator said of it, waited for until its
+// public sizes are made, saved on the draft and published when it's all that changes, each step read first and never done twice (T54), someone else's photo never
+// replaced unread, each refusal the contract allows, and what the browser sent, checked before it's used.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  decide,
-  stateOf,
-  UNSENT,
-  versionOf,
-  type DecisionOutcome,
-  type DecisionState,
-  type Result,
-} from "../app/(studio)/catalogue/photos/[id]/steps.ts";
-import { PHOTO_DOOR } from "../app/(studio)/catalogue/photos/nouvelle/steps.ts";
+  PHOTO_DOOR,
+  place,
+  placeStateOf,
+  placingOf,
+  type PlaceOutcome,
+  type PlaceState,
+  type Placing,
+} from "../app/(studio)/catalogue/produits/[id]/photo/steps.ts";
 import { askTicket, uploadStateOf, type TicketOutcome, type UploadState } from "../app/(studio)/upload-steps.ts";
 import { call, type ApiResult } from "./api.ts";
-import { CONTENT_TYPES, type DecisionTyped } from "./photos.ts";
+import { CONTENT_TYPES } from "./photos.ts";
 import { factsOf, type FileFacts } from "./upload.ts";
 
 vi.mock("./api.ts", () => ({ call: vi.fn() }));
@@ -48,6 +46,7 @@ const sentWith = (index = 0) => called.mock.calls[index]?.[1];
 
 beforeEach(() => {
   called.mockReset();
+  vi.stubEnv("SUPABASE_URL", STORAGE);
 });
 
 describe("the upload's ticket", () => {
@@ -219,164 +218,359 @@ describe("the upload's ticket", () => {
   });
 });
 
-describe("an image's decision", () => {
-  const IMAGE = "img_telesahel_43ts";
-  const APPROVE: DecisionTyped = {
-    outcome: "approve",
-    identity: true,
+describe("a photo put on its product", () => {
+  const PRODUCT = "var_telesahel_43ts";
+  const PHOTO = "img_new";
+  const founder = { display_name: "Ben" };
+  const decidedNow = { decided_by: founder, decided_at: "2026-12-02T08:41:00Z" };
+  const image = (state: string, fields: object = {}) => ({
+    id: PHOTO,
+    state,
+    content_type: "image/jpeg",
+    used_by: [],
+    uploaded_by: founder,
+    uploaded_at: "2026-12-02T08:40:00Z",
+    version: 2,
+    ...fields,
+  });
+  const approved = image("approved", {
+    ...decidedNow,
     kind: "exact",
-    variant: "cat_telesahel_43ts",
-    rights: "owned",
-    source: "Photographie Mon Bro, prise en boutique le 1er décembre 2026",
-    alt: "Téléviseur Télésahel 43TS, vu de face",
-    reason: "",
+    exact_for: { id: PRODUCT, kind: "variant", title: "Télésahel 43TS" },
+    rights_basis: "owned",
+    source: "Mon Bro",
+    alt_text: "Téléviseur Télésahel 43TS, vu de face",
+    version: 3,
+  });
+  // Its public sizes, made by the worker after the approval.
+  const inSizes = {
+    ...approved,
+    sizes: [{ width: 640, url: `${STORAGE}/storage/v1/object/public/monbro-public/catalog/640.webp` }],
+    version: 4,
   };
-  const REJECT: DecisionTyped = { ...APPROVE, outcome: "reject", reason: "Un numéro de téléphone est visible." };
-  const run = (from: DecisionState, typed: DecisionTyped, version = 2, image = IMAGE): Promise<DecisionOutcome> =>
-    decide(from, image, version, typed, "tok", undefined);
-  const stateIn = (outcome: DecisionOutcome): DecisionState => {
-    if (outcome.ended) throw new Error("the session ended");
+  const version = (number: number, fields: object = {}) => ({
+    number,
+    title: "Télésahel 43TS",
+    brand: "Télésahel",
+    model: "43TS",
+    pack: { count: 1 },
+    attributes: [],
+    conditions: ["new"],
+    aliases: [],
+    schema_version: 1,
+    ready_for_review: false,
+    saved_at: "2026-12-02T08:35:00Z",
+    saved_by: {},
+    ...fields,
+  });
+  const shows = (id: string) => ({ image: { id, kind: "exact" } });
+  const entry = (fields: object = {}) => ({
+    id: PRODUCT,
+    kind: "variant",
+    state: "published",
+    published: version(1, shows("img_old")),
+    aliases: [],
+    version: 7,
+    ...fields,
+  });
+  const drafted = (fields: object = {}) => entry({ draft: version(2, shows(PHOTO)), version: 8, ...fields });
+
+  const ASKED: Placing = {
+    entryId: PRODUCT,
+    shown: "img_old",
+    photo: PHOTO,
+    words: { kind: "exact", rights: "owned", source: "", alt: "Téléviseur Télésahel 43TS, vu de face" },
+  };
+  const run = (from: PlaceState = {}, asked: Placing = ASKED) => place(from, asked, { token: "tok", mock: undefined });
+  const stateIn = (outcome: PlaceOutcome): PlaceState => {
+    if (outcome.kind === "ended") throw new Error("the session ended");
     return outcome.state;
   };
-  const resultIn = (outcome: DecisionOutcome): Result | undefined => stateIn(outcome).last?.result;
-  const rereads = (outcome: DecisionOutcome): boolean => !outcome.ended && outcome.reread;
+  const answers = (...results: readonly ApiResult<never>[]) => {
+    called.mockReset();
+    for (const result of results) called.mockResolvedValueOnce(result);
+  };
+  const asked = () => called.mock.calls.map(([operation]) => operation);
 
-  it("approves on the image's path, If-Match its version, with what it shows and its rights", async () => {
-    called.mockResolvedValueOnce(ok({}));
-    const outcome = await run(UNSENT, APPROVE);
-    expect(called.mock.calls[0]?.[0]).toBe("decideCatalogImage");
-    expect(sentWith()).toMatchObject({
+  it("approves it, then waits for its public sizes before the product names it", async () => {
+    answers(ok(image("to_review")), ok({}));
+    const first = await run();
+    expect(first).toMatchObject({ kind: "waiting", state: { approved: true } });
+    expect(asked()).toEqual(["getStudioCatalogImage", "decideCatalogImage"]);
+    expect(sentWith(1)).toMatchObject({
       method: "post",
-      path: "/v1/studio/catalog-images/img_telesahel_43ts/decisions",
+      path: "/v1/studio/catalog-images/img_new/decisions",
       ifMatch: 2,
       token: "tok",
       body: {
         outcome: "approve",
-        shows: { kind: "exact", variant_id: "cat_telesahel_43ts" },
+        shows: { kind: "exact", variant_id: PRODUCT },
         rights_basis: "owned",
-        source: APPROVE.source,
-        alt_text: APPROVE.alt,
+        source: "Mon Bro",
+        alt_text: "Téléviseur Télésahel 43TS, vu de face",
         identity_checked: true,
       },
     });
-    expect(sentWith()?.idempotencyKey).toMatch(UUID);
-    expect(resultIn(outcome)).toEqual({ kind: "done", outcome: "approve" });
-    expect(rereads(outcome)).toBe(true);
+    expect(sentWith(1)?.idempotencyKey).toMatch(UUID);
+    // Not made yet: nobody could see it, so the product keeps the one it has.
+    answers(ok(approved));
+    expect(await run(stateIn(first))).toMatchObject({ kind: "waiting", state: { approved: true } });
+    expect(asked()).toEqual(["getStudioCatalogImage"]);
   });
 
-  it("refuses with the reason alone", async () => {
-    called.mockResolvedValueOnce(ok({}));
-    const outcome = await run(UNSENT, REJECT);
-    expect(sentWith()?.body).toEqual({ outcome: "reject", reason: "Un numéro de téléphone est visible." });
-    expect(resultIn(outcome)).toEqual({ kind: "done", outcome: "reject" });
+  it("saves it on the draft once its sizes are made and publishes it, each at the version just read", async () => {
+    answers(ok(inSizes), ok(entry()), ok(drafted()), ok({}));
+    expect(await run()).toMatchObject({ kind: "done", published: true, state: { approved: true, saved: true } });
+    expect(asked()).toEqual([
+      "getStudioCatalogImage",
+      "getStudioCatalogEntry",
+      "saveCatalogVersion",
+      "publishCatalogEntry",
+    ]);
+    // Nothing of the product changes but its photo.
+    expect(sentWith(2)).toMatchObject({
+      method: "put",
+      path: "/v1/studio/catalog-entries/var_telesahel_43ts/draft",
+      ifMatch: 7,
+      body: { image: { source: "library", image_id: PHOTO } },
+    });
+    expect(Object.keys(sentWith(2)?.body ?? {})).toEqual(["image"]);
+    expect(sentWith(3)).toMatchObject({
+      path: "/v1/studio/catalog-entries/var_telesahel_43ts/publications",
+      ifMatch: 8,
+      body: { draft_number: 2 },
+    });
+    expect(sentWith(3)?.idempotencyKey).toMatch(UUID);
   });
 
-  it("puts a first decision throttled in no doubt, and keeps one through a throttle", async () => {
-    called.mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    expect(stateIn(await run(UNSENT, REJECT)).unanswered).toBeUndefined();
-    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(429, "RATE_LIMITED"));
-    const first = await run(UNSENT, REJECT);
+  it("goes on with a photo whose sizes are at an address Studio doesn't show (T15)", async () => {
+    const elsewhere = { ...inSizes, sizes: [{ width: 640, url: "https://elsewhere.example/640.webp" }] };
+    answers(ok(elsewhere), ok(entry()), ok(drafted()), ok({}));
+    expect(await run()).toMatchObject({ kind: "done", published: true });
+  });
+
+  it("leaves a product never published in its draft, and one whose draft holds other changes", async () => {
+    const neverPublished = { state: "draft", published: undefined };
+    answers(ok(inSizes), ok(entry({ ...neverPublished, draft: version(1) })), ok(drafted(neverPublished)));
+    const first = await run({}, { ...ASKED, shown: null });
+    expect(first).toMatchObject({ kind: "done", published: false });
+    expect(asked()).not.toContain("publishCatalogEntry");
+    const other = version(2, { ...shows("img_old"), title: "Télésahel 43TS (corrigé)" });
+    answers(
+      ok(inSizes),
+      ok(entry({ draft: other })),
+      ok(drafted({ draft: version(2, { ...shows(PHOTO), title: "Télésahel 43TS (corrigé)" }) })),
+    );
+    expect(await run()).toMatchObject({ kind: "done", published: false });
+    expect(asked()).not.toContain("publishCatalogEntry");
+  });
+
+  it("takes « prêt à publier » off a draft it changes, as any save does (ADR-073)", async () => {
+    const ready = version(1, { ready_for_review: true });
+    answers(
+      ok(inSizes),
+      ok(entry({ state: "draft", published: undefined, draft: ready })),
+      ok(drafted({ state: "draft", published: undefined })),
+    );
+    await run({}, { ...ASKED, shown: null });
+    expect(sentWith(2)?.body).toEqual({ image: { source: "library", image_id: PHOTO }, ready_for_review: false });
+  });
+
+  it("puts a photo already approved with nothing said of it, and dev's placeholder without reading any (FQ56)", async () => {
+    answers(ok(inSizes), ok(entry()), ok(drafted()), ok({}));
+    expect(await run({}, { ...ASKED, words: null })).toMatchObject({ kind: "done", published: true });
+    expect(asked()).not.toContain("decideCatalogImage");
+    const placeholder = entry({ draft: version(2, { placeholder: true }), version: 8 });
+    answers(ok(entry()), ok(placeholder), ok({}));
+    expect(await run({}, { ...ASKED, photo: null, words: null })).toMatchObject({ kind: "done", published: true });
+    expect(asked()).toEqual(["getStudioCatalogEntry", "saveCatalogVersion", "publishCatalogEntry"]);
+    expect(sentWith(1)?.body).toEqual({ image: { source: "placeholder" } });
+  });
+
+  it("does nothing twice: what's already done is read, and the press goes on from there (T54)", async () => {
+    // Everything done, its last answer lost.
+    answers(ok(inSizes), ok(entry({ published: version(2, shows(PHOTO)), version: 9 })));
+    expect(await run()).toMatchObject({ kind: "done", published: true });
+    expect(asked()).toEqual(["getStudioCatalogImage", "getStudioCatalogEntry"]);
+    // On the draft, not published yet.
+    answers(ok(inSizes), ok(drafted()), ok({}));
+    expect(await run()).toMatchObject({ kind: "done", published: true });
+    expect(asked()).toEqual(["getStudioCatalogImage", "getStudioCatalogEntry", "publishCatalogEntry"]);
+  });
+
+  it("keeps each command's key across a retry after no answer", async () => {
+    answers(ok(image("to_review")), unreachable);
+    const lost = await run();
+    expect(lost.kind).toBe("maybe");
     const key = sentWith(1)?.idempotencyKey;
-    expect(stateIn(await run(stateIn(first), REJECT)).unanswered).toBe(key);
+    answers(ok(image("to_review")), ok({}));
+    const approval = await run(stateIn(lost));
+    expect(sentWith(1)?.idempotencyKey).toBe(key);
+    expect(approval).toMatchObject({ kind: "waiting", state: { approved: true } });
+    answers(ok(inSizes), ok(entry()), ok(drafted()), unreachable);
+    const later = await run(stateIn(approval));
+    expect(later).toMatchObject({ kind: "maybe", state: { approved: true, saved: true } });
+    const publication = sentWith(3)?.idempotencyKey;
+    answers(ok(inSizes), ok(drafted()), ok({}));
+    expect(await run(stateIn(later))).toMatchObject({ kind: "done" });
+    expect(sentWith(2)?.idempotencyKey).toBe(publication);
   });
 
-  it("sends nothing while a field is missing, and keeps what was typed", async () => {
-    const outcome = await run(UNSENT, { ...APPROVE, identity: false, rights: null });
-    expect(called).not.toHaveBeenCalled();
-    expect(resultIn(outcome)).toEqual({ kind: "missing", fields: ["identity", "rights"] });
-    expect(stateIn(outcome).last?.typed.source).toBe(APPROVE.source);
+  it("reads twice more what moved between a read and its write, and stops when it moves again", async () => {
+    const moved = refusal(409, "VERSION_CONFLICT");
+    answers(
+      ok(image("to_review")),
+      refusal(409, "STATE_CONFLICT"),
+      ok(inSizes),
+      ok(entry()),
+      moved,
+      ok(entry()),
+      moved,
+      ok(entry()),
+      moved,
+    );
+    expect(await run()).toMatchObject({ kind: "moved", state: { approved: true } });
+    expect(asked().filter((operation) => operation === "saveCatalogVersion")).toHaveLength(3);
+    answers(ok(inSizes), ok(drafted()), moved, ok(drafted()), ok({}));
+    expect(await run()).toMatchObject({ kind: "done", published: true });
+    // Overtaking a press whose answer was lost: its save, then its publication, each met once.
+    answers(
+      ok(inSizes),
+      ok(entry()),
+      moved,
+      ok(drafted()),
+      moved,
+      ok(entry({ published: version(2, shows(PHOTO)), version: 9 })),
+    );
+    expect(await run()).toMatchObject({ kind: "done", published: true });
   });
 
-  it("keeps the key across a retry with nothing changed, and settles the doubt with its answer", async () => {
-    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(ok({}));
-    const lost = await run(UNSENT, APPROVE);
-    expect(resultIn(lost)).toEqual({ kind: "unknown" });
-    expect(stateIn(lost).unanswered).toBe(sentWith(0)?.idempotencyKey);
-    const settled = await run(stateIn(lost), APPROVE);
-    expect(sentWith(1)?.idempotencyKey).toBe(sentWith(0)?.idempotencyKey);
-    expect(stateIn(settled).unanswered).toBeUndefined();
+  it("never replaces unread a photo someone else put on the product meanwhile", async () => {
+    answers(ok(inSizes), ok(entry({ published: version(2, shows("img_other")) })));
+    expect(await run()).toMatchObject({ kind: "changed" });
+    expect(asked()).not.toContain("saveCatalogVersion");
+    // Nor one put on its draft between the save and the publication: the page no longer says the draft holds this one.
+    const theirs = entry({ draft: version(3, shows("img_other")), version: 9 });
+    answers(ok(inSizes), ok(entry()), ok(drafted()), refusal(409, "VERSION_CONFLICT"), ok(theirs));
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "changed", state: { approved: true } });
+    expect(stateIn(outcome).saved).toBeUndefined();
+    expect(asked().filter((operation) => operation === "publishCatalogEntry")).toHaveLength(1);
   });
 
-  it("takes a new key for another body or another version, the doubt kept", async () => {
-    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(refusal(409, "STATE_CONFLICT"));
-    const lost = await run(UNSENT, APPROVE);
-    const edited = await run(stateIn(lost), { ...APPROVE, alt: "Téléviseur Télésahel 43TS" });
-    expect(sentWith(1)?.idempotencyKey).not.toBe(sentWith(0)?.idempotencyKey);
-    // The first attempt may be the decision recorded: the conflict says so.
-    expect(resultIn(edited)).toEqual({ kind: "conflict", uncertain: true });
-    expect(rereads(edited)).toBe(true);
-    called.mockResolvedValueOnce(ok({}));
-    await run(stateIn(edited), { ...APPROVE, alt: "Téléviseur Télésahel 43TS" }, 3);
-    expect(sentWith(2)?.idempotencyKey).not.toBe(sentWith(1)?.idempotencyKey);
-    expect(sentWith(2)?.ifMatch).toBe(3);
-  });
-
-  it("reads the image again after a conflict, without doubt when none was left", async () => {
-    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
-    const moved = await run(UNSENT, APPROVE);
-    expect(resultIn(moved)).toEqual({ kind: "conflict", uncertain: false });
-    expect(rereads(moved)).toBe(true);
-  });
-
-  it("says a refused variant, alt text, source or reason at its field", async () => {
-    for (const [param, field] of [
-      ["shows", "variant"],
-      ["shows.variant_id", "variant"],
-      ["alt_text", "alt"],
-      ["source", "source"],
-      ["reason", "reason"],
-      ["rights_basis", "rights"],
-    ] as const) {
-      called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", param));
-      const outcome = await run(UNSENT, APPROVE);
-      expect(resultIn(outcome), param).toEqual({
-        kind: "missing",
-        fields: [field],
-        ...(field === "variant" ? { variantRefused: true } : {}),
-      });
+  it("waits for the file's check, and says why the check refused it", async () => {
+    for (const state of ["uploading", "checking"]) {
+      answers(ok(image(state)));
+      expect(await run()).toMatchObject({ kind: "waiting" });
     }
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "If-Match"));
-    expect(resultIn(await run(UNSENT, APPROVE))).toEqual({ kind: "refused", reference: "req_invalid_request" });
+    answers(ok(image("refused", { refusal: "dimensions" })));
+    expect(await run()).toMatchObject({ kind: "file", refusal: "dimensions" });
+    expect(asked()).toEqual(["getStudioCatalogImage"]);
   });
 
-  it("ends the step on an image gone or a role refused, and the session on 401", async () => {
-    called.mockResolvedValueOnce(refusal(404, "NOT_FOUND"));
-    expect(resultIn(await run(UNSENT, APPROVE))).toEqual({ kind: "gone" });
-    called.mockResolvedValueOnce(refusal(403, "FORBIDDEN"));
-    expect(resultIn(await run(UNSENT, APPROVE))).toEqual({
+  it("puts no photo refused, withdrawn, gone, or another product's own", async () => {
+    answers(ok(image("rejected", { ...decidedNow, reason: "Floue." })));
+    expect(await run()).toMatchObject({ kind: "unfit" });
+    answers(ok({ ...inSizes, state: "revoked", reason: "Droits à vérifier." }));
+    expect(await run()).toMatchObject({ kind: "unfit" });
+    answers(refusal(404, "NOT_FOUND"));
+    expect(await run()).toMatchObject({ kind: "unfit" });
+    answers(ok(inSizes), ok(entry()), refusal(422, "INVALID_REQUEST", "image"));
+    expect(await run()).toMatchObject({ kind: "unfit" });
+  });
+
+  it("asks for what the operator's words lack, sending nothing, and says a field the API refused", async () => {
+    answers(ok(image("to_review")));
+    expect(await run({}, { ...ASKED, words: null })).toMatchObject({
+      kind: "words",
+      fields: ["kind", "rights", "alt"],
+    });
+    expect(asked()).toEqual(["getStudioCatalogImage"]);
+    for (const [param, field] of [
+      ["shows", "kind"],
+      ["shows.variant_id", "kind"],
+      ["rights_basis", "rights"],
+      ["source", "source"],
+      ["alt_text", "alt"],
+    ] as const) {
+      answers(ok(image("to_review")), refusal(422, "INVALID_REQUEST", param), ok(entry()));
+      expect(await run(), param).toMatchObject({ kind: "words", fields: [field] });
+    }
+    answers(ok(image("to_review")), refusal(422, "INVALID_REQUEST", "If-Match"));
+    expect(await run()).toMatchObject({ kind: "refused", reference: "req_invalid_request" });
+  });
+
+  it("keeps a photo in the draft when the publication's checks no longer pass", async () => {
+    answers(ok(inSizes), ok(entry()), ok(drafted()), refusal(409, "CATALOG_CHECKS_FAILED"));
+    expect(await run()).toMatchObject({ kind: "done", published: false, state: { saved: true } });
+  });
+
+  it("changes nothing on an archived product, and says one that's gone", async () => {
+    answers(ok(inSizes), ok(entry({ state: "archived" })));
+    expect(await run()).toMatchObject({ kind: "archived" });
+    answers(ok(inSizes), ok(entry()), refusal(409, "STATE_CONFLICT"));
+    expect(await run()).toMatchObject({ kind: "archived" });
+    answers(ok(inSizes), refusal(404, "NOT_FOUND"));
+    expect(await run()).toMatchObject({ kind: "gone" });
+    // Archived before the approval: the API then refuses what the photo shows, and the product says why.
+    answers(
+      ok(image("to_review")),
+      refusal(422, "INVALID_REQUEST", "shows.variant_id"),
+      ok(entry({ state: "archived" })),
+    );
+    expect(await run()).toMatchObject({ kind: "archived" });
+    // An archive discards the draft: nothing says the photo is still in it.
+    answers(ok(inSizes), ok(entry({ state: "archived" })));
+    expect(stateIn(await run({ approved: true, saved: true })).saved).toBeUndefined();
+  });
+
+  it("names the operation a role can't do, and ends the session on 401", async () => {
+    answers(ok(image("to_review")), refusal(403, "FORBIDDEN"));
+    expect(await run()).toMatchObject({
       kind: "forbidden",
+      operation: "decideCatalogImage",
       roles: ["support"],
       reference: "req_forbidden",
     });
-    called.mockResolvedValueOnce(refusal(401, "UNAUTHENTICATED"));
-    expect(await run(UNSENT, APPROVE)).toEqual({ ended: true });
+    answers(ok(inSizes), ok(entry()), refusal(401, "UNAUTHENTICATED"));
+    expect(await run()).toEqual({ kind: "ended" });
   });
 
   it("takes a new key after a key conflict", async () => {
-    called.mockResolvedValueOnce(refusal(409, "IDEMPOTENCY_MISMATCH"));
-    const outcome = await run(UNSENT, APPROVE);
-    expect(resultIn(outcome)).toEqual({ kind: "refused", reference: "req_idempotency_mismatch" });
-    expect(stateIn(outcome).command?.key).not.toBe(sentWith()?.idempotencyKey);
-    expect(stateIn(outcome).command?.sentFor).toBeNull();
+    answers(ok(image("to_review")), refusal(409, "IDEMPOTENCY_MISMATCH"));
+    const outcome = await run();
+    expect(outcome).toMatchObject({ kind: "refused", reference: "req_idempotency_mismatch" });
+    expect(stateIn(outcome).decide?.key).not.toBe(sentWith(1)?.idempotencyKey);
   });
 
-  it("keeps nothing of another image's state", async () => {
-    called.mockResolvedValueOnce(unreachable).mockResolvedValueOnce(ok({}));
-    const lost = await run(UNSENT, APPROVE);
-    await run(stateIn(lost), APPROVE, 2, "img_other");
-    expect(sentWith(1)?.idempotencyKey).not.toBe(sentWith(0)?.idempotencyKey);
+  it("reads another photo's or another product's answer as none, and leaves nothing in doubt after a read with none", async () => {
+    answers(ok({ ...inSizes, id: "img_other" }));
+    expect(await run()).toMatchObject({ kind: "unread" });
+    answers(ok(inSizes), ok(entry({ id: "var_other" })));
+    expect(await run()).toMatchObject({ kind: "unread" });
+    for (const read of [[unreachable], [ok(inSizes), unreachable]]) {
+      answers(...read);
+      expect(await run()).toMatchObject({ kind: "unread" });
+      expect(asked().every((operation) => operation.startsWith("get"))).toBe(true);
+    }
   });
 
-  it("reads the state and the version the browser sent back, refusing what it wouldn't send", () => {
+  it("reads what the browser sent, refusing what the page wouldn't send", () => {
     const command = { key: "0b7b2d0e-8a51-4e8b-9e3e-2a0c4d6f8b1a", sentFor: null };
-    expect(stateOf({ image: IMAGE, command, unanswered: "*", last: { anything: 1 } })).toEqual({
-      image: IMAGE,
-      command,
-      unanswered: "*",
+    expect(placeStateOf({ decide: command, publish: { key: "x" }, approved: true, saved: "yes" })).toEqual({
+      decide: command,
+      approved: true,
     });
-    expect(stateOf({ image: "../x", command })).toEqual(UNSENT);
-    expect(stateOf({ image: IMAGE, command: { key: "nope" } })).toEqual(UNSENT);
-    expect(versionOf("3")).toBe(3);
-    for (const value of ["0", "-1", "1.5", "x", "", "1234567890", null]) expect(versionOf(value)).toBeNull();
+    expect(placeStateOf("x")).toEqual({});
+    expect(placingOf(ASKED)).toEqual(ASKED);
+    expect(placingOf({ ...ASKED, shown: null, photo: null, words: null })).toEqual({
+      ...ASKED,
+      shown: null,
+      photo: null,
+      words: null,
+    });
+    for (const sent of [null, { ...ASKED, entryId: "../x" }, { ...ASKED, photo: "../x" }, { ...ASKED, shown: 3 }]) {
+      expect(placingOf(sent)).toBeNull();
+    }
   });
 });

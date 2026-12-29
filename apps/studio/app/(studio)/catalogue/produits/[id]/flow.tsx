@@ -43,7 +43,7 @@ export interface Can {
   readonly follow: boolean;
 }
 
-export type Said = "cree" | "enregistre" | null;
+export type Said = "cree" | "enregistre" | "photo" | null;
 
 const START: EntryState = { view: "entry" };
 
@@ -79,7 +79,7 @@ export function EntryFlow({
   readonly history: ReactNode;
   readonly changes: Changes | null;
   readonly can: Can;
-  /** The draft was just created, or saved. */
+  /** The draft was just created, or saved; or its photo put on it. */
   readonly said: Said;
   /** The instant dates are written against. */
   readonly now: string;
@@ -134,14 +134,20 @@ export function EntryFlow({
       />
     );
   }
+  const ending = <Ending state={state} record={record} place={place} said={said} now={now} />;
+  // A photo put on it is said over the photo; the steps' own ends, among the steps.
+  const over = said === "photo" && state === START;
   return (
     <>
       {head}
       <div className="record">
-        <div className="record-main">{main}</div>
+        <div className="record-main">
+          {over ? ending : null}
+          {main}
+        </div>
         <section className="record-actions" aria-labelledby="actions-title">
           <h2 id="actions-title">{t("review.actions")}</h2>
-          <Ending state={state} record={record} place={place} said={said} now={now} />
+          {over ? null : ending}
           {place.proposal === null ? null : <ForProposal record={record} proposal={place.proposal} />}
           {state.view === "discard" ? (
             <Discard record={record} act={act} pending={pending} />
@@ -257,21 +263,31 @@ function SaidOnce({
   readonly place: EntryPlace;
   readonly said: Exclude<Said, null>;
 }) {
-  const image = said === "cree" && record.needsImage;
+  const photo = entryHref(record.id, place, "photo");
+  if (said === "photo") {
+    // Published with it, unless it was never published or its draft holds other changes.
+    const draft = record.draft !== null;
+    return (
+      <Done title={t(draft ? "catalog.entries.edit.photoDraftTitle" : "catalog.entries.edit.photoTitle")}>
+        <p>{t(draft ? "catalog.entries.edit.photoDraft" : "catalog.entries.edit.photo")}</p>
+      </Done>
+    );
+  }
+  const needs = said === "cree" && record.needsPhoto;
   return (
     <Done title={t(said === "cree" ? "catalog.entries.edit.createdTitle" : "catalog.entries.edit.savedTitle")}>
       <p>
         {t(
-          image
-            ? "catalog.entries.edit.createdImage"
+          needs
+            ? "catalog.entries.edit.createdPhoto"
             : said === "cree"
               ? "catalog.entries.edit.created"
               : "catalog.entries.edit.saved",
         )}
       </p>
-      {image ? (
-        <Link className="link-button" href={`${entryHref(record.id, place, "modifier")}#image`} prefetch={false}>
-          {t("catalog.entries.edit.chooseImage")}
+      {needs ? (
+        <Link className="link-button" href={photo} prefetch={false}>
+          {t("catalog.entries.entry.photoAdd")}
         </Link>
       ) : null}
     </Done>

@@ -1,5 +1,5 @@
 // S02 / Photo retirée's step on Studio's server, with the API client and the viewer's roles replaced
-// (app/(studio)/catalogue/photos/[id]/retirer/steps.ts; cat §4.3; ADR-046; T54, T72): If-Match the
+// (app/(studio)/catalogue/produits/[id]/photo/retirer/steps.ts; cat §4.3; ADR-046; T54, T72): If-Match the
 // version read, one key per image, version and body, the doubt kept until its own key answers, the
 // revocation made read for F27, each refusal the contract allows, and the state the browser sends
 // back, checked before it's used.
@@ -13,7 +13,7 @@ import {
   versionOf,
   type RevokeOutcome,
   type RevokeState,
-} from "../app/(studio)/catalogue/photos/[id]/retirer/steps.ts";
+} from "../app/(studio)/catalogue/produits/[id]/photo/retirer/steps.ts";
 import { call, type ApiResult } from "./api.ts";
 import type { RevokeTyped } from "./revocation.ts";
 
@@ -64,7 +64,7 @@ const revocation = (id = IMAGE) => ({
   server_time: "2026-12-02T11:00:00Z",
 });
 
-const TYPED: RevokeTyped = { reason: "Droits de la photographie à vérifier.", replacement: "", confirmed: true };
+const TYPED: RevokeTyped = { reason: "Droits de la photographie à vérifier.", confirmed: true };
 const START = { view: "form", image: IMAGE } as const;
 type Form = Extract<RevokeState, { view: "form" }>;
 
@@ -86,42 +86,32 @@ beforeEach(() => {
 
 describe("the revocation", () => {
   it("sends nothing when the form lacks a field", async () => {
-    const outcome = await send(START, { reason: " ", replacement: "", confirmed: false });
+    const outcome = await send(START, { reason: " ", confirmed: false });
     expect(called).not.toHaveBeenCalled();
     expect(formIn(outcome).last?.result).toEqual({ kind: "missing", fields: ["reason", "confirm"] });
   });
 
   it("revokes at the version read under a new key, and shows F27 from the answer", async () => {
     called.mockResolvedValueOnce(ok(revocation()));
-    const outcome = await send(START, { ...TYPED, replacement: "img_tv_43" });
+    const outcome = await send();
     const options = sentWith();
     expect(called.mock.calls[0]?.[0]).toBe("revokeCatalogImage");
     expect(options?.method).toBe("post");
     expect(options?.path).toBe(`/v1/studio/catalog-images/${IMAGE}/revocations`);
     expect(options?.ifMatch).toBe(3);
     expect(options?.idempotencyKey).toMatch(UUID);
-    expect(options?.body).toEqual({
-      reason: "Droits de la photographie à vérifier.",
-      replacement_image_id: "img_tv_43",
-    });
+    expect(options?.body).toEqual({ reason: "Droits de la photographie à vérifier." });
     const state = stateIn(outcome);
     if (state.view !== "revoked") throw new Error(state.view);
-    expect(state.named).toBe("img_tv_43");
     expect(state.at).toMatch(/^2\sdécembre\sà\s11\sh$/u);
-    expect(state.revocation?.entries).toEqual([
-      {
-        entry: { id: "cat_telesahel_43ts", kind: "variant", title: "Télésahel 43TS" },
-        nowShows: "placeholder",
-        imageId: null,
-      },
-    ]);
+    expect(state.revocation?.entries).toEqual([telesahel]);
     expect(!outcome.ended && outcome.reread).toBe(false);
   });
 
   it("shows the revocation made even when Studio can't read its answer", async () => {
     called.mockResolvedValueOnce(ok({ image: { id: IMAGE } }));
     const state = stateIn(await send());
-    expect(state).toEqual({ view: "revoked", image: IMAGE, revocation: null, named: null, at: null });
+    expect(state).toEqual({ view: "revoked", image: IMAGE, revocation: null, at: null });
   });
 
   it("keeps the key for the same image, version and body, and makes a new one when any changes", async () => {
@@ -177,15 +167,7 @@ describe("the revocation", () => {
     expect(!outcome.ended && outcome.reread).toBe(true);
   });
 
-  it("says a refused replacement at its field and reads the replacements again; a refused reason at its own", async () => {
-    called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "replacement_image_id"));
-    const outcome = await send(START, { ...TYPED, replacement: "img_ecranor" });
-    expect(formIn(outcome).last?.result).toEqual({
-      kind: "missing",
-      fields: ["replacement"],
-      replacementRefused: true,
-    });
-    expect(!outcome.ended && outcome.reread).toBe(true);
+  it("says a refused reason at its field, and any other refusal with its reference", async () => {
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "reason"));
     expect(formIn(await send()).last?.result).toEqual({ kind: "missing", fields: ["reason"] });
     called.mockResolvedValueOnce(refusal(422, "INVALID_REQUEST", "other"));

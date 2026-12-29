@@ -3,8 +3,7 @@
 
 /**
  * A URL kept only when it's under the storage origin and the path the contract gives it: the public
- * derivatives under `/storage/v1/object/public/`, an original's read under `/storage/v1/object/sign/`,
- * an upload under `/storage/v1/object/upload/sign/`. Anything else, or no storage origin, is none:
+ * derivatives under `/storage/v1/object/public/`, an upload under `/storage/v1/object/upload/sign/`. Anything else, or no storage origin, is none:
  * the CSP would refuse it, and Studio sends nothing elsewhere (T14, T15).
  */
 export function underStorage(value: unknown, storage: string | null, path: string): string | null {
@@ -20,5 +19,4 @@ export function underStorage(value: unknown, storage: string | null, path: strin
 }
 
 export const PUBLIC_PATH = "/storage/v1/object/public/";
-export const READ_PATH = "/storage/v1/object/sign/";
 export const UPLOAD_PATH = "/storage/v1/object/upload/sign/";

@@ -58,9 +58,9 @@ function originOf(configured: string | undefined): string | null {
 }
 
 /**
- * The one storage origin Studio's pages may reach (S02 / Photothèque; ADR-046; T14, T15): the
- * project's Storage, `https://<ref>.supabase.co`, from SUPABASE_URL, which serves the signed upload
- * URL, the short-lived reads of an original and the public derivatives alike. Null when it isn't an
+ * The one storage origin Studio's pages may reach (a product's photo, a case's proof; ADR-046; T14, T15):
+ * the project's Storage, `https://<ref>.supabase.co`, from SUPABASE_URL, which serves the signed upload
+ * URL and the public derivatives alike. Null when it isn't an
  * HTTPS address of its own: then the CSP names no other origin, no image shows and no upload is
  * offered. Public, as the site's (T57).
  */

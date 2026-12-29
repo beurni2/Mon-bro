@@ -22,6 +22,7 @@ import { pickDifference } from "../../../../../../src/differences.ts";
 import { pickProofUpload, type Rejection } from "../../../../../../src/proof.ts";
 import type { StudioOperation, StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
+import type { Auth } from "../../../../signed-step.ts";
 import type { UploadDoor } from "../../../../upload-steps.ts";
 
 /** What a proof is attached to: a case about money, or a difference with the partner. */
@@ -47,11 +48,6 @@ export const PROOF_DOOR: UploadDoor<UploadTicketBody> = {
   path: "/v1/studio/proof-uploads",
   made: (answer) => ({ id: answer.upload_id, upload: answer }),
 };
-
-interface Auth {
-  readonly token: string;
-  readonly mock: string | undefined;
-}
 
 interface Forbidden {
   readonly kind: "forbidden";
