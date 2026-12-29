@@ -47,3 +47,5 @@ There's one copy of each, 1,200 points at most: a page with several loads two be
 ## After the independent review
 
 One fresh reviewer, on the working tree: nothing must be fixed; seven points worth fixing, all answered above or in the code. « Prix en boutique » is back under « Le Prix du Jour » on a shop's page, and « Comparer » on each price, seen and heard first. What the shop keeps, and until when, is said again before reserving. The sunshine leaves a reservation that's over. The tests that had only looked for a page now look for its last day in words. What the photos cost, and the short form of a price, are named here. Dead code and four comments that no longer held are gone.
+
+A second fresh reviewer looked at privacy and security alone, on `65407b05a`: nothing must be fixed. The code is shown no earlier and kept no longer than before, no label says more than its card, and only public copies of a shop's photos reach the page. What the phone's own image cache keeps after sign-out is recorded (`docs/LIMITATIONS.md`), and the smaller copy of a shop's photos is asked of the api lane.
