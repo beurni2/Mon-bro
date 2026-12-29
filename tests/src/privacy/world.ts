@@ -7048,7 +7048,8 @@ export async function plantWorld(
     };
     const mine = "buyer.owner";
     const reached = await watch("the owning buyer's alert its pack's price reaches", mine, counted);
-    const found = new Date(now - randomInt(1, 60_000)).toISOString();
+    // Before this world was being made: a payment planted a moment ago has a time of the last minute, to the millisecond.
+    const found = new Date(now - randomInt(120_000, 3_600_000)).toISOString();
     sentinels.push(shopSentinel("when a price was found to reach an alert", [found], []));
     await sql`INSERT INTO app.price_alert_hit (alert_id, price_id, amount_version, found_at)
               VALUES (${reached}, ${price}, 1, ${found})`;

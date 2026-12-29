@@ -4,7 +4,7 @@ The api lane's part of the journal (ADR-037). Who edits it: the api lane only. T
 
 ## 1. State
 
-**Updated:** 2026-12-29 22:17 UTC, api/st6-shop-details
+**Updated:** 2026-12-29 22:37 UTC, api/st6-shop-details
 
 - **PRs:**
     - `api/st6-shop-details` (from `main` at `7efb7b1`), its PR next: the server of a shop's own details on a product, a note of 300 characters, a recording of 30 seconds, or both (`docs/plans/stage-6-shop-details.md`; ADR-092, FQ157; the founder's « Build it, shown at once » of 19:50 UTC on 29 December, in the app's thread), as the contract of PR #577 says it: `saveBranchProduct` keeps them, buyers read them beside a price that counts and on an offer as it was sent, `getShopRecording` signs the recording's address at the press for whoever may read them now (`services/api/src/authz/shop-details.ts`), `reportShopDetails` and Studio's four operations. The worker writes each recording again with its sound alone (`services/api/src/media/sound.ts`; T14). Migration `0108`

@@ -184,7 +184,7 @@ describe("soundAlone", () => {
     expect(soundAlone(PLANTED_PDF)).toBeNull();
     expect(soundAlone(new Uint8Array(0))).toBeNull();
     expect(soundAlone(plainM4a({ fragmented: true }))).toBeNull();
-    expect(soundAlone(plainM4a({ ms: 1000, frames: 6000 }))).not.toBeNull();
-    expect(soundAlone(plainM4a({ ms: 1000, frames: 6001 }))).toBeNull();
+    expect(soundAlone(plainM4a({ ms: 1000, frames: 6000, audioBytes: 6000 }))).not.toBeNull();
+    expect(soundAlone(plainM4a({ ms: 1000, frames: 6001, audioBytes: 6001 }))).toBeNull();
   });
 });
