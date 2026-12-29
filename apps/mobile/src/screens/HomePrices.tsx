@@ -12,8 +12,7 @@ import { useStacked } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { PackLine } from "./Daily.tsx";
-import { PackTile } from "./PackTile.tsx";
+import { PackLine, PackTile } from "./PackTile.tsx";
 
 export type HomePricesProps = {
   said:
