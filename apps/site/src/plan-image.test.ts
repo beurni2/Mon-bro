@@ -44,16 +44,33 @@ describe("planImage", () => {
         label: "Prix collectif provisoire",
         main: "13 500 F CFA",
         amount: true,
-        lines: [`Maximum · ${amount(fan.steps[0]?.priceXof)}`, "Acompte · 3 000 F CFA", "17/30 paiements confirmés"],
+        lines: [
+          `Maximum · ${amount(fan.steps[0]?.priceXof)}`,
+          "Acompte · 3 000 F CFA",
+          "17 sur 30 acheteurs confirmés",
+        ],
       },
       foot: "Simulation — aucun argent réel · 3 décembre à 10 h · Voir le prix actuel dans Mon Bro",
     });
   });
 
+  it("says the highest price a success can have until enough have paid, and what it can fall to (T28)", () => {
+    const { panel, foot } = said(plan("first_buyers"));
+    expect(panel).toEqual({
+      label: "Prix max. si le plan réussit",
+      main: "13 500 F CFA",
+      amount: true,
+      lines: ["Peut baisser à 10 000 F CFA", "Acompte · 3 000 F CFA", "4 sur 30 acheteurs confirmés"],
+    });
+    expect(foot).toContain("Voir le prix actuel");
+    // One price for all falls to nothing lower.
+    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toHaveLength(2);
+  });
+
   it("says why nobody new can take part now, and its price stays provisional while payments are checked", () => {
     for (const [name, head] of [
       ["full_for_now", "Plan d’offre · Complet pour le moment"],
-      ["suspended", "Plan d’offre · Pas de nouveaux participants pour le moment"],
+      ["suspended", "Plan d’offre · Pas de nouveaux acheteurs pour le moment"],
       ["verifying", "Plan d’offre · Vérification des derniers paiements"],
     ] as const) {
       const image = said(plan(name));

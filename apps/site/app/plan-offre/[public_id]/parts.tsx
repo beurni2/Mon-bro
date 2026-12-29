@@ -1,44 +1,52 @@
-// W01's parts, in the order and words of B16 and B21 (handoff 8): one column, no card, one amount on
-// sunshine, hairlines in the ladder alone. Each renders only the model's words (src/plan.ts).
+// W01's parts (the founder's redesign of 29 December 2026; spec §10 to §13): the product, then the price in
+// large with what it can become, how many have paid, the prices from the plan's minimum, and its two dates; the
+// rest is in « Les conditions du plan ». The words are the app's own page's (B16). Each part renders only the
+// model's words (src/plan.ts).
+import type { ReactNode } from "react";
+
 import {
   formatAmount,
+  formatAmountShort,
   formatDateTime,
   formatDay,
-  formatDayTime,
   formatFullDateTime,
   formatTime,
   spokenAmount,
 } from "@monbro/domain/format";
 
-import { isRunning, takesPeople, type Plan, type PlanStep } from "../../../src/plan.ts";
+import { planPrice, takesPeople, type Plan, type PlanStep, type PriceSaid } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
+import { shortDays, shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
-import { Line, PaidNow } from "../../paid-now.tsx";
-import { Money, Said } from "../../said.tsx";
+import { PlanPhoto } from "../../plan-photo.tsx";
+import { Price, PriceLabel, Said, StartingPrice } from "../../said.tsx";
 import { ShareButton } from "./share-button.tsx";
 
-function Photo({ photo }: { readonly photo: Plan["photo"] }) {
-  if (photo === null) {
-    return (
-      <div className="price-photo missing">
-        <Icon name="photo" />
-        <span>{t("plan.photoNone")}</span>
-      </div>
-    );
-  }
+/** The product's one to five photos (ADR-084), the main one first: one fills the page's width, several slide
+ * beside each other under a finger, without a script. What each shows is said once when it's the same (T71). */
+function Photos({ photos }: { readonly photos: Plan["photos"] }) {
+  const [main] = photos;
+  if (main === undefined) return <PlanPhoto photo={null} first />;
+  const same = photos.every(({ kind }) => kind === main.kind);
+  const kindOf = ({ kind }: typeof main) => <span className="sub">{t(`plan.photo.${kind}`)}</span>;
   return (
-    // A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      className="price-photo"
-      src={photo.url}
-      width={photo.side}
-      height={photo.side}
-      alt={photo.alt}
-      decoding="async"
-      referrerPolicy="no-referrer"
-    />
+    <div className="told">
+      {photos.length === 1 ? (
+        <PlanPhoto photo={main} first />
+      ) : (
+        // A list that slides is reached by the keyboard too (WCAG 2.1.1).
+        <ul className="plan-photos" role="list" aria-label={t("plan.photos")} tabIndex={0}>
+          {photos.map((photo, index) => (
+            <li key={photo.url}>
+              <PlanPhoto photo={photo} first={index === 0} />
+              {same ? null : kindOf(photo)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {same ? <p className="sub">{kindOf(main)}</p> : null}
+    </div>
   );
 }
 
@@ -47,207 +55,327 @@ export function Product({ plan }: { readonly plan: Plan }) {
   return (
     <div className="told">
       {plan.simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
-      <div className="price">
-        <Photo photo={plan.photo} />
-        <div className="price-words">
-          <h1 className="plan-name">{titleWords(plan.title)}</h1>
-          {plan.pack === null ? null : <p className="sub">{plan.pack}</p>}
-          {plan.photo === null ? null : <p className="sub">{t(`plan.photo.${plan.photo.kind}`)}</p>}
-        </div>
-      </div>
+      <Photos photos={plan.photos} />
+      <h1 className="plan-name">{titleWords(plan.title)}</h1>
+      {plan.pack === null ? null : <p>{plan.pack}</p>}
+      <p className="shop-link">
+        <a href={`/boutique/${encodeURIComponent(plan.shop.publicId)}`}>
+          {t("plan.place", { shop: plan.shop.name, zone: plan.shop.zone })}
+        </a>
+      </p>
       <p className="sub">
         {plan.warrantyMonths === null
           ? condition
           : t("plan.facts", { condition, warranty: t("plan.warranty", { months: plan.warrantyMonths }) })}
       </p>
-      <p className="sub shop-link">
-        <a href={`/boutique/${encodeURIComponent(plan.shop.publicId)}`}>
-          {t("plan.place", { shop: plan.shop.name, zone: plan.shop.zone })}
-        </a>
-      </p>
     </div>
   );
 }
 
-const Confirmed = ({ plan: { confirmed: count, places } }: { readonly plan: Plan }) => (
-  <p className="strong">
-    <Said shown={t("plan.confirmed", { count, places })} spoken={t("plan.confirmedSpoken", { count, places })} />
-  </p>
-);
-
-/** A sentence with a day and hour, said in full, with its year, for a screen reader (T4). */
-const When = ({
-  words,
-  at,
-  now,
-}: {
-  readonly words: (when: string) => string;
-  readonly at: string;
-  readonly now: string;
-}) => <Said shown={words(formatDayTime(at, { now }))} spoken={words(formatFullDateTime(at))} />;
-
-/** « Encore 3 pour atteindre 12 000 F CFA ». */
-function Next({ next }: { readonly next: NonNullable<Plan["next"]> }) {
-  const words = (price: string) =>
-    next.missing === 1 ? t("plan.nextOne", { price }) : t("plan.nextMany", { count: next.missing, price });
-  return <Said shown={words(formatAmount(next.priceXof))} spoken={words(spokenAmount(next.priceXof))} />;
+/** Why nobody new can take part now, without the cause (T10, A14), or that the last payments are checked. */
+function State({ plan }: { readonly plan: Plan }) {
+  if (plan.state === "verifying") {
+    const late = Date.parse(plan.serverTime) > Date.parse(plan.priceExpectedAt);
+    return (
+      <div className="told">
+        <h2 className="strong">{t("plan.verifying.title")}</h2>
+        <p className="sub">{late ? t("plan.checkingLate") : priceExpected(plan)}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {plan.state === "scheduled" ? (
+        <p className="strong">
+          <When words="plan.opens" at={plan.opensAt} />
+        </p>
+      ) : null}
+      {plan.closedToNew === null ? null : (
+        <div className="told">
+          <p className="strong">{t(plan.closedToNew === "full" ? "plan.full.title" : "plan.stopped")}</p>
+          {plan.closedToNew === "full" ? <p className="sub">{t("plan.full.body")}</p> : null}
+        </div>
+      )}
+    </>
+  );
 }
 
-/** Why nobody new can take part now, without the cause (T10, A14). */
-const closedWords = (closed: NonNullable<Plan["closedToNew"]>): string =>
-  t(closed === "full" ? "plan.full" : "plan.stopped");
-
-/** Below it, there's no price at all. A plan that one buyer is enough for ends so with nobody to pay back. */
-const Minimum = ({ plan: { minimum: count } }: { readonly plan: Plan }) =>
-  count === 1 ? null : <p className="sub">{t("plan.minimum", { count })}</p>;
+/** « Fin le 4 déc. à 18 h », said in full, with its weekday and its year, for a screen reader (T4). */
+const When = ({ words, at }: { readonly words: "plan.opens" | "plan.ends"; readonly at: string }) => (
+  <Said shown={t(words, { when: shortDayTime(at) })} spoken={t(words, { when: formatFullDateTime(at) })} />
+);
 
 /** « Le prix est fixé vers 18:10… »: the hour alone, beside the close's day, or with its own day. */
 function priceExpected({ priceExpectedAt: at, closesAt, serverTime: now }: Plan): string {
   const sameDay = formatDay(at, { now }) === formatDay(closesAt, { now });
-  const time = formatTime(at);
-  return sameDay ? t("plan.priceAt", { time }) : t("plan.priceAtDay", { day: formatDay(at, { now }), time });
+  const when = formatTime(at);
+  return sameDay ? t("plan.result", { when }) : t("plan.resultOn", { day: formatDay(at, { now }), when });
 }
 
-/** Until the decision: the price of the moment, always called provisional (T37), or when it opens. */
-export function PriceNow({ plan, priceXof }: { readonly plan: Plan; readonly priceXof: number }) {
-  if (plan.state === "scheduled") {
-    return (
-      <div className="told">
-        <p className="strong">
-          <When words={(when) => t("plan.opens", { when })} at={plan.opensAt} now={plan.serverTime} />
-        </p>
-        {plan.closedToNew === null ? null : <p className="sub">{closedWords(plan.closedToNew)}</p>}
-      </div>
-    );
-  }
-  const checking = plan.state === "verifying";
-  const late = checking && Date.parse(plan.serverTime) > Date.parse(plan.priceExpectedAt);
+/** The price in large, the most it can be beside a provisional one (T28), and what it can fall to. */
+export function PricePanel({ price }: { readonly price: PriceSaid }) {
+  const { kind, xof, mostXof, lowestXof, startingXof } = price;
+  const atMost = (amount: string) => t("plan.atMost", { amount });
   return (
-    <section className="told">
-      {checking ? <p className="strong">{t("plan.checking")}</p> : null}
-      <h2 className="strong">{t("plan.price.now")}</h2>
-      <p className="price-now">
-        <span>
-          <Money xof={priceXof} />
-        </span>
-      </p>
-      <Confirmed plan={plan} />
-      {checking ? (
-        <>
-          <p className="sub">{late ? t("plan.checkingLate") : priceExpected(plan)}</p>
-          <Minimum plan={plan} />
-        </>
-      ) : plan.closedToNew !== null ? (
-        <p className="sub">{closedWords(plan.closedToNew)}</p>
-      ) : plan.next === null ? null : (
+    <section className="price-panel">
+      <h2>
+        <PriceLabel kind={kind} />
+      </h2>
+      <div className="price-row">
+        <p className="price-now">
+          <Price xof={xof} />
+        </p>
+        <StartingPrice xof={startingXof} />
+      </div>
+      {mostXof === null ? null : (
         <p className="sub">
-          <Next next={plan.next} />
+          {mostXof === xof ? (
+            t("plan.isMost")
+          ) : (
+            <Said shown={atMost(formatAmountShort(mostXof))} spoken={atMost(spokenAmount(mostXof))} />
+          )}
+        </p>
+      )}
+      {lowestXof === null ? null : (
+        <p className="price-lower">
+          {t("plan.lower")}{" "}
+          <strong>
+            <Price xof={lowestXof} />
+          </strong>
         </p>
       )}
     </section>
   );
 }
 
-function bandWords(step: PlanStep, index: number): string {
-  const { from, to } = step;
-  if (index === 0) {
-    if (from < to) return t("plan.bandFirst", { from, to });
-    return from === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: from });
-  }
-  return from === to ? t("plan.bandOne", { from }) : t("plan.band", { from, to });
-}
-
-/** « Actuel » only once the plan is open: before, no price is anybody's yet. Nor is one that starts at the
- * plan's minimum, until that many have paid. */
-function markWords(step: PlanStep, index: number, { steps, state, confirmed }: Plan): string {
-  const reached = state !== "scheduled" && confirmed >= (step.from === 1 ? 0 : step.from);
-  return [
-    index === 0 ? t("plan.mark.maximum") : null,
-    step.current && reached ? t("plan.mark.current") : null,
-    index === steps.length - 1 && index > 0 && !step.current ? t("plan.mark.lowest") : null,
-  ]
-    .filter((word) => word !== null)
-    .join(" · ");
-}
-
-/** The ladder: which price from how many buyers (T31). Its marks are words, never a colour alone. A
- * list and not a table: at 200 % each line folds in two instead of leaving the page. Its role is said
- * for the browsers that drop an unstyled list's. */
-export function Ladder({ plan }: { readonly plan: Plan }) {
+/** « Encore 3 acheteurs pour débloquer le plan. », then for the next price (T31), only while somebody can still
+ * join; and the best price once it's there. */
+function StillNeeded({ plan }: { readonly plan: Plan }) {
+  const missing = plan.minimum - plan.confirmed;
+  if (!takesPeople(plan) && (missing > 0 || plan.next !== null)) return null;
+  if (missing > 0)
+    return <p className="sub">{t(missing === 1 ? "plan.unlockOne" : "plan.unlock", { count: missing })}</p>;
+  if (plan.next === null) return plan.steps.length === 1 ? null : <p className="sub">{t("plan.best")}</p>;
+  const { missing: count, priceXof } = plan.next;
+  const words = (amount: string) => t(count === 1 ? "plan.nextOne" : "plan.next", { count, amount });
   return (
-    <ol className="ladder" role="list" aria-label={t("plan.ladder")}>
-      {plan.steps.map((step, index) => (
-        <li key={step.from}>
-          <span>{bandWords(step, index)}</span>
-          <strong>
-            <Money xof={step.priceXof} />
-          </strong>
-          <strong className="mark">{markWords(step, index, plan)}</strong>
-        </li>
-      ))}
-    </ol>
+    <p className="sub">
+      <Said shown={words(formatAmountShort(priceXof))} spoken={words(spokenAmount(priceXof))} />
+    </p>
   );
 }
 
-export function Cost({ plan }: { readonly plan: Plan }) {
-  const { kind, leftAtMostXof, feesXof } = plan.payment;
+/** How many have paid out of the plan's places, and what they still miss. The bar adds nothing to the words. */
+function Count({ plan }: { readonly plan: Plan }) {
+  const { confirmed: count, places, minimum } = plan;
   return (
-    <div className="told">
-      <dl className="told">
-        <PaidNow payment={plan.payment} />
-        {kind === "deposit" && leftAtMostXof !== null ? (
-          <Line words={t("plan.leftAtMost")}>
-            <Money xof={leftAtMostXof} />
-          </Line>
-        ) : null}
-      </dl>
-      {/* One price for all leaves no difference. */}
-      {kind === "full" && plan.steps.length > 1 ? <p className="sub">{t("plan.price.final.difference")}</p> : null}
-      {feesXof === 0 ? null : <p className="sub">{t("plan.feesKept")}</p>}
-    </div>
-  );
-}
-
-export function Pickup({ plan }: { readonly plan: Plan }) {
-  const now = plan.serverTime;
-  const { address, landmark, from, until } = plan.pickup;
-  return (
-    <div className="told">
+    <section className="told">
       <p>
-        <Said
-          shown={t("plan.pickup", { from: formatDay(from, { now }), to: formatDateTime(until, { now }) })}
-          spoken={t("plan.pickup", { from: formatFullDateTime(from), to: formatFullDateTime(until) })}
-        />
+        <span aria-hidden="true">
+          <strong>{t("plan.count", { count, places })}</strong> {t("plan.countWhat")}
+        </span>
+        <span className="visually-hidden">
+          {t(count <= 1 ? "plan.countOneSpoken" : "plan.countSpoken", { count, places })}
+        </span>
       </p>
-      {address === null ? null : <p className="sub">{address}</p>}
-      {landmark === null ? null : <p className="sub">{landmark}</p>}
-    </div>
+      <progress className="plan-bar" value={count} max={places} aria-hidden="true" />
+      {plan.state === "open" ? <StillNeeded plan={plan} /> : null}
+      {count >= minimum && minimum > 1 ? (
+        <p className="reached">
+          <Icon name="check" />
+          {t("plan.reached")}
+        </p>
+      ) : null}
+    </section>
   );
 }
+
+function bandWords({ from, to }: PlanStep): ReactNode {
+  if (from === to) return from === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: from });
+  return <Said shown={t("plan.tierRange", { from, to })} spoken={t("plan.tierSpoken", { from, to })} />;
+}
+
+/** The prices from the plan's minimum to its last place (T31; ADR-085). « Prix actuel » only once the minimum has
+ * paid, since before no price is anybody's yet; « Meilleur prix » on the last one; both when the price is there. */
+export function Ladder({ plan }: { readonly plan: Plan }) {
+  const { state, confirmed, minimum, steps } = plan;
+  const counts = state !== "scheduled" && confirmed >= minimum;
+  return (
+    <section className="told">
+      <h2>{t("plan.tiersTitle")}</h2>
+      <ol className="ladder" role="list">
+        {steps.map((step, index) => {
+          const [current, best] = [counts && step.current, index === steps.length - 1];
+          const marks = [...(current ? [t("plan.marks.current")] : []), ...(best ? [t("plan.marks.best")] : [])];
+          return (
+            <li key={step.from} className={best ? "best" : current ? "current" : undefined}>
+              <span>
+                {marks.length === 0 ? bandWords(step) : <strong>{bandWords(step)}</strong>}
+                {marks.length === 0 ? null : <span className="mark sub">{marks.join(" · ")}</span>}
+              </span>
+              <strong>
+                <Price xof={step.priceXof} />
+              </strong>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** « Fin le 4 déc. à 18 h » and « Retrait du 5 au 11 déc. », beside each other where they fit. */
+function Dates({ plan }: { readonly plan: Plan }) {
+  const { from, until } = plan.pickup;
+  // Said without its hour, a collection that ends at midnight ends on the day before.
+  const days = shortDays(from, new Date(Date.parse(until) - 1).toISOString());
+  const pickup = typeof days === "string" ? t("plan.pickupDay", { day: days }) : t("plan.pickup", days);
+  return (
+    <ul className="dates" role="list">
+      {plan.state === "verifying" ? null : (
+        <li>
+          <Icon name="clock" />
+          <span>
+            <When words="plan.ends" at={plan.closesAt} />
+          </span>
+        </li>
+      )}
+      <li>
+        <Icon name="bag" />
+        <span>
+          <Said
+            shown={pickup}
+            spoken={t("plan.pickup", { from: formatFullDateTime(from), until: formatFullDateTime(until) })}
+          />
+        </span>
+      </li>
+    </ul>
+  );
+}
+
+/** The days of collection in full, with their last hour (T4): two days, or one alone. */
+function pickupWords(
+  { pickup, serverTime: now }: Plan,
+  both: "plan.pickup" | "plan.terms.balance.when",
+  one: "plan.pickupDayUntil" | "plan.terms.balance.whenDay",
+): string {
+  const [from, until] = [formatDay(pickup.from, { now }), formatDay(pickup.until, { now })];
+  return from === until
+    ? t(one, { day: from, time: formatTime(pickup.until) })
+    : t(both, { from, until: formatDateTime(pickup.until, { now }) });
+}
+
+/** What is paid online now, the same for everyone (T28, T32): « Acompte : 2 500 F CFA ». */
+function PaidNow({ payment }: { readonly payment: Plan["payment"] }) {
+  const { kind, nowXof, feesXof } = payment;
+  const words = (paid: string, fees: string) =>
+    t(`plan.upfront.${kind}`, { amount: feesXof === 0 ? paid : t("plan.withFees", { paid, fees }) });
+  return (
+    <p className="paid-now">
+      <Said
+        shown={words(formatAmount(nowXof), formatAmount(feesXof))}
+        spoken={words(spokenAmount(nowXof), spokenAmount(feesXof))}
+      />
+    </p>
+  );
+}
+
+/** What comes back to a buyer: all of it, or all but the fees of a place once confirmed (spec §13). */
+const backWords = ({ payment }: Plan): string => t(`plan.terms.back.${payment.feesXof === 0 ? "paid" : "product"}`);
 
 /** Until when a buyer may leave (spec §11): the close, the shop's own earlier moment, no more, or never. */
-function Cancel({ plan }: { readonly plan: Plan }) {
+function cancelWords(plan: Plan): string {
   const { cancelBefore, closesAt, opensAt, serverTime: now } = plan;
   if (Date.parse(cancelBefore) <= Date.parse(opensAt)) return t("plan.cancelNever");
   if (Date.parse(cancelBefore) <= Date.parse(now))
     return t(takesPeople(plan) ? "plan.cancelOverNow" : "plan.cancelOver");
-  if (Date.parse(cancelBefore) >= Date.parse(closesAt)) return t("plan.cancel");
-  return <When words={(when) => t("plan.cancelBy", { when })} at={cancelBefore} now={now} />;
+  if (Date.parse(cancelBefore) >= Date.parse(closesAt)) return `${t("plan.cancel")} ${backWords(plan)}`;
+  return `${t("plan.cancelBy", { when: formatDateTime(cancelBefore, { now }) })} ${backWords(plan)}`;
 }
 
-export function Until({ plan }: { readonly plan: Plan }) {
-  const now = plan.serverTime;
+const Term = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
+  <div>
+    <dt>{title}</dt>
+    <dd>{children}</dd>
+  </div>
+);
+
+/** One sentence with one amount, in full by eye and by ear. */
+const Amount = ({ words, xof }: { readonly words: (amount: string) => string; readonly xof: number }) => (
+  <Said shown={words(formatAmount(xof))} spoken={words(spokenAmount(xof))} />
+);
+
+/** « Les conditions du plan », whole, with their full dates and amounts: the browser's own disclosure, so that they
+ * open without a script. Once nobody can join, nothing speaks of paying or of leaving (T35). */
+export function Terms({ plan }: { readonly plan: Plan }) {
+  const { kind, nowXof, feesXof, totalXof, leftAtMostXof } = plan.payment;
+  const { address, landmark } = plan.pickup;
+  const over = plan.state === "verifying";
+  const moves = plan.maximumXof > plan.lowestXof;
+  // How the price can still move from where it is, one way or both: up only while a buyer can leave.
+  const falls = !over && planPrice(plan)?.lowestXof != null;
+  const canLeave = !over && Date.parse(plan.cancelBefore) > Date.parse(plan.serverTime);
+  const rises = canLeave && plan.priceXof !== null && plan.priceXof < (plan.steps[0]?.priceXof ?? 0);
+  const paid = kind === "deposit" ? "plan.terms.deposit" : moves ? "plan.terms.full" : ("plan.terms.fullOne" as const);
   return (
-    <div className="told">
-      <p>
-        <When words={(when) => t("plan.until", { when })} at={plan.closesAt} now={now} />
-      </p>
-      <p className="sub">{priceExpected(plan)}</p>
-      <Minimum plan={plan} />
-      <p className="sub">
-        <Cancel plan={plan} />
-      </p>
-    </div>
+    <details className="terms">
+      <summary>{t("plan.termsTitle")}</summary>
+      <dl>
+        <Term title={t("plan.terms.maximum.title")}>
+          <p>
+            <Amount words={(amount) => t("plan.terms.maximum.body", { amount })} xof={plan.maximumXof} />
+          </p>
+          {over ? null : (
+            <p>
+              <Amount words={(amount) => t(paid, { amount })} xof={nowXof} />
+            </p>
+          )}
+          {feesXof === 0 || over ? null : (
+            <p>
+              <Amount words={(amount) => t("plan.terms.total", { amount })} xof={totalXof} />
+            </p>
+          )}
+          {feesXof === 0 ? null : <p>{t("plan.feesKept")}</p>}
+        </Term>
+        {falls || rises ? (
+          <Term title={t("plan.terms.price.title")}>
+            <p>
+              {falls ? t("plan.terms.price.falls") : null} {rises ? t("plan.terms.price.rises") : null}
+            </p>
+          </Term>
+        ) : null}
+        <Term title={t("plan.terms.end.title")}>
+          <p>{t("plan.terms.end.body", { when: formatFullDateTime(plan.closesAt) })}</p>
+          {/* Said above while the payments are checked. */}
+          {over ? null : (
+            <p>
+              {priceExpected(plan)} {t("plan.terms.end.same")}
+            </p>
+          )}
+        </Term>
+        <Term title={t("plan.terms.balance.title")}>
+          <p>{pickupWords(plan, "plan.terms.balance.when", "plan.terms.balance.whenDay")}</p>
+          {address === null ? null : <p>{address}</p>}
+          {landmark === null ? null : <p>{landmark}</p>}
+          {leftAtMostXof === null || kind === "full" ? null : (
+            <p>
+              <Amount words={(most) => t("plan.terms.balance.most", { most })} xof={leftAtMostXof} />
+            </p>
+          )}
+        </Term>
+        {over ? null : (
+          <Term title={t("plan.terms.cancel.title")}>
+            <p>{cancelWords(plan)}</p>
+          </Term>
+        )}
+        <Term title={t("plan.terms.back.title")}>
+          <p>
+            {plan.minimum === 1 ? t("plan.terms.back.none") : t("plan.terms.back.body", { count: plan.minimum })}{" "}
+            {backWords(plan)}
+          </p>
+        </Term>
+      </dl>
+    </details>
   );
 }
 
@@ -263,14 +391,12 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
     );
   if (plan.priceXof !== null && plan.decidedAt !== null) {
     return (
-      <section className="told">
-        <h2 className="strong">{t("plan.price.final.label")}</h2>
-        <p className="price-final">
-          <Money xof={plan.priceXof} />
+      <section className="price-panel">
+        <h2>{t("plan.price.final.label")}</h2>
+        <p className="price-now">
+          <Price xof={plan.priceXof} />
         </p>
-        <p className="sub">
-          {plan.confirmed === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: plan.confirmed })}
-        </p>
+        <p>{plan.confirmed === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: plan.confirmed })}</p>
         <p className="sub">{t("plan.fixed", { when: formatDateTime(plan.decidedAt, { now: plan.serverTime }) })}</p>
       </section>
     );
@@ -298,25 +424,43 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
   );
 }
 
+/** When and where a plan that ended well is collected, in full: its conditions are no longer on the page. */
+function Place({ plan }: { readonly plan: Plan }) {
+  const { address, landmark } = plan.pickup;
+  return (
+    <div className="told">
+      <p>{pickupWords(plan, "plan.pickup", "plan.pickupDayUntil")}</p>
+      {address === null ? null : <p className="sub">{address}</p>}
+      {landmark === null ? null : <p className="sub">{landmark}</p>}
+    </div>
+  );
+}
+
 export function PlanPage({ plan }: { readonly plan: Plan }) {
+  const { state } = plan;
+  const price = planPrice(plan);
   const joins = takesPeople(plan);
   return (
     <main id="contenu" className="page plan">
       <Product plan={plan} />
-      {!isRunning(plan.state) || plan.priceXof === null ? (
+      {price === null ? (
         <>
+          {state === "successful" ? <p className="strong">{t("plan.ended")}</p> : null}
           <Outcome plan={plan} />
-          {plan.state === "successful" ? <Pickup plan={plan} /> : null}
+          {state === "successful" ? <Place plan={plan} /> : null}
         </>
       ) : (
         <>
-          <PriceNow plan={plan} priceXof={plan.priceXof} />
-          <Ladder plan={plan} />
-          <Cost plan={plan} />
-          {plan.state === "verifying" ? null : <Until plan={plan} />}
-          <Pickup plan={plan} />
+          <State plan={plan} />
+          <PricePanel price={price} />
+          {state === "scheduled" ? null : <Count plan={plan} />}
+          {/* One price for all: it's the one in large. */}
+          {plan.steps.length === 1 ? null : <Ladder plan={plan} />}
+          <Dates plan={plan} />
+          {state === "verifying" ? null : <PaidNow payment={plan.payment} />}
           {joins ? <p>{t("plan.join", { zone: plan.shop.zone })}</p> : null}
           <ShareButton label={t(joins && plan.next !== null ? "plan.shareLess" : "plan.share")} title={plan.title} />
+          <Terms plan={plan} />
         </>
       )}
       <p className="sub">

@@ -34,6 +34,8 @@ Sources: spec §10 to §13, §19 (Campaigns and stock), §21, §32, §33 · ux �
 
 ### W01, the public page: `/plan-offre/<public_id>`
 
+**Redrawn on 29 December 2026,** with the picture and W03’s lines, at the founder’s request: `docs/plans/stage-6-web-plan-page.md` says how they are now. What follows is how they were first built; its rules on privacy, time, links and the states still stand.
+
 The address says the feature, since Plans d'achat come in Stage 7 with an address of their own (T66). It's printed and shared, so it never changes.
 
 **Until the close,** from the top:

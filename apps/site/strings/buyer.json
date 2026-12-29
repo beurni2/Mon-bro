@@ -142,10 +142,12 @@
     "image": {
       "alt": "Plan d’offre : {name}, {shop}",
       "full": "Plan d’offre · Complet pour le moment",
-      "stopped": "Plan d’offre · Pas de nouveaux participants pour le moment",
+      "stopped": "Plan d’offre · Pas de nouveaux acheteurs pour le moment",
       "checking": "Plan d’offre · Vérification des derniers paiements",
       "opens": "Ouvre le",
       "maximum": "Maximum · {amount}",
+      "lower": "Peut baisser à {amount}",
+      "confirmed": "{count} sur {places} acheteurs confirmés",
       "paid": {
         "deposit": "Acompte · {amount}",
         "full": "Paiement intégral · {amount}",
@@ -174,44 +176,101 @@
     "facts": "{condition} · {warranty}",
     "warranty": "garantie {months} mois",
     "place": "{shop} · {zone}",
-    "confirmed": "{count}/{places} paiements confirmés",
-    "confirmedSpoken": "{count} sur {places} paiements confirmés",
-    "nextOne": "Encore 1 pour atteindre {price}",
-    "nextMany": "Encore {count} pour atteindre {price}",
-    "opens": "Ce plan ouvre le {when}.",
-    "full": "Toutes les places sont prises pour le moment.",
-    "stopped": "Ce plan ne prend pas de nouveaux participants pour le moment.",
-    "ladder": "Prix selon le nombre d’acheteurs",
-    "bandFirst": "{from} à {to} acheteurs",
-    "band": "{from} à {to}",
-    "bandOne": "{from}",
-    "mark": {
-      "maximum": "Maximum",
-      "current": "Actuel",
-      "lowest": "Objectif"
+    "photos": "Photos du produit",
+    "most": "Prix max. si le plan réussit",
+    "mostSpoken": "Prix maximum si le plan réussit",
+    "cap": "Prix maximum",
+    "atMost": "{amount} au maximum",
+    "isMost": "C’est le maximum",
+    "starting": "Prix de départ :",
+    "startingSpoken": "Prix de départ, {amount}",
+    "lower": "Peut baisser à",
+    "marks": {
+      "current": "Prix actuel",
+      "best": "Meilleur prix"
     },
-    "deposit": "Acompte",
-    "leftAtMost": "À payer au retrait, au maximum",
-    "full_payment": "Paiement intégral",
-    "fees": "Frais",
+    "count": "{count} sur {places}",
+    "countWhat": "acheteurs confirmés",
+    "countSpoken": "{count} acheteurs confirmés sur {places}",
+    "countOneSpoken": "{count} acheteur confirmé sur {places}",
+    "next": "Encore {count} acheteurs pour atteindre {amount}.",
+    "nextOne": "Encore {count} acheteur pour atteindre {amount}.",
+    "unlock": "Encore {count} acheteurs pour débloquer le plan.",
+    "unlockOne": "Encore {count} acheteur pour débloquer le plan.",
+    "best": "Le meilleur prix est atteint.",
+    "reached": "Minimum atteint",
+    "tiersTitle": "Plus on est nombreux, moins on paie",
+    "tierRange": "{from} à {to} acheteurs",
+    "tierSpoken": "De {from} à {to} acheteurs",
+    "ends": "Fin le {when}",
+    "opens": "Ouvre le {when}",
+    "pickup": "Retrait du {from} au {until}",
+    "pickupDay": "Retrait le {day}",
+    "pickupDayUntil": "Retrait le {day}, jusqu’à {time}",
+    "upfront": {
+      "deposit": "Acompte : {amount}",
+      "full": "À payer : {amount}"
+    },
+    "withFees": "{paid} + {fees} de frais",
+    "full": {
+      "title": "Toutes les places sont prises pour le moment",
+      "body": "Une place peut se libérer avant la fin."
+    },
+    "stopped": "Ce plan ne prend pas de nouveaux acheteurs pour le moment",
+    "verifying": {
+      "title": "Vérification des derniers paiements"
+    },
+    "result": "Le prix est fixé vers {when}, une fois les derniers paiements vérifiés.",
+    "resultOn": "Le prix est fixé le {day} vers {when}, une fois les derniers paiements vérifiés.",
+    "termsTitle": "Les conditions du plan",
+    "terms": {
+      "maximum": {
+        "title": "Le maximum",
+        "body": "Tu ne paieras jamais plus de {amount} pour ce produit."
+      },
+      "price": {
+        "title": "Le prix provisoire",
+        "falls": "Il baisse quand d’autres paient.",
+        "rises": "Il peut remonter si quelqu’un annule."
+      },
+      "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
+      "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "fullOne": "Pour participer, tu paies {amount}. Au retrait, tu n’as rien à payer.",
+      "balance": {
+        "title": "Au retrait",
+        "most": "Il te reste {most} à payer au maximum.",
+        "when": "Du {from} au {until}.",
+        "whenDay": "Le {day}, jusqu’à {time}."
+      },
+      "end": {
+        "title": "La fin du plan",
+        "body": "Le {when}.",
+        "same": "Il est le même pour tous."
+      },
+      "cancel": {
+        "title": "Annuler"
+      },
+      "back": {
+        "title": "Si le plan s’arrête",
+        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique ou Mon Bro l’annule.",
+        "none": "Il s’arrête si la boutique ou Mon Bro l’annule.",
+        "paid": "Ce que tu as payé te revient en entier.",
+        "product": "Ce que tu as payé pour le produit te revient en entier."
+      },
+      "total": "Avec les frais, tu paies {amount} en ligne."
+    },
     "feesKept": "Une fois ta place confirmée, les frais ne reviennent pas.",
     "feesOver": "Les frais d’une place confirmée ne reviennent pas.",
-    "total": "Total à payer en ligne",
-    "until": "Jusqu’au {when}",
-    "cancel": "Tu peux annuler jusqu’à la fin du plan : ton argent te revient.",
-    "cancelBy": "Tu peux annuler jusqu’au {when} : ton argent te revient.",
+    "cancel": "Tu peux annuler jusqu’à la fin du plan.",
+    "cancelBy": "Tu peux annuler jusqu’au {when}.",
     "cancelOver": "Il est trop tard pour annuler.",
     "cancelOverNow": "Il est trop tard pour annuler. Si tu participes maintenant, tu ne pourras plus annuler.",
     "cancelNever": "Une fois ton paiement fait, tu ne peux plus annuler.",
-    "priceAt": "Le prix est fixé vers {time}, une fois les derniers paiements vérifiés.",
-    "priceAtDay": "Le prix est fixé le {day} vers {time}, une fois les derniers paiements vérifiés.",
-    "pickup": "Retrait du {from} au {to}",
-    "minimum": "Moins de {count} acheteurs à la fin : le plan s’arrête et l’argent revient à chacun.",
-    "join": "Pour participer, ouvre l’application Mon Bro, puis « Bons plans ». Ce plan est dans la zone {zone}.",
+    "join": "Pour participer, ouvre l’application Mon Bro, puis « Bons plans ». Ce plan est dans la zone {zone}.",
     "share": "Partager",
     "shareLess": "Partager pour payer moins",
-    "checking": "Vérification des derniers paiements",
     "checkingLate": "La vérification dure plus longtemps que prévu. Le prix n’est pas encore fixé.",
+    "ended": "Ce plan est terminé",
     "buyersOne": "1 acheteur",
     "buyers": "{count} acheteurs",
     "fixed": "Prix fixé le {when}.",
@@ -225,8 +284,7 @@
     "price": {
       "now": "Prix collectif provisoire",
       "final": {
-        "label": "Prix final",
-        "difference": "Tu paies le maximum ; la différence avec le prix final te revient."
+        "label": "Prix final"
       }
     }
   }

@@ -468,8 +468,13 @@ describe("the shop's plans", () => {
     openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
       .value.campaigns;
   const plans = (...campaigns: unknown[]) => pickedStorefront(view({}, { campaigns }), STORAGE)?.plans;
-  // Its highest price is said here: the amounts of the contract's examples may change.
-  const fan = (fields: Record<string, unknown> = {}) => ({ ...FAN, maximum_xof: 15_000, ...fields });
+  // Its highest and lowest prices are said here: the amounts of the contract's examples may change.
+  const fan = (fields: Record<string, unknown> = {}) => ({
+    ...FAN,
+    maximum_xof: 15_000,
+    lowest_xof: 10_000,
+    ...fields,
+  });
 
   it("keeps what its line says, and no other field", () => {
     expect(plans(fan({ buyers: [SENTINEL], being_paid: 2 }))).toEqual([
@@ -478,10 +483,11 @@ describe("the shop's plans", () => {
         simulated: true,
         title: "Ventilateur sur pied 16 pouces",
         pack: null,
-        priceXof: 13_500,
-        maximumXof: 15_000,
+        photo: null,
         condition: "new",
-        payment: { kind: "deposit", nowXof: 3_000, feesXof: 0, totalXof: 3_000 },
+        price: { kind: "provisional", xof: 13_500, mostXof: 15_000, lowestXof: 10_000, startingXof: null },
+        confirmed: 17,
+        places: 30,
         closedToNew: null,
         opensAt: null,
         closesAt: "2026-12-04T18:00:00Z",
@@ -489,9 +495,15 @@ describe("the shop's plans", () => {
     ]);
   });
 
+  it("says the shop's price without the plan beside the plan's", () => {
+    expect(plans(fan({ starting_xof: 16_000 }))).toMatchObject([{ price: { xof: 13_500, startingXof: 16_000 } }]);
+  });
+
   it("gives no price of the moment before the opening", () => {
     const later = plans(fan({ state: "scheduled", opens_at: "2026-12-03T08:00:00Z" }));
-    expect(later).toMatchObject([{ priceXof: null, maximumXof: 15_000, opensAt: "2026-12-03T08:00:00Z" }]);
+    expect(later).toMatchObject([
+      { price: { kind: "most", xof: 15_000, mostXof: null }, opensAt: "2026-12-03T08:00:00Z" },
+    ]);
   });
 
   it("tells none from not said, and from not readable", () => {
@@ -500,9 +512,14 @@ describe("the shop's plans", () => {
     expect(pickedStorefront(view({}, { campaigns: null }), STORAGE)?.plans).toBeNull();
     for (const broken of [
       { maximum_xof: undefined },
+      { starting_xof: 15_000 },
       { provisional_xof: undefined },
       // A price above its maximum.
       { provisional_xof: 15_001 },
+      // A lowest price above the one of the moment, and more buyers than places.
+      { lowest_xof: 13_501 },
+      { confirmed: 31 },
+      { minimum: undefined },
       { state: "successful" },
       { id: "../boutique" },
       { upfront: { kind: "deposit" } },

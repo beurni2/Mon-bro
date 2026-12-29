@@ -4,6 +4,10 @@
 const PATHS = {
   search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   photo: "M3 4h18v16H3Z M4 17l6-6 4 4 3-3 4 4 M16 8h.01",
+  // The app's own (apps/mobile/src/ui/Icon.tsx), from handoff 4's part 3.
+  check: "m4 12 5 5L20 6",
+  clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 6v6l4 2",
+  bag: "M4 8h16l-1 13H5Z M8 9V7a4 4 0 0 1 8 0v2",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
 } as const;
 

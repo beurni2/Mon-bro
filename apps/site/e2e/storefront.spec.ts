@@ -289,7 +289,7 @@ test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amo
 const planRows = (page: Page) =>
   page.getByRole("heading", { level: 2, name: "Plans d’offre actifs" }).locator("xpath=..").getByRole("listitem");
 
-test("W03 / Plans d'offre: each open plan's price with its maximum, what is paid now, until when, and its page", async ({
+test("W03 / Plans d'offre: each open plan's photograph, its price with its maximum, its buyers, until when, and its page", async ({
   page,
 }) => {
   const response = await page.goto("/boutique/sf_plans");
@@ -300,27 +300,36 @@ test("W03 / Plans d'offre: each open plan's price with its maximum, what is paid
     "href",
     "/plan-offre/pl_ventilateur",
   );
-  await expect(fan.locator(".row")).toHaveText([
-    /^Prix collectif provisoire13\s500\sF\sCFA/u,
-    /^Maximum15\s000\sF\sCFA/u,
-    /^Acompte3\s000\sF\sCFA/u,
-  ]);
-  await expect(fan.getByText(/^Jusqu’au vendredi 4\sdécembre à 18\sh$/u)).toBeVisible();
+  // A provisional price never without its maximum (T28); how it's paid is on the plan's own page.
+  await expect(fan).toContainText(/Prix collectif provisoire13\s500\sF/u);
+  await expect(fan.locator("s")).toHaveText(/^15\s000\sF$/u);
+  await expect(fan).toContainText(/Prix de départ, 15000 francs CFA/u);
+  await expect(fan).toContainText("C’est le maximum");
+  await expect(fan).toContainText(/Peut baisser à 10\s000\sF/u);
+  await expect(fan).toContainText("17 sur 30 acheteurs confirmés");
+  await expect(fan).not.toContainText("Acompte");
+  await expect(fan.getByText(/^Fin le 4\sdéc\. à 18\sh$/u)).toBeVisible();
   // Not open yet: when it opens, and no price of the moment.
   const rice = rows.nth(1);
-  await expect(rice.getByText(/^Ce plan ouvre le jeudi 3\sdécembre à 8\sh\.$/u)).toBeVisible();
-  await expect(rice.locator(".row")).toHaveText([/^Maximum14\s500\sF\sCFA/u, /^Acompte3\s000\sF\sCFA/u]);
+  await expect(rice.getByText(/^Ouvre le 3\sdéc\. à 8\sh$/u)).toBeVisible();
+  await expect(rice).toContainText(/Prix max\. si le plan réussitPrix maximum si le plan réussit14\s500\sF/u);
+  await expect(rice).not.toContainText(/provisoire|confirmés/u);
   const oil = rows.nth(2);
-  await expect(oil.locator(".row").last()).toHaveText(/^Paiement intégral5\s700\sF\sCFA/u);
-  await expect(oil.getByText("Toutes les places sont prises pour le moment.")).toBeVisible();
+  await expect(oil).toContainText(/Prix collectif provisoire5\s200\sF/u);
+  await expect(oil).toContainText(/5\s700\sF au maximum/u);
+  await expect(oil).not.toContainText("Peut baisser");
+  await expect(oil.getByText("Toutes les places sont prises pour le moment")).toBeVisible();
   // The fourth opens in place, without a script.
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeHidden();
   await accessible(page);
   await shoot(page, "W03-plans-offre");
   await page.getByText("Voir tous les plans").click();
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeVisible();
-  await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux participants pour le moment.")).toBeVisible();
+  await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux acheteurs pour le moment")).toBeVisible();
   expect((await response?.text()) ?? "").not.toContain(SENTINEL);
+  // The whole line opens the plan, its price too: the link lies over it, which a plain click would refuse.
+  await fan.locator(".amount").click({ force: true });
+  await expect(page).toHaveURL(/\/plan-offre\/pl_ventilateur$/u);
 });
 
 test("W03 / Plans d'offre: plans that can't be read are never « aucun »", async ({ page }) => {

@@ -3,29 +3,15 @@
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 
-import { isRunning, pickedPlan, takesPeople, type Plan } from "./plan.ts";
+import { isRunning, pickedPlan, planPrice, priceSaid, takesPeople, type Plan } from "./plan.ts";
 
 const STORAGE = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/";
 type Body = Record<string, unknown>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
 
-/** The fan's prices, 17 of its 30 places paid, said here: the amounts of the contract's examples may change. */
-const FAN: Body = {
-  maximum_xof: 15_000,
-  provisional_xof: 13_500,
-  tiers: [
-    { from: 1, to: 9, unit_xof: 15_000, current: false },
-    { from: 10, to: 19, unit_xof: 13_500, current: true },
-    { from: 20, to: 29, unit_xof: 12_000, current: false },
-    { from: 30, to: 30, unit_xof: 10_000, current: false },
-  ],
-  next: { missing: 3, unit_xof: 12_000 },
-  balance: { now_xof: 10_500, most_xof: 12_000 },
-};
 const answer = (name = "deposit", more: Body = {}): Body => ({
   ...EXAMPLES[name]?.value,
-  ...(name === "deposit" ? FAN : {}),
   ...more,
 });
 const pick = (body: unknown) => pickedPlan(body, STORAGE);
@@ -44,7 +30,7 @@ describe("pickedPlan", () => {
       simulated: true,
       title: "Ventilateur sur pied 16 pouces",
       pack: null,
-      photo: null,
+      photos: [],
       condition: "new",
       warrantyMonths: 6,
       shop: { publicId: "bq_3Hd8Kw6Pz1", name: "Boutique A", zone: "Gounghin" },
@@ -54,14 +40,16 @@ describe("pickedPlan", () => {
       places: 30,
       minimum: 10,
       steps: [
-        { from: 1, to: 9, priceXof: 15_000, current: false },
         { from: 10, to: 19, priceXof: 13_500, current: true },
         { from: 20, to: 29, priceXof: 12_000, current: false },
         { from: 30, to: 30, priceXof: 10_000, current: false },
       ],
+      maximumXof: 13_500,
+      lowestXof: 10_000,
+      startingXof: null,
       priceXof: 13_500,
       next: { missing: 3, priceXof: 12_000 },
-      payment: { kind: "deposit", nowXof: 3_000, feesXof: 0, totalXof: 3_000, leftAtMostXof: 12_000 },
+      payment: { kind: "deposit", nowXof: 3_000, feesXof: 0, totalXof: 3_000, leftAtMostXof: 10_500 },
       opensAt: "2026-12-01T09:05:00Z",
       closesAt: "2026-12-04T18:00:00Z",
       cancelBefore: "2026-12-04T18:00:00Z",
@@ -109,17 +97,26 @@ describe("pickedPlan", () => {
   it("refuses prices that contradict each other or the plan's state: never a false price (T28, T36)", () => {
     const tiers = answer()["tiers"] as Body[];
     const step = (index: number, more: Body) => tiers.map((one, at) => (at === index ? { ...one, ...more } : one));
+    // The price that holds is another step's, everywhere the answer says it.
+    const held = (index: number, provisional_xof: number) => ({
+      provisional_xof,
+      tiers: tiers.map((one, at) => ({ ...one, current: at === index })),
+      next: { missing: 13, unit_xof: 10_000 },
+    });
     const last = { ...tiers.at(-1), unit_xof: 9_000 };
     const empty = { ...last, to: Number(tiers.at(-1)?.["from"]) - 1, unit_xof: 9_500 };
     for (const [why, more] of [
       ["another maximum", { maximum_xof: 14_000 }],
+      ["another lowest price", { lowest_xof: 9_000 }],
+      ["a starting price that isn't above the maximum", { starting_xof: 13_500 }],
+      ["a starting price that isn't whole", { starting_xof: 15_000.5 }],
       ["another price than the ladder's", { provisional_xof: 12_000 }],
-      ["no current price", { tiers: step(1, { current: false }) }],
-      ["two current prices", { tiers: step(2, { current: true }) }],
-      ["a price that doesn't fall", { tiers: step(2, { unit_xof: 13_500 }), next: { missing: 3, unit_xof: 13_500 } }],
-      ["a hole in the ladder", { tiers: step(2, { from: 21 }) }],
+      ["no current price", { tiers: step(0, { current: false }) }],
+      ["two current prices", { tiers: step(1, { current: true }) }],
+      ["a price that doesn't fall", { tiers: step(1, { unit_xof: 13_500 }), next: { missing: 3, unit_xof: 13_500 } }],
+      ["a hole in the ladder", { tiers: step(1, { from: 21 }) }],
       ["a step for no number of buyers", { tiers: tiers.with(-1, last).toSpliced(-1, 0, empty) }],
-      ["a ladder that starts later", { tiers: step(0, { from: 2 }) }],
+      ["a ladder that starts later", { tiers: step(0, { from: 11 }) }],
       ["a ladder that ends before the last place", { places: 31 }],
       ["a single price that stops before the last place", { tiers: tiers.slice(0, 1) }],
       ["a final price before the close", { final_xof: 13_500 }],
@@ -129,16 +126,17 @@ describe("pickedPlan", () => {
       ],
       ["fees below zero", { upfront: { kind: "deposit", amount_xof: 3_000, fees_xof: -150, total_xof: 2_850 } }],
       ["another way to pay", { upfront: { kind: "later", amount_xof: 3_000, fees_xof: 0, total_xof: 3_000 } }],
+      ["no word of the next price, still to reach", { next: undefined }],
       ["nothing missing for the next price", { next: { missing: 0, unit_xof: 12_000 } }],
       ["another next price than the ladder's", { next: { missing: 3, unit_xof: 9_000 } }],
       ["another count for the next price", { next: { missing: 1, unit_xof: 12_000 } }],
-      ["buyers of another price", { confirmed: 3, next: undefined }],
-      ["more buyers than the price says", { confirmed: 20, next: undefined }],
+      ["fewer buyers than the price says", { ...held(1, 12_000), confirmed: 17 }],
+      ["more buyers than the price says", { confirmed: 20 }],
       ["a deposit and a rest that aren't the maximum", { balance: { now_xof: 0, most_xof: 2_000 } }],
       [
         "a deposit as high as the maximum",
         {
-          upfront: { kind: "deposit", amount_xof: 15_000, fees_xof: 0, total_xof: 15_000 },
+          upfront: { kind: "deposit", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 },
           balance: { now_xof: 0, most_xof: 0 },
         },
       ],
@@ -150,55 +148,80 @@ describe("pickedPlan", () => {
         "a whole price that isn't the maximum",
         {
           upfront: { kind: "full", amount_xof: 12_000, fees_xof: 0, total_xof: 12_000 },
-          balance: { now_xof: 0, most_xof: 3_000 },
+          balance: { now_xof: 0, most_xof: 1_500 },
         },
       ],
     ] as const) {
       expect(pick(answer("deposit", more)), why).toBeNull();
     }
     expect(pick(answer("successful", { provisional_xof: 10_000 })), "provisional once decided").toBeNull();
-    expect(pick(answer("unsuccessful", { final_xof: 11_000 })), "a final price for a failed plan").toBeNull();
-    expect(pick(answer("cancelled", { final_xof: 15_000 })), "a final price for a cancelled plan").toBeNull();
+    expect(pick(answer("unsuccessful", { final_xof: 9_500 })), "a final price for a failed plan").toBeNull();
+    expect(pick(answer("cancelled", { final_xof: 13_500 })), "a final price for a cancelled plan").toBeNull();
     const { places } = answer("cancelled");
     expect(pick(answer("cancelled", { confirmed: Number(places) + 1 })), "more buyers than places").toBeNull();
   });
 
-  it("reads a ladder that starts at the plan's minimum, its first price until that many have paid (T31)", () => {
+  it("reads one price alone, and refuses one from another number of buyers or lower than its count (T31, ADR-085)", () => {
     const { places, minimum } = plan();
-    const ladder = (current: number) => [
-      { from: minimum, to: 19, unit_xof: 13_500, current: current === 0 },
-      { from: 20, to: places, unit_xof: 12_000, current: current === 1 },
-    ];
-    const paid = {
-      maximum_xof: 13_500,
+    const alone = {
       provisional_xof: 13_500,
-      balance: { now_xof: 0, most_xof: 10_500 },
-      tiers: ladder(0),
+      lowest_xof: 13_500,
+      tiers: [{ from: minimum, to: places, unit_xof: 13_500, current: true }],
+      next: undefined,
     };
-    for (const confirmed of [0, minimum - 1, minimum, 19]) {
-      const next = { missing: 20 - confirmed, unit_xof: 12_000 };
-      expect(plan("deposit", { ...paid, confirmed, next }), String(confirmed)).toMatchObject({
-        steps: [{ from: minimum, current: true }, { from: 20 }],
-        priceXof: 13_500,
-        next: { missing: next.missing, priceXof: 12_000 },
-        payment: { leftAtMostXof: 10_500 },
+    for (const confirmed of [0, minimum - 1, minimum, places]) {
+      expect(plan("deposit", { ...alone, confirmed }), String(confirmed)).toMatchObject({
+        steps: [{ from: minimum, to: places, priceXof: 13_500 }],
+        maximumXof: 13_500,
+        lowestXof: 13_500,
+        next: null,
       });
     }
-    // One price from the minimum to the last place: nothing lower to reach.
-    const alone = [{ from: minimum, to: places, unit_xof: 13_500, current: true }];
-    expect(plan("deposit", { ...paid, tiers: alone, confirmed: 0, next: undefined })).toMatchObject({
-      steps: [{ from: minimum, to: places, priceXof: 13_500 }],
-      next: null,
-    });
+    const [first, second] = answer()["tiers"] as Body[];
     for (const [why, more] of [
-      ["a lower price before its number is there", { tiers: ladder(1), confirmed: 3, provisional_xof: 12_000 }],
+      ["a start that isn't the minimum", { ...alone, confirmed: 3, minimum: minimum + 1 }],
       [
-        "one price that starts below the minimum",
-        { tiers: [{ from: 1, to: places, unit_xof: 13_500, current: true }], confirmed: 3 },
+        "a lower price before its number is there",
+        {
+          confirmed: 3,
+          provisional_xof: 12_000,
+          next: { missing: 27, unit_xof: 10_000 },
+          tiers: (answer()["tiers"] as Body[])
+            .with(0, { ...first, current: false })
+            .with(1, { ...second, current: true }),
+        },
       ],
-      ["a start that isn't the minimum", { tiers: ladder(0), confirmed: 3, minimum: minimum + 1 }],
     ] as const) {
-      expect(pick(answer("deposit", { ...paid, next: undefined, ...more })), why).toBeNull();
+      expect(pick(answer("deposit", more)), why).toBeNull();
+    }
+  });
+
+  it("reads a plan paid in full before its highest price was the one at its minimum, and shows only what it can end at (ADR-085)", () => {
+    // What it was published with, and what its buyers paid: all of the price from one buyer.
+    const upfront = { kind: "full", amount_xof: 14_000, fees_xof: 0, total_xof: 14_000 };
+    const before = (confirmed: number, current: number, more: Body = {}): Body => ({
+      confirmed,
+      maximum_xof: 14_000,
+      upfront,
+      balance: { now_xof: 0, most_xof: 0 },
+      tiers: [
+        { from: 1, to: 29, unit_xof: 14_000, current: current === 0 },
+        { from: 30, to: 74, unit_xof: 12_500, current: current === 1 },
+        { from: 75, to: 75, unit_xof: 12_000, current: current === 2 },
+      ],
+      ...more,
+    });
+    const few = before(12, 0, { provisional_xof: 14_000, next: { missing: 18, unit_xof: 12_500 } });
+    for (const [body, priceXof] of [
+      [few, 14_000],
+      [before(62, 1), 12_500],
+    ] as const) {
+      const { steps, maximumXof, priceXof: said, payment } = plan("full_payment", body);
+      expect(steps.map(({ from, priceXof: xof }) => [from, xof])).toEqual([
+        [30, 12_500],
+        [75, 12_000],
+      ]);
+      expect([said, maximumXof, payment.nowXof]).toEqual([priceXof, 14_000, 14_000]);
     }
   });
 
@@ -246,9 +269,93 @@ describe("pickedPlan", () => {
     expect(plan("deposit", image(url))).toMatchObject({
       pack: "sac de 25\u00a0kg",
       condition: "used",
-      photo: { url, side: 160, alt: "Sac de riz", kind: "exact" },
+      photos: [{ url, side: 160, alt: "Sac de riz", kind: "exact" }],
     });
-    expect(plan("deposit", image(`${STORAGE}sign/catalog/riz/160.webp`)).photo).toBeNull();
-    expect(plan("deposit", image("https://elsewhere.example/riz.webp")).photo).toBeNull();
+    expect(plan("deposit", image(`${STORAGE}sign/catalog/riz/160.webp`)).photos).toEqual([]);
+    expect(plan("deposit", image("https://elsewhere.example/riz.webp")).photos).toEqual([]);
+  });
+
+  it("shows the version's photos in their order, each wide enough for the page, and leaves out one it can't trust (T71, T72; ADR-084)", () => {
+    const sizes = (name: string, widths: readonly number[], prefix = `${STORAGE}public/`) =>
+      widths.map((width) => ({ width, url: `${prefix}catalog/${name}/${String(width)}.webp` }));
+    const one = (name: string, more: Body = {}) => ({
+      id: name,
+      kind: "exact",
+      alt_text: name,
+      sizes: sizes(name, [160, 320, 640, 1200]),
+      ...more,
+    });
+    const images = [
+      one("face"),
+      one("dos", { kind: "representative", sizes: sizes("dos", [160, 320]) }),
+      one("autre", { sizes: sizes("autre", [640], "https://elsewhere.example/") }),
+    ];
+    expect(plan("deposit", { images }).photos).toEqual([
+      { url: `${STORAGE}public/catalog/face/640.webp`, side: 640, alt: "face", kind: "exact" },
+      { url: `${STORAGE}public/catalog/dos/320.webp`, side: 320, alt: "dos", kind: "representative" },
+    ]);
+  });
+});
+
+describe("startingXof", () => {
+  it("is the shop's price without the plan, beside each price that can still move, and in no sum", () => {
+    const starting = plan("deposit", { starting_xof: 15_000 });
+    expect(starting).toEqual({ ...plan("deposit"), startingXof: 15_000 });
+    expect(planPrice(starting)).toMatchObject({ xof: 13_500, mostXof: 13_500, startingXof: 15_000 });
+    expect(planPrice(plan("first_buyers", { starting_xof: 15_000 }))).toMatchObject({
+      kind: "most",
+      startingXof: 15_000,
+    });
+    expect(planPrice(plan("successful", { starting_xof: 15_000 }))).toBeNull();
+  });
+});
+
+describe("priceSaid", () => {
+  const FAN_NOW = {
+    state: "open" as const,
+    closedToNew: null,
+    confirmed: 17,
+    minimum: 10,
+    priceXof: 13_500,
+    maximumXof: 15_000,
+    lowestXof: 10_000,
+    startingXof: null,
+  };
+
+  it("says the most anyone pays until the plan can succeed, then the price of the moment beside it (T28, T37)", () => {
+    expect(priceSaid(FAN_NOW)).toEqual({
+      kind: "provisional",
+      xof: 13_500,
+      mostXof: 15_000,
+      lowestXof: 10_000,
+      startingXof: null,
+    });
+    for (const before of [{ confirmed: 9 }, { confirmed: 0 }, { state: "scheduled" as const }]) {
+      expect(priceSaid({ ...FAN_NOW, ...before })).toEqual({
+        kind: "most",
+        xof: 15_000,
+        mostXof: null,
+        lowestXof: 10_000,
+        startingXof: null,
+      });
+    }
+    expect(priceSaid({ ...FAN_NOW, confirmed: 10 }).kind).toBe("provisional");
+  });
+
+  it("never says that a success can bring a price above the one at the minimum (ADR-085)", () => {
+    const before = { ...FAN_NOW, confirmed: 3, priceXof: 15_000 };
+    expect(priceSaid({ ...before, successXof: 13_500 })).toMatchObject({ kind: "cap", xof: 15_000 });
+    expect(priceSaid({ ...before, successXof: 15_000 }).kind).toBe("most");
+    expect(priceSaid({ ...before, confirmed: 17, priceXof: 13_500, successXof: 13_500 }).kind).toBe("provisional");
+  });
+
+  it("promises nothing lower once the price is the lowest, once nobody can join, or where the API doesn't say it", () => {
+    expect(priceSaid({ ...FAN_NOW, confirmed: 30, priceXof: 10_000 }).lowestXof).toBeNull();
+    // Once nobody can join, whether it falls again isn't known.
+    expect(priceSaid({ ...FAN_NOW, state: "verifying" }).lowestXof).toBeNull();
+    expect(priceSaid({ ...FAN_NOW, closedToNew: "stopped" }).lowestXof).toBeNull();
+    expect(priceSaid({ ...FAN_NOW, closedToNew: "full" }).lowestXof).toBe(10_000);
+    expect(priceSaid({ ...FAN_NOW, lowestXof: null }).lowestXof).toBeNull();
+    expect(priceSaid({ ...FAN_NOW, confirmed: 0, lowestXof: 15_000 }).lowestXof).toBeNull();
   });
 });

@@ -38,7 +38,8 @@ export interface Plan {
   readonly title: string;
   /** "sac de 25 kg", where the title doesn't state it (T4). */
   readonly pack: string | null;
-  readonly photo: ProductPhoto | null;
+  /** One to five, the main one first (ADR-084); none where the catalog's can't be shown. */
+  readonly photos: readonly ProductPhoto[];
   readonly condition: Condition;
   /** Null for none. */
   readonly warrantyMonths: number | null;
@@ -52,6 +53,11 @@ export interface Plan {
   readonly minimum: number;
   /** From the highest price to the lowest. */
   readonly steps: readonly PlanStep[];
+  /** The most anyone pays, and the least: the first step's price and the last one's. */
+  readonly maximumXof: number;
+  readonly lowestXof: number;
+  /** « Prix de départ », the shop's price without the plan: shown for comparison, never to pay. Null for none. */
+  readonly startingXof: number | null;
   /** Before the decision, the price for the payments confirmed now (T28, T37); after a success, the final
    * one (T36); null for a plan that failed or was cancelled, which has none. */
   readonly priceXof: number | null;
@@ -102,18 +108,16 @@ function stepOf(value: unknown): PlanStep | null {
   return { from, to, priceXof, current };
 }
 
-/** The whole ladder, from one buyer or from the plan's minimum to the last place, each price lower than the
- * one before (T31), or null. */
+/** The whole ladder, from the plan's minimum to the last place, each price lower than the one before (T31), or
+ * null. A plan paid in full that was published before ADR-085 keeps its terms: its first price is from 1. */
 function stepsOf(value: unknown, places: number, minimum: number): readonly PlanStep[] | null {
   if (!Array.isArray(value)) return null;
   const steps = value.map(stepOf).filter((one): one is PlanStep => one !== null);
   const [first] = steps;
   const last = steps.at(-1);
   if (first === undefined || last === undefined || steps.length !== value.length) return null;
-  // One price alone starts at the minimum: below it, there would be another.
-  if (steps.length === 1 && first.from !== minimum) return null;
   if (
-    (first.from !== 1 && first.from !== minimum) ||
+    (first.from !== minimum && first.from !== 1) ||
     last.to !== places ||
     steps.filter((one) => one.current).length > 1
   )
@@ -141,9 +145,15 @@ function priceOf(plan: Fields, state: PlanState, steps: readonly PlanStep[]): nu
   return isSize(said) && current?.priceXof === said ? said : undefined;
 }
 
-/** « Encore 3 pour atteindre… », or null without one; undefined when it isn't the ladder's next step. */
-function nextOf(value: unknown, steps: readonly PlanStep[], confirmed: number): Plan["next"] | undefined {
-  if (value === undefined) return null;
+/** « Encore 3 acheteurs pour atteindre… », or null at the last price and once nobody can join; undefined when it
+ * isn't the ladder's next step, or an open plan leaves it out. */
+function nextOf(
+  value: unknown,
+  steps: readonly PlanStep[],
+  confirmed: number,
+  open: boolean,
+): Plan["next"] | undefined {
+  if (value === undefined) return open && steps.at(-1)?.current === false ? undefined : null;
   const next = record(value);
   if (next === null) return undefined;
   const missing = field(next, "missing" satisfies keyof NonNullable<PlanBody["next"]>);
@@ -199,10 +209,15 @@ function isCounted(state: PlanState, confirmed: number, minimum: number, steps: 
   return state !== "successful" || confirmed >= minimum;
 }
 
+/** How wide a photo is asked for, in pixels: across a phone's page, or beside a plan's words on its shop's. */
+const LARGE = 640;
+const SMALL = 320;
+
 function productOf(
   value: unknown,
   storage: string | null,
-): Pick<Plan, "title" | "pack" | "photo" | "condition"> | null {
+  least: number,
+): (Pick<Plan, "title" | "pack" | "condition"> & { readonly photo: ProductPhoto | null }) | null {
   const product = record(value);
   if (product === null) return null;
   const variant = record(field(product, "variant" satisfies keyof ProductBody));
@@ -211,8 +226,15 @@ function productOf(
   const title = words(field(variant, "title" satisfies keyof VariantBody));
   const pack = packWords(field(variant, "pack" satisfies keyof VariantBody));
   if (title === null || pack === null) return null;
-  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage);
+  const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage, least);
   return { title, pack: states(title, pack) ? null : pack, photo, condition };
+}
+
+/** The photos of the version the plan sells, in their order (T72); its main one alone from an API that lists
+ * none. */
+function photosOf(images: unknown, main: ProductPhoto | null, storage: string | null): readonly ProductPhoto[] {
+  const listed = Array.isArray(images) ? images.map((image) => productPhotoOf(image, storage, LARGE)) : [];
+  return (listed.length === 0 ? [main] : listed).filter((photo) => photo !== null);
 }
 
 function shopOf(value: unknown): Plan["shop"] | null {
@@ -260,24 +282,31 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   if (!isInstant(cancelBefore) || !isInstant(priceExpectedAt)) return null;
   if (decidedAt !== undefined && !isInstant(decidedAt)) return null;
   if (state === "successful" && decidedAt === undefined) return null;
-  const product = productOf(read("product"), storage);
+  const product = productOf(read("product"), storage, LARGE);
   const shop = shopOf(read("shop"));
   const pickup = pickupOf(read("pickup"));
   const steps = stepsOf(read("tiers"), places, minimum);
   const maximumXof = steps?.[0]?.priceXof;
-  if (product === null || shop === null || pickup === null || steps === null || maximumXof === undefined) return null;
+  const lowestXof = steps?.at(-1)?.priceXof;
+  if (product === null || shop === null || pickup === null || steps === null) return null;
+  if (maximumXof === undefined || lowestXof === undefined || lowestXof !== read("lowest_xof")) return null;
   // A price never goes without its maximum (T28): the ladder's first says it, so it must be the plan's.
   if (maximumXof !== read("maximum_xof") || !isTimely(state, serverTime, opensAt, closesAt)) return null;
   if (!isCounted(state, confirmed, minimum, steps)) return null;
+  const startingXof = startingOf(plan, maximumXof);
+  if (startingXof === undefined) return null;
   const payment = paymentOf(plan, isRunning(state), maximumXof);
-  const next = nextOf(read("next"), steps, confirmed);
+  const next = nextOf(read("next"), steps, confirmed, state === "open");
   if (payment === null || next === undefined) return null;
   const priceXof = priceOf(plan, state, steps);
   if (priceXof === undefined) return null;
   return {
     serverTime,
     simulated,
-    ...product,
+    title: product.title,
+    pack: product.pack,
+    photos: photosOf(read("images"), product.photo, storage),
+    condition: product.condition,
     warrantyMonths: warranty === 0 ? null : warranty,
     shop,
     state,
@@ -285,7 +314,11 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
     confirmed,
     places,
     minimum,
-    steps,
+    // What the plan can end at: a price for fewer buyers than its minimum is nobody's.
+    steps: steps.filter(({ to }) => to >= minimum).map((step) => ({ ...step, from: Math.max(step.from, minimum) })),
+    maximumXof,
+    lowestXof,
+    startingXof,
     priceXof,
     next,
     payment,
@@ -298,18 +331,70 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   };
 }
 
+/** The price a plan says in large before its decision, with what goes with it (T28). */
+export interface PriceSaid {
+  /** Until enough have paid for the plan to succeed, the most anyone pays: `most` when a success can bring it,
+   * `cap` when it can't, for a plan published before ADR-085. Then the price of the moment. */
+  readonly kind: "most" | "cap" | "provisional";
+  readonly xof: number;
+  /** Beside a provisional price, always: the most it can be. */
+  readonly mostXof: number | null;
+  /** The least it can become; null once it's there, while nobody can join, or where the API doesn't say it. */
+  readonly lowestXof: number | null;
+  readonly startingXof: number | null;
+}
+
+/** A plan's « Prix de départ »: null where the answer has none, undefined when it isn't above the most anyone pays,
+ * since a price struck out beside a dearer one would be false. */
+function startingOf(plan: Fields, maximumXof: number): number | null | undefined {
+  const starting = field(plan, "starting_xof");
+  if (starting === undefined) return null;
+  return isSize(starting) && starting > maximumXof ? starting : undefined;
+}
+
+/** Its name in strings/buyer.json. */
+export const PRICE_WORDS = { most: "plan.most", cap: "plan.cap", provisional: "plan.price.now" } as const;
+
+interface Priced extends Pick<Plan, "state" | "closedToNew" | "confirmed" | "minimum" | "maximumXof" | "startingXof"> {
+  readonly priceXof: number;
+  readonly lowestXof: number | null;
+  /** What a success brings at most: the price at the minimum. Left out by a shop's list. */
+  readonly successXof?: number;
+}
+
+/** « Prix max. si le plan réussit » below the minimum, whose plan has no other price to promise, and before the
+ * opening; « Prix collectif provisoire » from the minimum on. */
+export function priceSaid(plan: Priced): PriceSaid {
+  const { state, closedToNew, confirmed, minimum, priceXof, maximumXof, lowestXof, successXof } = plan;
+  const provisional = state !== "scheduled" && confirmed >= minimum;
+  const xof = provisional ? priceXof : maximumXof;
+  const falls = state !== "verifying" && closedToNew !== "stopped" && lowestXof !== null && lowestXof < xof;
+  return {
+    kind: provisional ? "provisional" : maximumXof > (successXof ?? maximumXof) ? "cap" : "most",
+    xof,
+    mostXof: provisional ? maximumXof : null,
+    lowestXof: falls ? lowestXof : null,
+    startingXof: plan.startingXof,
+  };
+}
+
+/** A plan's own, on its page and its picture; null once it's decided or cancelled. */
+export const planPrice = (plan: Plan): PriceSaid | null =>
+  !isRunning(plan.state) || plan.priceXof === null
+    ? null
+    : priceSaid({ ...plan, priceXof: plan.priceXof, successXof: plan.steps[0]?.priceXof ?? plan.maximumXof });
+
 /** A plan on its shop's page (W03): enough to choose it, the rest on its own. */
 export interface ShopPlan {
   readonly publicId: string;
   readonly simulated: boolean;
   readonly title: string;
   readonly pack: string | null;
+  readonly photo: ProductPhoto | null;
   readonly condition: Condition;
-  /** The price of the moment; null before the opening, when no price is anybody's yet. */
-  readonly priceXof: number | null;
-  /** Always beside the price (T28). */
-  readonly maximumXof: number;
-  readonly payment: PaidNow;
+  readonly price: PriceSaid;
+  readonly confirmed: number;
+  readonly places: number;
   readonly closedToNew: Plan["closedToNew"];
   /** When it opens, before that; null after. */
   readonly opensAt: string | null;
@@ -317,32 +402,40 @@ export interface ShopPlan {
 }
 
 /** One plan of `getPublicStorefront`'s, or null when it breaks the contract. */
-export function pickedShopPlan(value: unknown): ShopPlan | null {
+export function pickedShopPlan(value: unknown, storage: string | null): ShopPlan | null {
   const plan = record(value);
   if (plan === null) return null;
   const read = (key: Extract<keyof SummaryBody, string>) => field(plan, key);
   const [publicId, state, simulated] = [read("id"), read("state"), read("simulated")];
   const [full, suspended] = [read("full_for_now"), read("suspended")];
-  const [now, maximumXof] = [read("provisional_xof"), read("maximum_xof")];
+  const [now, maximumXof, lowest] = [read("provisional_xof"), read("maximum_xof"), read("lowest_xof")];
+  const [confirmed, places, minimum] = [read("confirmed"), read("places"), read("minimum")];
   const [opensAt, closesAt] = [read("opens_at"), read("closes_at")];
   if (typeof publicId !== "string" || !isPublicId(publicId) || typeof simulated !== "boolean") return null;
   if (!oneOf(["scheduled", "open"] as const, state)) return null;
   if (typeof full !== "boolean" || typeof suspended !== "boolean") return null;
   if (!isSize(now) || !isSize(maximumXof) || now > maximumXof) return null;
+  if (lowest !== undefined && (!isSize(lowest) || lowest > now)) return null;
+  if (!isCount(confirmed) || !isSize(places) || !isSize(minimum) || confirmed > places) return null;
   if (!isInstant(opensAt) || !isInstant(closesAt)) return null;
-  const product = productOf(read("product"), null);
-  const payment = upfrontOf(read("upfront"), maximumXof);
-  if (product === null || payment === null) return null;
+  const product = productOf(read("product"), storage, SMALL);
+  // How it's paid is on the plan's own page: here it's only checked, since a plan never goes without it (T28).
+  if (product === null || upfrontOf(read("upfront"), maximumXof) === null) return null;
+  const closedToNew = suspended ? "stopped" : full ? "full" : null;
+  const lowestXof = lowest ?? null;
+  const startingXof = startingOf(plan, maximumXof);
+  if (startingXof === undefined) return null;
   return {
     publicId,
     simulated,
     title: product.title,
     pack: product.pack,
+    photo: product.photo,
     condition: product.condition,
-    priceXof: state === "scheduled" ? null : now,
-    maximumXof,
-    payment,
-    closedToNew: suspended ? "stopped" : full ? "full" : null,
+    price: priceSaid({ state, closedToNew, confirmed, minimum, priceXof: now, maximumXof, lowestXof, startingXof }),
+    confirmed,
+    places,
+    closedToNew,
     opensAt: state === "scheduled" ? opensAt : null,
     closesAt,
   };
