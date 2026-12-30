@@ -6,6 +6,7 @@
 // branch), never a name, the rest of the thread or the request (spec §19). The decision's body, the
 // branch and the decision are a reported review's (src/review-reports.ts). src/message-reports.test.ts
 // tests it.
+import { queueHref, reportHref, type StateFilter } from "./report-queue.ts";
 import {
   pickBranch,
   pickDecision,
@@ -127,47 +128,23 @@ export function pickMessageReportPage(value: unknown): MessageReportPage | null 
   return { items, next, serverTime };
 }
 
-/** The queue's filter (ux §19: preserve queue filters on Back): the state, "À examiner" unless the
- * address says otherwise. The contract lists reported messages by state alone. */
-export type MessageFilter = ReportState | "all";
-
-export const DEFAULT_MESSAGE_FILTER: MessageFilter = "open";
-
-/** The filter an address carries (`?etat=decided`, `?etat=tous`); anything else is the default. */
-export function messageFilterOf(params: Readonly<Record<string, string | string[] | undefined>>): MessageFilter {
-  const etat = params["etat"];
-  return etat === "decided" ? "decided" : etat === "tous" ? "all" : "open";
-}
-
-/** The filter as the address says it; "" for the default, which it leaves out. */
-export const messageFilterValue = (filter: MessageFilter): "" | "decided" | "tous" =>
-  filter === "decided" ? "decided" : filter === "all" ? "tous" : "";
+// The queue's filter and addresses (./report-queue.ts).
+export {
+  DEFAULT_STATE as DEFAULT_MESSAGE_FILTER,
+  stateApiQuery as messageApiQuery,
+  stateFilterOf as messageFilterOf,
+  stateFilterValue as messageFilterValue,
+} from "./report-queue.ts";
 
 const QUEUE = "/assistance/signalements/messages";
 
-function withQuery(path: string, filter: MessageFilter, cursor: string | null): string {
-  const query = new URLSearchParams();
-  const etat = messageFilterValue(filter);
-  if (etat !== "") query.set("etat", etat);
-  if (cursor !== null) query.set("curseur", cursor);
-  return query.size === 0 ? path : `${path}?${query.toString()}`;
-}
-
 /** The queue's address for its filter and a page. */
-export const messageQueueHref = (filter: MessageFilter, cursor: string | null = null): string =>
-  withQuery(QUEUE, filter, cursor);
+export const messageQueueHref = (filter: StateFilter, cursor: string | null = null): string =>
+  queueHref(QUEUE, filter, cursor);
 
 /** A report's address, carrying the queue's filter and page, so its way back finds the queue as it was. */
-export const messageReportHref = (id: string, filter: MessageFilter, cursor: string | null): string =>
-  withQuery(`${QUEUE}/${encodeURIComponent(id)}`, filter, cursor);
-
-/** The filter and the page as the contract's query (`state`, `cursor`). */
-export function messageApiQuery(filter: MessageFilter, cursor: string | null): URLSearchParams {
-  const query = new URLSearchParams();
-  if (filter !== "all") query.set("state", filter);
-  if (cursor !== null) query.set("cursor", cursor);
-  return query;
-}
+export const messageReportHref = (id: string, filter: StateFilter, cursor: string | null): string =>
+  reportHref(QUEUE, id, filter, cursor);
 
 /** "Écrit par l’acheteur" or "Écrit par la boutique". */
 export const authorWords = (side: Side): string => t(`messages.author.${side}`);

@@ -1,12 +1,13 @@
-// S04's decisions on a reported review (Avis signalé) or message (Message signalé) on Studio's server
-// (spec §19, §20; ux §19; T6, T54): keep what was reported or hide it, with the reason. Each page's
-// server action (avis/[id]/actions.ts, messages/[id]/actions.ts) runs it for the report's form
-// (./report-decision.tsx).
-// - One command, `decideStudioReviewReport` or `decideStudioMessageReport`, with an Idempotency-Key
+// S04's decisions on a reported review (Avis signalé), message (Message signalé) or shop's own details on
+// a product (Détails signalés) on Studio's server (spec §19, §20; ux §19; ADR-092; T6, T54): keep what
+// was reported or hide it, with the reason. Each page's server action (avis/[id]/actions.ts,
+// messages/[id]/actions.ts, details/[id]/actions.ts) runs it for the report's form (./report-decision.tsx).
+// - One command, `DECISIONS`' own for what was reported, with an Idempotency-Key
 //   kept while the report and the body are the same (src/command.ts keyFor): a double press or a
 //   retry after a lost answer gets the first receipt, never a second decision. The contract doesn't
 //   version a report, so there's no If-Match; a report already decided answers STATE_CONFLICT. A
-//   message's decision decides its other open reports with it (the contract's decideStudioMessageReport).
+//   message's decision decides its other open reports with it, and so does that of a shop's details (the
+//   contract's decideStudioMessageReport, decideStudioDetailsReport).
 // - An attempt that got no answer may have been recorded: the page says so, and a retry with nothing
 //   changed sends the same key, whose answer settles it. Until then it stays in doubt (`unanswered`,
 //   src/command.ts unansweredAfter). If the operator then edits the choice or the reason, the new key
@@ -33,22 +34,20 @@ import {
   unansweredOf,
 } from "../../../../src/command.ts";
 import { decisionBody, outcomeOf, reportIdOf, type Missing, type Typed } from "../../../../src/review-reports.ts";
-import type { StudioRole } from "../../../../src/roles.ts";
+import type { StudioOperation, StudioRole } from "../../../../src/roles.ts";
 import { viewerRoles } from "../../../../src/viewer.ts";
 
-/** What was reported: a review (S04 / Avis signalé) or a thread's message (S04 / Message signalé). */
-export type ReportKind = "review" | "message";
+/** What was reported: a review (S04 / Avis signalé), a thread's message (S04 / Message signalé) or what a shop says of
+ * a product (S04 / Détails signalés). */
+export const REPORT_KINDS = ["review", "message", "details"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** Each kind's decision: its operation and its path. */
 const DECISIONS = {
   review: { operation: "decideStudioReviewReport", path: "/v1/studio/review-reports" },
   message: { operation: "decideStudioMessageReport", path: "/v1/studio/message-reports" },
-} as const satisfies Readonly<
-  Record<
-    ReportKind,
-    { readonly operation: "decideStudioReviewReport" | "decideStudioMessageReport"; readonly path: string }
-  >
->;
+  details: { operation: "decideStudioDetailsReport", path: "/v1/studio/details-reports" },
+} as const satisfies Readonly<Record<ReportKind, { readonly operation: StudioOperation; readonly path: string }>>;
 
 /** How the last send ended, as the page says it. */
 export type Result =
@@ -109,7 +108,7 @@ export function typedOf(fields: { readonly outcome: unknown; readonly reason: un
  */
 export function stateOf(value: unknown): DecisionState {
   if (!isRecord(value)) return UNSENT;
-  const kind = value["kind"] === "review" || value["kind"] === "message" ? value["kind"] : null;
+  const kind = REPORT_KINDS.find((known) => known === value["kind"]) ?? null;
   const report = reportIdOf(value["report"]);
   const command = commandOf(value["command"]);
   if (kind === null || report === null || command === null) return UNSENT;

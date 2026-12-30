@@ -1,10 +1,10 @@
 "use client";
-// S04's decision on a reported review (Avis signalé; spec §20) or message (Message signalé; spec
-// §19; studio §8.4, §12 FS-05; T6, T13, T54), on the page's own step (./report-steps.ts, through the
+// S04's decision on a reported review (Avis signalé; spec §20), message (Message signalé; spec §19;
+// studio §8.4, §12 FS-05) or shop's own details (Détails signalés; ADR-092; T6, T13, T54), on the page's own step (./report-steps.ts, through the
 // page's server action). What was reported and why, then "Décision" beside it from 1024 points and
 // under it below. For an admin, an open report's choice, keep or hide, each with what it means for
 // those who read it, and the reason; then the decision to check before it's sent
-// (../../decision-review.tsx), for a message with the other open reports it settles too. For
+// (../../decision-review.tsx), for a message or a shop's details with the other open reports it settles too. For
 // support, whose the decision is (the API decides anyway, T6). How the last send ended shows over
 // the form while it stays, and in its place once a decision stands, with the reason typed under it,
 // said not recorded only when no send is in doubt; focus moves there, or to the field a send lacked. A
@@ -14,8 +14,8 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 
 import { decisionStepOf } from "../../../../src/decision.ts";
-import { excerpt, OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
-import { t, type StringKey } from "../../../../src/strings.ts";
+import { OUTCOMES, type Missing, type Outcome } from "../../../../src/review-reports.ts";
+import { t, type StringKey } from "../../../../src/details-strings.ts";
 import type { StudioOperation } from "../../../../src/roles.ts";
 import { useStep } from "../../../use-step.ts";
 import { sendWith } from "../../send-with.ts";
@@ -50,8 +50,20 @@ const WORDS = {
     hiddenConfirm: "messages.decision.hiddenConfirm",
     missingOutcome: "messages.decision.missingOutcome",
     label: "messages.report.messageTitle",
-    note: "messages.decision.everyReport",
+    note: { kept: "messages.decision.everyReport", hidden: "messages.decision.everyReport" },
     operation: "decideStudioMessageReport",
+  },
+  details: {
+    kept: "details.decision.kept",
+    keptHelp: "details.decision.keptHelp",
+    hidden: "details.decision.hidden",
+    hiddenHelp: "details.decision.hiddenHelp",
+    keptConfirm: "details.decision.keptConfirm",
+    hiddenConfirm: "details.decision.hiddenConfirm",
+    missingOutcome: "details.decision.missingOutcome",
+    label: "details.report.saidTitle",
+    note: { kept: "details.decision.everyReport", hidden: "details.decision.everyHidden" },
+    operation: "decideStudioDetailsReport",
   },
 } as const satisfies Readonly<
   Record<
@@ -62,7 +74,8 @@ const WORDS = {
         StringKey
       >
     > & {
-      readonly note: StringKey | null;
+      /** Which other reports the decision settles. */
+      readonly note: Readonly<Record<"kept" | "hidden", StringKey>> | null;
       readonly operation: StudioOperation;
     }
   >
@@ -76,8 +89,8 @@ export interface ReportRecord {
   readonly reported: ReactNode;
   /** Why, by whom and when. */
   readonly report: ReactNode;
-  /** The words of what was reported, said again in the decision's check. */
-  readonly quoted: string | null;
+  /** What was reported, in short, said again in the decision's check. */
+  readonly quoted: ReactNode;
   /** The decision recorded, once there is one. */
   readonly decided: ReactNode;
 }
@@ -304,13 +317,13 @@ export function ReportFlow({
                           </>
                         ),
                       },
-                      record.quoted === null ? null : { label: t(words.label), value: excerpt(record.quoted) },
+                      record.quoted === null ? null : { label: t(words.label), value: record.quoted },
                       {
                         label: t("reviews.decision.reasonLabel"),
                         value: <span className="kept-text">{reason.trim()}</span>,
                       },
                     ]}
-                    {...(words.note === null ? {} : { note: t(words.note) })}
+                    {...(words.note === null ? {} : { note: t(words.note[outcome]) })}
                     confirm={t(words[`${outcome}Confirm`])}
                     disabled={pending}
                     sending={pending}

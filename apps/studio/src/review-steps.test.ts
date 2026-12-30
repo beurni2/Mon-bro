@@ -1,4 +1,4 @@
-// S04's decisions on a reported review or message, on Studio's server
+// S04's decisions on a reported review, message or shop's own details, on Studio's server
 // (app/(studio)/assistance/comptes/report-steps.ts), with
 // the API client and the viewer's roles replaced: the path, the body and the Idempotency-Key (T54),
 // the doubt kept until its own key answers, what each answer the contract allows does to the page's
@@ -99,6 +99,22 @@ describe("the decision", () => {
     expect(resultIn(outcome)).toEqual({ kind: "done" });
     expect(stateIn(outcome)).toMatchObject({ kind: "message", report: "rpt_same" });
     expect(stateIn(outcome).unanswered).toBeUndefined();
+  });
+
+  it("decides a shop's reported details on their own path, and keeps the kind in the page's state", async () => {
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await decide(UNSENT, "details", "rpt_same", KEPT, "tok", undefined));
+    expect(called.mock.calls[0]?.[0]).toBe("decideStudioDetailsReport");
+    expect(sentWith()).toMatchObject({
+      method: "post",
+      path: "/v1/studio/details-reports/rpt_same/decision",
+      body: { outcome: "kept", reason: REASON },
+    });
+    // What the browser sends back is still this page's: the same words, the same key.
+    called.mockResolvedValueOnce(ok(contractExample("decideStudioDetailsReport", "kept")));
+    const again = await decide(stateOf(first), "details", "rpt_same", KEPT, "tok", undefined);
+    expect(sentWith(1)?.idempotencyKey).toBe(sentWith()?.idempotencyKey);
+    expect(resultIn(again)).toEqual({ kind: "done" });
   });
 
   it("sends nothing while the choice or the reason is missing, or the reason is too long", async () => {

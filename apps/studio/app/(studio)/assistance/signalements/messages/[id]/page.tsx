@@ -24,7 +24,7 @@ import {
   pickMessageReport,
   reporterWords,
 } from "../../../../../../src/message-reports.ts";
-import { cursorIn, reasonWords, reportIdOf } from "../../../../../../src/review-reports.ts";
+import { cursorIn, excerpt, reasonWords, reportIdOf } from "../../../../../../src/review-reports.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/page-strings.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
@@ -150,7 +150,7 @@ export default async function MessageReportPage({
         </p>
       </section>
     ),
-    quoted: report.body,
+    quoted: excerpt(report.body),
     decided:
       decision === null ? null : (
         <Decided

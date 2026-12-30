@@ -1,7 +1,7 @@
 "use server";
 // S04 / Message signalé's server action (../../report-steps.ts): the decision on the report the form names, with
-// what was chosen and typed. The report is read again after a decision recorded or found made, and
-// after one gone (`refresh`), so the page shows what the API now says. A session the API no longer
+// what was chosen and typed. The report is read again after a decision recorded or found made
+// (`refresh`), so the page shows what the API now says. A session the API no longer
 // takes is forgotten, and the sign-in says so.
 import { refresh } from "next/cache";
 

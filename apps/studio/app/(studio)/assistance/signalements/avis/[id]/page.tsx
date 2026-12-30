@@ -16,6 +16,7 @@ import { redirect } from "next/navigation";
 import { call, type ReviewReportBody } from "../../../../../../src/api.ts";
 import {
   cursorIn,
+  excerpt,
   filterOf,
   monthWords,
   outcomeWords,
@@ -143,7 +144,7 @@ export default async function ReviewReportPage({
         </Link>
       </section>
     ),
-    quoted: report.text,
+    quoted: report.text === null ? null : excerpt(report.text),
     decided:
       decision === null ? null : (
         <Decided

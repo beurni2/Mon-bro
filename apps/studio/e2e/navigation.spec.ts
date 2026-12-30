@@ -192,6 +192,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     getStudioSupportCase: "example=web-case-held",
     getStudioReviewReport: "example=open",
     getStudioMessageReport: "example=open",
+    getStudioDetailsReport: "example=open",
     getStudioIntent: "example=web-intent",
     getStudioPriceCheck: "example=web-check",
     getStudioPayment: "example=no_answer",
@@ -203,6 +204,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
     ["/assistance/dossiers/cas_debby_a", "Problème au retrait", "Résoudre le dossier"],
     ["/assistance/signalements/avis/rpt_rev_awa_b", "Examiner un avis signalé", "Vérifier la décision"],
     ["/assistance/signalements/messages/rpt_msg_awa_r", "Examiner un message signalé", "Vérifier la décision"],
+    ["/assistance/signalements/details/rpt_details_wend_riz", "Examiner des détails signalés", "Vérifier la décision"],
     ["/assistance/signalements/demandes/int_tv43_r", "Examiner une demande signalée", "Préparer le retrait"],
     [
       "/assistance/marche/prix-du-jour/chk_wend_riz_25kg",
@@ -221,7 +223,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
   }
 });
 
-test("Signalements is one page, with a choice between the three types", async ({ page, context }) => {
+test("Signalements is one page, with a choice between the four types", async ({ page, context }) => {
   await signedIn(context, {
     listStudioIntentReports: "example=queue",
     listStudioReviewReports: "example=one",
@@ -230,7 +232,7 @@ test("Signalements is one page, with a choice between the three types", async ({
   await page.goto("/assistance/signalements/avis");
   await standsIn(page, "Assistance", { tab: "Signalements" });
   const types = page.getByRole("navigation", { name: "Type de signalement" });
-  await expect(types.getByRole("link")).toHaveText(["Demandes", "Avis", "Messages"]);
+  await expect(types.getByRole("link")).toHaveText(["Demandes", "Avis", "Messages", "Détails"]);
   await expect(types.locator("[aria-current]")).toHaveText(["Avis"]);
   await types.getByRole("link", { name: "Messages" }).click();
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages`);

@@ -394,6 +394,18 @@ export const PAGES: readonly Shown[] = [
     choices: { getStudioMessageReport: "example=open" },
   },
   {
+    path: "/assistance/signalements/details",
+    heading: "Détails de produits signalés",
+    forms: 2,
+    choices: { listStudioDetailsReports: "example=web-details-queue" },
+  },
+  {
+    path: "/assistance/signalements/details/rpt_details_wend_riz",
+    heading: "Examiner des détails signalés",
+    forms: 1,
+    choices: { getStudioDetailsReport: "example=open" },
+  },
+  {
     path: "/assistance/marche/prix-du-jour",
     heading: "Contrôle des prix",
     forms: 2,

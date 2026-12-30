@@ -38,7 +38,8 @@
       "label": "Type de signalement",
       "requests": "Demandes",
       "reviews": "Avis",
-      "messages": "Messages"
+      "messages": "Messages",
+      "details": "Détails"
     },
     "marketLists": "Liste",
     "geography": "Localités et zones",

@@ -50,6 +50,7 @@
       "intent_reports": "Demandes signalées",
       "review_reports": "Avis signalés",
       "message_reports": "Messages signalés",
+      "details_reports": "Détails de produits signalés",
       "payments_to_check": "Paiements à vérifier",
       "refunds_to_check": "Remboursements à vérifier",
       "payouts_to_send": "Versements à envoyer",
@@ -1042,6 +1043,53 @@
       "notFound": "Ce signalement n’existe pas ou n’est plus accessible.",
       "unavailableTitle": "Message signalé indisponible",
       "loading": "Chargement du message signalé…"
+    }
+  },
+  "details": {
+    "queue": {
+      "title": "Détails de produits signalés",
+      "open": "À examiner",
+      "decided": "Décidés",
+      "all": "Tous",
+      "caption": "Détails de produits signalés",
+      "captionFiltered": "Détails de produits signalés filtrés",
+      "examine": "Examiner",
+      "view": "Voir",
+      "ofDetails": "les détails de {product}, {branch}, signalés le {when}",
+      "voice": "Enregistrement de {length}",
+      "emptyTitle": "Aucun détail à examiner",
+      "empty": "Les textes et les enregistrements de boutiques signalés apparaîtront ici.",
+      "filteredTitle": "Aucun résultat pour ces filtres",
+      "filtered": "Modifiez ou effacez les filtres.",
+      "unavailableTitle": "Détails de produits signalés indisponibles",
+      "colSaid": "Ce que dit la boutique",
+      "colReport": "Signalé pour",
+      "colReceived": "Reçu",
+      "colState": "État",
+      "colAction": "Action",
+      "loading": "Chargement des détails signalés…"
+    },
+    "outcomes": {
+      "kept": "Détails conservés",
+      "hidden": "Détails masqués"
+    },
+    "standing": {
+      "shown": "Ces détails sont encore sur le produit de la boutique.",
+      "replaced": "Ces détails ne sont plus sur le produit. Une offre déjà envoyée ou de nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement.",
+      "hidden": "Les acheteurs ne voient plus ces détails."
+    },
+    "report": {
+      "pageTitle": "Détails signalés",
+      "title": "Examiner des détails signalés",
+      "savedLine": "Ajouté par la boutique le {when}",
+      "reportTitle": "Signalement",
+      "received": "Reçu le {when}",
+      "decidedBy": "{who} · {when}",
+      "team": "Un membre de l’équipe",
+      "notFoundTitle": "Détails signalés introuvables",
+      "notFound": "Ce signalement n’existe pas ou n’est plus accessible.",
+      "unavailableTitle": "Détails signalés indisponibles",
+      "loading": "Chargement des détails signalés…"
     }
   },
   "priceChecks": {

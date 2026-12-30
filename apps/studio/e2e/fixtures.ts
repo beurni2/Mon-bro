@@ -21,6 +21,7 @@ import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES, PHOTO_ON_CARD } from "./photo-fixtures.ts";
+import { DETAILS_FIXTURES } from "./details-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
 import { PLAN_FIXTURES } from "./plan-fixtures.ts";
@@ -1620,8 +1621,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-admin": { ...overview, body: overviewBody(["admin"]) },
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
-  // S01 / Bureau with the seven queues, read by an admin, then by support.
-  "web-overview-queues": { ...overview, body: overviewBody(["admin"], "dev", sevenQueues) },
+  // S01 / Bureau with the seven queues and the reports of shops' own details, counted beside them (ADR-092), read by
+  // an admin; then by support, from an API that doesn't count those yet.
+  "web-overview-queues": {
+    ...overview,
+    body: { ...overviewBody(["admin"], "dev", sevenQueues), details_reports: 1 },
+  },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sevenQueues) },
   // The same with counts support may not read, which the API never sends: Studio shows none of them either.
   "web-overview-queues-support-planted": {
@@ -2966,6 +2971,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...REVIEW_FIXTURES,
   ...INTENT_FIXTURES,
   ...MESSAGE_FIXTURES,
+  ...DETAILS_FIXTURES,
   // S03's addresses checked by themselves (e2e/branch-check-fixtures.ts).
   ...BRANCH_CHECK_FIXTURES,
   // S05's checks of the day's prices (e2e/check-fixtures.ts).

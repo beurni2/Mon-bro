@@ -1,10 +1,12 @@
 // Studio's whole copy, for the modules that run on Studio's server alone: the browser's (strings/studio.json,
-// ./strings.ts; strings/studio.switches.json, ./switch-strings.ts) and the pages' own (strings/studio.pages.json). A
-// page is written on the server, so most of its sentences reach the browser only with the page that shows them; the
-// ones a form or a panel shows later stay in the browser's files, the first of which every page downloads. A component
-// of the browser that asks for a page's own sentence fails to typecheck with ./strings.ts, and to build with this file.
+// ./strings.ts; strings/studio.switches.json, ./switch-strings.ts; strings/studio.details.json, ./details-strings.ts)
+// and the pages' own (strings/studio.pages.json). A page is written on the server, so most of its sentences reach the
+// browser only with the page that shows them; the ones a form or a panel shows later stay in the browser's files, the
+// first of which every page downloads. A component of the browser that asks for a page's own sentence fails to typecheck
+// with ./strings.ts, and to build with this file.
 import "server-only";
 
+import details from "../strings/studio.details.json";
 import pages from "../strings/studio.pages.json";
 import browser from "../strings/studio.json";
 import switches from "../strings/studio.switches.json";
@@ -24,7 +26,10 @@ export function both(one: Section, other: Section, at = ""): Section {
   return all;
 }
 
-export const STRINGS = both(both(browser, switches), pages) as typeof browser & typeof switches & typeof pages;
+export const STRINGS = both(both(both(browser, switches), details), pages) as typeof browser &
+  typeof switches &
+  typeof details &
+  typeof pages;
 export type StringKey = KeyOf<typeof STRINGS>;
 
 /** The template under `key`, with each `{name}` replaced by its value. */
