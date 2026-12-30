@@ -218,6 +218,7 @@ function Details({ record }: { readonly record: IntentRecord }) {
       <h2 id="details-title">{t("moderation.request.detailsTitle")}</h2>
       <Facts
         facts={[
+          product.wanted ? { label: t("moderation.request.product"), value: t("moderation.request.wanted") } : null,
           product.line === "" ? null : { label: t("moderation.request.make"), value: product.line },
           { label: t("moderation.request.condition"), value: conditionWords(record.condition) },
           { label: t("moderation.request.quantity"), value: record.quantity, figure: true },

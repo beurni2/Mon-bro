@@ -90,7 +90,7 @@ import {
   type SessionRow,
 } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
-import { namedProduct } from "./intents.ts";
+import { namedProduct } from "./intent-terms.ts";
 import { allowed } from "./pro.ts";
 import type { ReadScope } from "./read-limits.ts";
 import { send } from "./respond.ts";

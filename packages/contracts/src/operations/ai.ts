@@ -342,7 +342,7 @@ export const AI_OPERATIONS: Operation[] = [
     method: "post",
     path: "/v1/branches/{branch_id}/leads/{intent_id}/offer-guidance",
     summary: "Start a shop's guidance on a lead's offer",
-    description: `From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as \`getLead\` shows it, never the budget or the buyer (T8, T68). ${OFFER} With \`ai_merchant_guidance\` off (one switch for Mon Bro as a whole, at the \`platform\` scope) or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.`,
+    description: `From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as \`getLead\` shows it, never the budget or the buyer (T8, T68). ${OFFER} A lead whose \`matches\` are empty, sent to the shops of a category (ADR-094), answers STATE_CONFLICT until the branch has something to offer. With \`ai_merchant_guidance\` off (one switch for Mon Bro as a whole, at the \`platform\` scope) or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.`,
     idempotent: true,
     ok: { status: 201, json: a.OfferGuidance },
     errors: ["FORBIDDEN", "AI_UNAVAILABLE", "STATE_CONFLICT"],

@@ -282,6 +282,7 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
           "quantity",
           "condition",
           "zone",
+          "wants_cheaper",
           "expires_at",
           "received_at",
           "title",

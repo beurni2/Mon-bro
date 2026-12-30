@@ -2082,6 +2082,8 @@
       "requestTitle": "La demande",
       "noDescription": "L’acheteur n’a rien écrit.",
       "detailsTitle": "Détails",
+      "product": "Produit",
+      "wanted": "Absent du catalogue, dans les mots de l’acheteur",
       "make": "Marque et modèle",
       "condition": "État",
       "quantity": "Quantité",

@@ -18,7 +18,7 @@ import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { countIfUnmet, entriesNamed, entryCards, matching, queryOf, type Product } from "./catalog-search.ts";
 import { branchesIn, byAmount, countedUntil, dailyPrice, micros, priceJson, type PriceJson } from "./daily-prices.ts";
 import type { Deps } from "./deps.ts";
-import { requirementsIn, type RequirementInput } from "./intents.ts";
+import { requirementsIn, type Asked, type Kept, type RequirementInput } from "./intent-terms.ts";
 import type { Refused } from "./pro.ts";
 import { detailsBeside } from "./product-details.ts";
 import { send } from "./respond.ts";
@@ -64,6 +64,20 @@ async function byWords(tx: Tx, words: string, storage: Deps["storage"]): Promise
   return { products, named: ({ dearer }) => entriesNamed(tx, query, dearer ?? [], NAMED, storage) };
 }
 
+/** The entry a request names, or the one it became once merged, as SQL. */
+const entryNow = (tx: Tx, entryId: string): Term =>
+  tx`COALESCE((SELECT app.variant_now(v.id) FROM app.variant v WHERE v.id = ${entryId}), ${entryId})`;
+
+/** The products of an entry, itself or each of its family's, that meet the required requirements now, as SQL. */
+const meeting = (tx: Tx, entryId: string, requirements: readonly Kept[]): Term => tx`
+  SELECT e.id
+  FROM app.catalog_entry e
+  CROSS JOIN LATERAL (SELECT cv.attributes FROM app.catalog_version cv
+                      WHERE cv.entry_id = e.id AND cv.state = 'published'
+                      ORDER BY cv.number DESC LIMIT 1) latest
+  WHERE e.kind = 'variant' AND e.archived_at IS NULL AND ${entryNow(tx, entryId)} IN (e.id, e.family_id)
+    AND app.meets_requirements(latest.attributes, ${tx.json(requirements.map((one) => ({ ...one })))})`;
+
 /**
  * The products a request naming this entry would take (cat §8.1: the predicate's own terms on the catalog's side): the
  * exact one, or the one it became once merged; for a family, each of its products; in either case not archived, and
@@ -79,21 +93,12 @@ async function byEntry(
     SELECT e.id, e.kind, published.version AS published
     FROM app.catalog_entry e
     CROSS JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published
-    WHERE e.archived_at IS NULL
-      AND e.id = COALESCE((SELECT app.variant_now(v.id) FROM app.variant v WHERE v.id = ${entryId}), ${entryId})`;
+    WHERE e.archived_at IS NULL AND e.id = ${entryNow(tx, entryId)}`;
   if (entry === undefined) return nothing(tx);
   const requirements = requirementsIn(given, entry.published.schema);
   if ("refusal" in requirements) return requirements;
-  const products = tx`
-    SELECT e.id
-    FROM app.catalog_entry e
-    CROSS JOIN LATERAL (SELECT cv.attributes FROM app.catalog_version cv
-                        WHERE cv.entry_id = e.id AND cv.state = 'published'
-                        ORDER BY cv.number DESC LIMIT 1) latest
-    WHERE e.kind = 'variant' AND e.archived_at IS NULL AND ${entry.id} IN (e.id, e.family_id)
-      AND app.meets_requirements(latest.attributes, ${tx.json(requirements)})`;
   return {
-    products,
+    products: meeting(tx, entry.id, requirements),
     // An exact product that doesn't meet what's required of it isn't one a request could be for.
     named: ({ known }) =>
       entry.kind === "family" || known ? entryCards(tx, [entry.id], storage) : Promise.resolve([]),
@@ -212,4 +217,33 @@ export async function searchListedProducts(
     ...countedUntil(row.oldest),
     server_time: contractInstant(now.epochMicroseconds),
   });
+}
+
+/** What a request being published says, for `listedDearer`. */
+export interface Wish {
+  readonly asked: Asked;
+  readonly condition: "new" | "used" | "either";
+  readonly quantity: number;
+  readonly zoneIds: readonly string[];
+  readonly maxTotalXof: number;
+}
+
+/**
+ * Whether shops of the request's zones list what it asks for at `at`, every one above what its buyer would pay for the
+ * quantity: the one thing its shops read of that amount (T8; ADR-094), and only in those words. False when none lists
+ * it, for a product in the buyer's own words, and for a used one, since shops list new goods alone (FQ108).
+ */
+export async function listedDearer(tx: Tx, wish: Wish, at: ServerNow): Promise<boolean> {
+  const { named } = wish.asked;
+  if (named === null || wish.condition === "used") return false;
+  const lines: Lines = {
+    branches: branchesIn(tx, wish.zoneIds),
+    variants: tx`ARRAY(SELECT p.id FROM pack p JOIN app.daily_pack d ON d.variant_id = p.id)`,
+  };
+  const [row] = await tx<{ dearer: boolean }[]>`
+    WITH pack AS MATERIALIZED (${meeting(tx, named.entryId, wish.asked.requirements)})
+    SELECT COALESCE(pg_catalog.min(q.amount_xof::int8 * ${wish.quantity}::int8) > ${wish.maxTotalXof}::int8, false)
+             AS dearer
+    FROM ${pricesCounted(tx, lines, at)} q`;
+  return row?.dearer === true;
 }

@@ -155,7 +155,8 @@ export const leadsQuery = (send: Send, branchId: string) => async (): Promise<Fe
 export type LeadDetail = Omit<OwnLead, "title" | "image" | "offerState"> & {
   revision: number;
   product: {
-    kind: "family" | "variant";
+    /** `wanted`: the buyer's own words, for a product the catalog doesn't know (ADR-094). */
+    kind: LeadBody["product"]["kind"];
     title: string;
     brand?: string | undefined;
     image?: OwnImage | undefined;

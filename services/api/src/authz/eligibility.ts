@@ -6,6 +6,10 @@
 // detail and photos, notification payloads, an offer's draft and submission); an ineligible branch then
 // answers NOT_FOUND, exactly like a missing object (T7).
 //
+// A request may reach a category's shops (ADR-094): one sent for a product no shop of its zones had, or for a product
+// its buyer describes in their own words. The same predicate then takes any registration of a product of that category
+// too, and nothing else of it changes (db/migrations/0109).
+//
 // It covers Trouve-moi ça's demand (a request: the `requests` switch and the `answer_requests` activity) and
 // Demander le prix's (a price asked for: `daily_prices` and `confirm_daily_prices`; db/migrations/0051), the
 // demand naming its feature; a Plan d'achat's gives it its own switch and activity with its slice.
@@ -40,8 +44,13 @@ type Importance = "required" | "preferred";
 export interface Demand {
   /** Whose demand it is, for the switch and the activity it needs: a request's unless it says otherwise. */
   readonly feature?: "requests" | "daily_prices";
-  /** The catalog entry it names: a published family or exact variant (a merged variant reads as what it became). */
-  readonly entryId: string;
+  /**
+   * The catalog entry it names: a published family or exact variant (a merged variant reads as what it became). Null
+   * for a request in its buyer's own words, which names a category instead.
+   */
+  readonly entryId: string | null;
+  /** The category whose shops it reaches too (ADR-094): none unless it says so. */
+  readonly categoryId?: string | null;
   readonly requirements: readonly DemandRequirement[];
   readonly condition: AcceptedCondition;
   /** The zones it accepts: a request's Mes zones when published, with the zones it adds. */
@@ -58,14 +67,14 @@ export async function isEligible(tx: postgres.TransactionSql, branchId: string, 
   const [row] = await tx<{ eligible: boolean }[]>`
     SELECT app.eligible(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
                         ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open},
-                        ${demand.feature ?? "requests"}) IS TRUE AS eligible`;
+                        ${demand.feature ?? "requests"}, ${demand.categoryId ?? null}) IS TRUE AS eligible`;
   return row?.eligible === true;
 }
 
 /**
  * The branch's registrations that satisfy the demand now (`app.matching_registrations`, whose existence is
- * the predicate itself): those a lead names as matched (ai §7.2), in code-point order of their ids. None
- * when the predicate doesn't admit the branch, whatever term fails.
+ * the predicate itself), in code-point order of their ids: those of the product it names, and those of the
+ * category it reaches. None when the predicate doesn't admit the branch, whatever term fails.
  */
 export async function matchingRegistrations(
   tx: postgres.TransactionSql,
@@ -76,9 +85,31 @@ export async function matchingRegistrations(
     SELECT m.id
     FROM app.matching_registrations(${branchId}, ${demand.entryId}, ${tx.json(requirementsOf(demand))},
                                     ${demand.condition}, ${[...demand.zoneIds]}::text[], ${demand.open},
-                                    ${demand.feature ?? "requests"}) AS m (id)
+                                    ${demand.feature ?? "requests"}, ${demand.categoryId ?? null}) AS m (id)
     ORDER BY m.id COLLATE "C"`;
   return rows.map((row) => row.id);
+}
+
+/** What the predicate takes from one branch for a request: nothing when it doesn't admit the branch. */
+export interface Matches {
+  /** The product asked for; for a request in its buyer's words, any of its category. */
+  readonly exact: readonly string[];
+  /** The other products of the category it reaches, when it names a product too: an alternative at best (FQ82). */
+  readonly others: readonly string[];
+}
+
+/** Whether the predicate admits the branch: exactly when it takes one of its registrations. */
+export const admits = (matches: Matches | undefined): boolean =>
+  matches !== undefined && (matches.exact.length > 0 || matches.others.length > 0);
+
+/** What the predicate takes from `branchId` for a request's terms now, each in code-point order of the ids. */
+export async function requestMatches(tx: postgres.TransactionSql, branchId: string, demand: Demand): Promise<Matches> {
+  const taken = await matchingRegistrations(tx, branchId, demand);
+  if (taken.length === 0 || demand.entryId === null || (demand.categoryId ?? null) === null) {
+    return { exact: taken, others: [] };
+  }
+  const exact = new Set(await matchingRegistrations(tx, branchId, { ...demand, categoryId: null }));
+  return { exact: taken.filter((id) => exact.has(id)), others: taken.filter((id) => !exact.has(id)) };
 }
 
 /** A branch and a request, as `currentMatches` asks of them. */
@@ -88,32 +119,42 @@ export interface BranchRequest {
 }
 
 /**
- * For each branch and request asked, the branch's registrations that satisfy the request's current
+ * For each branch and request asked, what the predicate takes from the branch for the request's current
  * revision's terms now, read as if the request were open (`app.matching_registrations`, the predicate's
- * own): whether an offer from one of them still answers the request (slice 4; T26, FQ69). None for a pair
- * the predicate doesn't admit, whatever term fails or whether the request exists. Keyed by `pairKey`, each
- * in code-point order of the registrations' ids.
+ * own; `requestMatches`): whether an offer from one of them still answers the request (slice 4; T26, FQ69). None
+ * for a pair the predicate doesn't admit, whatever term fails or whether the request exists. Keyed by `pairKey`,
+ * each in code-point order of the registrations' ids.
  */
 export async function currentMatches(
   tx: postgres.TransactionSql,
   asked: readonly BranchRequest[],
-): Promise<Map<string, string[]>> {
+): Promise<Map<string, Matches>> {
   if (asked.length === 0) return new Map();
-  const rows = await tx<{ branch_id: string; intent_id: string; id: string }[]>`
-    SELECT asked.branch_id, asked.intent_id, m.id
+  const rows = await tx<{ branch_id: string; intent_id: string; id: string; exact: boolean }[]>`
+    SELECT asked.branch_id, asked.intent_id, m.id, named.ids IS NULL OR m.id = ANY (named.ids) AS exact
     FROM ROWS FROM (pg_catalog.unnest(${asked.map((one) => one.branchId)}::text[]),
                    pg_catalog.unnest(${asked.map((one) => one.intentId)}::text[]))
       AS asked (branch_id, intent_id)
     JOIN app.intent i ON i.id = asked.intent_id
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+    CROSS JOIN LATERAL (SELECT ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id) AS ids) zone
+    -- The product's own, apart, for a request that names one and reaches a category's shops too.
+    CROSS JOIN LATERAL (
+      SELECT CASE WHEN r.entry_id IS NOT NULL AND r.category_id IS NOT NULL
+                  THEN ARRAY(SELECT n.id::text FROM app.matching_registrations(
+                    asked.branch_id::app.id, r.entry_id, r.requirements, r.condition, zone.ids, true, 'requests',
+                    NULL) AS n (id)) END AS ids
+    ) named
     CROSS JOIN LATERAL app.matching_registrations(
-      asked.branch_id::app.id, r.entry_id, r.requirements, r.condition,
-      ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true) AS m (id)
+      asked.branch_id::app.id, r.entry_id, r.requirements, r.condition, zone.ids, true, 'requests',
+      r.category_id) AS m (id)
     ORDER BY m.id COLLATE "C"`;
-  const matches = new Map<string, string[]>();
+  const matches = new Map<string, { exact: string[]; others: string[] }>();
   for (const row of rows) {
     const key = pairKey({ branchId: row.branch_id, intentId: row.intent_id });
-    matches.set(key, [...(matches.get(key) ?? []), row.id]);
+    const held = matches.get(key) ?? { exact: [], others: [] };
+    (row.exact ? held.exact : held.others).push(row.id);
+    matches.set(key, held);
   }
   return matches;
 }
@@ -152,7 +193,8 @@ export async function admittedIntents(
       AND (${only === undefined} OR i.id = ANY (${[...(only ?? [])]}::text[]))
       AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
       AND app.eligible(b.id, r.entry_id, r.requirements, r.condition,
-                       ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true) IS TRUE
+                       ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true,
+                       'requests', r.category_id) IS TRUE
     ORDER BY i.id COLLATE "C"`;
   return rows.map((row) => ({ intentId: row.id, routing: row.routing, revision: row.revision, version: row.version }));
 }
@@ -168,7 +210,8 @@ export async function eligibleBranches(tx: postgres.TransactionSql, demand: Dema
     FROM app.branch b
     WHERE b.zone_id = ANY (${zones}::text[])
       AND app.eligible(b.id, ${demand.entryId}, ${tx.json(requirementsOf(demand))}, ${demand.condition},
-                       ${zones}::text[], ${demand.open}, ${demand.feature ?? "requests"}) IS TRUE
+                       ${zones}::text[], ${demand.open}, ${demand.feature ?? "requests"},
+                       ${demand.categoryId ?? null}) IS TRUE
     ORDER BY b.id COLLATE "C"`;
   return rows.map((row) => row.id);
 }

@@ -65,6 +65,8 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 
     What a buyer would pay for a product shops already list, typed in Trouve-moi ça's search, is compared by the server for that one answer and forgotten: no table, log, event, address or answer holds it, and no shop learns of the search (ADR-094).
 
+    One thing of the budget is said to the shops a request reaches, on the founder's word of 30 December 2026 (« Keep it private »; FQ159): whether this buyer wants the product for less than every price listed for it in their zones as they first asked for it. No amount, range or difference is sent; it's the same to every shop; and no later change of the budget, of a price or of the zones moves it: only another product, requirement, condition or quantity is asked about again.
+
     One path is allowed beside matching, once the AI provider is approved for that data (FQ59; a real buyer's words only after counsel's review, FQ22): the buyer's own words, which may state the budget, reach the language model inside that buyer's own AI session, through the server's adapter, and the model may return it as a proposed value for the buyer to confirm (ai §5.1, §12.2; T68). It's never logged, never in a shared cache, never in a merchant mode, and never in a plan's embedding.
 
     Lowering it recomputes the buyer's matches without telling any shop. An offer above it is left out of the buyer's eligible results, and its shop gets the same neutral acknowledgement as any other submission. A public buying plan shows only the desired price its creator published, never anyone's private budget. (spec §4, §5, §7; A03, A11; P05; UX02)
@@ -482,6 +484,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
 
 - **T64. The catalog names what is bought.**
     - Every request and Plan d'achat names a published catalog family or exact variant, and every retail quote and Plan d'offre an exact variant or an approved generic saleable entry, each with its version. A buyer's text and photos describe it; they never replace it.
+    - One exception, the founder's of 30 December 2026 (ADR-094, FQ159): a request for a product the catalog doesn't know names none. It keeps the buyer's own words and the category they chose. What a shop offers on it is an exact variant like any other, so what's bought is named all the same.
     - Only Studio publishes, versions, merges and archives identities. A materially different model, pack or specification is a new identity, never an overwrite.
     - A referenced catalog record is never deleted: it's archived, or merged with a mapping, an audit and a recheck (cat §11.1).
     - No model creates an identity, an alias or a compatibility relation.
@@ -490,14 +493,16 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     (cat §2, §6, §11.1; ai §6.1; AI-03; CAT-04, CAT-07; FQ53 to FQ55)
 - **T65. Only a registered, compatible product opens demand.**
     - A branch sees or acts on a request, a Demander le prix inquiry or a Plan d'achat opportunity only when cat §8.1's predicate holds: an approved merchant, an active branch whose address Studio has examined (with the shop's file, or on its own when it was added later: FQ146) and whose zone the demand accepts, open demand, and an active registration at that branch of an eligible catalog version, compatible with the demand's identity, satisfying every mandatory attribute and its condition, and not unavailable.
-    - Categories, shop types, pending or paused registrations, unverified attributes and similarity scores grant nothing. There is no category-only fallback.
+    - **A request may reach a category's shops, only when its buyer says so** (the founder, 30 December 2026: « if the requested product is not found give the option so the buyer can send that request to boutiques in that category »; ADR-094, FQ159). Two cases: no branch in its zones holds the terms above for the product it names, and the buyer sends it to those of the product's category, or of one above it; or the catalog doesn't know the product, and the buyer sends their own words to a category they choose. The same predicate then also takes a registration of any product of that category or of one under it. Every other term stays: the merchant, the branch, the zone, the switch, an active registration, its condition, not unavailable. What the request requires of its own product isn't asked of another one. A shop that lists no product of the category sees nothing.
+    - The server never widens a request by itself: sent while a branch holds the terms for the product, it reaches those branches alone, whatever category was named. Once its buyer has sent it to a category's shops, it stays theirs until its product changes, in the zones added later too. A Demander le prix inquiry and a Plan d'achat never reach a category's shops.
+    - Categories by themselves, shop types, pending or paused registrations, unverified attributes and similarity scores grant nothing.
     - **Where it's checked:** one function in the authorization module (T6), at every surface that shows or acts on demand: notification, list, search, detail, attachments (a short-lived URL is issued only after it), threads, revision notices, the AI merchant modes that load a request, a Plan d'achat's zone demand view, offer draft and submission. A shop's offline copy of Demandes is replaced by each refresh, and an id it no longer may read is dropped. It's checked again when a registration, zone, demand, catalog version (an edit, merge or archive), merchant's approval or suspension, branch status or participant (a withdrawal or commitment) changes.
     - An unauthorized id is NOT_FOUND like any other (T7). Retrieval only proposes candidates; the predicate decides.
     - Unknown stock may see demand, but is confirmed before an offer. For a Plan d'achat, the predicate holds per active, uncommitted participant, and distinct eligible participants are counted, never zones summed (T12).
     - A notification always carries minimal content, never a request's details, and its deep link is authorized again when opened (T13, T46; ai §14.2; cat §8.3).
     - An offer or commitment already made keeps its transactional access under the marketplace's existing rules: the request revision its offer answered and its thread, so its reservation and pickup can complete. A branch that lost eligibility sees no later revision; its offer then leaves the buyer's comparison as FQ69 says, and that access grants nothing new (cat §8.3; T26; FQ69).
 
-    (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045; FQ146)
+    (cat §7.2, §8, §11.2; ai §6.3, §7.2, §8.2, §9.3, §14.2; AI-04; CAT-01 to CAT-03; ADR-045, ADR-094; FQ146, FQ159)
 - **T66. Three features, three scopes.**
     - **Kept apart:** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions, budgets, temporary zones, clarification history and notifications.
     - **Shared:** only the published catalog, the language and the permanent zones.

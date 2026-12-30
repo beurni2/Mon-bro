@@ -16,6 +16,7 @@ import {
   CATALOG_SELLERS,
   DOSSIER_READERS,
   FIRST_BRANCH_STAFF,
+  CATEGORY_READERS,
   LEAD_READERS,
   MERCHANT_STAFF,
   nameSentinel,
@@ -1723,6 +1724,12 @@ function roleRequestAt(role: CatalogSeller | "place") {
   };
 }
 
+/** The request to the shops of a category, in its buyer's words (`Requests["intents"]["words"]`), at `role`'s branch. */
+const wordsAt = (role: CatalogSeller) => (world: World) => {
+  const { requests } = planted(world);
+  return { branch_id: requests.sellers[role], intent_id: requests.intents.words };
+};
+
 /**
  * A report of a request of the world's from `at`'s branch (reportIntent; spec §19), as `kind` names it:
  * a fresh one; the same key and body sent just before by the branch's sales clerk (a replay); the same
@@ -1793,6 +1800,13 @@ function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {
   };
 }
 
+/** In place of the product a request names: `wanted`, in the buyer's words, to the shops of the world's category (ADR-094). */
+const inWords = (world: World, wanted: string) => ({
+  product: undefined,
+  wanted,
+  category_id: world.ids.category,
+});
+
 /**
  * A search of what shops already list (searchListedProducts; B05; ADR-094): one of `what`, in the world's shared zone and
  * the requests place's, whatever its price unless `extra` says one.
@@ -1826,7 +1840,8 @@ function publication(
     | "keyless"
     | "guided"
     | "shopGuided"
-    | "priceGuided",
+    | "priceGuided"
+    | "words",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
@@ -1834,6 +1849,9 @@ function publication(
     const note = nameSentinel(`what ${role} writes in a request (${kind})`, readers);
     const budget = amountSentinel(`${role}'s budget for a request (${kind})`, readers);
     const sentinels: Sentinel[] = [note, budget];
+    // A product the catalog doesn't know, in the caller's words: read by the shops of the category it's sent to (ADR-094).
+    const wanted = nameSentinel(`what ${role} asks for in their own words`, [role, ...CATEGORY_READERS]);
+    if (kind === "words") sentinels.push(wanted);
     let photos: string[] = [];
     if (kind === "foreign") photos = [w.requests.foreignPhoto];
     else if (isPerson(role)) {
@@ -1849,6 +1867,7 @@ function publication(
           : {};
     const body = (description: string) => ({
       ...requestTerms(world, zones),
+      ...(kind === "words" ? inWords(world, wanted.name) : {}),
       max_total_xof: budget.amount,
       description,
       accepts_alternatives: false,
@@ -12636,6 +12655,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
+        name: "a product the catalog doesn't know, to a category's shops",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ body: requestTerms(world, inWords(world, "Une lampe de bureau")) }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "with an archived zone added",
         database: "answers",
         request: ({ world }) =>
@@ -12701,6 +12726,12 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: publication("nobody"),
         cells: byKind(UNAUTHENTICATED, self(409, "NO_ELIGIBLE_BRANCH"), UNAUTHENTICATED),
+      },
+      {
+        name: "a product the catalog doesn't know, in the buyer's words, to a category's shops",
+        database: "answers",
+        request: publication("words"),
+        cells: byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED),
       },
       {
         name: "with an archived zone added",
@@ -12778,6 +12809,12 @@ export const MATRIX: readonly Row[] = [
         name: "the owning buyer's reserved request",
         database: "answers",
         params: intentAt("reserved"),
+        cells: buyerCells(self(200)),
+      },
+      {
+        name: "the owning buyer's request in their own words, to a category's shops",
+        database: "answers",
+        params: intentAt("words"),
         cells: buyerCells(self(200)),
       },
       {
@@ -14904,7 +14941,8 @@ export const MATRIX: readonly Row[] = [
         cells: leadCells("first", ofLead(200)),
       },
       // Each catalog seller role's branch, one term short of the request naming their family: its sales
-      // clerk lists none of the world's requests (TECH-DESIGN section 9; CAT-01 to CAT-03).
+      // clerk lists none of the world's requests (TECH-DESIGN section 9; CAT-01 to CAT-03), but for the one whose
+      // product lacks an attribute, which lists those sent to its category's shops (ADR-094).
       ...CATALOG_SELLERS.map((role): State => ({
         name: `${role}'s branch`,
         database: "answers",
@@ -14951,6 +14989,20 @@ export const MATRIX: readonly Row[] = [
         params: leadAt("place", "read"),
         cells: leadCells("place", ofLead(200)),
       },
+      {
+        // Sent to a category's shops, in the buyer's words (ADR-094): a branch with a product of that category reads
+        // it, never the budget; and each catalog seller role's branch below, short of a term it still has to meet.
+        name: "a request to a category's shops, at the requests place's branch",
+        database: "answers",
+        params: leadAt("place", "words"),
+        cells: leadCells("place", ofLead(200)),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `a request to a category's shops, at ${role}'s branch`,
+        database: "answers",
+        params: wordsAt(role),
+        cells: shopCells(CATEGORY_READERS.includes(role) ? { [role]: ofLead(200) } : {}),
+      })),
       {
         // A request Studio removed (S05; FQ69): the branch that offered reads its lead ended, never who
         // reported it or why; a branch that never offered, none.

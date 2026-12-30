@@ -15,7 +15,8 @@
 // the branch, and kept in no receipt.
 //
 // A lead the predicate admits the branch to reads `open`, with the branch's matching registrations and,
-// when the request welcomes them, its alternatives (FQ82). A branch that offered on a request keeps reading
+// when the request welcomes them, its alternatives (FQ82). One sent to a category's shops (ADR-094) says so
+// (`category`), and may read `open` with none: the branch sells the category, not the product yet. A branch that offered on a request keeps reading
 // it once the predicate no longer admits it, whatever ended it (FQ69): `ended`, at the revision its latest
 // offer answered and the request's expiry that offer saw, with no matches, its own offers, and no
 // description or photos, which the buyer may have changed since for other shops (T65). While a request is
@@ -36,14 +37,24 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
-import { admittedIntents, eligibleBranches, matchingRegistrations, type AdmittedIntent } from "./authz/eligibility.ts";
+import { admits, admittedIntents, eligibleBranches, requestMatches, type AdmittedIntent } from "./authz/eligibility.ts";
 import { idempotencyKey, outbox, receiptKept, requestHash, runCommand, type Outcome } from "./command.ts";
-import { contentOf, imageField, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
+import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { currentPhotos, dispatch, intentRows, productOf, requirementsOf, type IntentRow } from "./intents.ts";
 import {
-  alternativeRegistrations,
+  categoryOf,
+  currentPhotos,
+  demandOf,
+  dispatch,
+  headingOf,
+  intentRows,
+  productOf,
+  requirementsOf,
+  type IntentRow,
+} from "./intents.ts";
+import {
+  alternativesOf,
   branchState,
   offerRows,
   requestOpen,
@@ -168,8 +179,8 @@ function callerId(request: FastifyRequest): string {
  * When the branch received each request: its first dispatch to the branch, in any routing; for a branch
  * admitted without one (a switch or a zone opened since, a registration racing the publication), the time
  * of the revision it reads or of its first offer on it, whichever came first, the earliest it could have
- * been told. With the entry's category and the categories above it (three deep at most, as every category
- * filter reads them), for the list's filter. Read at the revision `at` names for a request (an ended
+ * been told. With the entry's category, or the one its buyer named for a product in their own words, and the
+ * categories above it (three deep at most, as every category filter reads them), for the list's filter. Read at the revision `at` names for a request (an ended
  * lead's), else at the current one.
  */
 async function receivedOf(
@@ -192,8 +203,8 @@ async function receivedOf(
       AS asked (id, revision)
     JOIN app.intent i ON i.id = asked.id
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = COALESCE(NULLIF(asked.revision, 0), i.revision)
-    JOIN app.catalog_entry e ON e.id = r.entry_id
-    JOIN app.category c ON c.id = e.category_id
+    LEFT JOIN app.catalog_entry e ON e.id = r.entry_id
+    JOIN app.category c ON c.id = COALESCE(e.category_id, r.category_id)
     LEFT JOIN app.category up ON up.id = c.parent_id
   `;
 }
@@ -221,34 +232,67 @@ async function zoneIdsOf(tx: postgres.TransactionSql, ids: readonly string[]): P
   return zones;
 }
 
+/** What a branch may answer a request from now, and whether the predicate admits it at all. */
+export interface LeadMatches {
+  readonly admitted: boolean;
+  readonly exact: readonly string[];
+  readonly alternatives: readonly string[];
+}
+
 /**
  * The branch's registrations an offer on the request may come from now (ai §7.2; FQ82): `exact`, those
  * that satisfy its current revision's terms by the predicate's own function, none when the predicate
  * doesn't admit the branch; and, when the request welcomes them and the branch is admitted, its
- * `alternatives` (./offer-states.ts `alternativeRegistrations`). Each in code-point order of its ids.
+ * `alternatives` (./offer-states.ts `alternativesOf`). Each in code-point order of its ids. A shop of the category a
+ * request reaches (ADR-094) may be admitted with neither: it has other products of that category, which this buyer
+ * doesn't welcome, and answers once it has added the one asked for to its own.
  */
 export async function leadMatches(
   tx: postgres.TransactionSql,
   branchId: string,
   row: IntentRow,
   zoneIds: readonly string[],
-): Promise<{ readonly exact: string[]; readonly alternatives: string[] }> {
-  const exact = await matchingRegistrations(tx, branchId, {
-    entryId: row.entry_id,
-    requirements: row.requirements,
-    condition: row.condition,
-    zoneIds,
-    open: true,
-  });
-  if (exact.length === 0 || !row.accepts_alternatives) return { exact, alternatives: [] };
-  const asked = { entryId: row.entry_id, condition: row.condition };
-  return { exact, alternatives: await alternativeRegistrations(tx, branchId, asked, exact) };
+): Promise<LeadMatches> {
+  const own = await requestMatches(tx, branchId, demandOf(row, zoneIds, true));
+  const alternatives =
+    admits(own) && row.accepts_alternatives ? await alternativesOf(tx, branchId, row.entry_id, row.condition, own) : [];
+  return { admitted: admits(own), exact: own.exact, alternatives };
+}
+
+/** The most registrations a lead that reaches a category's shops names: in the list, and on its own page. */
+export const NAMED = { list: 5, lead: 50 } as const;
+
+/**
+ * The first `most` of a lead's registrations: those the branch already offered from on this request, then the exact ones
+ * before the alternatives, each by its product's title.
+ */
+export async function firstByTitle(
+  tx: postgres.TransactionSql,
+  intentId: string,
+  { exact, alternatives }: LeadMatches,
+  most: number,
+): Promise<string[]> {
+  const ids = [...exact, ...alternatives];
+  if (ids.length === 0) return [];
+  const rows = await tx<{ id: string }[]>`
+    SELECT p.id
+    FROM app.branch_product p
+    CROSS JOIN LATERAL (SELECT cv.title FROM app.catalog_version cv
+                        WHERE cv.entry_id = p.variant_id AND cv.state = 'published'
+                        ORDER BY cv.number DESC LIMIT 1) latest
+    WHERE p.id = ANY (${ids}::text[])
+    ORDER BY EXISTS (SELECT 1 FROM app.offer o WHERE o.intent_id = ${intentId} AND o.registration_id = p.id) DESC,
+             p.id = ANY (${[...exact]}::text[]) DESC, latest.title COLLATE app.fr, p.id COLLATE "C"
+    LIMIT ${most}
+  `;
+  return rows.map((row) => row.id);
 }
 
 /**
  * The lead's `matches` (the contract's LeadMatch): `leadMatches`' registrations, each with its variant's
  * published card and its condition, the exact ones first and then the alternatives, each in variant then
- * condition order. None when the predicate doesn't admit the branch.
+ * condition order. Of a request that reaches a category's shops (ADR-094), which may match all a shop sells there, the
+ * first few alone, in their own order: `firstByTitle`, `NAMED`. Undefined when the predicate doesn't admit the branch.
  */
 async function matchesOf(
   tx: postgres.TransactionSql,
@@ -256,10 +300,13 @@ async function matchesOf(
   branchId: string,
   row: IntentRow,
   zoneIds: readonly string[],
-): Promise<Record<string, unknown>[]> {
-  const { exact, alternatives } = await leadMatches(tx, branchId, row, zoneIds);
-  if (exact.length === 0) return [];
-  const ids = [...exact, ...alternatives];
+  where: keyof typeof NAMED,
+): Promise<Record<string, unknown>[] | undefined> {
+  const all = await leadMatches(tx, branchId, row, zoneIds);
+  if (!all.admitted) return undefined;
+  const few = row.category_id === null ? undefined : await firstByTitle(tx, row.id, all, NAMED[where]);
+  const ids = few ?? [...all.exact, ...all.alternatives];
+  if (ids.length === 0) return [];
   const rows = await tx<{ id: string; variant_id: string; condition: "new" | "used"; published: VersionJson | null }[]>`
     SELECT p.id, p.variant_id, p.condition, published.version AS published
     FROM app.branch_product p
@@ -267,11 +314,12 @@ async function matchesOf(
     WHERE p.id = ANY (${ids}::text[])
     ORDER BY p.variant_id COLLATE "C", p.condition, p.id COLLATE "C"
   `;
-  const alternative = new Set(alternatives);
-  return [
-    ...rows.filter((match) => !alternative.has(match.id)),
-    ...rows.filter((match) => alternative.has(match.id)),
-  ].map((match) => {
+  const alternative = new Set(all.alternatives);
+  const ordered =
+    few === undefined
+      ? [...rows.filter((match) => !alternative.has(match.id)), ...rows.filter((match) => alternative.has(match.id))]
+      : [...rows].sort((a, b) => few.indexOf(a.id) - few.indexOf(b.id));
+  return ordered.map((match) => {
     if (match.published === null) throw new Error("leads: a matched registration without a published version");
     return {
       registration_id: match.id,
@@ -370,6 +418,8 @@ function leadFields(
     quantity: row.quantity,
     condition: row.condition,
     zone: branch.zone,
+    ...categoryOf(row),
+    wants_cheaper: row.wants_cheaper,
     expires_at: contractInstant(fromMicros(ended?.expiresUs ?? row.expires_us) ?? 0n),
     received_at: contractInstant(fromMicros(receivedUs) ?? 0n),
   };
@@ -471,8 +521,7 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
         // The request's expiry its latest offer saw: nothing the buyer did after the branch lost it (T65).
         items.push({
           ...leadFields(terms, who.branch, place.received_us, { expiresUs: latest.row.terms_expires_us }),
-          title: contentOf(terms.product).title,
-          ...imageField(terms.product, deps.storage),
+          ...headingOf(terms, deps),
           requirements: requirementsOf(terms),
           matches: [],
           ...offerState,
@@ -484,12 +533,11 @@ export async function listLeads(deps: Deps, request: FastifyRequest, reply: Fast
       // predicate didn't read, and one whose matches are gone since (a registration paused meanwhile) too.
       // The next read shows it as it is then (T65).
       if (row.state !== "active" || row.version !== versions.get(place.id)) continue;
-      const matches = await matchesOf(tx, deps, branchId, row, zones.get(row.id) ?? []);
-      if (matches.length === 0) continue;
+      const matches = await matchesOf(tx, deps, branchId, row, zones.get(row.id) ?? [], "list");
+      if (matches === undefined) continue;
       items.push({
         ...leadFields(row, who.branch, place.received_us),
-        title: contentOf(row.product).title,
-        ...imageField(row.product, deps.storage),
+        ...headingOf(row, deps),
         requirements: requirementsOf(row),
         matches,
         ...offerState,
@@ -533,10 +581,10 @@ export async function getLead(deps: Deps, request: FastifyRequest, reply: Fastif
     `;
     const threadId = thread === undefined ? {} : { thread_id: thread.id };
     if (admitted !== undefined && row !== undefined) {
-      // The predicate's registrations: none left since it answered (a registration paused meanwhile, which
-      // the request's lock doesn't hold) reads as not admitted (T65).
-      const matches = await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? []);
-      if (matches.length > 0) {
+      // The predicate asked once more: nothing left that it takes since it answered (a registration paused
+      // meanwhile, which the request's lock doesn't hold) reads as not admitted (T65).
+      const matches = await matchesOf(tx, deps, branchId, row, zones.get(intentId) ?? [], "lead");
+      if (matches !== undefined) {
         const [received] = await receivedOf(tx, branchId, [intentId]);
         if (received === undefined) throw new Error("leads: an admitted request went missing in its own transaction");
         const photos = await currentPhotos(tx, intentId);
@@ -736,7 +784,8 @@ function admit(into: Admissions, intent: AdmittedIntent, branchId: string): void
  * - `entryIds`: catalog entries a change can make requests read otherwise (a merge's duplicate, which its
  *   requests now read as the target; a new published version, which can state an attribute or allow a
  *   condition); each branch the predicate admits to an open request naming one of them, a variant merged
- *   into one (as the predicate's `became` reads it), or the family of one, is told of it.
+ *   into one (as the predicate's `became` reads it), or the family of one, or reaching the shops of a category one is
+ *   in (ADR-094), is told of it.
  * All the dispatches go in one order, by request and then branch in code-point order, the order a
  * request's own publication tells its branches in, so two commands recording dispatches at once never
  * wait on each other's rows in a cycle. Answers how many were told.
@@ -762,12 +811,18 @@ export async function dispatchNewlyAdmitted(
         SELECT u.id FROM pg_catalog.unnest(${entryIds}::text[]) AS u (id)
         UNION
         SELECT v.id FROM app.variant v JOIN became_from f ON v.merged_into = f.id
+      ),
+      line (id) AS (
+        SELECT e.category_id::text FROM app.catalog_entry e WHERE e.id = ANY (${entryIds}::text[])
+        UNION
+        SELECT c.parent_id::text FROM app.category c JOIN line l ON c.id = l.id WHERE c.parent_id IS NOT NULL
       )
       SELECT i.id
       FROM app.intent i
       JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
       WHERE app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) = 'active'
-        AND (r.entry_id IN (SELECT f.id FROM became_from f)
+        AND (r.category_id IN (SELECT l.id FROM line l)
+             OR r.entry_id IN (SELECT f.id FROM became_from f)
              OR r.entry_id IN (SELECT e.family_id FROM app.catalog_entry e
                                WHERE e.id IN (SELECT f.id FROM became_from f) AND e.family_id IS NOT NULL))
       ORDER BY i.id COLLATE "C"
@@ -776,13 +831,7 @@ export async function dispatchNewlyAdmitted(
     if (ids.length > 0) {
       const zones = await zoneIdsOf(tx, ids);
       for (const row of await intentRows(tx, tx`i.id = ANY (${ids}::text[])`)) {
-        const branches = await eligibleBranches(tx, {
-          entryId: row.entry_id,
-          requirements: row.requirements,
-          condition: row.condition,
-          zoneIds: zones.get(row.id) ?? [],
-          open: true,
-        });
+        const branches = await eligibleBranches(tx, demandOf(row, zones.get(row.id) ?? [], true));
         const intent = { intentId: row.id, routing: row.routing, revision: row.revision, version: row.version };
         for (const branchId of branches) admit(admissions, intent, branchId);
       }

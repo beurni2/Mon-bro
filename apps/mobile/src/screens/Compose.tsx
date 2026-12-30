@@ -24,6 +24,7 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Chosen } from "../requests/draft.ts";
 import {
+  type AskedProduct,
   badAttributes,
   budgetEdited,
   budgetGrouped,
@@ -62,9 +63,11 @@ import { MediaHead, ProductLines } from "./Find.tsx";
 const WARRANTIES: readonly Warranty[] = ["not_needed", "preferred", "required"];
 
 /** The product as B05's photo and head draw it. */
-export const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | "image" | "photos">): BuyerEntry => ({
+export const entryOf = (
+  product: Pick<ComposeProduct, "kind" | "title" | "image" | "photos"> & { id?: string | undefined },
+): BuyerEntry => ({
   kind: product.kind,
-  id: product.id,
+  id: product.id ?? "",
   title: product.title,
   attributes: [],
   required: [],
@@ -73,17 +76,15 @@ export const entryOf = (product: Pick<ComposeProduct, "kind" | "id" | "title" | 
 });
 
 /** The product's head: its badge above, then its title and brand line beside its photo (part 3's
- * F05, part 4's F12 and F24). */
-export function ProductHead({
-  product,
-}: {
-  product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
-}) {
+ * F05, part 4's F12 and F24). A product in the buyer's own words has its words alone. */
+export function ProductHead({ product }: { product: AskedProduct }) {
+  const { kind } = product;
+  if (kind === "wanted") return <Txt variant="section">{product.title}</Txt>;
   const line = product.kind === "family" ? tb("compose.allBrands") : product.brand;
   return (
     <View style={styles.stack}>
       <Badge label={product.kind === "family" ? tb("find.family") : tb("compose.model")} />
-      <MediaHead photo={entryOf(product)}>
+      <MediaHead photo={entryOf({ ...product, kind })}>
         <Txt variant="section">{product.title}</Txt>
         {line ? <Txt variant="sub">{line}</Txt> : null}
       </MediaHead>

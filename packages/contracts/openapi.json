@@ -7586,6 +7586,383 @@
                       "thread_id": "thr_tv43_boutique_a",
                       "server_time": "2026-12-02T09:30:00Z"
                     }
+                  },
+                  "cheaper": {
+                    "summary": "Shops listed this television, all above what Ben would pay: said so, never the amount",
+                    "value": {
+                      "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "state": "open",
+                      "quantity": 1,
+                      "condition": "new",
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "received_at": "2026-12-02T08:40:00Z",
+                      "revision": 1,
+                      "product": {
+                        "kind": "family",
+                        "entry_id": "prd_smart_tv_43",
+                        "version": 2,
+                        "title": "Smart TV 43 pouces",
+                        "image": {
+                          "id": "img_tv_43_representative",
+                          "kind": "representative",
+                          "alt_text": "Téléviseur de 43 pouces, vu de face",
+                          "width": 1600,
+                          "height": 1000,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "archived": false
+                      },
+                      "requirements": [
+                        {
+                          "type": "number",
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "display": "43 pouces",
+                          "value": 43,
+                          "importance": "required",
+                          "source": "explicit",
+                          "comparison": "equal"
+                        },
+                        {
+                          "type": "boolean",
+                          "key": "wifi",
+                          "label": "Wi-Fi",
+                          "display": "Oui",
+                          "value": true,
+                          "importance": "required",
+                          "source": "explicit"
+                        }
+                      ],
+                      "description": "Pour le salon, avec la télécommande. Livraison pas nécessaire.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [
+                        {
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
+                        }
+                      ],
+                      "matches": [
+                        {
+                          "registration_id": "bpr_boutique_a_ecranor_new",
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "width": 1600,
+                              "height": 1600,
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "condition": "new",
+                          "alternative": false
+                        }
+                      ],
+                      "offers": [
+                        {
+                          "id": "off_tv43_boutique_a",
+                          "version": 1,
+                          "state": "sent"
+                        }
+                      ],
+                      "thread_id": "thr_tv43_boutique_a",
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "wants_cheaper": true
+                    }
+                  },
+                  "to_category": {
+                    "summary": "Boutique A sells televisions, not this one: it answers once it has added it",
+                    "value": {
+                      "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "state": "open",
+                      "quantity": 1,
+                      "condition": "new",
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "received_at": "2026-12-02T08:40:00Z",
+                      "revision": 1,
+                      "product": {
+                        "kind": "family",
+                        "entry_id": "prd_smart_tv_43",
+                        "version": 2,
+                        "title": "Smart TV 43 pouces",
+                        "image": {
+                          "id": "img_tv_43_representative",
+                          "kind": "representative",
+                          "alt_text": "Téléviseur de 43 pouces, vu de face",
+                          "width": 1600,
+                          "height": 1000,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "archived": false
+                      },
+                      "requirements": [
+                        {
+                          "type": "number",
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "display": "43 pouces",
+                          "value": 43,
+                          "importance": "required",
+                          "source": "explicit",
+                          "comparison": "equal"
+                        },
+                        {
+                          "type": "boolean",
+                          "key": "wifi",
+                          "label": "Wi-Fi",
+                          "display": "Oui",
+                          "value": true,
+                          "importance": "required",
+                          "source": "explicit"
+                        }
+                      ],
+                      "description": "Pour le salon, avec la télécommande. Livraison pas nécessaire.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [
+                        {
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T10:30:00Z"
+                        }
+                      ],
+                      "matches": [],
+                      "offers": [],
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs"
+                      },
+                      "wants_cheaper": false
+                    }
+                  },
+                  "in_words": {
+                    "summary": "Ben's own words, sent to the shops that sell televisions",
+                    "value": {
+                      "id": "int_support_tele",
+                      "reference": "SPT4-N7WQ",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "state": "open",
+                      "quantity": 1,
+                      "condition": "new",
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "received_at": "2026-12-02T08:40:00Z",
+                      "revision": 1,
+                      "product": {
+                        "kind": "wanted",
+                        "title": "Support mural pour télé 43 pouces",
+                        "archived": false
+                      },
+                      "requirements": [],
+                      "description": "Orientable si possible.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [],
+                      "matches": [
+                        {
+                          "registration_id": "bpr_boutique_a_ecranor_new",
+                          "variant": {
+                            "id": "var_ecranor_43ex1",
+                            "title": "Écranor 43EX1 · 43 pouces",
+                            "brand": "Écranor",
+                            "model": "43EX1",
+                            "generic": false,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": [
+                              {
+                                "type": "number",
+                                "key": "ecran_pouces",
+                                "label": "Écran",
+                                "value": 43,
+                                "display": "43 pouces",
+                                "on_card": true
+                              },
+                              {
+                                "type": "boolean",
+                                "key": "wifi",
+                                "label": "Wi-Fi",
+                                "value": true,
+                                "display": "Oui",
+                                "on_card": true
+                              },
+                              {
+                                "type": "choice",
+                                "key": "resolution",
+                                "label": "Résolution",
+                                "value": "full_hd",
+                                "display": "Full HD",
+                                "on_card": false
+                              }
+                            ],
+                            "image": {
+                              "id": "img_ecranor_43ex1",
+                              "kind": "exact",
+                              "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                              "width": 1600,
+                              "height": 1600,
+                              "sizes": [
+                                {
+                                  "width": 160,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                                },
+                                {
+                                  "width": 320,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                                },
+                                {
+                                  "width": 640,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                                },
+                                {
+                                  "width": 1200,
+                                  "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                                }
+                              ]
+                            }
+                          },
+                          "condition": "new",
+                          "alternative": false
+                        }
+                      ],
+                      "offers": [],
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs"
+                      },
+                      "wants_cheaper": false
+                    }
                   }
                 }
               }
@@ -7701,7 +8078,7 @@
       "post": {
         "operationId": "createOfferGuidance",
         "summary": "Start a shop's guidance on a lead's offer",
-        "description": "From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as `getLead` shows it, never the budget or the buyer (T8, T68). For staff of the branch holding `answer_requests` (T20), as `createOffer` is: the predicate first, so a request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65), one the predicate doesn't admit it to, or no longer open, unless the branch offered on it, and it never learns of a newer revision; a lead of the branch's that ended answers STATE_CONFLICT (FQ69); then a session on a revision the request has left, OFFER_STALE, and the shop starts one on the current revision. Others of its staff get FORBIDDEN. With `ai_merchant_guidance` off (one switch for Mon Bro as a whole, at the `platform` scope) or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.",
+        "description": "From M06 (ai §7.2): a session in the private offer's mode, bound to the branch and the lead at its current revision, holding the lead as `getLead` shows it, never the budget or the buyer (T8, T68). For staff of the branch holding `answer_requests` (T20), as `createOffer` is: the predicate first, so a request the branch can't read answers NOT_FOUND exactly as a missing one (T7, T65), one the predicate doesn't admit it to, or no longer open, unless the branch offered on it, and it never learns of a newer revision; a lead of the branch's that ended answers STATE_CONFLICT (FQ69); then a session on a revision the request has left, OFFER_STALE, and the shop starts one on the current revision. Others of its staff get FORBIDDEN. A lead whose `matches` are empty, sent to the shops of a category (ADR-094), answers STATE_CONFLICT until the branch has something to offer. With `ai_merchant_guidance` off (one switch for Mon Bro as a whole, at the `platform` scope) or inference stopped, AI_UNAVAILABLE, and M06's form works as built (T69). M06 takes no voice in Stage 2A.",
         "parameters": [
           {
             "name": "branch_id",
@@ -37886,7 +38263,7 @@
       "post": {
         "operationId": "previewIntent",
         "summary": "Count the branches a draft would reach",
-        "description": "For the buyer reviewing a draft (B07 / Vérifie ta recherche; ai §7.3): how many branches the eligibility predicate admits for its terms now, in Mes zones and the zones added, naming none (T65, T73). Nothing is kept or sent. A read sent as a `POST`, so the terms stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE. Counted: an account's previews, publications (createIntent) and edits that change the product, the requirements, the condition or the zones (updateIntent) share one limit of 60 in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up.",
+        "description": "For the buyer reviewing a draft (B07 / Vérifie ta recherche; ai §7.3): how many branches the eligibility predicate admits for its terms now, in Mes zones and the zones added, naming none (T65, T73). With no shop that has the product, `category` says whom the buyer may ask instead: the shops of its own category, or of the nearest above it that has some, with how many there are (ADR-094); nothing is sent to them unless the buyer publishes with it. Nothing is kept or sent. A read sent as a `POST`, so the terms stay out of URLs and logs. An added zone that isn't active answers ZONE_NOT_ACTIVE. Counted: an account's previews, publications (createIntent) and edits that give a product, the buyer's words, a category, requirements, a condition or zones (updateIntent) share one limit of 60 in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up.",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -37923,6 +38300,18 @@
                     "summary": "None eligible: publishing would reach nobody",
                     "value": {
                       "eligible_branches": 0,
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "category": {
+                    "summary": "No shop of the zones has it; two sell televisions, whom Ben may ask",
+                    "value": {
+                      "eligible_branches": 0,
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs",
+                        "eligible_branches": 2
+                      },
                       "server_time": "2026-12-02T08:40:00Z"
                     }
                   }
@@ -38023,7 +38412,7 @@
       "post": {
         "operationId": "createIntent",
         "summary": "Publish a request",
-        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
+        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -38144,6 +38533,146 @@
                       "created_at": "2026-12-02T08:40:00Z",
                       "updated_at": "2026-12-02T08:40:00Z",
                       "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "to_category": {
+                    "summary": "No shop has it: sent to the shops that sell televisions",
+                    "value": {
+                      "id": "int_tv43_a",
+                      "reference": "RCH7-K4TX",
+                      "state": "active",
+                      "revision": 1,
+                      "product": {
+                        "kind": "family",
+                        "entry_id": "prd_smart_tv_43",
+                        "version": 2,
+                        "title": "Smart TV 43 pouces",
+                        "image": {
+                          "id": "img_tv_43_representative",
+                          "kind": "representative",
+                          "alt_text": "Téléviseur de 43 pouces, vu de face",
+                          "width": 1600,
+                          "height": 1000,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_tv_43_representative/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "archived": false
+                      },
+                      "requirements": [
+                        {
+                          "type": "number",
+                          "key": "ecran_pouces",
+                          "label": "Écran",
+                          "display": "43 pouces",
+                          "value": 43,
+                          "importance": "required",
+                          "source": "explicit",
+                          "comparison": "equal"
+                        },
+                        {
+                          "type": "boolean",
+                          "key": "wifi",
+                          "label": "Wi-Fi",
+                          "display": "Oui",
+                          "value": true,
+                          "importance": "required",
+                          "source": "explicit"
+                        }
+                      ],
+                      "condition": "new",
+                      "quantity": 1,
+                      "max_total_xof": 185000,
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "description": "Pour le salon, avec la télécommande. Livraison pas nécessaire.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [
+                        {
+                          "id": "upl_tv43_reference",
+                          "url": "https://storage.example.invalid/object/sign/private/requests/upl_tv43_reference?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/requests/upl_tv43_reference?token=mock",
+                          "url_expires_at": "2026-12-02T09:40:00Z"
+                        }
+                      ],
+                      "eligible_branches": 2,
+                      "offers_received": 0,
+                      "version": 1,
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs"
+                      }
+                    }
+                  },
+                  "in_words": {
+                    "summary": "A product the catalog doesn't know, in Ben's own words",
+                    "value": {
+                      "id": "int_support_tele",
+                      "reference": "SPT4-N7WQ",
+                      "state": "active",
+                      "revision": 1,
+                      "product": {
+                        "kind": "wanted",
+                        "title": "Support mural pour télé 43 pouces",
+                        "archived": false
+                      },
+                      "requirements": [],
+                      "condition": "new",
+                      "quantity": 1,
+                      "max_total_xof": 12000,
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "description": "Orientable si possible.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [],
+                      "eligible_branches": 2,
+                      "offers_received": 0,
+                      "version": 1,
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs"
+                      }
                     }
                   }
                 }
@@ -38480,6 +39009,49 @@
                       "updated_at": "2026-12-02T08:40:00Z",
                       "server_time": "2026-12-02T09:30:00Z"
                     }
+                  },
+                  "in_words": {
+                    "summary": "A product in his own words, read back",
+                    "value": {
+                      "id": "int_support_tele",
+                      "reference": "SPT4-N7WQ",
+                      "state": "active",
+                      "revision": 1,
+                      "product": {
+                        "kind": "wanted",
+                        "title": "Support mural pour télé 43 pouces",
+                        "archived": false
+                      },
+                      "requirements": [],
+                      "condition": "new",
+                      "quantity": 1,
+                      "max_total_xof": 12000,
+                      "zones": [
+                        {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      ],
+                      "description": "Orientable si possible.",
+                      "accepts_alternatives": false,
+                      "warranty": "required",
+                      "photos": [],
+                      "eligible_branches": 2,
+                      "offers_received": 0,
+                      "version": 1,
+                      "expires_at": "2026-12-09T08:40:00Z",
+                      "created_at": "2026-12-02T08:40:00Z",
+                      "updated_at": "2026-12-02T08:40:00Z",
+                      "server_time": "2026-12-02T09:30:00Z",
+                      "category": {
+                        "id": "cat_televiseurs",
+                        "name": "Téléviseurs"
+                      }
+                    }
                   }
                 }
               }
@@ -38573,7 +39145,7 @@
       "patch": {
         "operationId": "updateIntent",
         "summary": "Edit a request",
-        "description": "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those the new terms no longer take from their registration are withdrawn, even when their branch can answer again from another (FQ69, FQ83). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT. An edit that gives a product, requirements, a condition or zones takes a turn at previewIntent's limit first (RATE_LIMITED, nothing changed). A zone the request already reaches is no change, even if closed since.",
+        "description": "For its buyer, with `If-Match` so two phones can't replace each other's edits (spec §4, §28; T54). A material edit makes a new revision: earlier offers are marked to reconfirm, and those the new terms no longer take from their registration are withdrawn, even when their branch can answer again from another (FQ69, FQ83). Zones are only added, which reaches new branches without touching compatible offers. A lower budget recomputes the buyer's matches and tells no shop (T8). An edit no branch is eligible for answers NO_ELIGIBLE_BRANCH and changes nothing; with a `category_id`, it goes to that category's shops as a publication does (ADR-094), and a request that reaches a category's shops keeps it while its product stays the same. An expired request answers INTENT_EXPIRED; a reserved, closed, fulfilled or removed one (FQ74), STATE_CONFLICT. An edit that gives a product, the buyer's words, a category, requirements, a condition or zones takes a turn at previewIntent's limit first (RATE_LIMITED, nothing changed). A zone the request already reaches is no change, even if closed since.",
         "parameters": [
           {
             "name": "intent_id",
@@ -117546,6 +118118,30 @@
           }
         }
       },
+      "CategoryReach": {
+        "description": "A category whose shops a request may be sent to when no shop has its product (ADR-094), with how many of them there are now in its zones.",
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "eligible_branches"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "name": {
+            "type": "string"
+          },
+          "eligible_branches": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The branches of its zones that sell a product of the category now, in a condition the buyer accepts."
+          }
+        }
+      },
       "CategorySchema": {
         "description": "A category's published attribute schema, in its current version (cat §3.1): what a variant states and a request may require. A published version never changes.",
         "type": "object",
@@ -120696,6 +121292,9 @@
           "product": {
             "$ref": "#/components/schemas/IntentProduct"
           },
+          "category": {
+            "$ref": "#/components/schemas/IntentCategory"
+          },
           "requirements": {
             "type": "array",
             "items": {
@@ -120778,12 +121377,42 @@
           }
         }
       },
+      "IntentCategory": {
+        "description": "The category whose shops a request reaches (ADR-094), because no shop of its zones had its product when its buyer sent it to them, or because the catalog doesn't know it. It stays with the request while its product does: the category's shops of a zone added later are asked too, and a renewal asks them again. Absent from any other request, which reaches the shops that have the product.",
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "IntentChange": {
-        "description": "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product, requirements, condition or quantity (spec §4), and the warranty or whether alternatives are welcome, since both decide which offers comply. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
+        "description": "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product or the buyer's words, the requirements, the condition or the quantity (spec §4), the warranty or whether alternatives are welcome, since both decide which offers comply, and the category whose shops it reaches. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8). `product` puts a catalog product in place of the buyer's own words, and `wanted` the other way round: each then needs what a publication does (ADR-094).",
         "type": "object",
         "properties": {
           "product": {
             "$ref": "#/components/schemas/IntentProductInput"
+          },
+          "wanted": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The product the buyer wants, in their own words, on one line, when the catalog doesn't know it (ADR-094). Shops read it: the app warns when it looks like contact details (T14)."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The category whose shops may answer when no shop has the product (ADR-094). A request that reaches a category's shops keeps it until its product changes, or another is given here. For a product the catalog knows, its own category or one above it: another answers INVALID_REQUEST naming `category_id`. With `wanted`, any offered category, which the buyer chooses: one that isn't offered answers NOT_FOUND naming it."
           },
           "requirements": {
             "type": "array",
@@ -120791,7 +121420,7 @@
               "$ref": "#/components/schemas/RequirementInput"
             },
             "maxItems": 40,
-            "description": "The requirements on the product's attributes; a family's required attributes must each be here."
+            "description": "The requirements on the product's attributes; a family's required attributes must each be here. None with `wanted`: INVALID_REQUEST naming `requirements`."
           },
           "condition": {
             "$ref": "#/components/schemas/IntentCondition"
@@ -120858,10 +121487,9 @@
         ]
       },
       "IntentCreate": {
-        "description": "Publish a request (spec §4; ai §7.3): the product by catalog identity, the requirements, the condition, the quantity, the private budget for that quantity, the zones, the description and photos. One `Idempotency-Key` across every retry of \"Publier ma recherche\".",
+        "description": "Publish a request (spec §4; ai §7.3): the product by catalog identity, or the buyer's own words with a category (`wanted`; ADR-094), never both nor neither (INVALID_REQUEST naming the one to fix); the requirements, the condition, the quantity, the private budget for that quantity, the zones, the description and photos. One `Idempotency-Key` across every retry of \"Publier ma recherche\".",
         "type": "object",
         "required": [
-          "product",
           "requirements",
           "condition",
           "quantity",
@@ -120874,13 +121502,25 @@
           "product": {
             "$ref": "#/components/schemas/IntentProductInput"
           },
+          "wanted": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The product the buyer wants, in their own words, on one line, when the catalog doesn't know it (ADR-094). Shops read it: the app warns when it looks like contact details (T14)."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The category whose shops may answer when no shop of the zones has the product (ADR-094): the buyer's choice, never made for them. While a shop has the product, it changes nothing. For a product the catalog knows, its own category or one above it: another answers INVALID_REQUEST naming `category_id`. With `wanted`, any offered category, which the buyer chooses: one that isn't offered answers NOT_FOUND naming it."
+          },
           "requirements": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RequirementInput"
             },
             "maxItems": 40,
-            "description": "The requirements on the product's attributes; a family's required attributes must each be here."
+            "description": "The requirements on the product's attributes; a family's required attributes must each be here. None with `wanted`: INVALID_REQUEST naming `requirements`."
           },
           "condition": {
             "$ref": "#/components/schemas/IntentCondition"
@@ -121298,7 +121938,7 @@
         }
       },
       "IntentPreview": {
-        "description": "How many branches the eligibility predicate admits for the draft's terms now (T65): real eligible branches, never stock, prices or quotes, naming none (ai §7.3; T73). Zero is answered as zero: publishing would reach nobody.",
+        "description": "How many branches the eligibility predicate admits for the draft's terms now (T65): real eligible branches, never stock, prices or quotes, naming none (ai §7.3; T73). For a product, the shops that have it; for the buyer's own words, the shops of the category chosen. Zero is answered as zero: publishing would reach nobody.",
         "type": "object",
         "required": [
           "eligible_branches",
@@ -121310,6 +121950,9 @@
             "minimum": 0,
             "description": "Branches eligible now."
           },
+          "category": {
+            "$ref": "#/components/schemas/CategoryReach"
+          },
           "server_time": {
             "type": "string",
             "format": "date-time",
@@ -121319,10 +121962,9 @@
         }
       },
       "IntentPreviewRequest": {
-        "description": "A draft's terms, to count the branches eligible for them before publishing (ai §7.3). Nothing is kept.",
+        "description": "A draft's terms, to count the branches eligible for them before publishing (ai §7.3). It names a product or, in `wanted`, the buyer's own words, never both: INVALID_REQUEST naming the one to fix. Nothing is kept.",
         "type": "object",
         "required": [
-          "product",
           "requirements",
           "condition",
           "quantity"
@@ -121331,13 +121973,25 @@
           "product": {
             "$ref": "#/components/schemas/IntentProductInput"
           },
+          "wanted": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]*[^\\s\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\u00a0\\u00ad\\u115f\\u1160\\u1680\\u180e\\u2000-\\u200d\\u2060-\\u2064\\u202f\\u205f\\u2800\\u3000\\u3164\\ufeff\\uffa0])?$",
+            "description": "The product the buyer wants, in their own words, on one line, when the catalog doesn't know it (ADR-094). Shops read it: the app warns when it looks like contact details (T14)."
+          },
+          "category_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The category whose shops may answer when no shop of the zones has the product (ADR-094): the buyer's choice, never made for them. While a shop has the product, it changes nothing. For a product the catalog knows, its own category or one above it: another answers INVALID_REQUEST naming `category_id`. With `wanted`, any offered category, which the buyer chooses: one that isn't offered answers NOT_FOUND naming it."
+          },
           "requirements": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RequirementInput"
             },
             "maxItems": 40,
-            "description": "The requirements on the product's attributes; a family's required attributes must each be here."
+            "description": "The requirements on the product's attributes; a family's required attributes must each be here. None with `wanted`: INVALID_REQUEST naming `requirements`."
           },
           "condition": {
             "$ref": "#/components/schemas/IntentCondition"
@@ -121364,31 +122018,30 @@
         "additionalProperties": false
       },
       "IntentProduct": {
-        "description": "The request's product as snapshotted when it was published or revised (T64, T72): what shops answer, whatever the catalog does later.",
+        "description": "The request's product as snapshotted when it was published or revised (T64, T72): what shops answer, whatever the catalog does later. Of kind `wanted`, it's the buyer's own words as `title` and nothing else: no entry, version, brand, pack or image.",
         "type": "object",
         "required": [
           "kind",
-          "entry_id",
-          "version",
           "title",
           "archived"
         ],
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/CatalogEntryKind"
+            "$ref": "#/components/schemas/IntentProductKind"
           },
           "entry_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "An opaque id."
+            "description": "The entry it names: always there but for `wanted`."
           },
           "version": {
             "type": "integer",
             "minimum": 1,
-            "description": "The catalog version it names."
+            "description": "The catalog version it names, with `entry_id`."
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "The catalog's title, or the buyer's own words."
           },
           "brand": {
             "type": "string"
@@ -121430,6 +122083,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "IntentProductKind": {
+        "description": "What a request names: a catalog family or an exact variant; or `wanted`, a product the catalog doesn't know, in the buyer's own words (ADR-094).",
+        "type": "string",
+        "enum": [
+          "family",
+          "variant",
+          "wanted"
+        ]
       },
       "IntentReportCreate": {
         "description": "Report a request, with a reason. `not_relevant` takes no note: one with it answers INVALID_REQUEST naming `note`.",
@@ -121696,6 +122358,13 @@
           "zone": {
             "$ref": "#/components/schemas/ZoneRef"
           },
+          "category": {
+            "$ref": "#/components/schemas/IntentCategory"
+          },
+          "wants_cheaper": {
+            "type": "boolean",
+            "description": "Shops of the request's zones listed this product in Le Prix du Jour when it was asked for, every one above what this buyer would pay (ADR-094): the only thing a shop ever reads of that amount (T8), the same for each. It's worked out when the product, its requirements, the condition or the quantity are first asked for, and no later price, budget or added zone changes it. false otherwise, which says nothing of the amount: no price was listed, one was within it, or the request is for a used product or in the buyer's own words. Always sent; optional until both apps read it."
+          },
           "expires_at": {
             "type": "string",
             "format": "date-time",
@@ -121741,7 +122410,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LeadMatch"
-            }
+            },
+            "description": "The branch's registrations an offer may come from. Of a request that reached the shops of a category (`category`), the first fifty at most: what the branch already offered, then the product asked for, then by title. Any other active and available one of that category, in a condition the buyer accepts, may be offered too, by its id, when the request is in the buyer's own words or welcomes alternatives. None on an open lead: the branch sells the category, not the product, and answers once it has added it to its own (cat §7)."
           },
           "offers": {
             "type": "array",
@@ -121894,6 +122564,13 @@
           "zone": {
             "$ref": "#/components/schemas/ZoneRef"
           },
+          "category": {
+            "$ref": "#/components/schemas/IntentCategory"
+          },
+          "wants_cheaper": {
+            "type": "boolean",
+            "description": "Shops of the request's zones listed this product in Le Prix du Jour when it was asked for, every one above what this buyer would pay (ADR-094): the only thing a shop ever reads of that amount (T8), the same for each. It's worked out when the product, its requirements, the condition or the quantity are first asked for, and no later price, budget or added zone changes it. false otherwise, which says nothing of the amount: no price was listed, one was within it, or the request is for a used product or in the buyer's own words. Always sent; optional until both apps read it."
+          },
           "expires_at": {
             "type": "string",
             "format": "date-time",
@@ -121908,7 +122585,7 @@
           },
           "title": {
             "type": "string",
-            "description": "The product's title."
+            "description": "The product's title, or the buyer's own words for one the catalog doesn't know."
           },
           "image": {
             "$ref": "#/components/schemas/CatalogImage"
@@ -121923,7 +122600,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LeadMatch"
-            }
+            },
+            "description": "Of a request that reached the shops of a category (`category`), the first five at most: what the branch already offered, then the product asked for, then by title; none for a shop of that category that has another product alone, when the buyer accepts no other."
           },
           "offer_state": {
             "$ref": "#/components/schemas/BranchOfferState"
@@ -122998,7 +123676,7 @@
           "registration_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "One of the lead's `matches`: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it."
+            "description": "One of the lead's `matches`, or one its description allows: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it."
           },
           "intent_revision": {
             "type": "integer",

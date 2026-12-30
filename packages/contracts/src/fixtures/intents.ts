@@ -4,7 +4,7 @@
 // carry no name. Every photo is synthetic and its URL points nowhere (T60). One timeline, on
 // 2 December: published at 08:40, the offer at 09:10, the thread from 09:12, read back at 09:30;
 // the edit at 10:00 and the reconfirmation at 10:20.
-import { ecranorCard, familyTv43, imageTv43, regEcranorNew, value43, wifiYes } from "./catalog-v2.ts";
+import { ecranorCard, familyTv43, imageTv43, regEcranorNew, televiseurs, value43, wifiYes } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { branches, SERVER_TIME, zones } from "./world.ts";
 
@@ -174,6 +174,46 @@ const leadSummary = {
   offer_state: "sent",
 };
 
+// Nobody in Ben's zones has the television: he sends it to the shops that sell televisions (ADR-094). Boutique A does,
+// though not this one, and Ben takes no other: it answers once it has added it to its products.
+const toCategory = { ...published, category: televiseurs, eligible_branches: 2 };
+const categoryLead = {
+  ...lead,
+  category: televiseurs,
+  wants_cheaper: false,
+  matches: [],
+  offers: [],
+  thread_id: undefined,
+};
+// A product the catalog doesn't know, in Ben's own words.
+const wantedId = "int_support_tele";
+const wantedTerms = {
+  id: wantedId,
+  reference: "SPT4-N7WQ",
+  product: { kind: "wanted", title: "Support mural pour télé 43 pouces", archived: false },
+  category: televiseurs,
+  requirements: [],
+};
+const wanted = {
+  ...published,
+  ...wantedTerms,
+  max_total_xof: 12_000,
+  description: "Orientable si possible.",
+  photos: [],
+  eligible_branches: 2,
+};
+const wantedLead = {
+  ...lead,
+  ...wantedTerms,
+  wants_cheaper: false,
+  description: wanted.description,
+  photos: [],
+  offers: [],
+  thread_id: undefined,
+};
+const without = (value: Readonly<Record<string, unknown>>) =>
+  Object.fromEntries(Object.entries(value).filter(([, held]) => held !== undefined));
+
 const openedThread = {
   id: threadId,
   intent_id: intentId,
@@ -227,14 +267,23 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
       summary: "None eligible: publishing would reach nobody",
       value: { eligible_branches: 0, server_time: PUBLISHED },
     },
+    category: {
+      summary: "No shop of the zones has it; two sell televisions, whom Ben may ask",
+      value: { eligible_branches: 0, category: { ...televiseurs, eligible_branches: 2 }, server_time: PUBLISHED },
+    },
   },
-  createIntent: { published: { summary: "Ben's request, published", value: published } },
+  createIntent: {
+    published: { summary: "Ben's request, published", value: published },
+    to_category: { summary: "No shop has it: sent to the shops that sell televisions", value: toCategory },
+    in_words: { summary: "A product the catalog doesn't know, in Ben's own words", value: wanted },
+  },
   getIntent: {
     active: { summary: "Ben's request, with its private budget", value: ben },
     archived_product: {
       summary: "Its product archived since: no branch becomes eligible; revise or close",
       value: { ...ben, product: { ...product, archived: true }, eligible_branches: 0 },
     },
+    in_words: { summary: "A product in his own words, read back", value: { ...wanted, server_time: NOW } },
   },
   listMyIntents: {
     mine: {
@@ -344,7 +393,21 @@ export const INTENT_EXAMPLES: Record<string, Examples> = {
     open: { summary: "Boutique A's Demandes", value: { items: [leadSummary], server_time: NOW } },
     empty: { summary: "No request for this branch now", value: { items: [], server_time: NOW } },
   },
-  getLead: { open: { summary: "Ben's request as Boutique A reads it: no budget, name or phone", value: lead } },
+  getLead: {
+    open: { summary: "Ben's request as Boutique A reads it: no budget, name or phone", value: lead },
+    cheaper: {
+      summary: "Shops listed this television, all above what Ben would pay: said so, never the amount",
+      value: { ...lead, wants_cheaper: true },
+    },
+    to_category: {
+      summary: "Boutique A sells televisions, not this one: it answers once it has added it",
+      value: without(categoryLead),
+    },
+    in_words: {
+      summary: "Ben's own words, sent to the shops that sell televisions",
+      value: without(wantedLead),
+    },
+  },
   reportIntent: { received: { summary: "Report received", value: report } },
   createOffer: { sent: { summary: "Boutique A's offer, sent", value: branchOfferAt(OFFERED) } },
   reviseOffer: {

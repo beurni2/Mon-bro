@@ -381,6 +381,15 @@ describe("createSupportCase (B30; spec §14, §17; T1, T7, T46, T54)", () => {
     });
     expect((about["subject"] as Json)["title"]).toEqual(expect.any(String));
     expect(JSON.stringify(about)).not.toContain(String(BUDGET));
+    // One for a product the catalog doesn't know, by its buyer's own words (ADR-094).
+    const words = await counter.published(awa, {
+      product: undefined,
+      wanted: "Un support mural",
+      category_id: counter.screens,
+      requirements: [],
+    });
+    const named = { kind: "other", subject: { type: "intent", id: idOf(words) }, statement: "Une question." };
+    expect(made(await open(awa, named))).toMatchObject({ subject: { title: "Un support mural" } });
     // Once it ended, a newer one about the same request stops its appeal: one goes on at a time (FQ72).
     kit.clock.advance(1_000);
     made(await decide(await operator(kit, "admin"), idOf(about), resolve("closed"), 1));

@@ -701,6 +701,21 @@ test("S05 / Demande: after a send with no answer, a role refused or a request go
   }
 });
 
+test("S05 / Demande: a product the catalog doesn't know opens in the buyer's own words, and can be decided", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioIntent: "example=web-intent-in-words" });
+  await page.goto("/assistance/signalements/demandes/int_support_tele");
+  await expect(title(page)).toHaveText("Examiner une demande signalée");
+  await expect(page.locator(".head-line")).toHaveText(/^Support mural pour télé 43 pouces\s*En cours$/u);
+  const details = page.getByRole("region", { name: "Détails", exact: true });
+  await expect(fact(details, "Produit")).toHaveText("Absent du catalogue, dans les mots de l’acheteur");
+  await expect(fact(details, "Marque et modèle")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Préparer le retrait" })).toBeVisible();
+  await accessible(page);
+});
+
 test("S05 / Demande / retirer: one reservation kept is said in the singular", async ({ page, context }) => {
   await signedIn(context, {
     getStudioIntent: "example=web-intent",

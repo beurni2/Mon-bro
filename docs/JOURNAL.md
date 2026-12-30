@@ -167,7 +167,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
 - **Supabase stays closed:** the clients use it only to put their own pending upload at the signed upload URL (T15).
 - **Claude Design designs; Claude Code never does,** and no stock or generated imagery enters the product (T50).
 - **Checks only get stronger,** and CI configuration changes alone (T58).
-- **Only a registered, compatible product opens demand:** one predicate in the authorization module, no category fallback, rechecked at every read and write (T65).
+- **Only a registered, compatible product opens demand:** one predicate in the authorization module, rechecked at every read and write; a request nobody has the product of goes to its category's shops only when the buyer sends it there (T65; ADR-094).
 - **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça, which first lists what shops already list at the buyer's price or below, before any request (T66; ADR-094).
 - **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider, approved for `dev` with synthetic data only, sees real people's data only after counsel (T67, T68; FQ59, FQ22).
 

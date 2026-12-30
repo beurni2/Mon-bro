@@ -151,7 +151,7 @@ export function EditScreen() {
       : kept;
   const change =
     opened && product && attributes && base && terms
-      ? changeOf(product, attributes, base, terms, opened.product.version, newProduct)
+      ? changeOf(product, attributes, base, terms, opened.product.version ?? product.version, newProduct)
       : null;
   const changed = newProduct || (change !== null && !isEmpty(change));
 
@@ -559,7 +559,8 @@ export function EditScreen() {
       </>
     );
   if (!product || !attributes || !base || !terms || !change || (chosenGone && step !== "review")) {
-    const gone = entry.data?.data === null || chosenGone;
+    // A request in the buyer's own words has no entry to read: another product may be chosen.
+    const gone = entry.data?.data === null || chosenGone || entryId === "";
     const stoppedRead = (query: typeof entry | typeof schema) =>
       query.error !== null && query.fetchStatus !== "fetching";
     const stopped: ComposeStopped = gone

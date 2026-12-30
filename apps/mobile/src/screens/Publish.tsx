@@ -20,6 +20,7 @@ import { StyleSheet, View } from "react-native";
 import { tb } from "../copy/index.ts";
 import type { Zone } from "../api/intents.ts";
 import {
+  type AskedProduct,
   budgetOf,
   countText,
   quantityOf,
@@ -643,7 +644,7 @@ export function Published({
   onBack: () => void;
   /** The answer came to a retry of the same key: one request was made. */
   twice: boolean;
-  product: Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
+  product: AskedProduct;
   eligible: number;
   zones: readonly string[];
   createdAt: string;
@@ -652,6 +653,7 @@ export function Published({
   onSee: () => void;
 }) {
   const now = { now: serverTime };
+  const { kind } = product;
   const published = tb("publish.publishedAt", { date: formatDateTime(createdAt, now) });
   const publishedSpoken = tb("publish.publishedAt", { date: formatFullDateTime(createdAt) });
   return (
@@ -686,7 +688,11 @@ export function Published({
         </StatusCard>
       )}
       <Card>
-        <ProductLines entry={entryOf(product)} line={brandLine(product)} />
+        {kind === "wanted" ? (
+          <Txt variant="strong">{product.title}</Txt>
+        ) : (
+          <ProductLines entry={entryOf({ ...product, kind })} line={brandLine({ ...product, kind })} />
+        )}
       </Card>
       {twice ? (
         <Txt variant="sub" testID="published-recipients">

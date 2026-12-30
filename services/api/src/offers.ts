@@ -25,12 +25,12 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { OFFER_TOTAL_MAX } from "./ai/offer.ts";
 import { decide } from "./authz/decide.ts";
-import { isEligible, type Demand } from "./authz/eligibility.ts";
+import { isEligible } from "./authz/eligibility.ts";
 import { idempotencyKey, ifMatch, outbox, requestHash, runCommand, type Finish, type Outcome } from "./command.ts";
 import { variantCard } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { intentRows, type IntentRow } from "./intents.ts";
+import { demandOf, intentRows, type IntentRow } from "./intents.ts";
 import { leadMatches, mayAnswer, type Asked } from "./leads.ts";
 import {
   branchReads,
@@ -272,14 +272,6 @@ async function zoneIds(tx: postgres.TransactionSql, intentId: string): Promise<s
   return rows.map((row) => row.zone_id);
 }
 
-/** A request's current terms as the predicate reads them, without `open`. */
-const demandOf = (row: IntentRow, zones: readonly string[]): Omit<Demand, "open"> => ({
-  entryId: row.entry_id,
-  requirements: row.requirements,
-  condition: row.condition,
-  zoneIds: zones,
-});
-
 /**
  * The request at its current revision, when the predicate admits the branch to its terms as if it were
  * open (T65): what an offer answers. Undefined for a request it doesn't admit the branch to, the same
@@ -294,7 +286,7 @@ async function answerable(
   const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
   if (row === undefined) return undefined;
   const zones = await zoneIds(tx, intentId);
-  return (await isEligible(tx, branchId, { ...demandOf(row, zones), open: true })) ? { row, zones } : undefined;
+  return (await isEligible(tx, branchId, demandOf(row, zones, true))) ? { row, zones } : undefined;
 }
 
 /**
@@ -315,7 +307,7 @@ export async function standing(
   if (row === undefined) return undefined;
   if (stateAt(row, now) === "active") {
     const zones = await zoneIds(tx, intentId);
-    if (await isEligible(tx, branchId, { ...demandOf(row, zones), open: true })) return { row, zones };
+    if (await isEligible(tx, branchId, demandOf(row, zones, true))) return { row, zones };
   }
   const [offered] = await tx`SELECT 1 FROM app.offer WHERE intent_id = ${intentId} AND branch_id = ${branchId}`;
   return offered === undefined ? undefined : "ended";
@@ -598,8 +590,8 @@ export async function createOffer(deps: Deps, request: FastifyRequest, reply: Fa
     const { row, zones } = current;
     if (body.intent_revision < row.revision) return { refusal: "OFFER_STALE" };
     if (body.intent_revision > row.revision) return invalid("intent_revision");
-    const { exact, alternatives } = await leadMatches(tx, branchId, row, zones);
-    if (exact.length === 0) return NOT_FOUND;
+    const { admitted, exact, alternatives } = await leadMatches(tx, branchId, row, zones);
+    if (!admitted) return NOT_FOUND;
     const alternative = !exact.includes(body.registration_id) && alternatives.includes(body.registration_id);
     if (registration === undefined || (!exact.includes(body.registration_id) && !alternative)) {
       return invalid("registration_id");
