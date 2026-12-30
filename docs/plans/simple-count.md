@@ -1,5 +1,8 @@
 # Simplification · The stock counts the shop's own products
 
+**Replaced on 30 December 2026 by `docs/plans/stage-6-app-one-stock.md` (ADR-096):** a shop counts its products in Mes produits, and the
+stock has no list of its own. What this says of « Catalogue partagé » and of answered proposals still holds.
+
 `app/st2-simple-count`, the app lane. ADR-067 (the founder's standing rule of 23 December 2026: Espace Pro "very simple and easily understandable").
 
 Boutique had two lists of what a shop sells. **Mes produits** (M07) is what it registered, and what decides which requests reach it (T65). **Stock de la boutique** (M11) listed only what had been counted, and to count something else sent the person to a third page, « Catalogue partagé »: Stage 1's search of the whole catalog, by exact name, which then asked « Neuf ou d’occasion ? » about a product already registered as one or the other. A shop could register ten televisions and open an empty stock.

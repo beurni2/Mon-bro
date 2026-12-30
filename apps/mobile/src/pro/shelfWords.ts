@@ -10,7 +10,7 @@ import type { OwnCard, OwnProduct, OwnSheet, OwnSheetLine, OwnStock } from "../a
 import { tp } from "../copy/index.ts";
 import { folded } from "../prefs/search.ts";
 import type { ShelfView } from "../screens/MyProducts.tsx";
-import { grouped } from "./catalogWords.ts";
+import { grouped, unitsWord } from "./catalogWords.ts";
 import { hiddenTitle, priceStateOf, untilWords } from "./priceWords.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
 
@@ -54,6 +54,8 @@ export const isOut = ({ availability, stock }: Pick<OwnProduct, "availability" |
 
 function stockOnLine(product: ShelfProduct) {
   const { state, archived, availability, stock } = product;
+  // What buyers were promised comes before all else.
+  if (stock?.missing) return { text: tp("stock.short", { units: unitsWord(stock.missing) }), alert: true };
   if (archived) return { text: tp("products.shelf.archived"), alert: true };
   if (state === "paused") return { text: tp("products.state.paused"), alert: false };
   if (isOut(product)) return { text: tp("products.shelf.out"), alert: true };

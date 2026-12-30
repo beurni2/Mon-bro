@@ -281,10 +281,12 @@ export type ProductPageProps = {
     | null;
   /** What it says of it to the buyers, in writing or by voice; null when nothing can be said. */
   details: OwnDetailsView | null;
-  /** The count leaves fewer units than buyers reserved: what follows, said before it's sent (T23). */
-  short: number | null;
+  /** Fewer units than buyers reserved: what follows, `ahead` when the count typed would leave it so (T23). */
+  short: { units: number; ahead: boolean } | null;
   /** The branch sells it already in this condition. */
   listed: boolean;
+  /** Found by the search for one to add: it's there already. */
+  have: boolean;
   /** « En pause… », « Ce produit n'est plus au catalogue. »: why nothing can be typed. */
   state: string | null;
   /** Null when there's nothing the button could send. */
@@ -294,6 +296,8 @@ export type ProductPageProps = {
   attempt: number;
   refusal: string | null;
   unsent?: Stopped | null | undefined;
+  /** « Historique du stock », once it's counted, for whoever counts it: what moved, and units to take out (M11). */
+  onHistory: (() => void) | null;
   /** « Créer un Plan d'offre », for whoever may publish one. */
   onPlan: (() => void) | null;
   /** Pause, resume or take it away (F10). */
@@ -396,7 +400,14 @@ export function ProductPage(props: ProductPageProps) {
               ) : null}
             </View>
           ) : null}
+          {props.have ? (
+            <Notice icon="check" testID="products-have">
+              {tp("products.find.have")}
+            </Notice>
+          ) : null}
           {props.state ? <Notice testID="products-page-state">{props.state}</Notice> : null}
+          {/* Missing already, it's what to settle first; what a count typed would leave missing is said over its save. */}
+          {props.short && !props.short.ahead ? <CheckPanel missing={props.short.units} id="products-count" /> : null}
           {price === null ? null : "said" in price ? (
             <Txt testID="products-price-said">{price.said}</Txt>
           ) : (
@@ -466,12 +477,15 @@ export function ProductPage(props: ProductPageProps) {
               }
             />
           ) : null}
-          {props.short !== null ? <CheckPanel missing={props.short} ahead id="products-count" /> : null}
+          {props.short?.ahead ? <CheckPanel missing={props.short.units} ahead id="products-count" /> : null}
           <News said={props.refusal ?? props.unsent?.kind ?? null} sending={props.busy}>
             <Problems stopped={props.unsent ?? undefined} refusal={props.refusal ?? undefined} id="products-save" />
           </News>
           {props.onPlan ? (
             <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="products-plan" />
+          ) : null}
+          {props.onHistory ? (
+            <Link label={tp("products.page.history")} onPress={props.onHistory} chevron testID="products-history" />
           ) : null}
           {props.manage ? (
             <Link label={props.manage.label} onPress={props.manage.onPress} chevron testID="products-manage" />

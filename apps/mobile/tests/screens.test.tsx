@@ -18,7 +18,6 @@ import {
   fixtures,
   labCatalog,
   labCounter,
-  labProducts,
   labProposals,
   labPickup,
   labReceipt,
@@ -1611,42 +1610,22 @@ describe("M07 and M11 (slice 6)", () => {
     expect(screen.getByTestId("stock-count-note").props.editable).toBe(false);
   });
 
-  test("the stock's list: « Ajouter des produits » outlined; a line lacking units on the critical edge (F29, F33)", async () => {
+  test("« Stock à régler »: a line lacking units on the critical edge, its words first; with none, « Rien à régler » and Mes produits (F33; ADR-096)", async () => {
     await show("M11-stock-manquant");
-    const words = texts(screen.getByTestId("stock-list")).map((one) => one.trim());
-    expect(words.at(-1)).toBe(tp("products.add"));
-    expect(style("stock-add")?.backgroundColor).not.toBe(color.forest);
     const line = screen.getByTestId(`stock-line-${labCatalog.tv.id}-new`);
     expect(line.props.accessibilityRole).toBe("link");
-    // What's to settle comes first, on the page and in what's heard.
-    expect(words.indexOf(labCatalog.tv.label)).toBeLessThan(words.indexOf(labCatalog.riz.label));
     expect(line.props.accessibilityLabel).toContain(
       `${labCatalog.tv.label}. ${tp("stock.short", { units: `2${NBSP}unités` })}`,
     );
-    const edges = (id: string) =>
-      StyleSheet.flatten((screen.getByTestId(id).children[0] as TestInstance).props.style as StyleProp<ViewStyle>);
-    expect(edges(`stock-line-${labCatalog.tv.id}-new`)).toMatchObject({
-      borderLeftWidth: 3,
-      borderLeftColor: color.critical,
-    });
-    expect(edges("stock-line-var_riz_parfume_marque_du_marche_25kg-new")?.borderLeftColor).not.toBe(color.critical);
-    // With none, adding some is the one thing to do.
-    await show("M11-aucun-article");
-    expect(style("stock-add")?.backgroundColor).toBe(color.forest);
+    expect(screen.getAllByTestId(/^stock-line-/u)).toHaveLength(1);
+    const card = StyleSheet.flatten((line.children[0] as TestInstance).props.style as StyleProp<ViewStyle>);
+    expect(card).toMatchObject({ borderLeftWidth: 3, borderLeftColor: color.critical });
+    await show("M11-rien-a-regler");
+    expect(screen.getByTestId("stock-settled")).toHaveTextContent(new RegExp(tp("stock.emptyTitle"), "u"));
+    expect(screen.getByTestId("stock-products")).toHaveTextContent(tp("products.title"));
   });
 
-  test("a product not counted yet stands under those counted, saying so in place of its numbers; its first count says it too, and nothing else is asked", async () => {
-    await show("M11-stock");
-    const [product] = labProducts.registered;
-    const id = `stock-line-${product?.variant.id ?? ""}-new`;
-    const line = screen.getByTestId(id);
-    expect(line.props.accessibilityLabel).toBe(
-      `${product?.variant.title ?? ""}. Neuf${NBSP}· ${tp("stock.notCounted")}`,
-    );
-    const names = texts(screen.getByTestId("stock-list")).map((one) => one.trim());
-    const at = (label: string) => names.indexOf(label);
-    expect(at("Smart TV 43 pouces")).toBeLessThan(at("Ventilateur sur pied 16 pouces"));
-    expect(at("Ventilateur sur pied 16 pouces")).toBeLessThan(at(product?.variant.title ?? ""));
+  test("a first count says nothing was counted yet, and nothing else is asked", async () => {
     await show("M11-comptage-premier");
     expect(screen.getByTestId("stock-count-new")).toHaveTextContent(tp("stock.newLine"));
     expect(screen.queryByTestId("stock-count-counts")).toBeNull();

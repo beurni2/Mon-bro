@@ -16,7 +16,7 @@
 import { formatAmount } from "@monbro/domain/format";
 import { holdsLink, holdsPhoneNumber, tidyNote } from "@monbro/domain/text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -151,10 +151,31 @@ function Item({
     };
   }, []);
 
+  // Back from its history, units may have left: the page stands on what the stock is now (T22).
+  const away = useRef(false);
+  const focused = useIsFocused();
+  const { refetch } = answer;
+  useEffect(() => {
+    if (!focused || !away.current) return;
+    away.current = false;
+    void refetch().then(({ data, isError, dataUpdatedAt }) => {
+      const now = data?.data;
+      if (now && !isError)
+        setRead((held) => ({
+          sheet: now,
+          receivedAt: dataUpdatedAt,
+          ...(held && { before: held.before ?? held.sheet }),
+        }));
+    });
+  }, [focused, refetch]);
+
   const sheet = read?.sheet;
   const lines = sheet?.lines ?? [];
   const only = lines.length === 1 ? lines[0]?.condition : undefined;
-  const condition = pressed ?? lines.find((one) => one.condition === wanted)?.condition ?? only ?? null;
+  /** Found by the search for one to add, sold already in one condition: that's what the page opens on. */
+  const sold = lines.filter((one) => one.registration);
+  const already = wanted === "" && sold.length === 1 ? sold[0]?.condition : undefined;
+  const condition = pressed ?? lines.find((one) => one.condition === wanted)?.condition ?? only ?? already ?? null;
   const lineIn = (one: OwnSheet | undefined) => one?.lines.find((held) => held.condition === condition) ?? null;
   const line = lineIn(sheet);
   const now = useServerNow(
@@ -465,7 +486,8 @@ function Item({
           },
         },
       };
-  const short = counts && typed.count !== null && counted !== null ? (line?.stock?.reserved ?? 0) - counted : 0;
+  const ahead = counts && typed.count !== null && counted !== null;
+  const short = ahead ? (line?.stock?.reserved ?? 0) - counted : counts ? (line?.stock?.missing ?? 0) : 0;
   return (
     <ProductPage
       header={header}
@@ -492,8 +514,9 @@ function Item({
       price={priceBox()}
       count={countBox()}
       details={details}
-      short={short > 0 ? short : null}
+      short={short > 0 ? { units: short, ahead } : null}
       listed={registration !== undefined}
+      have={wanted === "" && (condition === null ? sold.length > 0 : registration !== undefined)}
       state={
         archived
           ? tp("products.page.gone")
@@ -508,6 +531,17 @@ function Item({
       attempt={attempt}
       refusal={refusal}
       unsent={stopped ? { kind: stopped, retry: save } : null}
+      onHistory={
+        counts && line?.stock
+          ? () => {
+              away.current = true;
+              router.push({
+                pathname: "/pro/boutique/article",
+                params: { variant: variantId, condition: line.condition, retour: "produit" },
+              });
+            }
+          : null
+      }
       onPlan={
         registration && !closed && hasCapability(active.capabilities, "publish_offers")
           ? () => {

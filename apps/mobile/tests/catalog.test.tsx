@@ -21,19 +21,15 @@ import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { forgetDrafts } from "../src/pro/drafts.ts";
 import { CATALOG_TASKS } from "../src/pro/words.ts";
-import { readToTheEnd } from "./body.ts";
 import {
   addMerchant,
   app,
   ben,
   gounghin,
-  held,
   HISENSE,
   installFakeApi,
   json,
   pissy,
-  POLO_M,
-  POLO_S,
   refusal,
   registered,
   removeFakeApi,
@@ -43,12 +39,10 @@ import {
   SERVER_TIME,
   session,
   stockAt,
-  TCL,
   TV,
   type Movement,
   world,
 } from "./fake-api.ts";
-import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -72,6 +66,8 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const MOVES = `/v1/branches/${BRANCH}/stock-movements`;
+/** « Stock à régler », from Accueil. */
+const SETTLE = "/pro/boutique/stock";
 const NNBSP = "\u202F";
 const NBSP = "\u00A0";
 // The testing library folds every white space, no-break ones included, into a space before it
@@ -83,9 +79,6 @@ const stockLine = (...counts: string[]) => counts.map((count) => count.replace(/
 /** The numbers a count starts from, as its form says them, with nothing held. */
 const recorded = (n: number) =>
   `Enregistré : ${String(n)} en boutique · 0 réservé · ${String(n)} ${n < 2 ? "libre" : "libres"}`;
-/** A line's words, free stock alone or with what's held: « Neuf · 10 en boutique · 0 réservé · 10 libres ». */
-const freeLine = (condition: string, n: number) =>
-  stockLine(condition, `${String(n)} en boutique`, "0 réservé", `${String(n)} ${n < 2 ? "libre" : "libres"}`);
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -122,7 +115,10 @@ const RIZ_ENTRY = { ...HISENSE, id: RIZ.id, title: RIZ.label };
 
 /** What the stock's list says, top to bottom: each product's whole label. */
 const listed = () => screen.getAllByTestId(/^stock-line-/u).map((one) => one.props.accessibilityLabel as string);
-const notCounted = (label: string, condition: string) => `${label}. ${condition}${NBSP}· pas encore compté`;
+const missingUnits = (n: number) => tp("stock.short", { units: `${String(n)}${NBSP}${n < 2 ? "unité" : "unités"}` });
+/** A line's own pages, as its product's page and « Stock à régler » open them. */
+const pageOf = (page: "article" | "comptage", variant: string, condition: "new" | "used" = "new") =>
+  `/pro/boutique/${page}?variant=${variant}&condition=${condition}`;
 /** The television published new and used: the catalog takes a move in either (ADR-052). */
 const tvBothWays = () => world.entries.push({ ...TV_ENTRY, conditions: ["new", "used"] });
 
@@ -146,16 +142,12 @@ test("M06 / Aucune offre leads to the requests alone: what a shop sells is Mes p
   expect(screen.queryByTestId("pro-catalog")).toBeNull();
 });
 
-test("a product of Mes produits not counted yet stands in the stock, saying so; it opens its first count, sent at version 0, then its history", async () => {
+test("the first count of a product Mes produits holds is sent at version 0, then its history", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   registered(BRANCH, TV_ENTRY);
-  stockAt(BRANCH, RIZ, { on_hand: 3 });
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
+  const router = await renderRouter(app, { initialUrl: pageOf("comptage", TV.id) });
   expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/comptage");
-  expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "new" });
   expect(screen.getByText(TV.label)).toBeTruthy();
   expect(screen.getByTestId("stock-count-new")).toBeTruthy();
   // Mes produits named it: neither the catalog's variant nor its entry is read.
@@ -189,48 +181,80 @@ test("a product of Mes produits not counted yet stands in the stock, saying so; 
   const saved = savedCache();
   expect(saved).toContain('"stock"');
   expect(saved).toContain('"movements"');
-  // Counted, it stands in the list with its numbers, once.
+});
+
+test("« Stock à régler » holds only what buyers were promised and the shop no longer has, by name, a product taken off Mes produits too (ADR-096)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  tvBothWays();
+  registered(BRANCH, HISENSE);
+  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
+  stockAt(BRANCH, { ...TV, id: HISENSE.id, label: HISENSE.title }, { on_hand: 4, free: 1, reserved: 3 });
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 }, "used");
+  stockAt(BRANCH, TV, { on_hand: 0, free: 0, reserved: 2, uncovered: 2 });
+  stockAt(BRANCH, RIZ, { on_hand: 1, free: 0, reserved: 4, uncovered: 3 });
+  signIn();
+  await renderRouter(app, { initialUrl: SETTLE });
+  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(listed()).toEqual([
+    `${RIZ.label}. ${missingUnits(3)}. ${stockLine("Neuf", "1 en boutique", "4 réservés", "0 libre")}`,
+    `${TV.label}. ${missingUnits(2)}. ${stockLine("Neuf", "0 en boutique", "2 réservés", "0 libre")}`,
+    `${TV.label}. ${missingUnits(1)}. ${stockLine("D’occasion", "1 en boutique", "2 réservés", "0 libre")}`,
+  ]);
+  // It reads the stock alone: Mes produits says the rest.
+  expect(sent("GET", `/v1/branches/${BRANCH}/products`)).toEqual([]);
+});
+
+test("once counted, a product leaves « Stock à régler »; with none left, « Rien à régler » leads to Mes produits", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
+  stockAt(BRANCH, RIZ, { on_hand: 1, free: 0, reserved: 4, uncovered: 3 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: SETTLE });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${RIZ.id}-new`));
+  // Taken off Mes produits, it has no page there to be counted on: the count's own.
+  await fireEvent.press(await screen.findByTestId("stock-count"));
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "4");
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  await act(() => {
+    navigation.back();
+  });
+  expect(await screen.findByTestId("stock-settled")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/stock");
+  expect(screen.getByText(tp("stock.emptyTitle"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stock-products"));
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
+});
+
+test("a product on sale is counted on its own page, whatever leads to its history (ADR-096)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  world.entries.push(TV_ENTRY);
+  registered(BRANCH, TV_ENTRY);
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
+  signIn();
+  const router = await renderRouter(app, { initialUrl: SETTLE });
+  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stock-count"));
+  expect(await screen.findByTestId("products-count")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits/produit");
+  expect(router.getSearchParams()).toEqual({ id: TV.id, etat: "new" });
+  // What's missing already is said there, before anything is typed.
+  expect(screen.getByText(tp("stock.checkTitle", { units: `1${NBSP}unité` }))).toBeTruthy();
   await act(() => {
     navigation.back();
   });
   expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(listed()).toEqual([
-    `${RIZ.label}. ${freeLine("Neuf", 3)}`,
-    `${TV.label}. ${stockLine("Neuf", `1${NNBSP}200 en boutique`, "0 réservé", `1${NNBSP}200 libres`)}`,
-  ]);
 });
 
-test("the stock lists what Mes produits sells: paused and unavailable too, not what was removed there or left the catalog, unless it still has a line", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  registered(BRANCH, HISENSE, { state: "paused" });
-  registered(BRANCH, POLO_M, { availability: "unavailable" });
-  registered(BRANCH, POLO_S, { state: "removed" });
-  registered(BRANCH, TCL, { variant_status: "archived" });
-  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
-  stockAt(BRANCH, RIZ, { on_hand: 3 });
-  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  // What's to settle first, then what's counted, then the rest, each by name.
-  expect(listed()).toEqual([
-    expect.stringContaining(`${TV.label}. ${tp("stock.short", { units: `1${NBSP}unité` })}`),
-    `${RIZ.label}. ${freeLine("Neuf", 3)}`,
-    notCounted(HISENSE.title, "Neuf"),
-    notCounted(POLO_M.title, "Neuf"),
-  ]);
-});
-
-test("a product sold new and used is there twice, each counted in its own condition, nothing asked", async () => {
+test("a used one's first count is sent in its condition, nothing asked", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   tvBothWays();
   registered(BRANCH, TV_ENTRY);
   registered(BRANCH, TV_ENTRY, { condition: "used" });
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(listed()).toEqual([notCounted(TV.label, "Neuf"), notCounted(TV.label, "D’occasion")]);
-  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-used`));
+  const router = await renderRouter(app, { initialUrl: pageOf("comptage", TV.id, "used") });
   expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   expect(screen.queryAllByRole("radio")).toEqual([]);
   expect(screen.getByTestId("stock-article-condition")).toHaveTextContent("D’occasion");
@@ -241,11 +265,6 @@ test("a product sold new and used is there twice, each counted in its own condit
     { reason: "count", variant_id: TV.id, condition: "used", counted_on_hand: 5, expected_version: 0 },
   ]);
   expect(router.getSearchParams()).toEqual({ variant: TV.id, condition: "used" });
-  await act(() => {
-    navigation.back();
-  });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(listed()).toEqual([`${TV.label}. ${freeLine("D’occasion", 5)}`, notCounted(TV.label, "Neuf")]);
 });
 
 test("a count has the product, its price and Accueil's counts read again: it can take a product out of what buyers see (T4; ADR-090)", async () => {
@@ -253,14 +272,12 @@ test("a count has the product, its price and Accueil's counts read again: it can
   tvBothWays();
   registered(BRANCH, TV_ENTRY);
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  await renderRouter(app, { initialUrl: pageOf("comptage", TV.id) });
+  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   const others = ["product", "prices", "dashboard"].map((what) => keys.branch(BRANCH, what));
   for (const key of others) queryClient.setQueryData(key, { data: {}, at: SERVER_TIME });
   const again = () => others.map((key) => queryClient.getQueryState(key)?.isInvalidated);
   const reads = () => sent("GET", `/v1/branches/${BRANCH}/products`).length;
-  await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
-  expect(await screen.findByTestId("stock-count-form")).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("stock-counted"), "0");
   expect(again()).toEqual([false, false, false]);
   const before = reads();
@@ -270,98 +287,21 @@ test("a count has the product, its price and Accueil's counts read again: it can
   expect(reads()).toBeGreaterThan(before);
 });
 
-test("a product counted past the first hundred lines isn't said to be uncounted: every page of the stock is read", async () => {
+test("what's to settle past the first hundred lines is there too: every page of the stock is read", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   for (let n = 1; n <= 100; n += 1) {
     const name = `Article ${String(n).padStart(3, "0")}`;
     stockAt(BRANCH, { ...TV, id: `var_${String(n)}`, label: name }, { on_hand: n });
   }
-  stockAt(BRANCH, TV, { on_hand: 7 });
-  registered(BRANCH, TV_ENTRY);
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await renderRouter(app, { initialUrl: SETTLE });
   expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  await readToTheEnd("stock-list");
-  expect(listed()).toHaveLength(101);
-  expect(listed().at(-1)).toBe(`${TV.label}. ${freeLine("Neuf", 7)}`);
+  expect(listed()).toEqual([expect.stringContaining(`${TV.label}. ${missingUnits(1)}`)]);
   expect(sent("GET", `/v1/branches/${BRANCH}/stock`).map(queryOf)).toEqual([
     { limit: "100" },
     { limit: "100", cursor: "100" },
   ]);
-});
-
-test("a product removed from Mes produits leaves the stock with its last unit; one still sold stays at zero", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  registered(BRANCH, RIZ_ENTRY, { state: "removed" });
-  registered(BRANCH, TV_ENTRY);
-  stockAt(BRANCH, RIZ, { on_hand: 1 });
-  stockAt(BRANCH, TV, { on_hand: 0 });
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 1)}`, `${TV.label}. ${freeLine("Neuf", 0)}`]);
-  world.stock.set(BRANCH, []);
-  stockAt(BRANCH, RIZ, { on_hand: 0 });
-  stockAt(BRANCH, TV, { on_hand: 0 });
-  await act(async () => {
-    await queryClient.refetchQueries();
-  });
-  expect(listed()).toEqual([`${TV.label}. ${freeLine("Neuf", 0)}`]);
-});
-
-test("the numbers show while Mes produits is still being read, and nothing above moves once it is; coming back reads both again", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  registered(BRANCH, HISENSE);
-  stockAt(BRANCH, RIZ, { on_hand: 3 });
-  signIn();
-  const products = held();
-  reply(`GET /v1/branches/${BRANCH}/products`, products.reply);
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();
-  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`]);
-  expect(screen.getByText(tp("loading"))).toBeTruthy();
-  await products.release();
-  expect(await screen.findByTestId(`stock-line-${HISENSE.id}-new`)).toBeTruthy();
-  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`, notCounted(HISENSE.title, "Neuf")]);
-  expect(screen.queryByText(tp("loading"))).toBeNull();
-
-  // A product added meanwhile, on this phone or another, is there on the way back.
-  await fireEvent.press(screen.getByTestId(`stock-line-${RIZ.id}-new`));
-  expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  registered(BRANCH, TV_ENTRY);
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(31_000);
-  });
-  await act(() => {
-    navigation.back();
-  });
-  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
-});
-
-test("products that can't be read never hide the stock; with no line either, the page waits with Réessayer, never says there's none", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  registered(BRANCH, TV_ENTRY);
-  const failed = refusal(500, "INTERNAL");
-  reply(`GET /v1/branches/${BRANCH}/products`, failed, failed, failed);
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  await fireEvent.press(await screen.findByTestId("pro-retry", {}, { timeout: 5000 }));
-  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
-
-  await screen.unmount();
-  queryClient.clear();
-  stockAt(BRANCH, RIZ, { on_hand: 3 });
-  reply(`GET /v1/branches/${BRANCH}/products`, failed, failed, failed);
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  // The phone is online and the numbers fresh: under them, what's missing and Réessayer.
-  expect(await screen.findByTestId("stock-retry", {}, { timeout: 5000 })).toBeTruthy();
-  expect(screen.getByText(tp("stopped.unavailableTitle"))).toBeTruthy();
-  expect(screen.getByText(tp("stopped.unavailableBody"))).toBeTruthy();
-  expect(screen.queryByTestId("stock-stale")).toBeNull();
-  expect(listed()).toEqual([`${RIZ.label}. ${freeLine("Neuf", 3)}`]);
-  await fireEvent.press(screen.getByTestId("stock-retry"));
-  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
-  expect(screen.queryByText(tp("stopped.unavailableTitle"))).toBeNull();
 });
 
 test("a count against a line that moved since it started is refused, shown again with the new counts and the number typed, then confirmed (T22)", async () => {
@@ -458,6 +398,7 @@ test("a number changed after a lost answer is sent as the screen shows it: a new
 
 test("a count belongs to the branch it opened for: another branch chosen closes it, and nothing typed goes to the other (T20)", async () => {
   addMerchant("Maison Awa", [gounghin, pissy], "approved");
+  registered("brn_mer_1_2", TV_ENTRY);
   stockAt(BRANCH, TV, { on_hand: 10 });
   stockAt("brn_mer_1_2", TV, { on_hand: 40 });
   signIn();
@@ -471,25 +412,25 @@ test("a count belongs to the branch it opened for: another branch chosen closes 
   await act(() => {
     navigation.back();
   });
-  // Pissy's stock list stands where Gounghin's count was.
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/stock");
-  expect(screen.getByText(freeLine("Neuf", 40), AS_IS)).toBeTruthy();
+  // Pissy's products stand where Gounghin's count was.
+  expect(await screen.findByText(TV.label)).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
   expect(screen.queryByTestId("stock-counted")).toBeNull();
   expect(writesSent()).toEqual([]);
 });
 
 test("a count started from an article's history goes back to that history, not a second one", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  stockAt(BRANCH, TV, { on_hand: 10 });
+  registered(BRANCH, TV_ENTRY, { state: "paused" });
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 9, uncovered: 8 });
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  const router = await renderRouter(app, { initialUrl: SETTLE });
   await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
   await fireEvent.press(await screen.findByTestId("stock-count"));
-  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "9");
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(screen.getByLabelText(`${tp("stock.onHand")}, 9${NBSP}unités`)).toBeTruthy();
+  expect(screen.getByLabelText(`${tp("stock.onHand")}, 8${NBSP}unités`)).toBeTruthy();
   await act(() => {
     navigation.back();
   });
@@ -752,7 +693,7 @@ test("reserved units a discrepancy didn't find: the line and its history say how
     recorded_at: "2026-12-09T07:10:00.000Z",
   });
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await renderRouter(app, { initialUrl: SETTLE });
   // Each count whole, never a figure above its word; what's missing said first, in its own sentence.
   expect(await screen.findByText(stockLine("Neuf", "3 en boutique", "5 réservés", "0 libre"), AS_IS)).toBeTruthy();
   const missing = tp("stock.checkTitle", { units: `2${NBSP}unités` });
@@ -847,14 +788,6 @@ test("a line already short: counting or removing units says every promised unit 
   expect(screen.getByText(missing)).toBeTruthy();
 });
 
-test("the stock list keeps each count whole, its dot at the end of a line: a line breaks only between counts", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByText(stockLine("Neuf", "10 en boutique", "5 réservés", "5 libres"), AS_IS)).toBeTruthy();
-});
-
 test("a line with no reserved unit missing says nothing of it", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, TV, { on_hand: 10, free: 5, reserved: 5 });
@@ -913,8 +846,7 @@ test("a count on a reference Studio merged meanwhile names the reference it beca
   addMerchant("Maison Awa", [gounghin], "approved");
   stockAt(BRANCH, RIZ, { on_hand: 10 });
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  await fireEvent.press(await screen.findByTestId(`stock-line-${RIZ.id}-new`));
+  const router = await renderRouter(app, { initialUrl: pageOf("article", RIZ.id) });
   await fireEvent.press(await screen.findByTestId("stock-count"));
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "8");
 
@@ -941,13 +873,12 @@ test("a count on a reference Studio merged meanwhile names the reference it beca
   expect(router.getPathname()).toBe("/pro/boutique/article");
   expect(router.getSearchParams()).toEqual({ variant: survivor.id, condition: "new" });
   expect(screen.getByText(survivor.label)).toBeTruthy();
-  // Back goes to the list read again, the merged reference gone from it, never to its dead history.
+  // Back goes to Mes produits, never to the merged reference's dead history.
   await act(() => {
     navigation.back();
   });
-  expect(await screen.findByTestId(`stock-line-${survivor.id}-new`)).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/stock");
-  expect(screen.queryByTestId(`stock-line-${RIZ.id}-new`)).toBeNull();
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
   // Nothing was sent again: the person counts under the reference it became, from its own line.
   expect(sent("POST", MOVES)).toHaveLength(1);
 });
@@ -1110,33 +1041,21 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
   expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
 });
 
-test("Boutique's Stock de la boutique with nothing sold yet says to add products first, as Mes produits does, which stands beneath; Back leads there, then to the stock", async () => {
-  const router = await openAs("/pro/boutique");
-  await fireEvent.press(await screen.findByTestId("verification-stock"));
-  expect(await screen.findByTestId("stock-empty")).toBeTruthy();
-  expect(screen.getByText(tp("stock.emptyTitle"))).toBeTruthy();
-  expect(proBranch()).toBe("Gounghin");
-  const add = screen.getByTestId("stock-add");
-  expect(add).toHaveTextContent(tp("products.add"));
-  await fireEvent.press(add);
-  expect(await screen.findByTestId("products-search")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/recherche");
-  await act(() => {
-    navigation.back();
-  });
-  expect(await screen.findByTestId("products-none")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
-  await act(() => {
-    navigation.back();
-  });
-  expect(await screen.findByTestId("stock-empty")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/stock");
+test("Boutique has no « Stock de la boutique » of its own: Mes produits holds it, for an owner and for a clerk (ADR-096)", async () => {
+  await openAs("/pro/boutique");
+  expect(await screen.findByTestId("verification-products")).toBeTruthy();
+  expect(screen.queryByText(/stock de la boutique/iu)).toBeNull();
+  await screen.unmount();
+  queryClient.clear();
+  staff(["adjust_stock", "confirm_prices"], ["manager"]);
+  await renderRouter(app, { initialUrl: "/pro/boutique" });
+  expect(await screen.findByTestId("role-products")).toBeTruthy();
+  expect(screen.queryByText(/stock de la boutique/iu)).toBeNull();
 });
 
 test("a role without the right to manage stock sees F11 at the stock, and neither it nor its products are read", async () => {
   staff();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
-  await fireEvent.press(await screen.findByTestId("role-stock"));
+  const router = await renderRouter(app, { initialUrl: SETTLE });
   expect(await screen.findByTestId("denied-stock")).toBeTruthy();
   expect(screen.getByText(tp("branches.denied.stockTitle"))).toBeTruthy();
   expect(world.calls.filter((call) => /\/(stock|products)/u.test(call.path))).toEqual([]);
@@ -1185,7 +1104,7 @@ test("a stock read refused NOT_FOUND (the grant gone, as the server answers) rea
     world.pro.branches = [];
     return Promise.resolve(refusal(404, "NOT_FOUND"));
   });
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  const router = await renderRouter(app, { initialUrl: SETTLE });
   await screen.findByTestId("pro-no-shop").catch(() => null);
   expect(router.getPathname()).toBe("/pro/boutique");
   expect(sent("GET", "/v1/me/pro").length).toBe(2);
@@ -1202,8 +1121,8 @@ test("a stock read refused NOT_FOUND with another branch still listed: that bran
     world.pro.branches = world.pro.branches.filter((one) => one.branch.id !== "brn_awa");
     return Promise.resolve(refusal(404, "NOT_FOUND"));
   });
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-empty")).toBeTruthy();
+  const router = await renderRouter(app, { initialUrl: SETTLE });
+  expect(await screen.findByTestId("stock-settled")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/stock");
   expect(sent("GET", "/v1/branches/brn_awa_2/stock").length).toBeGreaterThan(0);
 });
@@ -1230,7 +1149,7 @@ test("a stock read refused because the right is gone reads Espace Pro again, the
     if (access) access.capabilities = ["answer_requests"];
     return Promise.resolve(refusal(403, "FORBIDDEN"));
   });
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  await renderRouter(app, { initialUrl: SETTLE });
   expect(await screen.findByTestId("denied-stock")).toBeTruthy();
   expect(sent("GET", "/v1/me/pro").length).toBeGreaterThan(1);
 });
@@ -1241,35 +1160,18 @@ test("a sales clerk may propose a product", async () => {
   expect(await screen.findByTestId("propose")).toBeTruthy();
 });
 
-test("offline, the stock shows what was read with the older of its two reads' times, and its moves wait", async () => {
+test("offline, « Stock à régler » and a history say when they were read, and the moves wait", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  stockAt(BRANCH, TV, { on_hand: 10 });
-  stockAt(BRANCH, RIZ, { on_hand: 3 });
-  registered(BRANCH, HISENSE);
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
   signIn();
-  // Mes produits was answered three hours before the numbers.
-  reply(`GET /v1/branches/${BRANCH}/products`, async (next) => {
-    const body = (await next().json()) as object;
-    return json(200, { ...body, server_time: new Date(Date.parse(SERVER_TIME) - 3 * 3_600_000).toISOString() });
-  });
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId(`stock-line-${RIZ.id}-new`)).toBeTruthy();
-  expect(screen.getByText(freeLine("Neuf", 3), AS_IS)).toBeTruthy();
+  const router = await renderRouter(app, { initialUrl: SETTLE });
+  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
   expect(await screen.findByTestId("stock-stale")).toHaveTextContent(
-    /Dernière actualisation\s·\s9\sdécembre\sà\s5\sh/u,
+    /Dernière actualisation\s·\s9\sdécembre\sà\s8\sh/u,
   );
-  // A product not counted yet still says so; its first count needs its line read afresh: it waits.
-  expect(listed()).toContain(notCounted(HISENSE.title, "Neuf"));
-  expect(screen.getByTestId("stock-add").props.accessibilityState).toMatchObject({ disabled: true });
-  await fireEvent.press(screen.getByTestId(`stock-line-${HISENSE.id}-new`));
-  expect(await screen.findByTestId("stock-count-waiting")).toBeTruthy();
-  expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
-  await act(() => {
-    navigation.back();
-  });
   await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/article");
@@ -1289,13 +1191,13 @@ const occasion = tp("products.condition.used");
 
 test("a variant held new and used: two lines, each named, each opening its own history, read by variant and condition", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  stockAt(BRANCH, TV, { on_hand: 10 });
-  stockAt(BRANCH, TV, { on_hand: 2 }, "used");
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 5, uncovered: 4 });
+  stockAt(BRANCH, TV, { on_hand: 2, free: 0, reserved: 3, uncovered: 1 }, "used");
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
+  const router = await renderRouter(app, { initialUrl: SETTLE });
   expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
-  expect(screen.getByText(freeLine(neuf, 10), AS_IS)).toBeTruthy();
-  expect(screen.getByText(freeLine(occasion, 2), AS_IS)).toBeTruthy();
+  expect(screen.getByText(stockLine(neuf, "1 en boutique", "5 réservés", "0 libre"), AS_IS)).toBeTruthy();
+  expect(screen.getByText(stockLine(occasion, "2 en boutique", "3 réservés", "0 libre"), AS_IS)).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId(`stock-line-${TV.id}-used`));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
@@ -1346,8 +1248,7 @@ test("a condition the catalog no longer allows is refused in words, nothing move
   registered(BRANCH, TV_ENTRY);
   stockAt(BRANCH, TV, { on_hand: 2 }, "used");
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
+  await renderRouter(app, { initialUrl: pageOf("comptage", TV.id) });
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "1");
   await fireEvent.press(screen.getByTestId("stock-count-save"));
   expect(await screen.findByText(tp("stock.errors.condition"))).toBeTruthy();
@@ -1412,20 +1313,4 @@ test("a Stage 1 link without a condition opens the new line, read as new", async
   expect(screen.getByText(neuf)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("stock.onHand")}, 10${NBSP}unités`)).toBeTruthy();
   expect(queryOf(sent("GET", MOVES).at(-1))).toEqual({ variant_id: TV.id, condition: "new", limit: "50" });
-});
-
-test("what's to settle comes first in the stock's list, the rest in the server's order", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  stockAt(BRANCH, RIZ, { on_hand: 1, free: 0, reserved: 1 });
-  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
-  signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/stock" });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
-  expect(screen.getAllByTestId(/^stock-line-/u).map((one) => one.props.testID as string)).toEqual([
-    `stock-line-${TV.id}-new`,
-    `stock-line-${RIZ.id}-new`,
-  ]);
-  // One alone reads in the singular.
-  expect(screen.getByText(stockLine("Neuf", "1 en boutique", "1 réservé", "0 libre"), AS_IS)).toBeTruthy();
-  expect(screen.getByText(tp("stock.short", { units: `1${NBSP}unité` }))).toBeTruthy();
 });

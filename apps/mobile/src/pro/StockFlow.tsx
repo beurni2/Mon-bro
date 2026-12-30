@@ -1,8 +1,9 @@
-// M11 · Stock de la boutique as a person uses it, in the Boutique tab (spec §9, §18;
-// docs/plans/stage-1-app-pro-catalog-stock.md, docs/plans/simple-count.md): the products the active
-// branch sells (Mes produits' `listBranchProducts`), each with its numbers (`listBranchStock`) or « pas
-// encore compté », a line's history (`listStockMovements`), a count and a discrepancy
-// (`recordStockMovement`). A product is added in Mes produits, never here: what's listed is counted.
+// M11 · The stock of a shop's products as a person uses it, in the Boutique tab (spec §9, §18;
+// docs/plans/stage-1-app-pro-catalog-stock.md, docs/plans/stage-6-app-one-stock.md). Since ADR-096 the stock is counted in
+// Mes produits, on each product's page (src/pro/ProductPageFlow.tsx), and has no list of its own. Here are what leads from
+// there: a line's history (`listStockMovements`), a discrepancy (`recordStockMovement`), and the count of a product that's
+// paused or taken away, whose page takes none; and « Stock à régler », the lines whose promised units are missing
+// (`listBranchStock`), that Accueil's line opens.
 // - Only a person who may move this branch's stock (`adjust_stock`: the owner, a manager) opens it;
 //   anyone else sees F11 · Accès au stock refusé, as handoff 2 draws it ("Le stock peut être consulté
 //   et géré par un responsable disposant du droit d'inventaire"). The server decides again (T20).
@@ -13,7 +14,7 @@
 //   its own line, history and moves, named "Neuf" or "D’occasion". The routes name both (`variant`,
 //   `condition`; left out, new, as every Stage 1 link and the contract's default), and every read,
 //   move and cache key names the condition. A product not counted yet is counted in the condition Mes
-//   produits holds it in; sold in both, it's there twice, and so here.
+//   produits holds it in.
 // - A count starts from its line read afresh when it opens (`lineQuery`, by variant and condition),
 //   never from a copy kept on the phone, and sends that line's version (0 for an article not yet in the
 //   branch's stock), so it never overwrites a movement it didn't see (T22): on VERSION_CONFLICT the
@@ -64,9 +65,9 @@ import {
   type StockCounts,
   type StockLineItem,
 } from "../screens/Stock.tsx";
-import { grouped, promisedUnits, settleFirst, unitsWord } from "./catalogWords.ts";
+import { grouped, promisedUnits, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { earliest, FIND, HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
+import { HOME as PRODUCTS, PRODUCT, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -142,33 +143,19 @@ const isLine = (variantId: string, condition: LineCondition) => (one: OwnLine) =
 const isProduct = (variantId: string, condition: LineCondition) => (one: OwnProduct) =>
   one.variant.id === variantId && one.condition === condition;
 
-/** What M11 lists: the branch's lines, those to settle first, then its products with no line in their
- * condition yet, each by name. A product removed from Mes produits, or gone from the catalog (it takes
- * no movement), isn't to count; its line stays only while units or reservations stand on it. While the
- * products aren't read (null), the lines alone, so nothing above moves once they are. */
-export function stockItems(lines: readonly OwnLine[], products: readonly OwnProduct[] | null): StockLineItem[] {
-  const sold = (products ?? []).filter((one) => one.state !== "removed" && !one.archived);
-  const counted = lines
-    .filter(
-      (line) =>
-        products === null ||
-        line.counts.on_hand + promisedUnits(line.counts) > 0 ||
-        sold.some(isProduct(line.variant.id, line.condition)),
-    )
+/** What « Stock à régler » lists: the lines whose promised units the branch no longer has, by name, one removed from
+ * Mes produits too, since what was promised of it still is. */
+export const stockItems = (lines: readonly OwnLine[]): StockLineItem[] =>
+  lines
+    .filter((line) => (line.counts.uncovered ?? 0) > 0)
+    .sort(byLine)
     .map((line) => ({
       id: line.variant.id,
       label: line.variant.label,
       condition: line.condition,
+      conditionWord: conditionWord(line.condition),
       counts: line.counts,
     }));
-  const toCount = sold
-    .filter((one) => !lines.some(isLine(one.variant.id, one.condition)))
-    .map((one) => ({ id: one.variant.id, label: one.variant.title, condition: one.condition, counts: null }));
-  return [...settleFirst(counted.sort(byName)), ...toCount.sort(byName)].map((one) => ({
-    ...one,
-    conditionWord: conditionWord(one.condition),
-  }));
-}
 
 /** Whether the active branch's role may move its stock. */
 const mayMove = (active: BranchAccess | null) => active !== null && hasCapability(active.capabilities, "adjust_stock");
@@ -225,47 +212,30 @@ function useGate(context: ProContextState, allowed: boolean, testID: string): Re
   return null;
 }
 
+/** « Stock à régler », from Accueil's « 1 problème de stock à régler » (ADR-096). */
 export function StockListFlow() {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
   const { active, branchId, allowed, stock } = useStock(context);
-  const products = useProducts(allowed ? branchId : "");
-  useLost(products.error);
   useReadOnReturn(branchId, "stock", allowed);
-  useReadOnReturn(branchId, "products", allowed);
   const gate = useGate(context, allowed, "stock-waiting");
   if (gate || !active) return gate;
-  const retry = () => void Promise.all([stock.refetch(), products.refetch()]);
+  const retry = () => void stock.refetch();
   const read = stock.data;
-  const own = products.data;
-  const lines = read ? stockItems(read.data.items, own ? own.data.items : null) : [];
-  const ownStopped = own ? null : stopOf(products, retry);
-  // With no line to show and the products not read, nothing says the shop sells nothing.
-  if (!read || (!own && lines.length === 0))
-    return <ProWaiting header={header} testID="stock-waiting" stopped={read ? ownStopped : stopOf(stock, retry)} />;
-  const stale = staleOf(earliest(read.at, own?.at), online, own ? [stock, products] : [stock], retry);
+  if (!read) return <ProWaiting header={header} testID="stock-waiting" stopped={stopOf(stock, retry)} />;
   return (
     <StockList
       header={header}
-      lines={lines}
-      stale={stale}
-      reading={!own && !ownStopped}
-      stopped={stale || !ownStopped ? null : { ...ownStopped, nothingKept: true }}
-      onLine={(id, condition, counted) => {
-        router.push({
-          pathname: counted ? "/pro/boutique/article" : "/pro/boutique/comptage",
-          params: { variant: id, condition },
-        });
+      lines={stockItems(read.data.items)}
+      stale={staleOf(read.at, online, [stock], retry)}
+      onLine={(id, condition) => {
+        router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
       }}
-      onAdd={() => {
-        // Mes produits stands beneath, as when a product is added from it: its end and Back lead there,
-        // then here.
-        router.push(PRODUCTS);
-        router.push(FIND);
+      onProducts={() => {
+        router.replace(PRODUCTS);
       }}
-      offline={!online}
     />
   );
 }
@@ -287,7 +257,8 @@ function History({ readOnly }: { readOnly: boolean }) {
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
-  const params = useLocalSearchParams<{ variant?: string; condition?: string }>();
+  /** `retour`: the product's own page is beneath, with what's typed there. */
+  const params = useLocalSearchParams<{ variant?: string; condition?: string; retour?: string }>();
   const variantId = params.variant ?? "";
   const condition = conditionOf(params.condition);
   const { active, branchId, allowed, stock } = useStock(context);
@@ -299,12 +270,16 @@ function History({ readOnly }: { readOnly: boolean }) {
   });
   useLost(movements.error);
   const read = useMovements(branchId, variantId, condition, allowed, movements.data?.data);
+  /** Sold now, it's counted on its own page (ADR-096); paused, taken away or not known yet, on the count's. */
+  const sold = useProducts(allowed && !readOnly ? branchId : "").data?.data.items.some(
+    (one) => isProduct(variantId, condition)(one) && one.state === "active" && !one.archived,
+  );
   const gate = useGate(context, allowed, "stock-history-waiting");
   if (gate || !active) return gate;
   // The line as last read: alone if it has answered, else from the list kept on the phone.
   const line = fresh.data ? fresh.data.data : stock.data?.data.items.find(isLine(variantId, condition));
   if (!line) {
-    if (fresh.data) return <Redirect href={readOnly ? "/pro/ventes/reservations" : "/pro/boutique/stock"} />;
+    if (fresh.data) return <Redirect href={readOnly ? "/pro/ventes/reservations" : PRODUCTS} />;
     return (
       <ProWaiting header={header} testID="stock-history-waiting" stopped={stopOf(fresh, () => void fresh.refetch())} />
     );
@@ -332,7 +307,9 @@ function History({ readOnly }: { readOnly: boolean }) {
         readOnly
           ? undefined
           : () => {
-              router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
+              if (sold && params.retour === "produit" && router.canGoBack()) router.back();
+              else if (sold) router.dismissTo({ pathname: PRODUCT, params: { id: variantId, etat: condition } });
+              else router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
             }
       }
       onGap={
@@ -593,8 +570,8 @@ function useMove(
               label: tp("stock.openNext"),
               testID: "stock-open-next",
               onPress: () => {
-                // The list, then the reference it became: the merged one's history isn't left beneath.
-                router.dismissTo("/pro/boutique/stock");
+                // Mes produits, then the reference it became: the merged one's history isn't left beneath.
+                router.dismissTo(PRODUCTS);
                 router.push({
                   pathname: "/pro/boutique/article",
                   params: { variant: next.id, condition: body.condition },
@@ -654,7 +631,7 @@ function useMoveGate(testID: string): {
   const gate = useGate(context, mayMove(active), testID);
   if (gate || !active) return { gate, context, active: null };
   if (opened !== null && opened !== active.branch.id)
-    return { gate: <Redirect href="/pro/boutique/stock" />, context, active: null };
+    return { gate: <Redirect href={PRODUCTS} />, context, active: null };
   return { gate: null, context, active };
 }
 
@@ -703,7 +680,7 @@ function CountForm({ context, active }: { context: ProContextState; active: Bran
   const shown = start !== undefined ? start : !online && kept ? startOf(kept) : undefined;
   const label = shown?.label ?? product?.variant.title ?? variant.data?.data.label;
   if (shown === undefined || label === undefined) {
-    if (variant.error && failureOf(variant.error).kind === "missing") return <Redirect href="/pro/boutique/stock" />;
+    if (variant.error && failureOf(variant.error).kind === "missing") return <Redirect href={PRODUCTS} />;
     const retry = () => void Promise.all([fresh.refetch(), variant.refetch()]);
     return (
       <ProWaiting
@@ -780,7 +757,7 @@ function GapForm({ context, active }: { context: ProContextState; active: Branch
   const [motiveError, setMotiveError] = useState<string | undefined>(undefined);
   const move = useMove(active.branch.id, variantId, condition, setStart, true);
   // An article not in the stock, or with none on hand when the screen opened, has nothing to take.
-  if (start === null || (first && first.counts.on_hand === 0)) return <Redirect href="/pro/boutique/stock" />;
+  if (start === null || (first && first.counts.on_hand === 0)) return <Redirect href={PRODUCTS} />;
   const shown = start ?? (!online && kept ? startOf(kept) : undefined);
   if (!shown)
     return (

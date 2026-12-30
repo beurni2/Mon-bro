@@ -1109,11 +1109,13 @@ const productPage = (more: Partial<ProductPageProps> = {}) =>
       details={ownDetails()}
       short={null}
       listed={false}
+      have={false}
       state={null}
       onSave={noop}
       busy={false}
       attempt={0}
       refusal={null}
+      onHistory={null}
       onPlan={null}
       manage={null}
       offline={false}
@@ -1131,6 +1133,7 @@ const productHeld = (more: Partial<ProductPageProps> = {}) =>
         until: untilWords(labProducts.seenUntil, shelfNow),
       }),
     },
+    onHistory: noop,
     onPlan: noop,
     manage: { label: tp("products.page.manage"), onPress: noop },
     ...more,
@@ -1187,8 +1190,7 @@ const proposalView = (
   );
 const registered = labProposals.registered;
 const movementItems = historyOf(labCatalog.movements, false);
-/** What the branch sells, by name: its lines, and a television registered and not counted yet; `counts`,
- * the 43-inch one's numbers. */
+/** The branch's lines, by name; `counts`, the 43-inch television's numbers. */
 const soldWith = (counts: OwnLine["counts"]) =>
   stockItems(
     labCatalog.lines.map(({ id, label, ...line }) => ({
@@ -1198,7 +1200,6 @@ const soldWith = (counts: OwnLine["counts"]) =>
       version: 1,
       updated_at: labServerTime,
     })),
-    labProducts.registered.slice(0, 1),
   );
 /** M08 · Confirmer mes prix for Alimentation Wend · Pissy, as its flow draws it (src/pro/PricesFlow.tsx). */
 const prices = (
@@ -1259,7 +1260,7 @@ const prices = (
   );
 };
 const stock = (lines: readonly StockLineItem[]) =>
-  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onAdd={noop} />);
+  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onProducts={noop} />);
 /** The TV's new line. */
 const history = (offline: boolean) =>
   shop(
@@ -1494,7 +1495,6 @@ const addedShop = (
       onTeam={noop}
       onAddBranch={noop}
       onProducts={noop}
-      onStock={noop}
       onPrices={noop}
       {...more}
     />,
@@ -4242,6 +4242,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     products({ notice: { text: tp("products.page.unsure", { title: tcl.title }), unsure: true }, pending: [] }),
   "M07-variante-deja-enregistree": () => productHeld({ conditions: onlyNew }),
   "M07-variante-deja-enregistree-bas": () => atEnd(productHeld({ conditions: onlyNew })),
+  // Found by the search for one to add: it's there already (ADR-096).
+  "M07-produit-deja-dans-la-boutique": () => productHeld({ conditions: onlyNew, have: true }),
+  // Fewer units than buyers were promised (T23): said on its page, since the shop has no other list of its stock.
+  "M07-produit-a-regler": () =>
+    productHeld({ conditions: onlyNew, count: { value: "2", onChange: noop }, short: { units: 2, ahead: false } }),
   // The stock moved while another count was being typed: what it has become stands beside what was typed (T22, T54).
   "M07-produit-change-entre-temps": () =>
     atEnd(
@@ -4576,9 +4581,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M08-aucun-produit": () => prices([]),
   "M08-pas-ouvert": () => prices(labPrices.morning, { hidden: hiddenTitle("prices_off") }),
   "M08-hors-connexion": () => prices(labPrices.morning, { offline: true }),
-  "M11-aucun-article": () => stock([]),
-  "M11-stock": () => stock(soldWith(labCatalog.counts)),
-  // Reserved units missing (the api lane's slice 5 part 2).
+  // « Stock à régler » (ADR-096): none, then reserved units missing.
+  "M11-rien-a-regler": () => stock([]),
   "M11-stock-manquant": () => stock(soldWith(labUncovered.counts)),
   "M11-historique": () => history(false),
   "M11-historique-bas": () => atEnd(history(false)),
@@ -5080,7 +5084,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onOpenPro={noop}
         answeredAt={`${fixtures.pro.business} · Gounghin`}
         onProducts={noop}
-        onStock={noop}
         onPrices={noop}
         onFiche={noop}
         onTeam={noop}

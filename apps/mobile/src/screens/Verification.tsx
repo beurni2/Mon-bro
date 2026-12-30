@@ -118,10 +118,8 @@ export type Ways = {
   onTeam?: (() => void) | undefined;
   /** M20's further branch, for the business's owner (slice 7a). */
   onAddBranch?: (() => void) | undefined;
-  /** M07 · Mes produits (slice 3a), before the stock. */
+  /** M07 · Mes produits (slice 3a), where the shop's stock is counted too (ADR-096). */
   onProducts?: (() => void) | undefined;
-  /** M11 · Stock de la boutique, for the active branch (slice 6). */
-  onStock?: (() => void) | undefined;
   /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
   onPrices?: (() => void) | undefined;
   /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
@@ -388,7 +386,7 @@ export function SendDock({ resend, label = tp("resend.send") }: { resend: Resend
 }
 
 /** The ways on from Boutique, each on its own line. */
-export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onStock, onPrices, onCases }: Ways) {
+export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onPrices, onCases }: Ways) {
   return (
     <>
       {onFiche ? (
@@ -414,9 +412,6 @@ export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onStock, onPr
           style={styles.wide}
           testID="verification-products"
         />
-      ) : null}
-      {onStock ? (
-        <Link label={tp("stock.entry")} onPress={onStock} chevron style={styles.wide} testID="verification-stock" />
       ) : null}
       {onPrices ? (
         <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />

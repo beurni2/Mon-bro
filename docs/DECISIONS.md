@@ -1310,3 +1310,16 @@ Alternatives:
 - **The server writes the name:** the founder keeps the last word on it, and it already has checks of its own.
 Consequences: names are longer, so a price's card two to a row may take three lines. To undo: `nameOf` in `apps/studio/src/new-product.ts`.
 Links: ADR-073, ADR-083; T4, T47, T64; cat §2.1, §2.2; `docs/plans/studio-photos-and-search.md`, section 5.
+
+## ADR-096 · A shop's stock is in Mes produits, and has no list of its own · 2026-12-30 · the founder's words
+Context: since ADR-089 a product's page in Mes produits asks its price and how many there are, in one save. Boutique still opened a second list of the same products, « Stock de la boutique » (M11), to count them. On 30 December 2026 the founder asked to remove it, « since stock confirming is already on mes produits », and that a product added already say « Ce produit est déjà dans votre boutique ».
+Decision:
+- **One place to count:** a product on sale is counted on its own page. The count's own page stays for one paused or taken off Mes produits, whose page takes no count.
+- **What only the list led to keeps a way:** a product's history and « Retirer des unités » open from its page (T22), for whoever may count (T20).
+- **Promised units that are missing are never out of sight (T23):** they're said on the product's line and on its page, and Accueil's line opens « Stock à régler », which holds those products alone, one taken off Mes produits among them.
+- **A product found by the search for one to add says it's there already,** and its page opens on the condition it's sold in.
+Alternatives:
+- **Hide the list and leave its page as it was:** Accueil's line would open every product to show the one that lacks units.
+- **Take the history away too:** a shop couldn't see why its count changed, nor say that units broke.
+Consequences: units left of a product taken off Mes produits, with nothing promised of them, are no longer listed; the server keeps them, and the product added again finds them. ADR-067's list of the stock (KD22, KD24) goes. To undo: the list's entry in Boutique and its lines come back in the app; nothing changed on the server.
+Links: M07, M11; spec §9; ux §16; T20, T22, T23, T54; ADR-052, ADR-067, ADR-089; `docs/plans/stage-6-app-one-stock.md`.

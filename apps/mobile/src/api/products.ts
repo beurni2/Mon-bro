@@ -91,8 +91,9 @@ export type OwnProduct = {
   stock?: OwnStock;
 };
 
-/** The units counted. `reserved`: those promised to buyers, by a reservation or a Plan d'offre. */
-export type OwnStock = { version: number; onHand: number; reserved: number };
+/** The units counted. `reserved`: those promised to buyers, by a reservation or a Plan d'offre; `missing`: how many of
+ * them the branch no longer has, only above zero. */
+export type OwnStock = { version: number; onHand: number; reserved: number; missing?: number };
 
 /** The side a card's photo is drawn at, in pixels on a dense screen: the smallest derivative at
  * least this wide, else the largest. */
@@ -163,6 +164,7 @@ const ownStock = ({ version, counts }: StockBody): OwnStock => ({
   version,
   onHand: counts.on_hand,
   reserved: counts.reserved + counts.pooled,
+  ...(counts.uncovered ? { missing: counts.uncovered } : {}),
 });
 type PriceAndStock = Pick<BranchListedProductPageBody["items"][number], "price" | "stock">;
 const priceAndStock = ({ price, stock }: PriceAndStock) => ({

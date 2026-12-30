@@ -222,7 +222,11 @@ describe("a shop with many products", () => {
       const entry: Entry = { ...TCL, id: `var_${String(at)}`, title: `Produit ${String(at)}` };
       registered(BRANCH, entry, { condition: "new", availability: "available" });
       priceAt(BRANCH, entry, { amount: 1000 + at, confirmedAt: "2026-12-08T10:00:00.000Z" });
-      stockAt(BRANCH, { ...TV, id: entry.id, label: entry.title }, { on_hand: at + 1 });
+      stockAt(
+        BRANCH,
+        { ...TV, id: entry.id, label: entry.title },
+        { on_hand: at, free: 0, reserved: at + 1, uncovered: 1 },
+      );
     }
   });
   afterEach(removeFakeApi);
@@ -233,7 +237,7 @@ describe("a shop with many products", () => {
   it.each([
     ["Mes produits", "/pro/boutique/produits", "products"],
     ["Confirmer mes prix", "/pro/boutique/prix", "prices"],
-    ["Stock", "/pro/boutique/stock", "stock-list"],
+    ["Stock à régler", "/pro/boutique/stock", "stock-list"],
   ])("opens %s on its first cards, and the others come as it's scrolled", async (_, url, page) => {
     await renderRouter(app, { initialUrl: url });
     await act(async () => {

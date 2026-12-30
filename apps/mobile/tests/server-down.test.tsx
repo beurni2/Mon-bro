@@ -111,7 +111,7 @@ const PAGES: [name: string, id: string, url: string, role: Role | null][] = [
   ["Argent de la boutique", "money", "/pro/ventes/argent", null],
   ["Mes produits", "products", "/pro/boutique/produits", null],
   ["Confirmer mes prix", "prices", "/pro/boutique/prix", null],
-  ["Stock", "stock", "/pro/boutique/stock", null],
+  ["Stock à régler", "stock", "/pro/boutique/stock", null],
   ["Un article", "stock-history", `/pro/boutique/article?variant=${TV.id}`, null],
   ["Boutique", "verification", "/pro/boutique", null],
   ["Boutique, a clerk's", "role", "/pro/boutique", CLERK],
@@ -171,7 +171,6 @@ function failing(...ways: [address: RegExp, how: () => Promise<Response>][]) {
 
 test.each([
   ["Demandes, its prices asked for", "leads", "/pro/demandes", /price-inquiries/u],
-  ["Stock, its products", "stock", "/pro/boutique/stock", /\/products/u],
   ["Un article, its history", "stock-history", `/pro/boutique/article?variant=${TV.id}`, /\/stock-movements/u],
   ["Mon dossier, its branch", "file", "/pro/boutique/dossier", new RegExp(`/branches/${BRANCH}$`, "u")],
 ])("%s alone not answered: the page says so all the same (T52)", async (_, id, url, address) => {
@@ -193,10 +192,10 @@ test.each([
 });
 
 test("one read not answered and one that never left: the phone has no connection (T52)", async () => {
-  await open("/pro/boutique/stock");
-  failing([/\/products/u, cut], [/\/stock/u, down]);
+  await open("/pro/demandes");
+  failing([/price-inquiries/u, cut], [/\/leads/u, down]);
   await readAgain();
-  expect(panel("stock")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
+  expect(panel("leads")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
 });
 
 test("an article whose history never came: said once, with one « Réessayer », and never « Rien d’enregistré » (T53)", async () => {

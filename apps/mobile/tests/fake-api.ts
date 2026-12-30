@@ -1509,6 +1509,17 @@ export type Variant = {
   merged_into?: { id: string; label: string };
   version: number;
 };
+/** A line's counts once `on_hand` units are there: what was promised stays promised. */
+const countsOf = ({ reserved, pooled }: Counts, on_hand: number): Counts => {
+  const promised = reserved + pooled;
+  return {
+    on_hand,
+    free: Math.max(on_hand - promised, 0),
+    reserved,
+    pooled,
+    ...(promised > on_hand ? { uncovered: promised - on_hand } : {}),
+  };
+};
 /** `uncovered`: reserved units the branch no longer has (the api lane's slice 5 part 2), only above zero. */
 export type Counts = { on_hand: number; free: number; reserved: number; pooled: number; uncovered?: number };
 /** A branch's line of a variant in one condition (ADR-052). */
@@ -1803,8 +1814,8 @@ function catalogAnswer(
   if (sent.expected_version !== version) return refusal(409, "VERSION_CONFLICT", { current_version: version });
   const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
   const delta = sent.reason === "count" ? (sent.counted_on_hand ?? 0) - before.on_hand : -(sent.quantity ?? 0);
-  if (before.free + delta < 0) return refusal(409, "STOCK_CONFLICT", { available: before.free });
-  const after = { ...before, on_hand: before.on_hand + delta, free: before.free + delta };
+  if (!before.uncovered && before.free + delta < 0) return refusal(409, "STOCK_CONFLICT", { available: before.free });
+  const after = countsOf(before, before.on_hand + delta);
   const next: Line = {
     variant: { id: variant.id, label: variant.label },
     condition: held,
@@ -1820,7 +1831,7 @@ function catalogAnswer(
     condition: held,
     reason: sent.reason,
     on_hand_delta: delta,
-    free_delta: delta,
+    free_delta: after.free - before.free,
     reserved_delta: 0,
     pooled_delta: 0,
     counts_after: after,
@@ -5444,17 +5455,10 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
   if (sent.details) keepDetails(branchId, entry.id, sent.condition, sent.details);
   if (sent.count) {
     const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
-    const promised = before.reserved + before.pooled;
-    const on_hand = sent.count.counted_on_hand;
     const next: Line = {
       variant: { id: entry.id, label: entry.title },
       condition: sent.condition,
-      counts: {
-        ...before,
-        on_hand,
-        free: Math.max(on_hand - promised, 0),
-        ...(promised > on_hand ? { uncovered: promised - on_hand } : {}),
-      },
+      counts: countsOf(before, sent.count.counted_on_hand),
       version: (line?.version ?? 0) + 1,
       updated_at: world.priceTime,
     };
