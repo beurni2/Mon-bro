@@ -28,12 +28,16 @@ import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { categoriesQuery, zonesQuery } from "../api/profile.ts";
 import { categorySchemaQuery } from "../api/requests.ts";
+import { hearDetails } from "../api/shopDetails.ts";
 import { tb } from "../copy/index.ts";
 import { newAlert, priceReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
+import { useDetailsReport } from "../requests/detailsReport.ts";
 import { useVoice } from "../requests/dictation.ts";
 import { toShop } from "../requests/open.ts";
+import { shopSays } from "../requests/shopSays.ts";
+import { useSound } from "../requests/sound.ts";
 import { useHeart } from "../saved/SavedFlow.tsx";
 import { DayList, DayPrices, type DayStopped } from "../screens/Daily.tsx";
 import type { DayHelp } from "../screens/DayGuided.tsx";
@@ -409,6 +413,29 @@ export function DayPricesScreen() {
     ...(read?.shopsUntil ? [read.shopsUntil] : []),
   ]);
   const view = read?.followed ? pricesViewOf(read, now) : null;
+  const sound = useSound();
+  const told = new Map((read?.prices ?? []).map((one) => [one.id, one.details]));
+  /** What a shop said is gone, or changed: the page keeps saying so, and its next visit reads the prices again. */
+  const detailsGone = () => void client.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+  const reportOf = useDetailsReport(
+    (view?.prices ?? []).flatMap((price) => told.get(price.id)?.id ?? []),
+    {
+      next: `/prix-du-jour/${variantId}`,
+      onSignIn: () => {
+        if (zones.kind === "ready") carryZones(zones.all);
+      },
+      onRefused: () => void client.invalidateQueries({ queryKey, exact: true }),
+    },
+  );
+  const says = (view?.prices ?? []).flatMap((price) => {
+    const said = shopSays(told.get(price.id), {
+      shop: price.shop,
+      sound,
+      hear: (id) => hearDetails(send, id, detailsGone),
+      reportOf,
+    });
+    return said ? [[price.id, said] as const] : [];
+  });
   const asking = useAskHere(variantId, zones, focused && view?.prices.length === 0);
   useReadAgain(client, queryKey, (view?.over ?? 0) + Number(read ? !countHolds(read, now) : false), focused);
   const retry = () => {
@@ -481,6 +508,7 @@ export function DayPricesScreen() {
       unknown={unknown}
       answers={view ? asking.answers : null}
       ask={view && view.prices.length === 0 && !unknown ? asking.ask : null}
+      says={Object.fromEntries(says)}
       onShop={(publicId) => {
         toShop(router, publicId)?.();
       }}

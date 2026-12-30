@@ -5,8 +5,9 @@
 // - `FindProduct`, « Quel produit vendez-vous ? »: one field, the catalog's products under it, « Dans votre boutique » on
 //   those already there. A press opens the product: nothing is ticked, nothing is chosen for the shop (cat §5.1).
 // - `ProductPage`, the product's own page, to add it or to change it: its photos, new or used, « Votre prix »,
-//   « Combien en avez-vous ? », one button. Price and quantity stay optional (cat §5.1), each only for who may say it
-//   (FQ35), and what stands in the way of a price is said in the price's place.
+//   « Combien en avez-vous ? », what else the shop tells the buyers (src/screens/OwnDetails.tsx; ADR-092), one button.
+//   Price and quantity stay optional (cat §5.1), each only for who may say it (FQ35), and what stands in the way of a
+//   price is said in the price's place.
 // What's drawn comes from src/pro/ProductsFlow.tsx, in the words of src/pro/shelfWords.ts.
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -26,6 +27,7 @@ import { SearchField, TextField } from "../ui/TextField.tsx";
 import { color, ground, hairline, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { CURRENCY } from "./Offers.tsx";
+import { OwnDetails, type OwnDetailsView } from "./OwnDetails.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import {
   heardOf,
@@ -131,8 +133,8 @@ export type MyProductsProps = {
   stale?: ProStale | null | undefined;
   /** The words a long list is looked through by; null for a short one, read at a glance. */
   find: { value: string; onChange: (text: string) => void } | null;
-  /** « Le ciment est dans votre boutique. »: what the page before did. */
-  notice?: string | null | undefined;
+  /** « Le ciment est dans votre boutique. »: what the page before did; `unsure`: whether it did isn't known. */
+  notice?: { text: string; unsure?: boolean } | null | undefined;
   /** Null for whoever may not change them. */
   onOpen: ((registration: string) => void) | null;
   onAdd: (() => void) | null;
@@ -159,10 +161,10 @@ export function MyProducts(props: MyProductsProps) {
     >
       <Txt variant="title">{tp("products.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="products" /> : null}
-      <News said={props.notice ?? null}>
+      <News said={props.notice?.text ?? null}>
         <View style={styles.done} accessibilityRole="alert" testID="products-notice">
-          <Icon name="check" color={color.forest} />
-          <Txt style={styles.fill}>{props.notice}</Txt>
+          <Icon name={props.notice?.unsure ? "warning" : "check"} color={color.forest} />
+          <Txt style={styles.fill}>{props.notice?.text}</Txt>
         </View>
       </News>
       {props.none ? (
@@ -277,6 +279,8 @@ export type ProductPageProps = {
     | { said: string }
     | { stands: "available" | "unavailable" | null; onStands: (value: "available" | "unavailable") => void }
     | null;
+  /** What it says of it to the buyers, in writing or by voice; null when nothing can be said. */
+  details: OwnDetailsView | null;
   /** The count leaves fewer units than buyers reserved: what follows, said before it's sent (T23). */
   short: number | null;
   /** The branch sells it already in this condition. */
@@ -314,7 +318,8 @@ export function ProductPage(props: ProductPageProps) {
               onPress={props.onSave}
               busy={props.busy}
               busyLabel={tp("products.page.busy")}
-              disabled={props.offline}
+              // While it records, « Arrêter » comes first: saving would lose what's being said.
+              disabled={props.offline || (props.details?.voice.recording ?? null) !== null}
               testID="products-save"
             />
           </Dock>
@@ -338,6 +343,8 @@ export function ProductPage(props: ProductPageProps) {
               })}
               size="card"
               words={photosWords()}
+              // Opened over the page, a photo would hide what records: the message ends there, kept.
+              onOpen={props.details?.voice.recording ? props.details.voice.onStop : undefined}
               testID={`products-photo-${card.id}`}
             />
           ) : (
@@ -373,6 +380,8 @@ export function ProductPage(props: ProductPageProps) {
                     role="radio"
                     label={one.label}
                     checked={props.condition === one.value}
+                    // What's on its way is for the one chosen.
+                    disabled={props.busy}
                     onPress={() => {
                       props.onCondition(one.value);
                     }}
@@ -421,6 +430,7 @@ export function ProductPage(props: ProductPageProps) {
                   role="radio"
                   label={tp(value === "available" ? "products.shelf.in" : "products.shelf.out")}
                   checked={count.stands === value}
+                  disabled={props.busy}
                   onPress={() => {
                     count.onStands(value);
                   }}
@@ -444,6 +454,18 @@ export function ProductPage(props: ProductPageProps) {
               testID="products-count"
             />
           )}
+          {props.details ? (
+            <OwnDetails
+              {...props.details}
+              busy={props.busy}
+              attempt={props.attempt}
+              focusOnError={
+                !props.conditionError &&
+                !(price && "error" in price && price.error) &&
+                !(count && "error" in count && count.error)
+              }
+            />
+          ) : null}
           {props.short !== null ? <CheckPanel missing={props.short} ahead id="products-count" /> : null}
           <News said={props.refusal ?? props.unsent?.kind ?? null} sending={props.busy}>
             <Problems stopped={props.unsent ?? undefined} refusal={props.refusal ?? undefined} id="products-save" />

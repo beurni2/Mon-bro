@@ -717,6 +717,9 @@
     "reference": "design/reference/screens/B09-offre.png"
   },
   {
+    "id": "B09-offre-details"
+  },
+  {
     "id": "B09-offre-bas",
     "reference": "design/reference/screens/B09-offre.png"
   },
@@ -863,6 +866,21 @@
   },
   {
     "id": "B11-plusieurs-photos"
+  },
+  {
+    "id": "B11-details"
+  },
+  {
+    "id": "B11-details-ecoute"
+  },
+  {
+    "id": "B11-details-injoignable"
+  },
+  {
+    "id": "B11-details-signaler"
+  },
+  {
+    "id": "B11-details-signales"
   },
   {
     "id": "B11-photo-ouverte"
@@ -2248,6 +2266,36 @@
   },
   {
     "id": "M07-variante-photos"
+  },
+  {
+    "id": "M07-details"
+  },
+  {
+    "id": "M07-details-enregistrement"
+  },
+  {
+    "id": "M07-details-message"
+  },
+  {
+    "id": "M07-details-message-ecoute"
+  },
+  {
+    "id": "M07-details-message-supprime"
+  },
+  {
+    "id": "M07-details-micro-refuse"
+  },
+  {
+    "id": "M07-details-retires"
+  },
+  {
+    "id": "M07-details-numero"
+  },
+  {
+    "id": "M07-produit-non-confirme"
+  },
+  {
+    "id": "M07-details-a-corriger"
   },
   {
     "id": "M07-produit-occasion"

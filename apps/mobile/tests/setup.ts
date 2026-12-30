@@ -140,6 +140,12 @@ jest.mock("expo-audio", () => {
     started: 0,
     made: 0,
     live: new Set<Recorder>(),
+    /** Whether each change of the phone's sound let it record, the last one last; `slowMode` holds one until `modeNow`. */
+    modes: [] as boolean[],
+    slowMode: false,
+    modeNow: null as (() => void) | null,
+    /** The sounds played, the last one last (src/requests/sound.ts). */
+    players: [] as Player[],
     listeners: [] as ((mockStatus: unknown) => void)[],
     /** The recorder stops by itself, as at its limit: then, as on a phone, it measures 0. */
     finish: () => {
@@ -218,8 +224,42 @@ jest.mock("expo-audio", () => {
       state.live.delete(this);
     }
   }
+  /** expo-audio's player: nothing is loaded before `play`; `tell` is what the phone says of it. */
+  class Player {
+    source: unknown;
+    plays = false;
+    removed = false;
+    heard: ((mockStatus: unknown) => void)[] = [];
+    constructor(source: unknown) {
+      this.source = source;
+      state.players.push(this);
+    }
+    addListener(_event: string, listener: (mockStatus: unknown) => void) {
+      this.heard.push(listener);
+      return { remove: () => undefined };
+    }
+    play() {
+      if (this.removed) throw new Error("Cannot use shared object that was already released");
+      this.plays = true;
+    }
+    remove() {
+      this.plays = false;
+      this.removed = true;
+    }
+    tell(said: { at?: number; done?: boolean; error?: string }) {
+      for (const listener of this.heard)
+        listener({
+          isLoaded: said.error === undefined,
+          playing: this.plays && !said.done,
+          currentTime: said.at ?? 0,
+          didJustFinish: said.done ?? false,
+          error: said.error ?? null,
+        });
+    }
+  }
   return {
     __audio: state,
+    createAudioPlayer: (source: unknown) => new Player(source),
     AudioQuality: { MEDIUM: 64 },
     IOSOutputFormat: { MPEG4AAC: "aac " },
     getRecordingPermissionsAsync: () =>
@@ -237,7 +277,13 @@ jest.mock("expo-audio", () => {
         };
       });
     },
-    setAudioModeAsync: () => Promise.resolve(),
+    setAudioModeAsync: (mode: { allowsRecording?: boolean }) => {
+      state.modes.push(mode.allowsRecording ?? false);
+      if (!state.slowMode) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        state.modeNow = resolve;
+      });
+    },
     useAudioRecorder: (_options: unknown, listener?: (mockStatus: unknown) => void) => {
       const held = useRef<Recorder | null>(null);
       held.current ??= new Recorder();

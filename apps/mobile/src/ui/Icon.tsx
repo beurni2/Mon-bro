@@ -50,6 +50,9 @@ export const ICONS = {
   calendar: "M4 5h16v16H4Z M4 10h16 M8 3v4 M16 3v4",
   // What is collected, and when.
   box: "m12 3 8 4.5v9L12 21l-8-4.5v-9Z M4 7.5l8 4.5 8-4.5 M12 12v9",
+  // A shop's own voice about its product (ADR-092): play it, stop it.
+  play: "M8 5l11 7-11 7Z",
+  stop: "M7 7h10v10H7Z",
   // What is paid comes back if the plan doesn't succeed.
   shield: "M12 3l8 3v6c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V6Z M8.5 12l2.5 2.5 4.5-4.5",
 } as const;

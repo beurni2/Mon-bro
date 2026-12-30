@@ -24,7 +24,7 @@ import { intentQuery } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { theirOfferQuery, type OneOffer } from "../api/matches.ts";
 import { useOnline } from "../api/online.ts";
-import { changeKept, retryable, type Fetched } from "../api/query.ts";
+import { changeKept, type Fetched } from "../api/query.ts";
 import {
   foldPages,
   intentThreads,
@@ -49,6 +49,7 @@ import { seemsToHoldContact } from "./contact.ts";
 import { useKeptWords } from "./keptWords.ts";
 import { isHistory, stateAt } from "./matchWords.ts";
 import { reportView, useReport } from "./reportFlow.ts";
+import { useBuyerReportSend } from "./reporting.ts";
 import { useSeen } from "./seen.ts";
 import {
   buyerCard,
@@ -138,51 +139,6 @@ function sendNotice(error: unknown, step: "open" | "send", doubt: boolean): Omit
   }
 }
 
-/** What a report's failure says: a report nobody knows the end of may have arrived, and « Réessayer »
- * sends it again under the same key (T54), as it still does after too many tries while in doubt; any
- * other failure says it wasn't sent. */
-const reportLost = (): Omit<Notice, "turn"> => ({
-  kind: "lost",
-  title: tb("thread.report.lostTitle"),
-  body: tb("thread.report.lostBody"),
-  retry: true,
-});
-function reportNotice(error: unknown, doubt: boolean): Omit<Notice, "turn"> {
-  const failure = failureOf(error);
-  switch (failure.kind) {
-    case "offline":
-    case "unavailable":
-      return reportLost();
-    case "rateLimited":
-      return doubt
-        ? {
-            ...reportLost(),
-            kind: "wait",
-            title: tooManyTitle(failure.waitSeconds),
-            wait: failure.waitSeconds ?? undefined,
-          }
-        : {
-            kind: "wait",
-            title: tooManyTitle(failure.waitSeconds),
-            body: tb("thread.report.rateLimitedBody"),
-            retry: false,
-          };
-    default:
-      return doubt
-        ? reportLost()
-        : {
-            kind: "refused",
-            title: tb("thread.report.refusedTitle"),
-            body: tb("thread.report.refusedBody"),
-            retry: false,
-          };
-  }
-}
-
-/** Whether a command is in doubt after `error`: no answer, or one that judged nothing while it was
- * in doubt already (src/api/commands.ts `keepsKey`: too many tries, a session that ended). */
-const doubtAfter = (error: unknown, before: boolean) => retryable(error) || (before && keepsKey(error));
-
 const isMissing = (error: unknown) => error !== null && failureOf(error).kind === "missing";
 const isOffline = (query: { error: unknown; fetchStatus: string }) =>
   query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
@@ -251,19 +207,18 @@ export function BuyerThreadScreen() {
   const report = useReport(keys.thread(threadId ?? ""), threadId !== null, reportable, (messageId, words, key) =>
     reportThreadMessage(send, key, threadId ?? "", messageId, words),
   );
-  const [reported, setReported] = useState<Omit<Notice, "turn"> | null>(null);
-  // Too many tries while in doubt: counted down, then « Réessayer » again (F34, F38).
+  const reporting = useBuyerReportSend(report, online, {
+    // The message, or the thread, may have changed (hidden, gone): read again.
+    onRefused: () => {
+      if (threadId !== null) void client.invalidateQueries({ queryKey: keys.thread(threadId), exact: true });
+    },
+  });
+  // Too many tries while in doubt: counted down, then « Réessayer » again (F34).
   const sendWait = useWaitDown(said, (ended) => {
     turns.current += 1;
     const again = { ...sendLost(), turn: turns.current, about: ended.about };
     setNotice((now) => (now === ended ? again : now));
   });
-  const [reportTurns, setReportTurns] = useState(0);
-  const reportWait = useWaitDown(reported, (ended) => {
-    setReportTurns((count) => count + 1);
-    setReported((now) => (now === ended ? reportLost() : now));
-  });
-  useAnnounce(reported ? `report:${String(reportTurns)}` : null, reported ? `${reported.title}. ${reported.body}` : "");
 
   const now = page?.serverTime ?? one?.serverTime ?? new Date(0).toISOString();
   const state = mine ? stateAt(mine, Date.parse(one?.serverTime ?? now)) : null;
@@ -381,21 +336,6 @@ export function BuyerThreadScreen() {
     }
   }
 
-  async function sendReport() {
-    // Never queued offline (T52): « Réessayer » waits for the connection as the send does.
-    if (!online) return;
-    setReported(null);
-    const before = report.locked;
-    const error = await report.submit();
-    if (error === null) return;
-    setReportTurns((turns) => turns + 1);
-    setReported(reportNotice(error, doubtAfter(error, before)));
-    const kind = failureOf(error).kind;
-    // Refused on its merits: the message, or the thread, may have changed (hidden, gone): read again.
-    if (kind !== "offline" && kind !== "unavailable" && kind !== "rateLimited" && threadId !== null)
-      void client.invalidateQueries({ queryKey: keys.thread(threadId), exact: true });
-  }
-
   const stopped: ThreadStopped | null = gone
     ? {
         kind: "gone",
@@ -506,29 +446,7 @@ export function BuyerThreadScreen() {
       stale={stale}
       report={
         messages && threadId !== null
-          ? reportView(
-              report,
-              buyerReportWords(),
-              online,
-              {
-                notice: reported && {
-                  kind: reported.kind,
-                  title: reportWait === null ? reported.title : tooManyTitle(reportWait),
-                  body: reported.body,
-                  retry: reported.retry
-                    ? {
-                        label: tb("thread.retry"),
-                        onPress: () => void sendReport(),
-                        disabled: !online || (reportWait !== null && reportWait > 0),
-                      }
-                    : undefined,
-                },
-              },
-              () => void sendReport(),
-              () => {
-                setReported(null);
-              },
-            )
+          ? reportView(report, buyerReportWords(), online, reporting.failures, reporting.send, reporting.clear)
           : null
       }
     />

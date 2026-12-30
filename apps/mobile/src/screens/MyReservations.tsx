@@ -26,12 +26,12 @@ import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
-import { EntryPhoto } from "./Find.tsx";
+import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 import { Simulated } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** One reservation, on Accueil and in Mes réservations: its photo, its product, its shop, what's to pay and by when;
- * the whole card opens it, as a plan's does. Read as one, its photo silent, since the title names the product. */
+ * the whole card opens it, as a plan's does. Read as one, what its photo shows with it, as on every card (T71). */
 export function ReservationCard({
   card,
   onOpen,
@@ -59,6 +59,7 @@ export function ReservationCard({
         // Money that isn't real is always said (T44).
         simulated ? tb("payments.simulated") : null,
         stateSaid ? card.spokenStateSaid : card.spoken,
+        stacked ? null : entryPhotoSpoken(card.photo),
       ]
         .filter(Boolean)
         .join(". ")}

@@ -6,7 +6,7 @@
 // - B11 / Plusieurs prix, Un seul prix: the pack's photo across the page, its name, the zones, how many shops and their
 //   prices' range, then each shop's price, when it was confirmed and one button on a card, drawn the same for every shop,
 //   so the look recommends nobody: « Réserver » where the server says one can be reserved (slice 7; FQ111), « Voir la
-//   boutique » elsewhere; then « Créer une alerte de prix » (slice 8). The heart comes with slice 9.
+//   boutique » elsewhere; between them, what the shop wrote or recorded about it (src/screens/ShopSays.tsx; ADR-092); then « Créer une alerte de prix » (slice 8). The heart comes with slice 9.
 // - B11 / Aucun prix: said once, with « Demander le prix » (src/screens/Ask.tsx) and « Élargir mes zones »,
 //   which adds zones to this comparison alone.
 // - Nothing found, another format, a pack no longer followed, no zone chosen, offline: built from
@@ -32,6 +32,7 @@ import { DayMicButton, DayMicLine, Help, type DayHelp, type DayMic } from "./Day
 import { EntryPhotos, severalPhotos } from "./Find.tsx";
 import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
 import { Packs } from "./PackTile.tsx";
+import { ShopSays, type ShopSaysView } from "./ShopSays.tsx";
 
 /** What stands in place of the page. */
 export type DayStopped =
@@ -253,9 +254,10 @@ export function PackHead({ entry, detail }: { entry: BuyerEntry; detail: string 
 /** One shop's price on its card: whose it is, the amount in large, the hour it was confirmed, then the one way on. */
 function PriceCard({
   price,
+  says,
   onShop,
   onReserve,
-}: { price: DayPriceView } & Pick<DayPricesProps, "onShop" | "onReserve">) {
+}: { price: DayPriceView; says: ShopSaysView | undefined } & Pick<DayPricesProps, "onShop" | "onReserve">) {
   const stacked = useStacked();
   return (
     <Card testID={`day-price-${price.id}`}>
@@ -268,6 +270,7 @@ function PriceCard({
         </Txt>
         <Txt variant="sub">{price.says}</Txt>
       </View>
+      {says ? <ShopSays says={says} testID={`day-says-${price.id}`} /> : null}
       {price.reservable ? (
         <Button
           kind="secondary"
@@ -301,6 +304,8 @@ export type DayPricesProps = {
   stale: DayStale | null;
   /** No price left to show, from too old a read to say there's none (src/daily/read.ts). */
   unknown: boolean;
+  /** What each shop tells the buyers about it, by its price's id: none for one that says nothing. */
+  says: Readonly<Record<string, ShopSaysView>>;
   onShop: (publicId: string) => void;
   /** « Réserver » at one of the prices; null offline, where it's held (T52). */
   onReserve: ((priceId: string) => void) | null;
@@ -367,7 +372,13 @@ export function DayPrices(props: DayPricesProps) {
       {view && view.prices.length > 0 ? (
         <View style={styles.stack}>
           {view.prices.map((price) => (
-            <PriceCard key={price.id} price={price} onShop={props.onShop} onReserve={props.onReserve} />
+            <PriceCard
+              key={price.id}
+              price={price}
+              says={props.says[price.id]}
+              onShop={props.onShop}
+              onReserve={props.onReserve}
+            />
           ))}
         </View>
       ) : null}

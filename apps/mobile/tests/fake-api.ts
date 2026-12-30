@@ -3,7 +3,7 @@
 // checked, the version raised by each save, `profile_complete` once there's a name, a city and an
 // open zone, the closed city and zones refused. `world` is its state, which each test sets up;
 // `installFakeApi` and `removeFakeApi` go in `beforeEach` and `afterEach`.
-import { holdsContactAddress, holdsPhoneNumber } from "@monbro/domain/text";
+import { holdsContactAddress, holdsLink, holdsPhoneNumber } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
@@ -85,7 +85,7 @@ export type FakeUpload = {
   /** A merchant's upload; none for the buyer's own (`POST /v1/me/uploads`). */
   merchant_id?: string;
   status: "pending" | "processing" | "ready" | "rejected";
-  rejection?: "type" | "size" | "unreadable";
+  rejection?: "type" | "size" | "unreadable" | "length";
 };
 /** Storage's host in the fake's tickets, as in the contract's example. */
 export const STORAGE = "storage.example.invalid";
@@ -228,6 +228,10 @@ export const world: {
    * what was done, since a refusal rolls its receipt back (services/api/src/command.ts). */
   receipts: Map<string, { body: string; response: Response }>;
   uploads: Map<string, FakeUpload>;
+  /** What shops tell of their products (ADR-092), and those taken off since. */
+  details: Map<string, OwnDetailsHeld>;
+  detailsGone: Set<string>;
+  recordings: number;
   /** What the worker says of each file put, in turn: "ready" when none is queued. */
   verdicts: ("ready" | "processing" | "type" | "size" | "unreadable")[];
   /** Slice 6: the shared catalog, the proposals made, each branch's stock lines and movements. */
@@ -390,6 +394,9 @@ export const world: {
   missing: [],
   receipts: new Map(),
   uploads: new Map(),
+  details: new Map(),
+  detailsGone: new Set(),
+  recordings: 0,
   verdicts: [],
   variants: [],
   proposals: [],
@@ -3800,6 +3807,7 @@ export type FakeDayPrice = {
   confirmedAt: string;
   version?: number;
   units?: number;
+  details?: { id: string; note?: string; voice?: { seconds: number } };
 };
 /** `sellers`: the shops that registered it, which a price request reaches. */
 export type FakePack = {
@@ -3836,6 +3844,7 @@ function dayPricesOf(pack: FakePack, zones: readonly string[]) {
           confirmed_at: one.confirmedAt,
           expires_at: dayAfter(one.confirmedAt),
           reservable: (one.units ?? 0) > 0,
+          ...(one.details ? { details: one.details } : {}),
           ...planted,
         }))
     : [];
@@ -5358,6 +5367,7 @@ type SentSave = {
   price?: { amount_xof: number; expected_version: number };
   count?: { counted_on_hand: number; expected_version: number };
   availability?: "available" | "unavailable";
+  details?: { note?: string; recording_id?: string };
 };
 /** `getBranchProduct` and `saveBranchProduct`: everything is judged before anything is written. */
 function productPageAnswer(method: string, path: string, body: unknown): Response | null {
@@ -5392,6 +5402,9 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
               }
             : {}),
           ...priceAndStockAt(branchId, entry, condition),
+          ...(held && detailsAt(branchId, entry.id, condition)
+            ? { details: { ...detailsAt(branchId, entry.id, condition), ...planted } }
+            : {}),
           ...planted,
         };
       }),
@@ -5426,6 +5439,9 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
   const priced = (world.prices.get(branchId) ?? []).find((one) => one.entry.id === entry.id);
   if (sent.price && (priced?.version ?? 0) !== sent.price.expected_version) return old(priced?.version, "price");
   if (sent.count && (line?.version ?? 0) !== sent.count.expected_version) return old(line?.version, "count");
+  const unkept = sent.details && detailsRefused(branchId, sent.details, detailsAt(branchId, entry.id, sent.condition));
+  if (unkept) return unkept;
+  if (sent.details) keepDetails(branchId, entry.id, sent.condition, sent.details);
   if (sent.count) {
     const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
     const promised = before.reserved + before.pooled;
@@ -5472,6 +5488,110 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
     server_time: world.priceTime,
     ...planted,
   });
+}
+
+/** What a shop tells the buyers about its product (ADR-092): kept by branch, product and condition, whole at each save. */
+export type OwnDetailsHeld = {
+  id: string;
+  note?: string;
+  voice?: { recording_id: string; seconds: number };
+  saved_at: string;
+  taken_off_at?: string;
+};
+const detailsKey = (branchId: string, variantId: string, condition: string) =>
+  [branchId, variantId, condition].join(" ");
+export const detailsAt = (branchId: string, variantId: string, condition: string) =>
+  world.details.get(detailsKey(branchId, variantId, condition));
+export function holdDetails(branchId: string, variantId: string, condition: string, held: Partial<OwnDetailsHeld>) {
+  const next = { id: `det_${String(world.details.size + 1)}`, saved_at: world.priceTime, ...held };
+  world.details.set(detailsKey(branchId, variantId, condition), next);
+  return next;
+}
+type SentDetails = { note?: string; recording_id?: string };
+/** Why a save's details can't be kept, or null. */
+function detailsRefused(branchId: string, sent: SentDetails, had: OwnDetailsHeld | undefined): Response | null {
+  if (sent.note !== undefined && holdsLink(sent.note))
+    return refusal(422, "INVALID_REQUEST", { param: "details.note" });
+  if (sent.recording_id === undefined) return null;
+  const param = "details.recording_id";
+  if (had?.voice?.recording_id === sent.recording_id && had.taken_off_at === undefined) return null;
+  const upload = world.uploads.get(sent.recording_id);
+  if (upload?.purpose !== `recording ${branchId}` || upload.status === "rejected")
+    return refusal(404, "NOT_FOUND", { param });
+  return upload.status === "ready" ? null : refusal(409, "MEDIA_NOT_READY", { param });
+}
+function keepDetails(branchId: string, variantId: string, condition: string, sent: SentDetails) {
+  const had = detailsAt(branchId, variantId, condition);
+  if (sent.note === undefined && sent.recording_id === undefined) {
+    world.details.delete(detailsKey(branchId, variantId, condition));
+    return;
+  }
+  // The same as before changes nothing, taken off or not.
+  if (had && sent.note === had.note && sent.recording_id === had.voice?.recording_id) return;
+  world.recordings += 1;
+  holdDetails(branchId, variantId, condition, {
+    id: `det_s${String(world.recordings)}`,
+    ...(sent.note === undefined ? {} : { note: sent.note }),
+    ...(sent.recording_id === undefined
+      ? {}
+      : {
+          voice:
+            had?.voice?.recording_id === sent.recording_id
+              ? had.voice
+              : { recording_id: sent.recording_id, seconds: 14 },
+        }),
+  });
+}
+/** `createShopRecording`, `getShopRecordingUpload`, `getShopRecording` and `reportShopDetails`. */
+function shopDetailsAnswer(method: string, path: string, body: unknown): Response | null {
+  const recording = /^\/v1\/branches\/([^/]+)\/recordings(?:\/([^/]+))?$/u.exec(path);
+  if (recording) {
+    const branchId = recording[1] ?? "";
+    const access = accessAt(branchId);
+    if (!access) return refusal(404, "NOT_FOUND");
+    if (!access.capabilities.some((one) => CATALOG_TASK_LIST.includes(one))) return refusal(403, "FORBIDDEN");
+    if (method === "POST" && recording[2] === undefined) {
+      const sent = body as { content_type: string; byte_size: number };
+      if (sent.content_type !== "audio/mp4" || sent.byte_size < 1 || sent.byte_size > 1_000_000)
+        return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
+      const id = `rec_${String(world.uploads.size + 1)}`;
+      world.uploads.set(id, { id, ...sent, purpose: `recording ${branchId}`, status: "pending" });
+      return json(201, {
+        recording_id: id,
+        upload_url: `https://${STORAGE}/upload/sign/pending/${id}?token=ticket-sentinel-${id}`,
+        headers: [
+          { name: "Content-Type", value: sent.content_type },
+          { name: "Cache-Control", value: "no-store" },
+        ],
+        expires_at: "2026-12-09T08:15:00.000Z",
+        server_time: SERVER_TIME,
+      });
+    }
+    const upload = world.uploads.get(recording[2] ?? "");
+    if (method !== "GET" || upload?.purpose !== `recording ${branchId}`) return refusal(404, "NOT_FOUND");
+    return json(200, {
+      id: upload.id,
+      status: upload.status,
+      ...(upload.status === "ready" ? { seconds: 14 } : {}),
+      ...(upload.rejection ? { rejection: upload.rejection } : {}),
+      created_at: SERVER_TIME,
+      server_time: SERVER_TIME,
+    });
+  }
+  const heard = /^\/v1\/product-details\/([^/]+)\/(recording|reports)$/u.exec(path);
+  const id = heard?.[1] ?? "";
+  if (!heard || world.detailsGone.has(id)) return heard ? refusal(404, "NOT_FOUND") : null;
+  if (method === "GET" && heard[2] === "recording")
+    return json(200, {
+      url: `https://${STORAGE}/voices/${id}.m4a?token=voice-sentinel`,
+      url_expires_at: "2026-12-09T08:50:00.000Z",
+      seconds: 14,
+      server_time: SERVER_TIME,
+    });
+  if (method !== "POST" || heard[2] !== "reports") return null;
+  const asked = body as { reason?: string; note?: string } | undefined;
+  if (!REPORT_REASONS.includes(asked?.reason ?? "")) return refusal(422, "INVALID_REQUEST", { param: "reason" });
+  return json(201, { id: `rpt_${id}`, received_at: world.priceTime, note: THREAD_SENTINELS.staff });
 }
 
 function productsAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
@@ -6819,6 +6939,7 @@ export function answer(
   const pro =
     staffAnswer(method, path, body) ??
     productsAnswer(method, path, query, body) ??
+    shopDetailsAnswer(method, path, body) ??
     catalogAnswer(method, path, query, ifMatch, body) ??
     proAnswer(method, path, ifMatch, body) ??
     uploadAnswer(method, path, body) ??
@@ -6923,6 +7044,9 @@ export async function installFakeApi(): Promise<void> {
   world.missing = [];
   world.receipts = new Map();
   world.uploads = new Map();
+  world.details = new Map();
+  world.detailsGone = new Set();
+  world.recordings = 0;
   world.verdicts = [];
   world.variants = VARIANTS.map((one) => ({ ...one }));
   world.proposals = [];

@@ -56,6 +56,7 @@ export function ProductPhotos({
   photos,
   size,
   words,
+  onOpen,
   testID,
 }: {
   /** At least one. */
@@ -63,6 +64,7 @@ export function ProductPhotos({
   /** How the page draws a photo alone. */
   size: PhotoSize;
   words: ProductPhotosWords;
+  onOpen?: (() => void) | undefined;
   testID: string;
 }) {
   const [looking, setLooking] = useState(NONE);
@@ -91,6 +93,7 @@ export function ProductPhotos({
       hint={words.hint}
       onPress={(from) => {
         opener.current = from;
+        onOpen?.();
         setLooking({ address: photo.large, at: index, open: true });
       }}
       testID={several ? `${testID}-${String(index + 1)}` : testID}

@@ -8,6 +8,7 @@ import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import type { PriceSaid } from "../api/priceSaid.ts";
 import type { OwnCard, OwnProduct, OwnSheet, OwnSheetLine, OwnStock } from "../api/products.ts";
 import { tp } from "../copy/index.ts";
+import { folded } from "../prefs/search.ts";
 import type { ShelfView } from "../screens/MyProducts.tsx";
 import { grouped } from "./catalogWords.ts";
 import { hiddenTitle, priceStateOf, untilWords } from "./priceWords.ts";
@@ -91,17 +92,29 @@ export function shelfLine(product: ShelfProduct, now: number, hidden = false): S
   };
 }
 
-/** A line of the search. `have`: the branch sells it already. */
+/** Whether a name holds another as whole words: « Smart TV 43 pouces » says « Smart TV », « Savonnerie » not « Savon ». */
+function saysWhole(name: string, words: string): boolean {
+  const plain = (text: string) =>
+    ` ${folded(text)
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()} `;
+  return plain(name).includes(plain(words));
+}
+
+/** A line of the search. `have`: the branch sells it already. The kind of product comes first under the name, unless the
+ * name says it: « savon » finds a brand's, and the line says why. */
 export function foundLine(card: OwnCard, have: boolean): ShelfView {
   const view = viewOf(card);
+  const kind = card.family !== undefined && !saysWhole(card.title, card.family) ? card.family : "";
+  const says = [kind, view.line].filter(Boolean).join(" · ");
   return {
     ...view,
     line_id: card.id,
-    says: view.line,
+    says,
     price: null,
     stock: null,
     have,
-    spoken: [view.title, view.line, have ? tp("products.find.have") : ""].filter(Boolean).join(". "),
+    spoken: [view.title, says, have ? tp("products.find.have") : ""].filter(Boolean).join(". "),
   };
 }
 

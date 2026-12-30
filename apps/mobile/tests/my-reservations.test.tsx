@@ -371,6 +371,25 @@ test("a reserved variant's approved photo shows on its card, unlabelled, and onl
   expect(card().queryByText(/exacte|représentative/u, hidden)).toBeNull();
 });
 
+test("a photo of a product like the one reserved says so on its card, to the eye and to a screen reader (T71)", async () => {
+  signIn();
+  const due = reserved();
+  const product = due.product as { variant: Record<string, unknown> };
+  const image = {
+    id: "img_like",
+    kind: "representative",
+    alt_text: "Un téléviseur noir, de face",
+    sizes: [160, 320, 640, 1200].map((width) => ({ width, url: `https://storage.example/like/${String(width)}.webp` })),
+  };
+  due.product = { ...product, variant: { ...product.variant, image } };
+  await open("/moi/reservations");
+  const card = await screen.findByTestId(`reservation-card-${due.id}-open`);
+  expect(within(card).getByText(tb("find.photoLike"), { includeHiddenElements: true })).toBeTruthy();
+  expect(String(card.props.accessibilityLabel)).toContain(
+    `Un téléviseur noir, de face. ${tb("find.photoHeard.representative")}`,
+  );
+});
+
 test("offline with nothing kept, the list says so; a read that failed says so, and Réessayer reads it again", async () => {
   signIn();
   reserved();

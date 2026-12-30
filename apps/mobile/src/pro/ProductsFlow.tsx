@@ -217,14 +217,16 @@ export function useLeaving(): [done: boolean, setDone: (done: true) => void] {
   return [done, setDone];
 }
 
-// What a save or a change did, said on Mes produits once the person is back there.
-let said: { branchId: string; text: string } | null = null;
+// What a save or a change did, said on Mes produits once the person is back there; `unsure`: its page was left before the
+// save was known to be done.
+type Said = { branchId: string; text: string; unsure?: boolean };
+let said: Said | null = null;
 const hearers = new Set<() => void>();
-export function say(next: { branchId: string; text: string } | null) {
+export function say(next: Said | null) {
   said = next;
   for (const hear of hearers) hear();
 }
-function useSaid(branchId: string): string | null {
+function useSaid(branchId: string): Said | null {
   const now = useSyncExternalStore(
     (hear) => {
       hearers.add(hear);
@@ -235,7 +237,7 @@ function useSaid(branchId: string): string | null {
     () => said,
     () => null,
   );
-  return now?.branchId === branchId ? now.text : null;
+  return now?.branchId === branchId ? now : null;
 }
 
 /** The branch a screen opened for, once known: another chosen since closes its work (T20). */

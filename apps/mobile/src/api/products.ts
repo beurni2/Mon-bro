@@ -30,6 +30,7 @@ import {
   type BranchProductSheetBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
+  type OwnDetailsBody,
 } from "./shapes.ts";
 
 export type Condition = "new" | "used";
@@ -61,6 +62,8 @@ export type OwnCard = {
   title: string;
   attributes: OwnAttribute[];
   image?: OwnImage | undefined;
+  /** In the search: the kind of product it is (« Savon »), which a shop's words may name in place of a brand. */
+  family?: string;
 };
 
 /** One of a variant's photos on its own page, with the copy across the page (none in a copy an older app kept on the
@@ -194,7 +197,9 @@ export const entriesQuery =
     );
     return {
       data: {
-        items: answer.data.items.flatMap((entry) => (entry.kind === "variant" ? [ownCard(entry)] : [])),
+        items: answer.data.items.flatMap((entry) =>
+          entry.kind === "variant" ? [{ ...ownCard(entry), family: entry.family.title }] : [],
+        ),
         next: answer.data.next_cursor ?? null,
       },
       at: answer.at,
@@ -268,6 +273,22 @@ export const productsQuery = (send: Send, branchId: string) => async (): Promise
   };
 };
 
+/** The shop's own details on its product (ADR-092): `voice` by its recording, which a save sends back to keep it. Once
+ * Mon Bro took them off (`takenOffAt`), nothing of them is shown or kept. */
+export type OwnDetails = {
+  id: string;
+  note?: string;
+  voice?: { recordingId: string; seconds: number };
+  takenOffAt?: string;
+};
+
+const ownDetails = (said: OwnDetailsBody): OwnDetails => ({
+  id: said.id,
+  ...(said.note === undefined ? {} : { note: said.note }),
+  ...(said.voice === undefined ? {} : { voice: { recordingId: said.voice.recording_id, seconds: said.voice.seconds } }),
+  ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
+});
+
 /** A product in one condition at the branch, as its own page shows it, with every version a save sends back. */
 export type OwnSheetLine = {
   condition: Condition;
@@ -278,6 +299,8 @@ export type OwnSheetLine = {
   stock?: OwnStock;
   /** Why it can't have a price at all, said to whoever gives prices. */
   noPrice?: "used" | "not_exact" | "stopped";
+  /** What the shop tells the buyers about it (ADR-092). */
+  details?: OwnDetails;
 };
 export type OwnSheet = {
   variant: OwnVariant;
@@ -325,6 +348,7 @@ export const branchProductQuery =
               }),
           ...priceAndStock(line),
           ...(line.no_price_reason === undefined ? {} : { noPrice: line.no_price_reason }),
+          ...(line.details === undefined ? {} : { details: ownDetails(line.details) }),
         })),
         ...(hidden === undefined ? {} : { hidden }),
         serverTime: server_time,

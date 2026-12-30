@@ -14,6 +14,7 @@ import { privatePhoto, type PrivatePhoto } from "./photos.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
+import { shopDetails, type ShopDetails } from "./shopDetails.ts";
 import { isBuyerOffer, isIntentMatchPage, type BuyerOfferBody, type IntentMatchPageBody } from "./shapes.ts";
 
 export type MatchState = BuyerOfferBody["state"];
@@ -57,6 +58,8 @@ export type TheirOffer = TheirTerms & {
   threadId: string | null;
   /** The branch's public storefront (B31), « Voir la boutique »; null when it has none. */
   storefrontId: string | null;
+  /** What the shop said about the product as it sent this version (ADR-092, T72). */
+  details?: ShopDetails;
 };
 
 /** A request's offers, or one offer, with the server's time of the answer. */
@@ -97,6 +100,7 @@ export const theirOffer = (body: BuyerOfferBody): TheirOffer => ({
     : null,
   threadId: body.thread_id ?? null,
   storefrontId: body.storefront_id ?? null,
+  ...shopDetails(body.details),
 });
 
 /** The most pages read in one go: a request gets far fewer offers. */

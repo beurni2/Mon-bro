@@ -21,6 +21,7 @@ import type {
   BranchPriceResults,
   BranchProduct,
   BranchProductBatch,
+  BranchProductDetails,
   BranchProductSave,
   BranchProductSaved,
   BranchProductSheet,
@@ -124,6 +125,8 @@ import type {
   ReservationCreate,
   ReservationPage,
   ReservationPreview,
+  ShopRecordingLink,
+  ShopRecordingUpload,
   Thread,
   ThreadMessage,
   ThreadList,
@@ -339,6 +342,9 @@ export type DailyPriceAnswerBody = Static<typeof DailyPriceAnswer>;
  * URL, and its transcript, the buyer's own (T70). */
 export type VoiceConsentBody = Static<typeof VoiceConsent>;
 export type VoiceTicketBody = Static<typeof VoiceRecordingTicket>;
+export type ShopRecordingUploadBody = Static<typeof ShopRecordingUpload>;
+export type ShopRecordingBody = Static<typeof ShopRecordingLink>;
+export type OwnDetailsBody = Static<typeof BranchProductDetails>;
 export type VoiceTranscriptBody = Static<typeof VoiceTranscript>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
@@ -897,7 +903,7 @@ const isAttributeValue = (value: unknown) =>
   isTypedValue(value.type, value.value);
 const isImageSize = (value: unknown) =>
   isObject(value) && isWhole(value.width, 1) && typeof value.url === "string" && value.url.startsWith("https://");
-/** A Studio-approved photograph (T71): exact or representative, labelled so, at least one size, its own shape if it's said. */
+/** A Studio-approved photograph (T71): exact or representative, at least one size, its own shape if it's said. */
 const isCatalogImage = (value: unknown) =>
   isObject(value) &&
   isText(value.id) &&
@@ -1228,6 +1234,21 @@ export const isBranchListedProductPage = (value: unknown): value is BranchListed
   isOptional((value as Fields).prices_hidden_reason, oneOf(...HIDDEN)) &&
   isOptional((value as Fields).server_time, isInstant);
 
+/** What the shop itself told of its product (ADR-092): its voice by the recording a save sends back to keep it. */
+const isOwnDetails = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isOptional(value.note, isText) &&
+  isOptional(value.voice, (voice) => isObject(voice) && isText(voice.recording_id) && isWhole(voice.seconds, 1)) &&
+  isOptional(value.taken_off_at, isInstant);
+
+/** `getShopRecordingUpload`: where the branch's recording stands, as an upload's (isUpload). */
+export const isShopRecordingUpload = (value: unknown): value is ShopRecordingUploadBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("pending", "processing", "ready", "rejected")(value.status) &&
+  isOptional(value.rejection, oneOf("type", "size", "length"));
+
 /** A product in one condition, at the branch (ADR-090): never a price beside the reason there's none. */
 const isProductLine = (value: unknown) => {
   if (!isObject(value) || !isCondition(value.condition)) return false;
@@ -1245,6 +1266,7 @@ const isProductLine = (value: unknown) => {
     isOptional(value.price, (price) => isObject(price) && isPriceSaid(price, unlisted)) &&
     isOptional(value.stock, isProductStock) &&
     isOptional(value.no_price_reason, oneOf("used", "not_exact", "stopped")) &&
+    isOptional(value.details, isOwnDetails) &&
     (value.price === undefined || value.no_price_reason === undefined)
   );
 };
@@ -1597,6 +1619,21 @@ const isOfferTerms = (value: Fields) =>
   isWhole(value.warranty_months, 0) &&
   isOptionalText(value.note);
 
+/** What a shop tells the buyers about its product (ADR-092): its words, how long its voice lasts, or both. */
+const isShopDetails = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isOptional(value.note, isText) &&
+  isOptional(value.voice, (voice) => isObject(voice) && isWhole(voice.seconds, 1));
+
+/** `GET /v1/product-details/{id}/recording`: where that voice is heard, for ten minutes (T14). */
+export const isShopRecording = (value: unknown): value is ShopRecordingBody =>
+  isObject(value) &&
+  typeof value.url === "string" &&
+  /^https:\/\/[^/?#@\s]+\/\S*$/.test(value.url) &&
+  isInstant(value.url_expires_at) &&
+  isWhole(value.seconds, 1);
+
 /** An offer's version before its current one (T27), for its buyer (B09) and its branch (M06). */
 const isOfferVersion = (value: unknown) =>
   isObject(value) &&
@@ -1622,6 +1659,7 @@ export const isBuyerOffer = (value: unknown): value is BuyerOfferBody =>
   isOptional(value.previous, isOfferVersion) &&
   isOptional(value.thread_id, isText) &&
   isOptional(value.storefront_id, isText) &&
+  isOptional(value.details, isShopDetails) &&
   isInstant(value.server_time);
 
 /** `GET /v1/intents/{id}/matches` (B09): the request's offers in the order asked. */
@@ -2073,6 +2111,7 @@ const isDailyPrice = (value: unknown) =>
   isWhole(value.amount_xof, 1) &&
   isInstant(value.confirmed_at) &&
   isInstant(value.expires_at) &&
+  isOptional(value.details, isShopDetails) &&
   typeof value.reservable === "boolean";
 
 /** A pack has a lowest price exactly when a shop has one. */

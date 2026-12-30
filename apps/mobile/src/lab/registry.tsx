@@ -172,11 +172,18 @@ import {
   requestCard,
   waitingOf,
 } from "../requests/threadWords.ts";
-import { reportView, requestReportView, type ReportFlow, type ReportWords } from "../requests/reportFlow.ts";
+import {
+  detailsReportView,
+  reportView,
+  requestReportView,
+  type ReportFlow,
+  type ReportWords,
+} from "../requests/reportFlow.ts";
 import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
-import { compareOf, isHistory, stateAt, type RequestFacts } from "../requests/matchWords.ts";
+import { detailsReportWords } from "../requests/detailsReport.ts";
+import { compareOf, isHistory, place, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
 import type { PublicReview, Shop } from "../api/storefront.ts";
 import type { IntentBody } from "../api/shapes.ts";
@@ -263,6 +270,9 @@ import { grouped } from "../pro/catalogWords.ts";
 import { historyOf } from "../pro/stockHistory.ts";
 import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
+import { shopSays } from "../requests/shopSays.ts";
+import type { OwnDetailsView } from "../screens/OwnDetails.tsx";
+import type { VoiceNoteView } from "../ui/VoiceNote.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
@@ -1055,6 +1065,36 @@ const findProduct = (none: boolean, unguided = false) =>
     />,
   );
 const onlyNew = [{ value: "new" as const, label: conditionWord("new") }];
+/** What a shop tells the buyers about its product (ADR-092): nothing yet, unless `note` or `voice` says otherwise. */
+const ownDetails = (
+  note: Partial<OwnDetailsView["note"]> = {},
+  voice: Partial<OwnDetailsView["voice"]> = {},
+): OwnDetailsView => ({
+  note: { value: "", onChange: noop, most: 300, moved: false, takenOff: false, phone: false, ...note },
+  voice: {
+    kept: null,
+    recording: null,
+    most: 30,
+    removed: false,
+    trouble: null,
+    stopped: null,
+    onSettings: null,
+    onRecord: noop,
+    onStop: noop,
+    onRemove: noop,
+    ...voice,
+  },
+});
+const labNote = { value: "Garantie 1 an. Support mural offert." };
+const ownMessage = (more: Partial<VoiceNoteView> = {}): VoiceNoteView => ({
+  label: tp("products.page.details.voice"),
+  stopSpoken: tp("products.page.details.stopVoice"),
+  seconds: 14,
+  heard: null,
+  failed: null,
+  onPress: noop,
+  ...more,
+});
 /** M07 · a product's own page, to add it: both conditions, nothing chosen for the shop but what's typed. */
 const productPage = (more: Partial<ProductPageProps> = {}) =>
   shop(
@@ -1066,6 +1106,7 @@ const productPage = (more: Partial<ProductPageProps> = {}) =>
       onCondition={noop}
       price={{ value: "125 000", onChange: noop, hint: tp("products.page.priceShown") }}
       count={{ value: "4", onChange: noop }}
+      details={ownDetails()}
       short={null}
       listed={false}
       state={null}
@@ -1948,6 +1989,7 @@ const theirOfferPage = (offer: TheirOffer | null, more: Partial<TheirOfferProps>
   );
 };
 const [hisenseOffer, tclOffer] = labCompare.offers;
+const offerSays = () => (hisenseOffer ? saidBy(LAB_SAID, place(hisenseOffer), {}) : null);
 /** B22 before reserving (slice 7a), as handoff 3's part 1 F37, F40 and F42 draw it; a try not
  * confirmed built from components. Outside the tabs, as the flow opens it. */
 const reserveNow = Date.parse(labReserve.now);
@@ -2524,6 +2566,7 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
     stopped={null}
     stale={null}
     unknown={false}
+    says={{}}
     onShop={noop}
     onReserve={noop}
     heart={heart()}
@@ -2535,6 +2578,41 @@ const dayPrices = (comparison: DayComparison | null, more: Partial<DayPricesProp
   />
 );
 
+/** The first shop of `labDay.several` tells more about it, in writing and in its own voice (ADR-092). */
+const LAB_SAID = "det_lab";
+const saidBy = (
+  id: string,
+  shop: string,
+  {
+    heard = null,
+    failed = false,
+    report = {},
+  }: { heard?: VoiceNoteView["heard"]; failed?: boolean; report?: LabReport },
+) =>
+  shopSays(
+    { id, note: labNote.value, voice: { seconds: 14 } },
+    {
+      shop,
+      sound: { heard: heard && { id, ...heard }, failed: failed ? { id, gone: false } : null, press: noop },
+      hear: () => Promise.reject(new Error("lab")),
+      reportOf: () =>
+        detailsReportView(
+          labReportFlow(report),
+          id,
+          shop,
+          detailsReportWords(),
+          true,
+          report.failures ?? {},
+          noop,
+          noop,
+        ),
+    },
+  );
+const daySays = (state: Parameters<typeof saidBy>[2] = {}) => {
+  const [first] = labDay.several.prices;
+  const says = first && saidBy(LAB_SAID, `${first.shop.name} · ${first.shop.zone}`, state);
+  return first && says ? { [first.id]: says } : {};
+};
 /** B11 / Aucun prix and B12 · Demander le prix (slice 5), as its flows draw them (src/daily/useAsk.ts,
  * src/daily/AskFlow.tsx). */
 const askAction = { busy: false, offline: false, held: false, notice: null, onAsk: noop };
@@ -3540,6 +3618,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B09-a-reconfirmer": () =>
     compare({ budget: labCompare.editedBudget }, { offers: labCompare.waiting, request: labCompare.edited }),
   "B09-offre": () => theirOfferPage(hisenseOffer ?? null),
+  // The shop's words and voice on its offer (ADR-092), built from components.
+  "B09-offre-details": () => atEnd(theirOfferPage(hisenseOffer ?? null, { says: offerSays() })),
   "B09-offre-bas": () => atEnd(theirOfferPage(hisenseOffer ?? null)),
   // Built from components: the shop's own photos, and one opened. The Lab has no photo to show (T71).
   "B09-offre-photos": () => atEnd(theirOfferPage(labCompare.pictured)),
@@ -4103,6 +4183,46 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-variante-et-etat": () => productPage(),
   "M07-variante-photos": () =>
     productPage({ card: { ...cardOf(tcl), exact: exactLine(tcl), photos: labPhotos.shop }, conditions: onlyNew }),
+  // What the shop tells the buyers besides, in writing or in its own voice (ADR-092).
+  "M07-details": () => atEnd(productPage({ conditions: onlyNew })),
+  "M07-details-enregistrement": () =>
+    atEnd(productPage({ conditions: onlyNew, details: ownDetails(labNote, { recording: { passed: 12 } }) })),
+  "M07-details-message": () =>
+    atEnd(productPage({ conditions: onlyNew, details: ownDetails(labNote, { kept: ownMessage() }) })),
+  "M07-details-message-ecoute": () =>
+    atEnd(
+      productPage({ conditions: onlyNew, details: ownDetails(labNote, { kept: ownMessage({ heard: { at: 7 } }) }) }),
+    ),
+  "M07-details-message-supprime": () =>
+    atEnd(productHeld({ conditions: onlyNew, details: ownDetails(labNote, { removed: true }) })),
+  "M07-details-micro-refuse": () =>
+    atEnd(
+      productPage({
+        conditions: onlyNew,
+        details: ownDetails(labNote, { trouble: tp("products.page.details.refused"), onSettings: noop }),
+      }),
+    ),
+  // Mon Bro took off what the shop had put: the box is empty again, and says why.
+  "M07-details-retires": () =>
+    atEnd(productHeld({ conditions: onlyNew, details: ownDetails({ ...labNote, value: "", takenOff: true }, {}) })),
+  // What looks like a phone number: said, and kept as written (FQ157).
+  "M07-details-numero": () =>
+    atEnd(
+      productPage({
+        conditions: onlyNew,
+        details: ownDetails({ value: "Garantie 1 an. Appelez le 70 12 34 56.", phone: true }),
+      }),
+    ),
+  "M07-details-a-corriger": () =>
+    atEnd(
+      productPage({
+        conditions: onlyNew,
+        details: ownDetails(
+          { value: "Garantie 1 an. wa.me/22600000000", error: tp("products.page.details.address") },
+          { trouble: tp("products.page.details.refusedFile") },
+        ),
+      }),
+    ),
   // A used one: a price at each request, never a public one (FQ155).
   "M07-produit-occasion": () =>
     productPage({
@@ -4115,7 +4235,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // No answer came: what's typed stays, and the same send is tried again (T54).
   "M07-enregistrement-a-reprendre": () =>
     atEnd(productPage({ conditions: onlyNew, unsent: { kind: "unavailable", retry: noop } })),
-  "M07-produits-enregistres": () => products({ notice: tp("products.page.added", { title: tcl.title }), pending: [] }),
+  "M07-produits-enregistres": () =>
+    products({ notice: { text: tp("products.page.added", { title: tcl.title }) }, pending: [] }),
+  // Its page was left before the save was known to be done.
+  "M07-produit-non-confirme": () =>
+    products({ notice: { text: tp("products.page.unsure", { title: tcl.title }), unsure: true }, pending: [] }),
   "M07-variante-deja-enregistree": () => productHeld({ conditions: onlyNew }),
   "M07-variante-deja-enregistree-bas": () => atEnd(productHeld({ conditions: onlyNew })),
   // The stock moved while another count was being typed: what it has become stands beside what was typed (T22, T54).
@@ -4132,6 +4256,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       conditions: onlyNew,
       price: null,
       count: null,
+      details: null,
       onSave: null,
       onPlan: null,
       state: tp("products.page.paused"),
@@ -4240,6 +4365,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B10-sans-zone": () =>
     dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
   "B11-plusieurs-prix": () => dayPrices(labDay.several),
+  "B11-details": () => dayPrices(labDay.several, { says: daySays() }),
+  "B11-details-ecoute": () => dayPrices(labDay.several, { says: daySays({ heard: { at: 7 } }) }),
+  "B11-details-injoignable": () => dayPrices(labDay.several, { says: daySays({ failed: true }) }),
+  "B11-details-signaler": () =>
+    atAnchor(dayPrices(labDay.several, { says: daySays({ report: { open: LAB_SAID, reason: "abusive" } }) })),
+  "B11-details-signales": () =>
+    dayPrices(labDay.several, {
+      says: daySays({ report: { reported: [LAB_SAID], thanked: LAB_SAID, reason: "abusive" } }),
+    }),
   "B11-un-seul-prix": () => dayPrices(labDay.one),
   // Built from components: a product with several photos, and one opened. The Lab has no photo to show (T71).
   "B11-plusieurs-photos": () => dayPrices(photographed(labDay.several)),

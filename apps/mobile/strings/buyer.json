@@ -1586,6 +1586,26 @@
     "failed": "Impossible de charger cette boutique",
     "gone": "Cette page n’existe pas ou n’est plus disponible."
   },
+  "shopSays": {
+    "title": "Détails de la boutique",
+    "listen": "Écouter la boutique",
+    "listenTo": "Écouter {shop}",
+    "stop": "Arrêter {shop}",
+    "noteSpoken": "{shop} précise : {note}",
+    "gone": "Ce message n’est plus disponible.",
+    "report": {
+      "action": "Signaler",
+      "actionSpoken": "Signaler ce que dit {shop}",
+      "title": "Signaler ces détails",
+      "question": "Pourquoi signales-tu ces détails ?",
+      "private": "La boutique ne saura pas que tu les as signalés.",
+      "done": "Détails signalés",
+      "thanks": "Merci. Mon Bro va les examiner.",
+      "ownTitle": "C’est ta boutique",
+      "ownBody": "Change ces détails dans Espace Pro."
+    },
+    "unheard": "Le message n’a pas pu être lu. Vérifie ta connexion et réessaie."
+  },
   "daily": {
     "title": "Le Prix du Jour",
     "back": "Revenir en arrière",

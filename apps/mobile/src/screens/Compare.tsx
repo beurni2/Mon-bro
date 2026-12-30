@@ -57,6 +57,7 @@ import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
 import { DateLine, PrivateBudget } from "./Publish.tsx";
+import { ShopSays, type ShopSaysView } from "./ShopSays.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** A read stopped with nothing to show: the offer, or the request itself, not there (T7). */
@@ -353,6 +354,8 @@ export type TheirOfferProps = {
   onAsk?: (() => void) | undefined;
   /** « Voir la boutique » (B31, slice 9), where the offer names its branch's public page. */
   onShop?: (() => void) | undefined;
+  /** What the shop said about the product with this version (ADR-092). */
+  says?: ShopSaysView | null | undefined;
   /** « Réserver » (7a): while the offer is active, checked if revised, and its request open. */
   onReserve?: (() => void) | undefined;
   /** Another offer of this request is reserved: this one, active, can't be reserved meanwhile. */
@@ -567,6 +570,7 @@ function OfferBody(
         bare
         testID="offer-terms"
       />
+      {props.says ? <ShopSays says={props.says} alone testID="offer-says" /> : null}
       {offer.photos.length === 0 ? (
         <Txt variant="sub" testID="offer-no-photo">
           {tb("compare.itemPhotosNone")}
