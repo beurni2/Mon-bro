@@ -47,7 +47,7 @@ export const countedPacks = (tx: Tx) => tx`
   FROM price GROUP BY variant_id`;
 
 /** The branches of these zones, as the rule takes them. A zone that isn't there has none. */
-const branchesIn = (tx: Tx, zoneIds: readonly string[]) =>
+export const branchesIn = (tx: Tx, zoneIds: readonly string[]) =>
   tx`ARRAY(SELECT b.id FROM app.branch b WHERE b.zone_id = ANY(${zoneIds as string[]}))`;
 
 /** When a price confirmed at `us` stops counting (T2). */

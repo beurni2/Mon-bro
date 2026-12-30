@@ -63,6 +63,8 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - a notification, a log or an analytics event;
     - a public page or a share card.
 
+    What a buyer would pay for a product shops already list, typed in Trouve-moi ça's search, is compared by the server for that one answer and forgotten: no table, log, event, address or answer holds it, and no shop learns of the search (ADR-094).
+
     One path is allowed beside matching, once the AI provider is approved for that data (FQ59; a real buyer's words only after counsel's review, FQ22): the buyer's own words, which may state the budget, reach the language model inside that buyer's own AI session, through the server's adapter, and the model may return it as a proposed value for the buyer to confirm (ai §5.1, §12.2; T68). It's never logged, never in a shared cache, never in a merchant mode, and never in a plan's embedding.
 
     Lowering it recomputes the buyer's matches without telling any shop. An offer above it is left out of the buyer's eligible results, and its shop gets the same neutral acknowledgement as any other submission. A public buying plan shows only the desired price its creator published, never anyone's private budget. (spec §4, §5, §7; A03, A11; P05; UX02)
@@ -211,7 +213,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §5; ux §06; A04)
 - **T28. Price types never mix.**
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
-    - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone; campaigns are matched and shown only inside Les bons plans (T66; FQ51, decided 11 December 2026).
+    - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone. Before any request, Trouve-moi ça lists the retail prices at the buyer's price or below, as what they are, with their shop and the time of their confirmation (ADR-094). Campaigns are matched and shown only inside Les bons plans (T66; FQ51, decided 11 December 2026).
     - A campaign shows its price, how low it can still go while it can, and its maximum as soon as the price is below it (« Maximum : 14 000 F »); a price at its maximum that can't fall says « maximum ». Until enough buyers have paid, the price is named by how many it takes (« 14 000 F dès 3 acheteurs »), or « maximum » when one is enough. Its upfront amount is on the plan's page and at checkout, not on its card (ADR-086). It matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
     - A Plan d'offre may show its shop's price for one piece without the plan, « Prix de départ » (ADR-087): labelled, above every price of the plan and at most twice the highest. It's never a price to pay, and never counts in a tier, an amount, a sort, a budget match or a saving.
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
@@ -500,10 +502,11 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Kept apart:** Trouve-moi ça, Le Prix du Jour and Les bons plans keep their own results, drafts, sessions, budgets, temporary zones, clarification history and notifications.
     - **Shared:** only the published catalog, the language and the permanent zones.
     - **No cross-feature results.** None shows, matches, suggests or notifies anything of another from a buyer's intent. A request's results are its private offers; Le Prix du Jour shows retail quotes; plans appear only inside Les bons plans.
+    - **One exception, the founder's (30 December 2026, ADR-094):** Trouve-moi ça's search first lists the products shops already list at the buyer's price or below, by Le Prix du Jour's one rule of what counts (T2), and the same reservation. Nothing else of Le Prix du Jour's is there (its alerts, favourites, inquiries, sessions), nothing of Trouve-moi ça's is in Le Prix du Jour, and no request goes out but on the buyer's own tap.
     - **Home's search starts Trouve-moi ça** (FQ52, decided 11 December 2026).
     - **Opening Les bons plans costs no inference;** only an explicit search, creation or question inside it does.
 
-    (ai §1.2, §3, §7.1, §7.2, §8.2, §14.2; cat §7.1; AI-02; CAT-09; FQ51, FQ52)
+    (ai §1.2, §3, §7.1, §7.2, §8.2, §14.2; cat §7.1; AI-02; CAT-09; FQ51, FQ52, FQ159; ADR-094)
 - **T67. AI proposes; the server decides.**
     - **No commercial action.** AI routes work inside the mode the server binds to the route and the session, never one the client or the model supplies. They can't publish, join, reserve, charge, refund, settle, move stock or change zones; the person's explicit action goes through the feature's existing endpoint, which checks everything again.
     - **Every output is a proposal:**

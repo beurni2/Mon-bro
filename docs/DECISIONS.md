@@ -1323,3 +1323,17 @@ Alternatives:
 - **Take the history away too:** a shop couldn't see why its count changed, nor say that units broke.
 Consequences: counting many products one after the other, the « morning's round » of `docs/plans/stage-6-app-listing.md`, is done from Mes produits, a page each. Units left of a product taken off Mes produits, with nothing promised of them, are no longer listed; the server keeps them, and the product added again finds them. ADR-067's list of the stock (KD22, KD24) goes. To undo: the list's entry in Boutique and its lines come back in the app; nothing changed on the server.
 Links: M07, M11; spec §9; ux §16; T20, T22, T23, T54; ADR-052, ADR-067, ADR-089; `docs/plans/stage-6-app-one-stock.md`.
+## ADR-094 · Trouve-moi ça shows what shops already list first; a request goes out only when the buyer sends it · 2026-12-30 · the founder's words
+Context: a search in Trouve-moi ça always led to a request, and shops had to answer each one, products they already list with a price included. On 30 December 2026 the founder asked that what's listed at the buyer's price or below be shown at once with its shop; that a request be sent only when the buyer wants less than what's listed, and decides to; and that a product nobody lists be offered to the shops of its category. T66 and FQ51 kept every listed price out of Trouve-moi ça, and T65 forbade a category's shops.
+Decision:
+- **The search reads Le Prix du Jour's prices, by its one rule,** `app.prices_counted`: the same price, under the same id, until the same instant (T2). Nothing is copied, so nothing can disagree, and reserving is the reservation that exists.
+- **The buyer's price is compared and forgotten.** It travels in a body, never an address; no table, log or answer holds it (T8).
+- **Above it, the buyer reads a count and the lowest total,** never which shop.
+- **A request goes out on a tap, never from a search.** The search writes nothing, and answers with what a request would name.
+- **A request reaches the shops that have the product;** when none does, those of its category. That second part changes T65 and a request's shapes: it's built on its own branch, which rewrites T65.
+Alternatives:
+- **The app reads Le Prix du Jour and filters:** a page holds fifty packs and one price each, so a shop at the buyer's price could be missed, and a total for several pieces would be the phone's own.
+- **A request created at once and hidden until the buyer sends it:** shops would be matched, and a budget stored, for a search that needed neither.
+- **Showing the dearer shops too:** the founder asked for what's at the buyer's price or below; Le Prix du Jour compares the rest.
+Consequences: shops get fewer requests, and a price kept confirmed is what brings a buyer. The two features now meet at one point, named in T66. The search shows fifty products, the cheapest, and has no second page: past them, the buyer's words must say more. To undo: the app stops calling the operation; no data was written.
+Links: B05, B06, B09, B11; T1, T2, T8, T9, T28, T64, T65, T66; FQ51, FQ94, FQ105, FQ108, FQ155, FQ159; ADR-041, ADR-090, ADR-092; `docs/plans/stage-6-listed-first.md`.

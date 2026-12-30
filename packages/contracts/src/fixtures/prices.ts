@@ -140,7 +140,91 @@ const rizLine = { variant: rizCard, version: 4, amount_xof: 14_000, ...today, cu
 const riz10Line = { variant: riz10Card, version: 0, current: false, not_current_reason: "never_priced" };
 const wend = branches.alimentationWendPissy;
 
+/** A price for one, as Trouve-moi ça lists it (ADR-094). */
+const listed = <Price extends { readonly amount_xof: number }>(variant: object, price: Price) => ({
+  variant,
+  price,
+  total_xof: price.amount_xof,
+});
+/** The rice as a search's cards name it: a family, or one of its bags. */
+const rizFamily = { id: "fam_riz_parfume", title: "Riz parfumé" };
+const briseFamily = { id: "fam_riz_brise", title: "Riz brisé" };
+const rizPublished = { status: "published", version: 1, category_id: "cat_riz", schema_version: 1 };
+const rizFamilyEntry = (family: object) => ({
+  ...family,
+  kind: "family",
+  ...rizPublished,
+  attributes: [],
+  required_attribute_keys: [],
+});
+const rizEntry = (card: object, family: object = rizFamily) => ({
+  ...card,
+  kind: "variant",
+  ...rizPublished,
+  family,
+  conditions: ["new"],
+});
+
 export const PRICE_EXAMPLES: Record<string, Examples> = {
+  searchListedProducts: {
+    within: {
+      summary: "« riz », 15 000 F CFA at most: three shops list one, a fourth price is above it",
+      value: {
+        items: [
+          listed(rizCard, { ...rizWend, details: wendDetails }),
+          listed(rizCard, rizAwa),
+          listed(rizCard, rizComptoir),
+        ],
+        count: 3,
+        above: { count: 1, lowest_total_xof: 16_500 },
+        in_catalog: true,
+        matches: [],
+        counted_until: rizWend.expires_at,
+        server_time: READ,
+      },
+    },
+    only_above: {
+      summary: "« riz », 12 000 F CFA at most: shops list it, all above that price",
+      value: {
+        items: [],
+        count: 0,
+        above: { count: 4, lowest_total_xof: 14_000 },
+        in_catalog: true,
+        matches: [
+          rizFamilyEntry(rizFamily),
+          rizEntry(rizCard),
+          rizFamilyEntry(briseFamily),
+          rizEntry(briseCard, briseFamily),
+          rizEntry(riz10Card),
+        ],
+        counted_until: rizWend.expires_at,
+        server_time: READ,
+      },
+    },
+    several: {
+      summary: "Two bags of the 25 kg rice, 29 000 F CFA at most: the total is for both",
+      value: {
+        items: [
+          { ...listed(rizCard, { ...rizWend, details: wendDetails }), total_xof: 28_000 },
+          { ...listed(rizCard, rizAwa), total_xof: 29_000 },
+        ],
+        count: 2,
+        above: { count: 1, lowest_total_xof: 30_000 },
+        in_catalog: true,
+        matches: [],
+        counted_until: rizWend.expires_at,
+        server_time: READ,
+      },
+    },
+    not_listed: {
+      summary: "The 10 kg rice: the catalog has it, and no shop of these zones says its price now",
+      value: { items: [], count: 0, in_catalog: true, matches: [rizEntry(riz10Card)], server_time: READ },
+    },
+    unknown: {
+      summary: "Words the catalog finds nothing for",
+      value: { items: [], count: 0, in_catalog: false, matches: [], server_time: READ },
+    },
+  },
   listDailyProducts: {
     all: {
       summary: "Gounghin and Pissy: three packs with a price, two without",

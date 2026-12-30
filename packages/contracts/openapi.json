@@ -40519,6 +40519,478 @@
         }
       }
     },
+    "/v1/listed-product-searches": {
+      "post": {
+        "operationId": "searchListedProducts",
+        "summary": "Find what shops already list",
+        "description": "Trouve-moi ça's first answer (B05; ADR-094): the products the shops of these zones list now at the buyer's price or below, each with its shop, and how many they list above it. Nothing is asked of any shop: a request goes out only if the buyer then publishes one (`createIntent`). The prices are Le Prix du Jour's, confirmed in the last 24 hours by the server's clock (T1, T2), never a private offer, a private answer or a plan's price (T11). New goods alone (FQ108). A read sent as a `POST`, so what the buyer would pay stays out of URLs and logs; it's kept nowhere and told to nobody (T8).",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListedSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Find what shops already list",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListedProducts"
+                },
+                "examples": {
+                  "within": {
+                    "summary": "« riz », 15 000 F CFA at most: three shops list one, a fourth price is above it",
+                    "value": {
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true,
+                            "details": {
+                              "id": "sdt_alimentation_wend_riz_25kg",
+                              "note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                              "voice": {
+                                "seconds": 14
+                              }
+                            }
+                          },
+                          "total_xof": 14000
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_riz_25kg",
+                            "version": 2,
+                            "shop": {
+                              "public_id": "bq_7Rk2Lm9Xa4",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "amount_xof": 14500,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z",
+                            "reservable": false
+                          },
+                          "total_xof": 14500
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_comptoir_du_riz_riz_25kg",
+                            "version": 7,
+                            "shop": {
+                              "public_id": "bq_6Cr2Zn5Lf8",
+                              "name": "Comptoir du riz",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 15000,
+                            "confirmed_at": "2026-12-02T08:55:00Z",
+                            "expires_at": "2026-12-03T08:55:00Z",
+                            "reservable": false
+                          },
+                          "total_xof": 15000
+                        }
+                      ],
+                      "count": 3,
+                      "above": {
+                        "count": 1,
+                        "lowest_total_xof": 16500
+                      },
+                      "in_catalog": true,
+                      "matches": [],
+                      "counted_until": "2026-12-03T08:40:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "only_above": {
+                    "summary": "« riz », 12 000 F CFA at most: shops list it, all above that price",
+                    "value": {
+                      "items": [],
+                      "count": 0,
+                      "above": {
+                        "count": 4,
+                        "lowest_total_xof": 14000
+                      },
+                      "in_catalog": true,
+                      "matches": [
+                        {
+                          "id": "fam_riz_parfume",
+                          "title": "Riz parfumé",
+                          "kind": "family",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "attributes": [],
+                          "required_attribute_keys": []
+                        },
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_25kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": [],
+                          "kind": "variant",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "family": {
+                            "id": "fam_riz_parfume",
+                            "title": "Riz parfumé"
+                          },
+                          "conditions": [
+                            "new"
+                          ]
+                        },
+                        {
+                          "id": "fam_riz_brise",
+                          "title": "Riz brisé",
+                          "kind": "family",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "attributes": [],
+                          "required_attribute_keys": []
+                        },
+                        {
+                          "id": "var_riz_brise_25kg",
+                          "title": "Riz brisé · sac de 25 kg",
+                          "grade": "brisé",
+                          "generic": true,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 25,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": [],
+                          "kind": "variant",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "family": {
+                            "id": "fam_riz_brise",
+                            "title": "Riz brisé"
+                          },
+                          "conditions": [
+                            "new"
+                          ]
+                        },
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_10kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 10,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": [],
+                          "kind": "variant",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "family": {
+                            "id": "fam_riz_parfume",
+                            "title": "Riz parfumé"
+                          },
+                          "conditions": [
+                            "new"
+                          ]
+                        }
+                      ],
+                      "counted_until": "2026-12-03T08:40:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "several": {
+                    "summary": "Two bags of the 25 kg rice, 29 000 F CFA at most: the total is for both",
+                    "value": {
+                      "items": [
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_alimentation_wend_riz_25kg",
+                            "version": 4,
+                            "shop": {
+                              "public_id": "bq_3Wd8Pq1Hs6",
+                              "name": "Alimentation Wend",
+                              "zone": {
+                                "id": "zone_pissy",
+                                "name": "Pissy"
+                              }
+                            },
+                            "amount_xof": 14000,
+                            "confirmed_at": "2026-12-02T08:40:00Z",
+                            "expires_at": "2026-12-03T08:40:00Z",
+                            "reservable": true,
+                            "details": {
+                              "id": "sdt_alimentation_wend_riz_25kg",
+                              "note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                              "voice": {
+                                "seconds": 14
+                              }
+                            }
+                          },
+                          "total_xof": 28000
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_riz_25kg",
+                            "version": 2,
+                            "shop": {
+                              "public_id": "bq_7Rk2Lm9Xa4",
+                              "name": "Maison Awa",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "amount_xof": 14500,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z",
+                            "reservable": false
+                          },
+                          "total_xof": 29000
+                        }
+                      ],
+                      "count": 2,
+                      "above": {
+                        "count": 1,
+                        "lowest_total_xof": 30000
+                      },
+                      "in_catalog": true,
+                      "matches": [],
+                      "counted_until": "2026-12-03T08:40:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "not_listed": {
+                    "summary": "The 10 kg rice: the catalog has it, and no shop of these zones says its price now",
+                    "value": {
+                      "items": [],
+                      "count": 0,
+                      "in_catalog": true,
+                      "matches": [
+                        {
+                          "id": "var_riz_parfume_marque_du_marche_10kg",
+                          "title": "Riz parfumé Marque du Marché · sac de 10 kg",
+                          "brand": "Marque du Marché",
+                          "grade": "parfumé",
+                          "generic": false,
+                          "pack": {
+                            "count": 1,
+                            "size": {
+                              "value": 10,
+                              "unit": "kg"
+                            },
+                            "container": "sac"
+                          },
+                          "attributes": [],
+                          "kind": "variant",
+                          "status": "published",
+                          "version": 1,
+                          "category_id": "cat_riz",
+                          "schema_version": 1,
+                          "family": {
+                            "id": "fam_riz_parfume",
+                            "title": "Riz parfumé"
+                          },
+                          "conditions": [
+                            "new"
+                          ]
+                        }
+                      ],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "unknown": {
+                    "summary": "Words the catalog finds nothing for",
+                    "value": {
+                      "items": [],
+                      "count": 0,
+                      "in_catalog": false,
+                      "matches": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/localities": {
       "get": {
         "operationId": "listLocalities",
@@ -121472,6 +121944,208 @@
           }
         },
         "additionalProperties": false
+      },
+      "ListedAbove": {
+        "description": "What the same shops list above the buyer's price: how many, and from how much. Never which ones: the buyer may raise their price, or send a request.",
+        "type": "object",
+        "required": [
+          "count",
+          "lowest_total_xof"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many are listed above it."
+          },
+          "lowest_total_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The lowest of their prices, for the quantity asked. In whole F CFA."
+          }
+        }
+      },
+      "ListedByEntry": {
+        "description": "By a product of the catalog: an exact one, or a family, for every product of it that meets `requirements`. A merged product reads as the one it became. One that isn't published finds nothing.",
+        "type": "object",
+        "required": [
+          "type",
+          "entry_id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "entry"
+          },
+          "entry_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementInput"
+            },
+            "maxItems": 40,
+            "description": "Only products that meet the required ones; a preferred one leaves nothing out. A key or a type that isn't the category's answers INVALID_REQUEST naming `requirements`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListedByWords": {
+        "description": "By the buyer's words, read as `searchCatalog` reads them: a product's title, brand or model, or its family's name, so « smartphone » finds every smartphone listed.",
+        "type": "object",
+        "required": [
+          "type",
+          "words"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "words"
+          },
+          "words": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListedProduct": {
+        "description": "A product a shop lists now, new and in stock, at the price it confirmed (T2, T4). `price.reservable` is said of one piece: `createReservation` takes at most five (FQ115), and checks then what the shop has free for them.",
+        "type": "object",
+        "required": [
+          "variant",
+          "price",
+          "total_xof"
+        ],
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "price": {
+            "$ref": "#/components/schemas/ComparedPrice"
+          },
+          "total_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The price for the quantity asked. In whole F CFA."
+          }
+        }
+      },
+      "ListedProducts": {
+        "description": "What the shops of these zones list for this search, at the buyer's price or below. The same for everyone who asks the same (T9). A price whose total for the quantity passes 1 000 000 000 F CFA counts nowhere here.",
+        "type": "object",
+        "required": [
+          "items",
+          "count",
+          "in_catalog",
+          "matches",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedProduct"
+            },
+            "maxItems": 50,
+            "description": "By price, then the latest confirmation, then id: the first fifty, though `count` counts them all: past them, the buyer says more of what they look for. Empty when no shop lists one at that price."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many are listed at the buyer's price or below."
+          },
+          "above": {
+            "$ref": "#/components/schemas/ListedAbove"
+          },
+          "in_catalog": {
+            "type": "boolean",
+            "description": "Whether the catalog has what's looked for. True with no price anywhere, no shop of these zones says its price now; false, the catalog doesn't know it, or the exact product named doesn't meet `requirements`."
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEntry"
+            },
+            "maxItems": 5,
+            "description": "With `count` 0, what a request could name (`createIntent`), best first. For words: the products `above` counts, by price, each after its family when the words name that too; then what else the words find. For an entry: that entry, a merged one as what it became. Empty while something is listed at the buyer's price, and when `in_catalog` is false. A family's `required_attribute_keys` are asked of a request that names it."
+          },
+          "counted_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The soonest `expires_at` among the prices `count` and `above` count, those past the fiftieth included: from then on they aren't known without a new read (T2). Until then they're what they were at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when they count none."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "ListedSearch": {
+        "description": "What the buyer looks for, how many, what they'd pay for them all, and where.",
+        "type": "object",
+        "required": [
+          "what",
+          "quantity",
+          "zone_ids"
+        ],
+        "properties": {
+          "what": {
+            "$ref": "#/components/schemas/ListedWhat"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "How many: 1 unless the buyer says."
+          },
+          "max_total_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "What the buyer would pay for that quantity, at most: theirs alone (T8). Left out, every price is listed. In whole F CFA."
+          },
+          "zone_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "description": "Where: the buyer's Mes zones, with any added for this search. Nothing is saved (T17). One that isn't open, or doesn't exist, lists nothing."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ListedWhat": {
+        "description": "What the buyer looks for.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ListedByWords"
+          },
+          {
+            "$ref": "#/components/schemas/ListedByEntry"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "words": "#/components/schemas/ListedByWords",
+            "entry": "#/components/schemas/ListedByEntry"
+          }
+        }
       },
       "Locality": {
         "description": "A city or a town. An inactive one is listed so the app can explain it isn't open yet (ux §04).",

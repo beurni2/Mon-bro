@@ -408,6 +408,17 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     expect(amounts).toEqual(Array.from({ length: 100 }, (_, index) => 1_000 + index));
     // The first to end is the dearest, past the hundredth.
     expect(answer["counted_until"]).toBe(new Date(Date.parse(first) + 24 * HOUR_MS - 101_000).toISOString());
+    // Trouve-moi ça counts them all too, and lists the first fifty (./listed-products.test.ts; ADR-094).
+    const search = await call(kit, "POST", "/v1/listed-product-searches", undefined, {
+      payload: { what: { type: "entry", entry_id: pack }, quantity: 1, max_total_xof: 1_090, zone_ids: [zone.id] },
+    });
+    const listed = search.json<Json>();
+    expect(listed).toMatchObject({
+      count: 91,
+      above: { count: 11, lowest_total_xof: 1_091 },
+      counted_until: answer["counted_until"],
+    });
+    expect(listOf(listed, "items").map((item) => item["price"])).toEqual(listOf(answer, "prices").slice(0, 50));
   });
 
   it("is anyone's, the same for each, and judges what's asked", async () => {
