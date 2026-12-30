@@ -448,10 +448,9 @@
     }
   },
   "stock": {
-    "entry": "Stock de la boutique",
-    "title": "Stock de la boutique",
-    "emptyTitle": "Aucun produit en stock",
-    "emptyBody": "Ajoutez d’abord les produits que vous vendez, puis comptez ce que vous en avez.",
+    "title": "Stock à régler",
+    "emptyTitle": "Rien à régler",
+    "emptyBody": "Vous avez tout ce que vos acheteurs ont réservé.",
     "onHand": "En boutique",
     "reserved": "Réservés",
     "free": "Libres",
@@ -463,7 +462,6 @@
       "freeOne": "{n} libre",
       "freeMany": "{n} libres"
     },
-    "notCounted": "pas encore compté",
     "recorded": "Enregistré : {counts}",
     "short": "À régler : il manque {units} pour vos réservations.",
     "movements": "Historique",
@@ -928,7 +926,7 @@
     "find": {
       "title": "Quel produit vendez-vous ?",
       "field": "Nom, marque ou référence",
-      "have": "Dans votre boutique",
+      "have": "Ce produit est déjà dans votre boutique",
       "noneBody": "Essayez avec moins de mots.",
       "more": "Voir plus de produits",
       "notListed": "Mon produit n’est pas dans la liste"
@@ -948,6 +946,7 @@
       "priceOut": "Un produit épuisé n’est pas montré avec son prix.",
       "priceAsked": "Vous donnez votre prix à chaque demande.",
       "count": "Combien en avez-vous ?",
+      "history": "Historique du stock",
       "details": {
         "label": "Autres détails · facultatif",
         "hint": "Garantie, accessoires, livraison… Les acheteurs le liront.",
@@ -1205,8 +1204,8 @@
       "freeOne": "{count} disponible",
       "free": "{count} disponibles",
       "notAvailable": "Avant d’envoyer votre offre, indiquez dans Mes produits que vous en avez.",
-      "stockNone": "Aucun stock n’est compté pour ce produit. Comptez-le dans le stock de la boutique avant d’envoyer votre offre.",
-      "stockShort": "Pas assez d’articles disponibles pour cette demande. Si vous en avez, mettez à jour le stock de la boutique.",
+      "stockNone": "Aucun stock n’est compté pour ce produit. Comptez-le dans Mes produits avant d’envoyer votre offre.",
+      "stockShort": "Pas assez d’articles disponibles pour cette demande. Si vous en avez, mettez à jour son stock dans Mes produits.",
       "stockUnread": "Le stock de ce produit n’a pas pu être lu.",
       "confirm": "Ce produit est disponible dans cette boutique.",
       "confirmMany": "Ces {count} articles sont disponibles dans cette boutique.",

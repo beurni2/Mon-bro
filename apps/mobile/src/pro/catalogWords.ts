@@ -23,15 +23,6 @@ export const unitsWord = (n: number): string =>
 /** What's promised of a line's stock: buyers' reservations, and a Plan d'offre's units. */
 export const promisedUnits = (counts: { reserved: number; pooled: number }): number => counts.reserved + counts.pooled;
 
-/** The lines whose reservations hold units the branch no longer has first: they're the ones to settle.
- * The rest keep their order. */
-export function settleFirst<Line extends { counts: { on_hand: number; uncovered?: number } }>(
-  lines: readonly Line[],
-): Line[] {
-  const toSettle = (line: Line) => (line.counts.uncovered ?? 0) > 0;
-  return [...lines.filter(toSettle), ...lines.filter((line) => !toSettle(line))];
-}
-
 /** A line's three numbers in one line, no figure parted from its word and no dot at a line's start:
  * « 50 en boutique · 35 réservés · 15 libres ». French counts 0 and 1 as singular. */
 export function countsWord(counts: { on_hand: number; free: number; reserved: number; pooled: number }): string {

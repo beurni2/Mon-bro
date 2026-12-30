@@ -322,13 +322,14 @@ export function ProductsHome() {
       <ProWaiting header={header} testID="products-waiting" stopped={stopOf(products, () => void products.refetch())} />
     );
   const editable = mayRegister(context.active);
+  const counts = hasCapability(context.active.capabilities, "adjust_stock");
   const long = all.length > LONG;
   return (
     <MyProducts
       header={header}
       items={(long ? all.filter((one) => matches(one.variant.title, words)) : all).map((one) =>
         // With no time of the server's, nothing says a price still counts.
-        shelfLine(one, now, read.data.hidden !== undefined || now === 0),
+        shelfLine(one, now, read.data.hidden !== undefined || now === 0, counts),
       )}
       none={all.length === 0}
       stale={staleOf(read.at, online, [products], () => void products.refetch())}

@@ -223,7 +223,7 @@ test("a line opens its list as it is now, not as an earlier visit left it: Deman
   await go("/pro/offres");
   expect(screen.getByText(tp("empty.offersTitle"))).toBeTruthy();
   await go("/pro/boutique/stock");
-  expect(screen.getByTestId("stock-empty")).toBeTruthy();
+  expect(screen.getByTestId("stock-settled")).toBeTruthy();
   // Within the lists' stale time: only the line pressed reads them again.
   busy();
   await go("/pro/accueil");
@@ -235,7 +235,7 @@ test("a line opens its list as it is now, not as an earlier visit left it: Deman
   expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
   await go("/pro/accueil");
   await press("pro-home-stock");
-  expect(screen.queryByTestId("stock-empty")).toBeNull();
+  expect(screen.queryByTestId("stock-settled")).toBeNull();
   expect(screen.getByTestId("stock-list")).toBeTruthy();
 });
 

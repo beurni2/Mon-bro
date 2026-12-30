@@ -89,8 +89,6 @@ test("M07's and M11's states each sit beside their own frame (app/st1-pro-catalo
     ["M07-produit-propose", "M07-produit-propose"],
     ["M07-produit-propose-bas", "M07-produit-propose"],
     ["M07-en-revue", "M07-en-revue"],
-    ["M11-aucun-article", "M11-aucun-article"],
-    ["M11-stock", "M11-stock"],
     ["M11-stock-manquant", "M11-stock-manquant"],
     ["M11-historique", "M11-historique"],
     ["M11-historique-bas", "M11-historique"],

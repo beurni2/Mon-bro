@@ -2259,6 +2259,12 @@
     "id": "M07-variante-deja-enregistree-bas"
   },
   {
+    "id": "M07-produit-deja-dans-la-boutique"
+  },
+  {
+    "id": "M07-produit-a-regler"
+  },
+  {
     "id": "M07-produit-change-entre-temps"
   },
   {
@@ -2442,12 +2448,7 @@
     "id": "M09-publier-sans-reponse"
   },
   {
-    "id": "M11-aucun-article",
-    "reference": "design/reference/screens/M11-aucun-article.png"
-  },
-  {
-    "id": "M11-stock",
-    "reference": "design/reference/screens/M11-stock.png"
+    "id": "M11-rien-a-regler"
   },
   {
     "id": "M11-stock-manquant",

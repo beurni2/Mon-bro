@@ -4,7 +4,8 @@
 // - What the page shows is the product as the server had it when the page was read (`getBranchProduct`), with every
 //   version a save sends back: a colleague's change meanwhile refuses the save, the page reads it again and says so. What
 //   was typed stays, and beside it what the price or the stock has become (T22).
-// - Nothing is chosen for the shop: with two conditions neither is, until a press or the product it was opened from.
+// - Nothing is chosen for the shop: with two conditions neither is, until a press, unless it was opened from one of its
+//   products or it sells one already, which the page then opens on (ADR-096).
 //   Price and count may be left out (cat §5.1). A price in its box is sent, the same amount too, since a save confirms it
 //   for 24 hours (T2; its hint says so before the press); none is typed that wouldn't be sent. A count goes only when it's
 //   another number; the same one says there are some, once nobody has said it yet.
@@ -16,7 +17,7 @@
 import { formatAmount } from "@monbro/domain/format";
 import { holdsLink, holdsPhoneNumber, tidyNote } from "@monbro/domain/text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -69,9 +70,10 @@ type Typed = { price: string | null; count: string | null; stands: Stands | null
 const UNTOUCHED: Typed = { price: null, count: null, stands: null, note: null };
 /** The longest note, in characters (ADR-092). */
 const NOTE_MOST = 300;
-/** The product as it was read, and when: a save sends that read's versions. `before`: as the page showed it until a refusal
- * had it read again. */
-type Read = { sheet: OwnSheet; receivedAt: number; before?: OwnSheet };
+/** What the page said beside each box when something had been typed there, before the product was read again. */
+type Before = { price?: string; count?: string; note?: string; voice?: string | null };
+/** The product as it was read, and when: a save sends that read's versions. */
+type Read = { sheet: OwnSheet; receivedAt: number; before?: Before };
 
 export function ProductsItem() {
   const context = useProContext();
@@ -151,12 +153,30 @@ function Item({
     };
   }, []);
 
+  // Back from its history, units may have left: the page stands on what the stock is now (T22).
+  const away = useRef<Before | null>(null);
+  const focused = useIsFocused();
+  const { refetch } = answer;
+  useEffect(() => {
+    const before = away.current;
+    if (!focused || !before) return;
+    away.current = null;
+    void refetch().then(({ data, isError, dataUpdatedAt }) => {
+      const now = data?.data;
+      // Not read: the next time the page is back in view, it's read again; a save meanwhile is refused by its versions.
+      if (!now || isError) away.current = before;
+      else setRead((held) => ({ sheet: now, receivedAt: dataUpdatedAt, before: { ...before, ...held?.before } }));
+    });
+  }, [focused, refetch]);
+
   const sheet = read?.sheet;
   const lines = sheet?.lines ?? [];
   const only = lines.length === 1 ? lines[0]?.condition : undefined;
-  const condition = pressed ?? lines.find((one) => one.condition === wanted)?.condition ?? only ?? null;
-  const lineIn = (one: OwnSheet | undefined) => one?.lines.find((held) => held.condition === condition) ?? null;
-  const line = lineIn(sheet);
+  /** Found by the search for one to add, sold already in one condition: that's what the page opens on. */
+  const sold = lines.filter((one) => one.registration);
+  const already = wanted === "" && sold.length === 1 ? sold[0]?.condition : undefined;
+  const condition = pressed ?? lines.find((one) => one.condition === wanted)?.condition ?? only ?? already ?? null;
+  const line = lines.find((held) => held.condition === condition) ?? null;
   const now = useServerNow(
     sheet?.serverTime,
     read?.receivedAt ?? 0,
@@ -186,16 +206,22 @@ function Item({
   const own = shownDetails(line);
   const noteText = typed.note ?? own?.note ?? "";
   /** What became of the price and the stock while something else was typed there, once read again. */
-  const was = read?.before && shownOf(lineIn(read.before));
-  const before = shownDetails(lineIn(read?.before));
+  const { before = {} } = read ?? {};
   const moved = {
-    price: was && typed.price !== null && was.price !== shown.price && shown.price !== "",
-    count: was && typed.count !== null && was.count !== shown.count,
+    price: before.price !== undefined && before.price !== shown.price && shown.price !== "",
+    count: before.count !== undefined && before.count !== shown.count,
     details:
-      read?.before !== undefined &&
-      ((typed.note !== null && (before?.note ?? "") !== (own?.note ?? "")) ||
-        (voice.change !== null && before?.voice?.recordingId !== own?.voice?.recordingId)),
+      (before.note !== undefined && before.note !== (own?.note ?? "")) ||
+      (before.voice !== undefined && before.voice !== (own?.voice?.recordingId ?? null)),
   };
+  /** Kept when the product is about to be read again: only what was typed can have something move beside it. */
+  const besides = (): Before => ({
+    ...(typed.price === null ? {} : { price: shown.price }),
+    ...(typed.count === null ? {} : { count: shown.count }),
+    ...(typed.note === null ? {} : { note: own?.note ?? "" }),
+    ...(voice.change === null ? {} : { voice: own?.voice?.recordingId ?? null }),
+    ...before,
+  });
   // Before new or used is chosen, a price can be typed as soon as one of them takes one.
   const priced = line ? line.price : lines.find((one) => one.price)?.price && { version: 0 };
 
@@ -319,8 +345,7 @@ function Item({
         case "stateConflict":
           setRefusal(tp("products.page.changed"));
           void answer.refetch().then(({ data, isError, dataUpdatedAt }) => {
-            if (data?.data && !isError)
-              setRead({ sheet: data.data, receivedAt: dataUpdatedAt, ...(sheet && { before: sheet }) });
+            if (data?.data && !isError) setRead({ sheet: data.data, receivedAt: dataUpdatedAt, before: besides() });
           });
           break;
         default:
@@ -465,7 +490,8 @@ function Item({
           },
         },
       };
-  const short = counts && typed.count !== null && counted !== null ? (line?.stock?.reserved ?? 0) - counted : 0;
+  const ahead = counts && typed.count !== null && counted !== null;
+  const short = ahead ? (line?.stock?.reserved ?? 0) - counted : counts ? (line?.stock?.missing ?? 0) : 0;
   return (
     <ProductPage
       header={header}
@@ -482,6 +508,7 @@ function Item({
           sound.stop();
           voice.reset();
           setUnsentVoice(null);
+          setRead((held) => held && { sheet: held.sheet, receivedAt: held.receivedAt });
         }
         setPressed(value);
         setErrors({});
@@ -492,8 +519,9 @@ function Item({
       price={priceBox()}
       count={countBox()}
       details={details}
-      short={short > 0 ? short : null}
+      short={short > 0 ? { units: short, ahead } : null}
       listed={registration !== undefined}
+      have={wanted === "" && (condition === null ? sold.length > 0 : registration !== undefined)}
       state={
         archived
           ? tp("products.page.gone")
@@ -508,6 +536,19 @@ function Item({
       attempt={attempt}
       refusal={refusal}
       unsent={stopped ? { kind: stopped, retry: save } : null}
+      // The server lists no line of a product out of the catalog that holds nothing (listBranchStock): no history to open.
+      onHistory={
+        counts && line?.stock && !(archived && line.stock.onHand === 0 && !line.stock.missing)
+          ? () => {
+              away.current = besides();
+              router.push({
+                pathname: "/pro/boutique/article",
+                // Counted back here, unless this page takes no count.
+                params: { variant: variantId, condition: line.condition, ...(closed ? {} : { retour: "produit" }) },
+              });
+            }
+          : null
+      }
       onPlan={
         registration && !closed && hasCapability(active.capabilities, "publish_offers")
           ? () => {

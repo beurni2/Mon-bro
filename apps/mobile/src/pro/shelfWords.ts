@@ -10,7 +10,7 @@ import type { OwnCard, OwnProduct, OwnSheet, OwnSheetLine, OwnStock } from "../a
 import { tp } from "../copy/index.ts";
 import { folded } from "../prefs/search.ts";
 import type { ShelfView } from "../screens/MyProducts.tsx";
-import { grouped } from "./catalogWords.ts";
+import { grouped, unitsWord } from "./catalogWords.ts";
 import { hiddenTitle, priceStateOf, untilWords } from "./priceWords.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
 
@@ -52,8 +52,20 @@ const todo = (key: "add" | "again" | "withdrawn") => {
 export const isOut = ({ availability, stock }: Pick<OwnProduct, "availability" | "stock">): boolean =>
   availability === "unavailable" || stock?.onHand === 0;
 
-function stockOnLine(product: ShelfProduct) {
+function stockOnLine(product: ShelfProduct, counts: boolean) {
   const { state, archived, availability, stock } = product;
+  // What buyers were promised comes before all else, for whoever may count: nobody else can settle it.
+  if (counts && stock?.missing) {
+    const short = tp("stock.short", { units: unitsWord(stock.missing) });
+    const beside = archived
+      ? tp("products.shelf.archived")
+      : state === "paused"
+        ? tp("products.state.paused")
+        : isOut(product)
+          ? tp("products.shelf.out")
+          : null;
+    return { text: [beside, short].filter(Boolean).join(". "), alert: true };
+  }
   if (archived) return { text: tp("products.shelf.archived"), alert: true };
   if (state === "paused") return { text: tp("products.state.paused"), alert: false };
   if (isOut(product)) return { text: tp("products.shelf.out"), alert: true };
@@ -74,13 +86,14 @@ const viewOf = (card: OwnCard) => ({
   photo: card.image ?? null,
 });
 
-/** A line of Mes produits. `now`: the server's time, in milliseconds. */
-export function shelfLine(product: ShelfProduct, now: number, hidden = false): ShelfView {
+/** A line of Mes produits. `now`: the server's time, in milliseconds; `hidden`: buyers see none of the shop's prices;
+ * `counts`: for someone who may count the stock. */
+export function shelfLine(product: ShelfProduct, now: number, hidden = false, counts = false): ShelfView {
   const view = viewOf(product.variant);
   const says = [view.line, conditionWord(product.condition)].filter(Boolean).join(" · ");
   const quiet = product.archived || product.state !== "active";
   const price = quiet ? null : priceOnLine(product.price, now, hidden, isOut(product));
-  const stock = stockOnLine(product);
+  const stock = stockOnLine(product, counts);
   return {
     ...view,
     line_id: product.id,

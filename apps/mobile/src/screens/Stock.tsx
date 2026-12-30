@@ -1,14 +1,13 @@
-// M11 · Stock de la boutique, in Espace Pro's Boutique tab (ux §16: "Count branch stock, review
+// M11 · The stock of a shop's products, in Espace Pro's Boutique tab (ux §16: "Count branch stock, review
 // allocation history and report discrepancies. Block over-allocation."; spec §9;
 // docs/plans/stage-1-app-pro-catalog-stock.md), said in a shop's words with three numbers (ADR-067;
 // docs/plans/simple-products.md): « En boutique », the stock on hand; « Réservés », what buyers'
 // reservations and a Plan d'offre hold; « Libres », what's left. They come from handoff 4's part 6
 // (F29 to F34) and handoff 1's F16 and F36 to F39:
-// - Stock (F29, F33): the products the branch sells (Mes produits), each a card with its condition
-//   ("Neuf", "D’occasion": a variant sold both ways has two, ADR-052) and the three numbers, opening
-//   its history; or « pas encore compté », opening its count (docs/plans/simple-count.md). Those whose
-//   reservations hold units the branch no longer has come first, « À régler », on the critical edge.
-//   "Ajouter des produits" in the dock, as in Mes produits; F16 · none yet.
+// - Stock à régler (F33): since ADR-096 the stock is counted in Mes produits, on each product's page, and this list
+//   holds only the products whose reservations hold units the branch no longer has, each a card on the critical edge
+//   with its condition ("Neuf", "D’occasion": a variant sold both ways has two, ADR-052) and the three numbers,
+//   opening its history. Accueil's « 1 problème de stock à régler » opens it; with none, « Rien à régler ».
 // - A product (F37, R02; F30 offline, F34 with units missing): its name, the three numbers, then its
 //   history, newest first: each movement's reason, its units (held, released or handed over, or the
 //   change a count made), who recorded it, when (branch time) and its note; for a person who may
@@ -138,86 +137,60 @@ export type StockLineItem = {
   label: string;
   /** "Neuf", "D’occasion". */
   conditionWord: string;
-  /** Null for a product not counted yet. */
-  counts: StockCounts | null;
+  counts: StockCounts;
 };
 
 export type StockListProps = {
   header: ReactNode;
   lines: readonly StockLineItem[];
   stale?: ProStale | null | undefined;
-  /** The products not counted yet are still being read, or couldn't be. */
-  reading?: boolean | undefined;
-  stopped?: Stopped | null | undefined;
-  /** Opens the product's history, or its count when it isn't counted yet. */
-  onLine: (id: string, condition: LineCondition, counted: boolean) => void;
-  /** Mes produits' "Ajouter des produits". */
-  onAdd: () => void;
-  offline?: boolean | undefined;
+  /** Opens the product's history, where it's settled. */
+  onLine: (id: string, condition: LineCondition) => void;
+  onProducts: () => void;
 };
 
 /** One line, the whole card its way to its product's page: the title beside the chevron, its condition
  * and its numbers under them across the card; units missing first in what's said, on the critical
  * edge (part 6's F33). */
 function LineCard({ line, onPress }: { line: StockLineItem; onPress: () => void }) {
-  const counts = `${line.conditionWord}\u00A0· ${line.counts ? countsWord(line.counts) : tp("stock.notCounted")}`;
-  const uncovered = line.counts?.uncovered ?? 0;
-  const short = uncovered > 0 ? tp("stock.short", { units: unitsWord(uncovered) }) : null;
+  const counts = `${line.conditionWord}\u00A0· ${countsWord(line.counts)}`;
+  const short = tp("stock.short", { units: unitsWord(line.counts.uncovered ?? 0) });
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={[line.label, short, counts].filter(Boolean).join(". ")}
+      accessibilityLabel={[line.label, short, counts].join(". ")}
       testID={`stock-line-${line.id}-${line.condition}`}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
     >
-      <Card style={short ? styles.short : styles.line}>
+      <Card style={styles.short}>
         <View style={styles.inline}>
           <Txt variant="strong" style={styles.grow}>
             {line.label}
           </Txt>
           <Icon name="forward" color={color.ink} />
         </View>
-        {short ? (
-          <Txt variant="strong" tone="critical">
-            {short}
-          </Txt>
-        ) : null}
+        <Txt variant="strong" tone="critical">
+          {short}
+        </Txt>
         <Txt variant="sub">{counts}</Txt>
       </Card>
     </Pressable>
   );
 }
 
-/** F29 and F33 · the branch's products with their numbers; F16 · Aucun article when it has none. */
-export function StockList({ header, lines, stale, reading, stopped, onLine, onAdd, offline }: StockListProps) {
-  const empty = lines.length === 0;
+/** « Stock à régler »: the products whose promised units the branch no longer has, opened by Accueil's line alone
+ * (ADR-096). Everything else about the stock is in Mes produits. */
+export function StockList({ header, lines, stale, onLine, onProducts }: StockListProps) {
+  const settled = lines.length === 0;
   return (
-    <Screen
-      testID={empty ? "stock-empty" : "stock-list"}
-      tabbed
-      header={header}
-      dock={
-        empty ? (
-          <Button label={tp("products.add")} onPress={onAdd} disabled={Boolean(offline)} testID="stock-add" />
-        ) : (
-          <Dock>
-            <Button
-              kind="secondary"
-              label={tp("products.add")}
-              onPress={onAdd}
-              disabled={Boolean(offline)}
-              testID="stock-add"
-            />
-          </Dock>
-        )
-      }
-    >
+    <Screen testID={settled ? "stock-settled" : "stock-list"} tabbed header={header}>
       <Txt variant="title">{tp("stock.title")}</Txt>
       {stale ? <ProStalePanel stale={stale} id="stock" /> : null}
-      {empty ? (
-        <StatusCard icon="list" title={tp("stock.emptyTitle")}>
+      {settled ? (
+        <StatusCard icon="check" title={tp("stock.emptyTitle")}>
           <Txt>{tp("stock.emptyBody")}</Txt>
+          <Button kind="secondary" label={tp("products.title")} onPress={onProducts} testID="stock-products" />
         </StatusCard>
       ) : (
         <Growing total={lines.length}>
@@ -227,15 +200,13 @@ export function StockList({ header, lines, stale, reading, stopped, onLine, onAd
                 key={`${line.id}-${line.condition}`}
                 line={line}
                 onPress={() => {
-                  onLine(line.id, line.condition, line.counts !== null);
+                  onLine(line.id, line.condition);
                 }}
               />
             ))
           }
         </Growing>
       )}
-      {reading ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-      <Problems stopped={stopped} id="stock" />
     </Screen>
   );
 }

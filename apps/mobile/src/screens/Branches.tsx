@@ -177,10 +177,8 @@ export type RoleProps = {
   unchecked?: Unchecked | undefined;
   /** The way to its check, for the owner. */
   onCheck?: (() => void) | undefined;
-  /** M07 · Mes produits (slice 3a), before the stock. */
+  /** M07 · Mes produits (slice 3a), where the shop's stock is counted too (ADR-096). */
   onProducts?: (() => void) | undefined;
-  /** M11 · Stock de la boutique, for the active branch (slice 6). */
-  onStock?: (() => void) | undefined;
   /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
   onPrices?: (() => void) | undefined;
   /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
@@ -209,7 +207,6 @@ export function ActiveRole({
   unchecked,
   onCheck,
   onProducts,
-  onStock,
   onPrices,
   onCases,
   onFiche,
@@ -261,7 +258,6 @@ export function ActiveRole({
         <Link label={tp("storefront.addBranch")} onPress={onAddBranch} chevron testID="role-add-branch" />
       ) : null}
       {onProducts ? <Link label={tp("products.entry")} onPress={onProducts} chevron testID="role-products" /> : null}
-      {onStock ? <Link label={tp("stock.entry")} onPress={onStock} chevron testID="role-stock" /> : null}
       {onPrices ? <Link label={tp("prices.entry")} onPress={onPrices} chevron testID="role-prices" /> : null}
       {onCases ? <Link label={tp("cases.title")} onPress={onCases} chevron testID="role-cases" /> : null}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />

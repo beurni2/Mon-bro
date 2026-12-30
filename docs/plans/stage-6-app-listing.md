@@ -49,7 +49,7 @@ Le Prix du Jour compares new goods, and only those exact enough for two prices t
 
 ## What goes
 
-The type of shop (F04), the selection and its review (F06 to F09 of handoff 3), the brand and category filters. The words said in one's own way (the guided search, off until its targets are met) keep their place on the search page. Prix (M08) and Stock (M11) stay for the morning's round over many products.
+The type of shop (F04), the selection and its review (F06 to F09 of handoff 3), the brand and category filters. The words said in one's own way (the guided search, off until its targets are met) keep their place on the search page. Prix (M08) and Stock (M11) stay for the morning's round over many products. (Stock's list went on 30 December 2026: ADR-096, `docs/plans/stage-6-app-one-stock.md`.)
 
 ## In what order
 

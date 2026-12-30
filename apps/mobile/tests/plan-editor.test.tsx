@@ -34,6 +34,7 @@ import {
   sent,
   session,
   stockAt,
+  TV,
   TCL,
   world,
   type Entry,
@@ -131,8 +132,8 @@ async function days() {
   await settle();
 }
 /** The whole plan written, on its last page. */
-async function written() {
-  await open(from("pieces"));
+async function written(first = from("pieces")) {
+  await open(first);
   await pieces();
   await prices();
   await days();
@@ -478,6 +479,30 @@ describe("what moved between the check and « Publier »", () => {
     await settle();
     expect(screen).toHavePathname("/pro/boutique/article");
     expect(screen.getByTestId("stock-counts")).toBeTruthy();
+  });
+
+  test("a plan written from the product's page: its stock counted from there, the plan is still beneath, as it was left (ADR-096)", async () => {
+    boutique();
+    world.variants.push({ ...TV, id: FAN.id, label: FAN.title });
+    await written(`/pro/boutique/produits/creer/pieces?produit=${PRODUCT}`);
+    const [line] = world.stock.get(BRANCH) ?? [];
+    if (line) line.counts = { on_hand: 38, free: 22, reserved: 16, pooled: 0 };
+    await press("plan-send");
+    await fireEvent.press(screen.getByText(tp("stock.allocSee")));
+    await settle();
+    await press("stock-count");
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique/comptage");
+    await fireEvent.changeText(screen.getByTestId("stock-counted"), "60");
+    await press("stock-count-save");
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique/article");
+    await act(() => {
+      void testRouter.back();
+    });
+    await settle();
+    expect(screen).toHavePathname("/pro/boutique/produits/creer/publier");
+    expect(draft()?.fields.places).toBe("30");
   });
 
   test("a server that can't say yet whether the shop may publish: it's said, and what's read of the shop stays", async () => {

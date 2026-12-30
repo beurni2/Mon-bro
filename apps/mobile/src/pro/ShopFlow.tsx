@@ -311,9 +311,6 @@ export function ShopHome() {
     onProducts: () => {
       router.push("/pro/boutique/produits");
     },
-    onStock: () => {
-      router.push("/pro/boutique/stock");
-    },
     onPrices: mayConfirmPrices(active)
       ? () => {
           router.push("/pro/boutique/prix");
@@ -431,9 +428,6 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
       }}
       onProducts={() => {
         router.push("/pro/boutique/produits");
-      }}
-      onStock={() => {
-        router.push("/pro/boutique/stock");
       }}
       onPrices={
         mayConfirmPrices(active)
