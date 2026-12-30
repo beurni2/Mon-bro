@@ -168,7 +168,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
 - **Claude Design designs; Claude Code never does,** and no stock or generated imagery enters the product (T50).
 - **Checks only get stronger,** and CI configuration changes alone (T58).
 - **Only a registered, compatible product opens demand:** one predicate in the authorization module, no category fallback, rechecked at every read and write (T65).
-- **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça (T66).
+- **Three features, three scopes:** no cross-feature result, suggestion or notification; Home's search starts Trouve-moi ça, which first lists what shops already list at the buyer's price or below, before any request (T66; ADR-094).
 - **AI proposes; the server decides:** validated outputs rendered from templates, no mutation from AI routes; no phone, payment detail, document, competing offer or other person's data reaches a model, and the provider, approved for `dev` with synthetic data only, sees real people's data only after counsel (T67, T68; FQ59, FQ22).
 
 ### 0.7 Decisions in force
@@ -223,7 +223,7 @@ The full list is `docs/INVARIANTS.md`. These are the ones a mistake breaks first
     - no SMS provider, push provider or crash SDK until approved (FQ11 to FQ13); AI guidance and voice are in V1 by the founder's December 10 specs (FQ14, answered with the rulebook PR), and the AI provider, Cloudflare Workers AI, is approved for `dev` with synthetic text and recordings only, real people's data only after counsel (FQ59, answered 11 December 2026; FQ22);
     - Fly's hosts until a domain exists (FQ15);
     - light only (FQ18), and the missing-photo state instead of product photographs in fixtures (FQ19, reopened by FQ56);
-    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's default approved no provider, and the founder's own yes followed: FQ59) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
+    - FQ51 to FQ68, the December 10 specs' proposals, whose defaults the founder accepted on 11 December 2026 ("Defaults OK"; FQ59's default approved no provider, and the founder's own yes followed: FQ59) (`docs/QUESTIONS.md`): isolation removes the build spec's mixed results (FQ51); Home's search is Trouve-moi ça's (FQ52), and first lists what shops already list (FQ159, 30 December 2026); no request without a catalog product (FQ55); catalog v2 and the predicate in Stage 2, AI guidance in Stage 2A (FQ64);
     - the simulated partner until a contract (FQ21), and no `prod` data or pilot before counsel's review (FQ22).
 
 ### 0.8 Where the build departs from its sources
@@ -243,7 +243,7 @@ Each departure has a reason and a record. This list is meant to be complete: any
 - **`app-release` builds no Android App Bundle yet,** where `docs/TECH-DESIGN.md` section 2 asks for a signed one: until Google Play's upload key (Stage 5, FQ24) it builds one universal APK signed with the debug key, to install by hand; and it uploads only `prod`, only from `main`, where section 10 runs it "on a chosen branch" (dry runs still do). ADR-036, approved with PR #27 (`5d95c4e`).
 - **The mock's fixtures add a seventh branch,** Boutique Awa · Pissy (the M17 render's), as Maison Awa's second, to show branch scope (T20), where `docs/MILESTONES.md` names six; its merchant staff have no names, since the specs name no one but Ben and Debby (`packages/contracts/src/fixtures/world.ts`).
 
-- **The December 10 specs override parts of the build and UI/UX specs** (ADR-043; `docs/plans/ai-catalog-r1.md` section 4): dispatch by registered product instead of spec §4's category pairs; a request's results as its private offers alone, and Le Prix du Jour without campaigns, instead of spec §5's, §6's and §28's mixed results (FQ51); B05 as Trouve-moi ça's search without shops (FQ52); a request that needs a catalog identity (FQ55); catalog photographs from Studio instead of shops (T50, T71); a new Stage 2A (ADR-050).
+- **The December 10 specs override parts of the build and UI/UX specs** (ADR-043; `docs/plans/ai-catalog-r1.md` section 4): dispatch by registered product instead of spec §4's category pairs; a request's results as its private offers alone, and Le Prix du Jour without campaigns, instead of spec §5's, §6's and §28's mixed results (FQ51); B05 as Trouve-moi ça's search without shops (FQ52), until the founder's own word of 30 December 2026: products listed at the buyer's price or below come first (ADR-094); a request that needs a catalog identity (FQ55); catalog photographs from Studio instead of shops (T50, T71); a new Stage 2A (ADR-050).
 
 The screen-by-screen list is `design/reference/INVENTORY.md`, "Known differences".
 

@@ -203,6 +203,7 @@ import {
   sendIntentGuidanceMessage,
 } from "./intent-guidance.ts";
 import { getLead, listLeads, reportIntent } from "./leads.ts";
+import { searchListedProducts } from "./listed-products.ts";
 import {
   answerProductSelectionGuidance,
   createProductSelectionGuidance,
@@ -466,6 +467,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   createCatalogImageReadUrl,
   decideCatalogImage,
   revokeCatalogImage,
+  searchListedProducts,
   previewIntent,
   createIntent,
   getIntent,

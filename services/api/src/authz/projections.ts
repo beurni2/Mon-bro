@@ -389,6 +389,19 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     ShopDetails: ["id", "note", "voice:ShopRecording"],
     ShopRecording: ["seconds"],
+    // What shops already list for a search in Trouve-moi ça (B05; ADR-094): the same prices, and of those above the
+    // buyer's own a count and an amount alone. Never what the buyer would pay (T8).
+    ListedProducts: [
+      "items:ListedProduct[]",
+      "count",
+      "above:ListedAbove",
+      "in_catalog",
+      "matches:CatalogEntry[]",
+      "counted_until",
+      "server_time",
+    ],
+    ListedProduct: ["variant:CatalogVariantSummary", "price:ComparedPrice", "total_xof"],
+    ListedAbove: ["count", "lowest_total_xof"],
     ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],

@@ -2063,19 +2063,19 @@ const PUBLIC_STOREFRONT = {
   onlyIn: ["getPublicStorefront"],
 } as const satisfies Sentinel["alsoTo"];
 
-/** Everyone, in the public reads of Le Prix du Jour's prices alone (B10, B11, B31; spec §6; FQ51), while one counts. */
+/** Everyone, in the public reads of the shops' prices alone (B05, B10, B11, B31; spec §6; FQ51, ADR-094), while one counts. */
 const PRICES_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["listDailyProducts", "compareDailyPrices", "getPublicStorefront"],
+  onlyIn: ["listDailyProducts", "compareDailyPrices", "searchListedProducts", "getPublicStorefront"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Where Studio's support and admin hear a reported recording, by the address signed for them at the press (S04; T14). */
 const HEARD_BY_STUDIO: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: ["getStudioDetailsRecording"] };
 
-/** Everyone, beside a price that counts in its product's comparison: what its shop says of the product (B11; ADR-092). */
+/** Everyone, beside a price that counts, compared or listed: what its shop says of the product (B05, B11; ADR-092). */
 const DETAILS_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["compareDailyPrices"],
+  onlyIn: ["compareDailyPrices", "searchListedProducts"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Where Studio's three roles read the shops' plans (S06): all of them, one, and one an admin decided of. */
@@ -2113,10 +2113,10 @@ const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipati
 /** Where a buyer reads their own place in a plan, or gives it back (B17, B20, B04; T9). */
 const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign", "cancelParticipation"];
 
-/** Everyone, in the two reads that compare prices: a price that counts names its branch (B10, B11; spec §5, §6). */
+/** Everyone, in the three reads that list prices: one that counts names its branch (B05, B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["listDailyProducts", "compareDailyPrices"],
+  onlyIn: ["listDailyProducts", "compareDailyPrices", "searchListedProducts"],
 } as const satisfies Sentinel["alsoTo"];
 
 /**

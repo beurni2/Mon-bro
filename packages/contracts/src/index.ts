@@ -16,6 +16,7 @@ export * from "./schemas/counter.ts";
 export * from "./schemas/geography.ts";
 export * from "./schemas/identity.ts";
 export * from "./schemas/intents.ts";
+export * from "./schemas/listed.ts";
 export * from "./schemas/payments.ts";
 export * from "./schemas/price-inquiries.ts";
 export * from "./schemas/prices.ts";

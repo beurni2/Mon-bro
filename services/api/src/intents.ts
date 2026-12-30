@@ -100,7 +100,7 @@ type Warranty = "required" | "preferred" | "not_needed";
 type Source = "explicit" | "confirmed" | "default";
 
 /** A requirement as the contract's RequirementInput sends it. */
-type RequirementInput = ValueInput & { readonly importance: "required" | "preferred"; readonly source: Source };
+export type RequirementInput = ValueInput & { readonly importance: "required" | "preferred"; readonly source: Source };
 /** A requirement as a revision keeps it: the predicate's terms (a number's comparison), and its source. */
 type Kept = DemandRequirement & { readonly source: Source };
 
@@ -168,20 +168,15 @@ export async function namedProduct(tx: postgres.TransactionSql, product: Product
   return { entryId: product.entry_id, kind: row.kind, version: row.published };
 }
 
+const REQUIREMENTS: Refused = { refusal: "INVALID_REQUEST", facts: { param: "requirements" } };
+
 /**
- * The requirements as a revision keeps them, checked against the version's own schema (cat §3.1): each
- * key once, of the schema's type, a choice among its choices, and for a family every key it requires
- * (the contract's IntentCreate); a number keeps the schema's comparison, which the predicate reads.
- * Anything else INVALID_REQUEST naming `requirements`.
+ * The requirements as the predicate reads them, checked against a version's own schema (cat §3.1): each key once, of the
+ * schema's type, a choice among its choices; a number keeps the schema's comparison. Anything else INVALID_REQUEST naming
+ * `requirements`.
  */
-function keptRequirements(given: readonly RequirementInput[], named: Named): Kept[] | Refused {
-  const invalid: Refused = { refusal: "INVALID_REQUEST", facts: { param: "requirements" } };
-  const schema = named.version.schema;
-  if (!attributesFit(given, schema)) return invalid;
-  if (named.kind === "family") {
-    const keys = new Set(given.map((requirement) => requirement.key));
-    if ((named.version.required_attribute_keys ?? []).some((key) => !keys.has(key))) return invalid;
-  }
+export function requirementsIn(given: readonly RequirementInput[], schema: VersionJson["schema"]): Kept[] | Refused {
+  if (!attributesFit(given, schema)) return REQUIREMENTS;
   return given.map((requirement): Kept => {
     const common = { key: requirement.key, importance: requirement.importance, source: requirement.source };
     if (requirement.type === "number") {
@@ -193,6 +188,15 @@ function keptRequirements(given: readonly RequirementInput[], named: Named): Kep
       ? { type: "choice", ...common, value: requirement.value }
       : { type: "boolean", ...common, value: requirement.value };
   });
+}
+
+/** The requirements as a revision keeps them: for a family, every key it requires is there (the contract's IntentCreate). */
+function keptRequirements(given: readonly RequirementInput[], named: Named): Kept[] | Refused {
+  if (named.kind === "family") {
+    const keys = new Set(given.map((requirement) => requirement.key));
+    if ((named.version.required_attribute_keys ?? []).some((key) => !keys.has(key))) return REQUIREMENTS;
+  }
+  return requirementsIn(given, named.version.schema);
 }
 
 /** The requirements as the contract sends them back in, from what a revision kept. */

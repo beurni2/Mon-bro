@@ -9,9 +9,21 @@ import { pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import * as i from "../schemas/intents.ts";
+import { ListedProducts, ListedSearch } from "../schemas/listed.ts";
 import { UploadTicket } from "../schemas/uploads.ts";
 
 export const INTENT_OPERATIONS: Operation[] = [
+  {
+    id: "searchListedProducts",
+    method: "post",
+    path: "/v1/listed-product-searches",
+    summary: "Find what shops already list",
+    description:
+      "Trouve-moi ça's first answer (B05; ADR-094): the products the shops of these zones list now at the buyer's price or below, each with its shop, and how many they list above it. Nothing is asked of any shop: a request goes out only if the buyer then publishes one (`createIntent`). The prices are Le Prix du Jour's, confirmed in the last 24 hours by the server's clock (T1, T2), never a private offer, a private answer or a plan's price (T11). New goods alone (FQ108). A read sent as a `POST`, so what the buyer would pay stays out of URLs and logs; it's kept nowhere and told to nobody (T8).",
+    public: true,
+    body: ListedSearch,
+    ok: { status: 200, json: ListedProducts },
+  },
   {
     id: "previewIntent",
     method: "post",
