@@ -531,7 +531,8 @@ test("what buyers have already is on the page; a new note keeps the voice, a pri
 
 test("taken away before new or used was chosen: only what was recorded here goes, never the message buyers hear", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+  // Sold both ways: sold in one, the page opens on it (ADR-096).
+  world.products.set(BRANCH, [registered(BRANCH, TCL), registered(BRANCH, TCL, { condition: "used" })]);
   holdDetails(BRANCH, TCL.id, "new", TOLD);
   await open(PAGE);
   await record();

@@ -74,6 +74,8 @@ async function open(url: string, role: Role | null = null, status = "approved") 
   if (role) world.pro.branches[0] = { ...access, ...role };
   registered(BRANCH, TCL, { condition: "new", availability: "available" });
   stockAt(BRANCH, TV, { on_hand: 10 });
+  // Nothing to settle is never said of an old read (tests/catalog.test.tsx): « Stock à régler » has a line here.
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 }, "used");
   askedOf(BRANCH, TCL, ["2026-12-09T07:00:00.000Z"]);
   const lead = addLead(BRANCH);
   const said = { author: "branch", body: "Bonjour, il est en boutique." } as const;

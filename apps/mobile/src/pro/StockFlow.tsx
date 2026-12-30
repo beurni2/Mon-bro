@@ -1,9 +1,9 @@
 // M11 · The stock of a shop's products as a person uses it, in the Boutique tab (spec §9, §18;
 // docs/plans/stage-1-app-pro-catalog-stock.md, docs/plans/stage-6-app-one-stock.md). Since ADR-096 the stock is counted in
-// Mes produits, on each product's page (src/pro/ProductPageFlow.tsx), and has no list of its own. Here are what leads from
-// there: a line's history (`listStockMovements`), a discrepancy (`recordStockMovement`), and the count of a product that's
-// paused or taken away, whose page takes none; and « Stock à régler », the lines whose promised units are missing
-// (`listBranchStock`), that Accueil's line opens.
+// Mes produits, on each product's page (src/pro/ProductPageFlow.tsx), and has no list of its own. Here are a line's history
+// (`listStockMovements`), opened from that page, an offer, a plan or a sale; from it, a discrepancy and a count
+// (`recordStockMovement`), the count on the product's own page when that's where the history was opened; and « Stock à
+// régler », the lines whose promised units are missing (`listBranchStock`), that Accueil's line opens.
 // - Only a person who may move this branch's stock (`adjust_stock`: the owner, a manager) opens it;
 //   anyone else sees F11 · Accès au stock refusé, as handoff 2 draws it ("Le stock peut être consulté
 //   et géré par un responsable disposant du droit d'inventaire"). The server decides again (T20).
@@ -67,7 +67,7 @@ import {
 } from "../screens/Stock.tsx";
 import { grouped, promisedUnits, unitsWord } from "./catalogWords.ts";
 import { conditionWord } from "./productWords.ts";
-import { HOME as PRODUCTS, PRODUCT, staleOf, useProducts } from "./ProductsFlow.tsx";
+import { HOME as PRODUCTS, staleOf, useProducts } from "./ProductsFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -219,16 +219,26 @@ export function StockListFlow() {
   const router = useRouter();
   const online = useOnline();
   const { active, branchId, allowed, stock } = useStock(context);
-  useReadOnReturn(branchId, "stock", allowed);
+  useReadOnReturn(branchId, "stock", allowed, true);
   const gate = useGate(context, allowed, "stock-waiting");
   if (gate || !active) return gate;
   const retry = () => void stock.refetch();
   const read = stock.data;
-  if (!read) return <ProWaiting header={header} testID="stock-waiting" stopped={stopOf(stock, retry)} />;
+  const lines = read ? stockItems(read.data.items) : [];
+  // « Rien à régler » is said of an answer just read, never of the copy kept on the phone (T52).
+  const known = online && stock.isFetchedAfterMount && stock.fetchStatus === "idle" && !stock.error;
+  if (!read || (lines.length === 0 && !known))
+    return (
+      <ProWaiting
+        header={header}
+        testID="stock-waiting"
+        stopped={stopOf(stock, retry) ?? (online ? null : { kind: "offline", retry })}
+      />
+    );
   return (
     <StockList
       header={header}
-      lines={stockItems(read.data.items)}
+      lines={lines}
       stale={staleOf(read.at, online, [stock], retry)}
       onLine={(id, condition) => {
         router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
@@ -257,10 +267,11 @@ function History({ readOnly }: { readOnly: boolean }) {
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
-  /** `retour`: the product's own page is beneath, with what's typed there. */
+  /** `retour`: the product's own page is right beneath, with what's typed there, and that's where it's counted. */
   const params = useLocalSearchParams<{ variant?: string; condition?: string; retour?: string }>();
   const variantId = params.variant ?? "";
   const condition = conditionOf(params.condition);
+  const retour = params.retour === "produit" ? params.retour : undefined;
   const { active, branchId, allowed, stock } = useStock(context);
   const fresh = useLine(branchId, allowed, variantId, condition);
   const movements = useQuery({
@@ -270,10 +281,6 @@ function History({ readOnly }: { readOnly: boolean }) {
   });
   useLost(movements.error);
   const read = useMovements(branchId, variantId, condition, allowed, movements.data?.data);
-  /** Sold now, it's counted on its own page (ADR-096); paused, taken away or not known yet, on the count's. */
-  const sold = useProducts(allowed && !readOnly ? branchId : "").data?.data.items.some(
-    (one) => isProduct(variantId, condition)(one) && one.state === "active" && !one.archived,
-  );
   const gate = useGate(context, allowed, "stock-history-waiting");
   if (gate || !active) return gate;
   // The line as last read: alone if it has answered, else from the list kept on the phone.
@@ -307,15 +314,17 @@ function History({ readOnly }: { readOnly: boolean }) {
         readOnly
           ? undefined
           : () => {
-              if (sold && params.retour === "produit" && router.canGoBack()) router.back();
-              else if (sold) router.dismissTo({ pathname: PRODUCT, params: { id: variantId, etat: condition } });
+              if (retour !== undefined && router.canGoBack()) router.back();
               else router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
             }
       }
       onGap={
         line.counts.on_hand > 0 && !readOnly
           ? () => {
-              router.push({ pathname: "/pro/boutique/ecart", params: { variant: variantId, condition } });
+              router.push({
+                pathname: "/pro/boutique/ecart",
+                params: { variant: variantId, condition, ...(retour && { retour }) },
+              });
             }
           : undefined
       }
@@ -471,6 +480,8 @@ function useMove(
   const send = useApi();
   const client = useQueryClient();
   const router = useRouter();
+  /** What the history beneath was opened with, which goes back to it: else its count forgets where it's made. */
+  const { retour } = useLocalSearchParams<{ retour?: string }>();
   const command = useCommand();
   const [busy, setBusy] = useState(false);
   /** A try nobody knows the end of; the screen's own `save` tries again with what it shows. */
@@ -512,7 +523,7 @@ function useMove(
       // screen's place.
       router.dismissTo({
         pathname: "/pro/boutique/article",
-        params: { variant: variantId, condition: body.condition },
+        params: { variant: variantId, condition: body.condition, ...(retour === "produit" && { retour }) },
       });
     } catch (error) {
       command.settle(error);

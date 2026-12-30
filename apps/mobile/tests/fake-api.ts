@@ -1814,7 +1814,8 @@ function catalogAnswer(
   if (sent.expected_version !== version) return refusal(409, "VERSION_CONFLICT", { current_version: version });
   const before = line?.counts ?? { on_hand: 0, free: 0, reserved: 0, pooled: 0 };
   const delta = sent.reason === "count" ? (sent.counted_on_hand ?? 0) - before.on_hand : -(sent.quantity ?? 0);
-  if (!before.uncovered && before.free + delta < 0) return refusal(409, "STOCK_CONFLICT", { available: before.free });
+  // A count says what's there, whatever was promised; units taken out are at most those there (services/api/src/stock.ts).
+  if (before.on_hand + delta < 0) return refusal(409, "STOCK_CONFLICT", { available: before.on_hand });
   const after = countsOf(before, before.on_hand + delta);
   const next: Line = {
     variant: { id: variant.id, label: variant.label },

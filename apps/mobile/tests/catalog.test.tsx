@@ -26,6 +26,7 @@ import {
   app,
   ben,
   gounghin,
+  held,
   HISENSE,
   installFakeApi,
   json,
@@ -227,7 +228,7 @@ test("once counted, a product leaves « Stock à régler »; with none left, « 
   expect(router.getPathname()).toBe("/pro/boutique/produits");
 });
 
-test("a product on sale is counted on its own page, whatever leads to its history (ADR-096)", async () => {
+test("a product on sale, opened from « Stock à régler », is counted there and comes back to it (ADR-096)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   world.entries.push(TV_ENTRY);
   registered(BRANCH, TV_ENTRY);
@@ -237,15 +238,50 @@ test("a product on sale is counted on its own page, whatever leads to its histor
   await fireEvent.press(await screen.findByTestId(`stock-line-${TV.id}-new`));
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("stock-count"));
-  expect(await screen.findByTestId("products-count")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/produit");
-  expect(router.getSearchParams()).toEqual({ id: TV.id, etat: "new" });
-  // What's missing already is said there, before anything is typed.
-  expect(screen.getByText(tp("stock.checkTitle", { units: `1${NBSP}unité` }))).toBeTruthy();
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "3");
+  expect(router.getPathname()).toBe("/pro/boutique/comptage");
+  await fireEvent.press(screen.getByTestId("stock-count-save"));
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
   await act(() => {
     navigation.back();
   });
-  expect(await screen.findByTestId("stock-list")).toBeTruthy();
+  expect(await screen.findByTestId("stock-settled")).toBeTruthy();
+});
+
+test("« Rien à régler » is never said of the copy kept on the phone: only once the stock has just been read (T52)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  stockAt(BRANCH, TV, { on_hand: 1, free: 0, reserved: 2, uncovered: 1 });
+  signIn();
+  // Kept from a day when nothing was missing.
+  const kept = { data: { items: [] }, at: SERVER_TIME };
+  queryClient.setQueryData(keys.branch(BRANCH, "stock"), kept);
+  const STOCK = `/v1/branches/${BRANCH}/stock`;
+  const slow = held("answer");
+  reply(`GET ${STOCK}`, slow.reply);
+  await renderRouter(app, { initialUrl: SETTLE });
+  expect(await screen.findByTestId("stock-waiting")).toBeTruthy();
+  expect(screen.queryByText(tp("stock.emptyTitle"))).toBeNull();
+  await act(slow.release);
+  expect(await screen.findByTestId(`stock-line-${TV.id}-new`)).toBeTruthy();
+  await screen.unmount();
+  // The read failed: it says so, and nothing of what's to settle.
+  queryClient.clear();
+  queryClient.setQueryData(keys.branch(BRANCH, "stock"), kept);
+  reply(`GET ${STOCK}`, ...Array.from({ length: 4 }, () => refusal(503, "UNAVAILABLE")));
+  await renderRouter(app, { initialUrl: SETTLE });
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(20_000);
+  });
+  expect(screen.getByText(tp("stopped.unavailableTitle"))).toBeTruthy();
+  expect(screen.queryByText(tp("stock.emptyTitle"))).toBeNull();
+  await screen.unmount();
+  // Offline: the same.
+  queryClient.clear();
+  queryClient.setQueryData(keys.branch(BRANCH, "stock"), kept);
+  onlineManager.setOnline(false);
+  await renderRouter(app, { initialUrl: SETTLE });
+  expect(await screen.findByTestId("stock-waiting")).toBeTruthy();
+  expect(screen.queryByText(tp("stock.emptyTitle"))).toBeNull();
 });
 
 test("a used one's first count is sent in its condition, nothing asked", async () => {
@@ -1041,7 +1077,7 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
   expect(screen.getByTestId("stock-present").props).toMatchObject({ value: "8", editable: false });
 });
 
-test("Boutique has no « Stock de la boutique » of its own: Mes produits holds it, for an owner and for a clerk (ADR-096)", async () => {
+test("Boutique has no « Stock de la boutique » of its own: Mes produits holds it, for an owner and for a manager (ADR-096)", async () => {
   await openAs("/pro/boutique");
   expect(await screen.findByTestId("verification-products")).toBeTruthy();
   expect(screen.queryByText(/stock de la boutique/iu)).toBeNull();

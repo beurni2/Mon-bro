@@ -978,32 +978,119 @@ test("a product's page leads to its stock's history, once it's counted and for w
   expect(screen.queryByTestId("products-history")).toBeNull();
 });
 
-test("units taken out from its history: back on its page, the count is what's left, the price typed stays, and the save sends the new version (T22, T54)", async () => {
+test.each([
+  ["from Mes produits", pageOf(TCL, "new")],
+  ["from the search for one to add", pageOf(TCL)],
+])(
+  "units taken out from its history, its page opened %s: back there, the count is what's left, the price typed stays, and a save sends the versions just read (T22, T54)",
+  async (_from, url) => {
+    await openAs(url, () => {
+      const stocked = { ...TV, id: TCL.id, label: TCL.title };
+      world.variants.push(stocked);
+      registered(BRANCH, TCL);
+      stockAt(BRANCH, stocked, { on_hand: 10 });
+    });
+    await pageReady();
+    expect(box("count")).toBe("10");
+    await type("price", "118000");
+    await press("products-history");
+    await fireEvent.press(await screen.findByTestId("stock-gap"));
+    await fireEvent.changeText(await screen.findByTestId("stock-present"), "7");
+    await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
+    await press("stock-gap-save");
+    expect(await screen.findByTestId("stock-history")).toBeTruthy();
+    // « Compter le stock » is its page, as it was left.
+    await press("stock-count");
+    await pageReady();
+    await settle();
+    expect(box("count")).toBe("7");
+    expect(box("price")).toBe("118000");
+    await type("count", "6");
+    // Typed once the shop had read what's left: nothing moved beside it.
+    expect(screen.queryByText(tp("products.page.countMoved", { n: "7" }))).toBeNull();
+    await press("products-save");
+    await settle();
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0]?.body).toMatchObject({
+      price: { amount_xof: 118_000 },
+      count: { counted_on_hand: 6, expected_version: 2 },
+    });
+    expect(await screen.findByTestId("products")).toBeTruthy();
+  },
+);
+
+test("back from its history with no answer: what was typed stays, and the page is read again the next time it's in view", async () => {
   await openAs(pageOf(TCL, "new"), () => {
-    const stocked = { ...TV, id: TCL.id, label: TCL.title };
-    world.variants.push(stocked);
     registered(BRANCH, TCL);
-    stockAt(BRANCH, stocked, { on_hand: 10 });
+    stockAt(BRANCH, { ...TCL, label: TCL.title } as never, { on_hand: 10 });
   });
   await pageReady();
-  expect(box("count")).toBe("10");
-  await type("price", "118000");
+  await type("count", "12");
   await press("products-history");
-  await fireEvent.press(await screen.findByTestId("stock-gap"));
-  await fireEvent.changeText(await screen.findByTestId("stock-present"), "7");
-  await fireEvent.changeText(screen.getByTestId("stock-motive"), "Casse");
-  await press("stock-gap-save");
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  // « Compter le stock » is its page, as it was left.
-  await press("stock-count");
+  const line = (world.stock.get(BRANCH) ?? [])[0];
+  if (line) Object.assign(line, { version: 2, counts: { ...line.counts, on_hand: 7, free: 7 } });
+  reply(`GET ${sheetOf(TCL)}`, ...Array.from({ length: 4 }, () => refusal(503, "UNAVAILABLE")));
+  const away = async () => {
+    await act(() => {
+      navigation.back();
+    });
+    await settle(20_000);
+  };
+  await away();
+  expect(box("count")).toBe("12");
+  expect(screen.queryByText(tp("products.page.countMoved", { n: "7" }))).toBeNull();
+  await press("products-history");
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  await away();
+  expect(box("count")).toBe("12");
+  expect(screen.getByText(tp("products.page.countMoved", { n: "7" }))).toBeTruthy();
+});
+
+test("a paused product is counted from its history, whose count comes back there; one out of the catalog with none left has no history to open", async () => {
+  const router = await openAs(pageOf(TCL), () => {
+    registered(BRANCH, TCL, { state: "paused" });
+    world.variants.push({ ...TV, id: TCL.id, label: TCL.title });
+    stockAt(BRANCH, { ...TCL, label: TCL.title } as never, { on_hand: 10 });
+  });
   await pageReady();
-  await settle();
-  expect(box("count")).toBe("7");
-  expect(box("price")).toBe("118000");
-  await press("products-save");
-  await settle();
-  expect(saves().at(-1)?.body).toMatchObject({ price: { amount_xof: 118_000 } });
-  expect(await screen.findByTestId("products")).toBeTruthy();
+  // Found by the search, paused: there already, and what's so.
+  expect(screen.getByTestId("products-have")).toBeTruthy();
+  expect(screen.getByTestId("products-page-state")).toHaveTextContent(plain(tp("products.page.paused")));
+  expect(screen.queryByTestId("products-count")).toBeNull();
+  await press("products-history");
+  await fireEvent.press(await screen.findByTestId("stock-count"));
+  await fireEvent.changeText(await screen.findByTestId("stock-counted"), "4");
+  expect(router.getPathname()).toBe("/pro/boutique/comptage");
+  await press("stock-count-save");
+  expect(await screen.findByTestId("stock-history")).toBeTruthy();
+  await screen.unmount();
+  queryClient.clear();
+  registered(BRANCH, POLO_S, { variant_status: "archived" });
+  const polo = world.entries.find((one) => one.id === POLO_S.id);
+  if (polo) polo.status = "archived";
+  const line = stockAt(BRANCH, { ...POLO_S, label: POLO_S.title } as never, { on_hand: 0 });
+  await renderRouter(app, { initialUrl: pageOf(POLO_S, "new") });
+  await pageReady();
+  expect(screen.queryByTestId("products-history")).toBeNull();
+  await screen.unmount();
+  queryClient.clear();
+  line.counts = { on_hand: 1, free: 1, reserved: 0, pooled: 0 };
+  await renderRouter(app, { initialUrl: pageOf(POLO_S, "new") });
+  await pageReady();
+  expect(screen.getByTestId("products-history")).toBeTruthy();
+});
+
+test("sold new and used, found by the search: it's there already, and neither is chosen for the shop (cat §5.2)", async () => {
+  await openAs(pageOf(TCL), () => {
+    registered(BRANCH, TCL);
+    registered(BRANCH, TCL, { condition: "used" });
+  });
+  await pageReady();
+  expect(screen.getByTestId("products-have")).toBeTruthy();
+  for (const one of ["new", "used"] as const) expect(checked(`products-condition-${one}`)).toBe(false);
+  await press("products-condition-used");
+  expect(screen.getByTestId("products-have")).toBeTruthy();
 });
 
 test("a count typed before its history was opened stands beside what's left now (T22)", async () => {
@@ -1035,6 +1122,28 @@ test("units promised and missing are said in Mes produits and on the product's p
   await fireEvent.press(line as never);
   await pageReady();
   expect(screen.getByTestId("products-count-check")).toHaveTextContent(/2\sunités/u);
+});
+
+test("what's to settle is said beside what the product is, and only to whoever may count it (T20, T23)", async () => {
+  await openAs(HOME, () => {
+    registered(BRANCH, TCL, { state: "paused" });
+    registered(BRANCH, HISENSE);
+    stockAt(BRANCH, { ...TCL, label: TCL.title } as never, { on_hand: 1, free: 0, reserved: 3, uncovered: 2 });
+    stockAt(BRANCH, { ...HISENSE, label: HISENSE.title } as never, { on_hand: 0, free: 0, reserved: 1, uncovered: 1 });
+  });
+  const texts = async () =>
+    (await screen.findAllByTestId(/^products-item-/u)).map((one) => String(one.props.accessibilityLabel)).join(" | ");
+  const counting = await texts();
+  expect(counting).toMatch(/En pause\. À régler\s: il manque 2\sunités/u);
+  expect(counting).toMatch(/Stock épuisé\. À régler\s: il manque 1\sunité/u);
+  await screen.unmount();
+  queryClient.clear();
+  staff("sales_clerk", CLERK);
+  await renderRouter(app, { initialUrl: HOME });
+  const selling = await texts();
+  expect(selling).not.toMatch(/À régler/u);
+  expect(selling).toMatch(/En pause/u);
+  expect(selling).toMatch(/Stock épuisé/u);
 });
 
 test("an answer that comes once the page is left takes nobody away from another product's page", async () => {

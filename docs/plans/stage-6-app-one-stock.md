@@ -23,13 +23,16 @@ Three things could only be reached from that second list:
 - **A product's page gains « Historique du stock »,** once it's counted, for whoever counts it (`adjust_stock`). The history keeps
   « Retirer des unités ». Coming back, the page reads the product again, keeps what was typed, and says so when the count moved
   meanwhile, as after a refusal.
-- **« Compter le stock », on the history, goes back to the product's page** while it's on sale: a product is counted in one place. The
-  count's own page stays for one that's paused or taken off Mes produits, whose page takes no count.
+- **« Compter le stock », on a history opened from the product's page, goes back to that page,** with what was typed there. The count's
+  own page stays for one that's paused or taken off Mes produits, whose page takes no count, and for a history opened from
+  elsewhere: « Stock à régler », an offer, a Plan d'offre being written, a sale. Saved, it comes back to that history, and what's
+  beneath is as it was left.
 - **Units promised and missing are said where the shop looks:** in Mes produits, on the product's line (« À régler : il manque 2 unités
-  pour vos réservations. »), and on its page, over the price and the count, before anything is typed.
+  pour vos réservations. »), beside what it is (paused, none left, out of the catalog), and on its page, over the price and the count, before anything is typed. Only
+  whoever may count the stock reads it: nobody else can settle it.
 - **« Stock à régler »** is what's left of the list, at the same address: the products whose promised units are missing, one taken off
   Mes produits among them, and no other. Only Accueil's « 1 problème de stock à régler » opens it. With none left: « Rien à régler »
-  and « Mes produits ».
+  and « Mes produits », once the stock has just been read, never from the copy kept on the phone (T52).
 - **« Ce produit est déjà dans votre boutique »** is under each product the shop sells already, in the search for one to add, in place of
   « Dans votre boutique »; and at the top of its page when it's opened from there. Sold in one condition, the page opens on that one, and the
   other can still be added.
@@ -39,6 +42,9 @@ Three things could only be reached from that second list:
 
 Units left of a product taken off Mes produits, with nothing promised of them, aren't listed any more. Its line stays on the server,
 and the product added again finds its count and its history.
+
+The « morning's round over many products » that `stage-6-app-listing.md` kept the list for goes with it: each product is counted on its
+page, opened from Mes produits.
 
 ## Words
 
@@ -55,9 +61,10 @@ and the product added again finds its count and its history.
 ## Tests
 
 - `tests/catalog.test.tsx`: Boutique without the entry; « Stock à régler » (what it holds, a product taken off, every page read, once
-  counted, none left, offline); a product on sale counted on its page, one taken off on the count's; a merged reference's way back.
+  counted, none left, offline); « Rien à régler » never from the copy kept; what's counted from there comes back there; a merged reference's way back.
 - `tests/products.test.tsx`: « déjà dans votre boutique » in the search and on the page; the history, for whom; back from it, the count
-  read again and what was typed kept; what's missing, said in Mes produits and on the page.
+  read again and what was typed kept; what's missing, said in Mes produits and on the page, to whoever may count.
+- `tests/plan-editor.test.tsx`: the stock counted from a plan being written, whose pages stay as they were left.
 - `tests/server-down.test.tsx`, `tests/growing.test.tsx`, `tests/pro-home.test.tsx`, `tests/screens.test.tsx`: the same page, with
   what it now holds.
 
