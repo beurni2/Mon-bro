@@ -1794,6 +1794,21 @@ function requestTerms(world: World, extra: Readonly<Record<string, unknown>> = {
 }
 
 /**
+ * A search of what shops already list (searchListedProducts; B05; ADR-094): one of `what`, in the world's shared zone and
+ * the requests place's, whatever its price unless `extra` says one.
+ */
+const listedSearch = (
+  world: World,
+  what: Readonly<Record<string, unknown>>,
+  extra: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> => ({
+  what,
+  quantity: 1,
+  zone_ids: [world.ids.zone, planted(world).requests.zone],
+  ...extra,
+});
+
+/**
  * A publication by the cell's caller (createIntent; B07; spec §4), as `kind` names it: reaching the
  * requests place, with a fresh photo of the caller's own; the same key and body sent just before (a
  * replay), or the same key with another description; reaching only the world's shared zone, where no
@@ -17840,6 +17855,107 @@ export const MATRIX: readonly Row[] = [
         params: () => ({ variant_id: unknownId("var") }),
         request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Public (B05; ADR-094; T2, T4, T8, T9, T11, T19): what the shops of the zones named list for a search, for anyone
+    // alike: the same price as above, with its shop by its page's id, name and zone, never the branch's own id. What the
+    // buyer would pay is in no answer, and a price above it is counted, its shop never named. An entry never published,
+    // one of the catalog's nobody lists and one that isn't there answer 200, the first and the last alike.
+    operationId: "searchListedProducts",
+    states: [
+      {
+        name: "words of the world's catalog, at the requests place, whatever the price",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: listedSearch(world, { type: "words", words: planted(world).catalog.word }) }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        // What this buyer would pay is told to nobody, themself included (T8).
+        name: "the pack whose price there counts, for a price of the buyer's own",
+        database: "answers",
+        request: ({ world }) => {
+          const theirs = amountSentinel("what a buyer would pay for a listed product", []);
+          const what = { type: "entry", entry_id: planted(world).dailyPacks.counted };
+          return Promise.resolve({
+            body: listedSearch(world, what, { max_total_xof: theirs.amount }),
+            sentinels: [theirs],
+          });
+        },
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the same pack, whatever its price",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: listedSearch(world, { type: "entry", entry_id: planted(world).dailyPacks.counted }),
+          }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the same pack, for less than its price",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: listedSearch(
+              world,
+              { type: "entry", entry_id: planted(world).dailyPacks.counted },
+              { max_total_xof: 1 },
+            ),
+          }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the pack whose every price expired but one, hidden",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: listedSearch(world, { type: "entry", entry_id: planted(world).dailyPacks.shown }) }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a variant merged into another",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: listedSearch(world, { type: "entry", entry_id: planted(world).catalog.merged }) }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a family never published",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: listedSearch(world, { type: "entry", entry_id: planted(world).entries.draft }) }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "an entry that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ body: listedSearch(world, { type: "entry", entry_id: unknownId("var") }) }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a requirement that isn't its category's",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            body: listedSearch(world, {
+              type: "entry",
+              entry_id: planted(world).dailyPacks.counted,
+              requirements: [
+                { type: "boolean", key: "not_a_key", value: true, importance: "required", source: "explicit" },
+              ],
+            }),
+          }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no zone",
+        database: "answers",
+        request: () => Promise.resolve({ body: { what: { type: "words", words: "riz" }, quantity: 1 } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
       },
     ],
   },

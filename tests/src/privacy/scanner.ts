@@ -471,6 +471,10 @@ const AUDIENCES: Readonly<
     // an address. The address, asked for at the press, is an answer of its own.
     ComparedPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable", "details"],
     ...SCANNED_SHOP_DETAILS,
+    // Trouve-moi ça's listed products (B05; ADR-094): the same prices; of those above the buyer's, a count and an amount.
+    ListedProducts: ["items", "count", "above", "in_catalog", "matches", "counted_until", "server_time"],
+    ListedProduct: ["variant", "price", "total_xof"],
+    ListedAbove: ["count", "lowest_total_xof"],
     ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
@@ -3129,6 +3133,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
   compareDailyPrices: [squares("everyone", "variant", "image"), squares("everyone", "images", "[]")],
+  // The products shops already list for a search, for everyone.
+  searchListedProducts: [
+    squares("everyone", "items", "[]", "variant", "image"),
+    ...cardSquares("everyone", "matches", "[]"),
+  ],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
   recordVerifiedOwnerName: [DOSSIER_PHOTOS],

@@ -128,7 +128,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(330);
+    expect(OPERATIONS.length).toBe(331);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -897,6 +897,8 @@ describe("the projection rules (T9, T13, T14)", () => {
     const branch = [...of("BranchRef", ["id", "merchant_id", "name", "zone"]), ...zone];
     const entry = properties({ $ref: "#/components/schemas/StudioCatalogEntryRef" });
     const use = of("DailyPackUse", ["registrations", "prices", "price_inquiries", "price_alerts"]);
+    const published = ["status", "version", "category_id", "schema_version"];
+    const entryCard = ["id", "title", "attributes", "image", "images", ...published];
     const pinned: Record<string, string[]> = {
       DailyProductPage: [
         ...of("DailyProductPage", ["items", "next_cursor", "words_served", "voice_served", "server_time"]),
@@ -922,6 +924,34 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...card,
         ...price.map((field) => field.replace(/^DailyPrice\./u, "ComparedPrice.")),
         // Beside the price here alone, what its shop says of the product (ADR-092): never who said it.
+        "ComparedPrice.details",
+        ...of("ShopDetails", ["id", "note", "voice"]),
+        "ShopRecording.seconds",
+      ],
+      // What Trouve-moi ça lists first (ADR-094): the comparison's own prices. Of those above the buyer's price, a count
+      // and an amount, never which; and never what the buyer would pay (T8).
+      ListedProducts: [
+        ...of("ListedProducts", ["items", "count", "above", "in_catalog", "matches", "counted_until", "server_time"]),
+        // With none at the buyer's price, the catalog's own cards of what the words name, as its search gives them.
+        ...of("CatalogFamilyEntry", ["kind", ...entryCard, "required_attribute_keys", "variants"]),
+        ...of("CatalogVariantEntry", [
+          "kind",
+          ...entryCard,
+          "brand",
+          "model",
+          "grade",
+          "generic",
+          "pack",
+          "family",
+          "conditions",
+          "merged_into",
+        ]),
+        ...of("CatalogFamilyRef", ["id", "title"]),
+        ...of("CatalogVariantRef", ["id", "title"]),
+        ...of("ListedProduct", ["variant", "price", "total_xof"]),
+        ...of("ListedAbove", ["count", "lowest_total_xof"]),
+        ...card,
+        ...price.map((field) => field.replace(/^DailyPrice\./u, "ComparedPrice.")),
         "ComparedPrice.details",
         ...of("ShopDetails", ["id", "note", "voice"]),
         "ShopRecording.seconds",
@@ -985,6 +1015,9 @@ describe("the projection rules (T9, T13, T14)", () => {
       answers,
     );
     expect(daily.filter((op) => op.public).map((op) => op.id)).toEqual(["listDailyProducts", "compareDailyPrices"]);
+    // Trouve-moi ça's own read of them is a guest's too, sent as a POST so the buyer's price is in no address (T8).
+    const listed = OPERATIONS.find((op) => op.id === "searchListedProducts");
+    expect([listed?.method, listed?.public, listed?.query]).toEqual(["post", true, undefined]);
     for (const op of daily.filter((candidate) => candidate.path.startsWith("/v1/studio/")))
       expect(op.studioRoles, op.id).toEqual(["admin"]);
   });
@@ -1070,6 +1103,27 @@ describe("the projection rules (T9, T13, T14)", () => {
       );
     }
     expect(matched).toBeGreaterThan(0);
+    // What Trouve-moi ça lists (ADR-094): prices that count now, cheapest first, none dearer than one it leaves out.
+    type Listed = {
+      items: { price: ShopPrice; total_xof: number }[];
+      count: number;
+      above?: { count: number; lowest_total_xof: number };
+      in_catalog: boolean;
+      matches: unknown[];
+      counted_until?: string;
+      server_time: string;
+    };
+    for (const { value } of Object.values(SUCCESS_EXAMPLES["searchListedProducts"] ?? {})) {
+      const { items, count, above, in_catalog, matches, counted_until, server_time } = value as Listed;
+      expect(items).toHaveLength(count);
+      expect(items.every(({ price }) => counts(price, server_time))).toBe(true);
+      const totals = items.map(({ total_xof }) => total_xof);
+      expect(totals).toEqual([...totals].sort((a, b) => a - b));
+      if (above) expect(above.lowest_total_xof).toBeGreaterThan(totals.at(-1) ?? 0);
+      expect(counted_until === undefined).toBe(count === 0 && above === undefined);
+      if (count > 0) expect(in_catalog).toBe(true);
+      expect(matches.length > 0).toBe(count === 0 && in_catalog);
+    }
     // A shop's page: its own prices, all counting now, the latest confirmed first, then by title.
     type Page = {
       storefront: { public_id: string };

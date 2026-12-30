@@ -303,12 +303,14 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: keep the build spec's mixed results beside the isolated AI guidance; or keep only spec §6's campaign beside a retail price.
     - Needed by: each lane's Stage 2 plan revision.
     - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+    - Changed for one search by the founder on 30 December 2026 (FQ159, ADR-094): Trouve-moi ça first lists the retail prices at the buyer's price or below. The rest stands.
 - **FQ52. Home's search.**
     - The AI spec: "Home search entry belongs to Trouve-moi ça" (ai §7.1), and no "public general-purpose merchant listings" (ai §1.2). The UI/UX spec's B05 is a global search, and Stage 2's api plan returns "a catalog entry or a shop in the buyer's zones" (`docs/plans/stage-2-api.md`, slice 7).
     - **Default:** B05 becomes Trouve-moi ça's entry. Its results are catalog entries with their official photographs and the honest count of eligible branches in the buyer's zones (ai §7.3). Shops aren't results; a storefront stays reachable from an offer, a pickup or a link.
     - The other readings: B05 stays global, with a separate entry for Trouve-moi ça; or shops stay among the results.
     - Needed by: each lane's Stage 2 plan revision.
     - Decided by the founder on 11 December 2026, in the thread "Apply AI and catalog specs", by choosing "Defaults OK" on a decision card that asked whether to accept the specs' defaults for FQ51 to FQ68 (00:07 UTC): the default.
+    - Added by the founder on 30 December 2026 (FQ159, ADR-094): that search shows the shops that list the product at the buyer's price or below.
 - **FQ53. Generic saleable entries.**
     - The catalog spec lets a branch register an exact variant, or a generic saleable entry for unbranded goods with a precise attribute set ("local millet, 50 kg, defined grade"), and calls the family and variant hierarchy proposed (cat §2.2, §16.2).
     - **Default:** the spec's: a family and variant hierarchy, and generic saleable entries only with precise category attributes. No category-only or family-only registration.
@@ -607,6 +609,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: Trouve-moi ça first shows the products whose current confirmed prices are within the budget, which would change T66 and FQ51; or it shows matching published products without any price, and the buyer then chooses to send a request.
     - Needed by: nobody yet. The app and api lanes, if the answer changes the flow.
     - Answered by the founder on 23 December 2026, in the project's chat ("Keep today's flow", 01:53 UTC): the default. Trouve-moi ça stays as built, with no listed price, and the specification's scenario 24 is no change to make.
+    - Changed by the founder on 30 December 2026 (FQ159, ADR-094): Trouve-moi ça first shows the products shops list at the buyer's price or below, and a request goes out only when the buyer sends it.
 - **FQ106. A request published without a description.**
     - Spec §4 lists the description among a request's fields, FQ66 keeps it, and the contract wants at least one character. The catalog product, its attributes, the quantity, the condition and the budget already say what most buyers want, and an empty field that must be filled is the first page's longest stop. Raised by the app lane's `app/st2-simple-publish` (`docs/plans/simple-publish.md`); reserved through the coordinator, 2026-12-23.
     - **Default:** the description is optional. When the buyer writes none, the request goes with the catalog's title of its product as its text, which shops already read above it: nothing personal, nothing invented, never the words typed in the search, which could hold the budget (T8). « Vérifie ta recherche » shows no description then, nor does the shop's page; an edit opens with an empty field, and another product chosen there sends its own title.
@@ -885,3 +888,10 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Its server is the api lane's; Studio then stops asking for it (`docs/plans/studio-photos-and-search.md`, section 5). A published product's brand and reference still never change (CAT-07).
     - The server takes one since `api/st6-brand-no-model` (`docs/plans/stage-6-brand-no-model.md`): without a reference, a product states every attribute its category requires, as a generic one does.
     - Its server is the api lane's; Studio then stops asking for it (`docs/plans/studio-photos-and-search.md`, section 6). A published product's brand and reference still never change (CAT-07).
+- **FQ159. What Trouve-moi ça shows before a request, and whom a request reaches when no shop has the product.**
+    - The founder asked for it on 30 December 2026 at 21:09 UTC: products listed at the buyer's price or below are shown at once with their shop; a request goes out only below what shops list, when the buyer decides to send it; and for a product that isn't found, the buyer may send it to the shops of its category. It changes FQ105's answer, FQ51's for that search, and T65's « no category-only fallback ».
+    - Decided the same day: « Build it this way » on the six pages (21:21 UTC, in the app thread), whose card said that only prices confirmed in the last 24 hours show; and « Keep it private » on « Show shops the price a buyer is asking for? » (21:18 UTC, in the api thread): a shop reads that the buyer wants the product for less than what's listed, never the amount.
+    - Defaults for the rest (ADR-094, `docs/plans/stage-6-listed-first.md`): new goods alone are listed, since a used product has no price of the day (FQ108, FQ155); of the prices above the buyer's, the buyer reads where they start and how many, never whose; and a shop of the category is one with a product of it on its list, active and available, in a zone the buyer accepts.
+    - Two limits come from what exists: a reservation takes five pieces at most (FQ115), so a buyer who wants more reads the prices and asks the shop; and a search shows its first fifty products, so past them the buyer writes something more exact.
+    - The other readings: prices older than 24 hours, marked as such, so that more is found; or, for a category, every shop whose type covers it, product or not.
+    - Needed by: Stage 6.

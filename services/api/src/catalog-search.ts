@@ -145,7 +145,7 @@ interface SearchQuery extends Filters {
  * operation stays public: an app session's token, which the app sends with every call, only names the account
  * to count, and is read after the answer, so the answer never depends on it.
  */
-function countIfUnmet(deps: Deps, request: FastifyRequest, filters: SearchQuery): void {
+export function countIfUnmet(deps: Deps, request: FastifyRequest, filters: SearchQuery): void {
   const { q, category_id: categoryId, cursor, kind, brand, family_id: family, shop_type_id: shopType } = filters;
   if (q === undefined || [cursor, kind, brand, family, shopType].some((filter) => filter !== undefined)) return;
   if (request.headers.authorization === undefined) return;
@@ -177,6 +177,109 @@ function cursorOf(cursor: string): { rank: number; id: string; number: number } 
   return { rank: Number(rank), id, number: Number(number) };
 }
 
+/** Where a page of entries starts: after this one, by rank, title, then id. */
+interface From {
+  readonly rank: number;
+  readonly title: string;
+  readonly id: string;
+}
+
+/** What a card says of the published entry `e`, beside its id: `published` is its latest published version, joined. */
+const entryColumns = (tx: Sql) => tx`
+  e.kind, e.category_id, e.family_id, false AS archived, published.version AS published,
+  (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
+   ORDER BY f.number DESC LIMIT 1) AS family_title,
+  NULL::text AS merged_id, NULL::text AS merged_title`;
+
+/** The entries `filters` find for `query`, after `from`, at most `limit`, each with the total: a row without an entry when none is. */
+function entriesFound(
+  tx: postgres.TransactionSql,
+  filters: Filters,
+  query: Query | undefined,
+  from: From | null,
+  limit: number,
+): Promise<Found[]> {
+  const { where, rank } = matching(tx, filters, query);
+  return tx<Found[]>`
+    WITH matched AS (
+      SELECT s.entry_id, s.title, s.number, ${rank} AS rank FROM app.catalog_search s WHERE ${where}
+    ),
+    page AS (
+      SELECT m.* FROM matched m
+      WHERE ${from === null} OR (m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C")
+                                > (${from?.rank ?? 0}::int, ${from?.title ?? ""}::text COLLATE app.fr,
+                                   ${from?.id ?? ""}::text COLLATE "C")
+      ORDER BY m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C"
+      LIMIT ${limit}
+    )
+    SELECT t.total, p.entry_id AS id, p.rank, p.number, ${entryColumns(tx)}
+    FROM (SELECT count(*)::int AS total FROM matched) t
+    LEFT JOIN page p ON true
+    LEFT JOIN app.catalog_entry e ON e.id = p.entry_id
+    LEFT JOIN LATERAL (${versionOf(tx, tx`p.entry_id`, "published")}) published ON true
+    ORDER BY p.rank, p.title COLLATE app.fr, p.entry_id COLLATE "C"
+  `;
+}
+
+/** An entry as a card reads it, with its latest published version. */
+type Entry = CardEntry & { readonly published: VersionJson };
+const entriesOf = (rows: readonly Found[]): (Found & Entry)[] =>
+  rows.flatMap((row) =>
+    row.id === null || row.published === null ? [] : [{ ...row, id: row.id, published: row.published }],
+  );
+/** Their cards. An archived entry leaves the index, so `archived` is false; a family's variants aren't listed here. */
+const cardsOf = (entries: readonly Entry[], storage: Deps["storage"]): Record<string, unknown>[] =>
+  entries.flatMap((entry) => {
+    const card = publicCard(entry, entry.published, null, storage);
+    return card === null ? [] : [card];
+  });
+
+/** The cards of these entries, in this order, as a search lists them; one that isn't published, or is archived, has none. */
+export async function entryCards(
+  tx: postgres.TransactionSql,
+  ids: readonly string[],
+  storage: Deps["storage"],
+): Promise<Record<string, unknown>[]> {
+  const entries = await tx<Entry[]>`
+    SELECT e.id, ${entryColumns(tx)}
+    FROM pg_catalog.unnest(${ids as string[]}::text[]) WITH ORDINALITY AS named (id, place)
+    JOIN app.catalog_entry e ON e.id = named.id AND e.archived_at IS NULL
+    CROSS JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published
+    ORDER BY named.place`;
+  return cardsOf(entries, storage);
+}
+
+/** A product of the catalog, and its family. */
+export interface Product {
+  readonly id: string;
+  readonly family_id: string;
+}
+
+/**
+ * What the words name, the first `limit` of it (searchListedProducts): each of the products `listed`, which these words
+ * found, after its family when they name that too; then what searchCatalog lists first; then the variants found by their
+ * family's words with their own (« smartphone Samsung »), which its own list leaves out.
+ */
+export async function entriesNamed(
+  tx: postgres.TransactionSql,
+  query: Query,
+  listed: readonly Product[],
+  limit: number,
+  storage: Deps["storage"],
+): Promise<Record<string, unknown>[]> {
+  const families = await tx<{ id: string }[]>`
+    SELECT s.entry_id AS id FROM app.catalog_search s
+    WHERE s.entry_id = ANY(${listed.map((product) => product.family_id)}::text[])
+      AND ${matching(tx, { kind: "family" }, query).where}`;
+  const named = new Set(families.map((family) => family.id));
+  const ids = new Set(listed.flatMap(({ id, family_id: family }) => (named.has(family) ? [family, id] : [id])));
+  for (const filters of [{}, { kind: "variant" }] as const) {
+    if (ids.size >= limit) break;
+    for (const entry of entriesOf(await entriesFound(tx, filters, query, null, limit))) ids.add(entry.id);
+  }
+  return entryCards(tx, [...ids].slice(0, limit), storage);
+}
+
 /**
  * Published entries (searchCatalog; public): by rank, then title in French order, then id in
  * code-point order (whatever the database's locale). The page,
@@ -194,7 +297,7 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
   if (after === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
   const answer = await deps.sql.begin(async (tx) => {
     const query = filters.q === undefined ? undefined : await queryOf(tx, filters.q);
-    let from: { rank: number; title: string; id: string } | null = null;
+    let from: From | null = null;
     if (after !== undefined) {
       const [row] = await tx<{ title: string }[]>`
         SELECT v.title FROM app.catalog_version v
@@ -204,41 +307,12 @@ export async function searchCatalog(deps: Deps, request: FastifyRequest, reply: 
     }
     // A query of nothing to fold finds nothing (after the cursor's check, as any query).
     if (query === null) return [];
-    const { where, rank } = matching(tx, filters, query);
-    return tx<Found[]>`
-      WITH matched AS (
-        SELECT s.entry_id, s.title, s.number, ${rank} AS rank FROM app.catalog_search s WHERE ${where}
-      ),
-      page AS (
-        SELECT m.* FROM matched m
-        WHERE ${from === null} OR (m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C")
-                                  > (${from?.rank ?? 0}::int, ${from?.title ?? ""}::text COLLATE app.fr,
-                                     ${from?.id ?? ""}::text COLLATE "C")
-        ORDER BY m.rank, m.title COLLATE app.fr, m.entry_id COLLATE "C"
-        LIMIT ${limit + 1}
-      )
-      SELECT t.total, p.entry_id AS id, p.rank, p.number, e.kind, e.category_id, e.family_id, false AS archived,
-             published.version AS published,
-             (SELECT f.title FROM app.catalog_version f WHERE f.entry_id = e.family_id AND f.state = 'published'
-              ORDER BY f.number DESC LIMIT 1) AS family_title,
-             NULL::text AS merged_id, NULL::text AS merged_title
-      FROM (SELECT count(*)::int AS total FROM matched) t
-      LEFT JOIN page p ON true
-      LEFT JOIN app.catalog_entry e ON e.id = p.entry_id
-      LEFT JOIN LATERAL (${versionOf(tx, tx`p.entry_id`, "published")}) published ON true
-      ORDER BY p.rank, p.title COLLATE app.fr, p.entry_id COLLATE "C"
-    `;
+    return entriesFound(tx, filters, query, from, limit + 1);
   });
   if (answer === null) return problem(reply, "INVALID_REQUEST", { param: "cursor" });
-  const rows = answer.flatMap((row) =>
-    row.id === null || row.published === null ? [] : [{ ...row, id: row.id, published: row.published }],
-  );
+  const rows = entriesOf(answer);
   const shown = rows.slice(0, limit);
-  const items = shown.flatMap((row) => {
-    // An archived entry leaves the index, so `archived` is false; a family's variants aren't listed here.
-    const card = publicCard(row, row.published, null, deps.storage);
-    return card === null ? [] : [card];
-  });
+  const items = cardsOf(shown, deps.storage);
   const last = rows.length > limit ? shown.at(-1) : undefined;
   if ((answer[0]?.total ?? 0) === 0) countIfUnmet(deps, request, filters);
   return send(reply, 200, "everyone", "CatalogEntryPage", {
