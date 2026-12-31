@@ -257,8 +257,6 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
       { places: 31 },
       { max_each: 3 },
       { minimum: 11 },
-      { starting_xof: 15_000 },
-      { starting_xof: 15_500 },
       { warranty_months: 0 },
       { tiers: tiers.slice(0, 2).concat({ from: 29, unit_xof: 10_000 }) },
       { tiers: tiers.slice(0, 2).concat({ from: 30, unit_xof: 10_500 }) },
@@ -284,20 +282,12 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     expect(new Set([first, ...others]).size).toBe(others.length + 1);
   });
 
-  it("shows the shop's price without the plan as the buyer will read it, or why it can't be one (ADR-087; FQ154)", async () => {
+  it("takes a starting price from an app that still asks for one, and leaves it out (ADR-107)", async () => {
     const at = await ready();
     const plain = await previewed(at);
-    const said = await previewed(at, { starting_xof: 15_000 });
-    expect(said["will_say"]).toEqual({ ...(plain["will_say"] as Json), starting_xof: 15_000 });
-    expect([said["yields"], said["deposit"]]).toEqual([plain["yields"], plain["deposit"]]);
-    for (const [starting_xof, bound] of [
-      [13_000, { problem: "too_low", least: 13_001 }],
-      [26_001, { problem: "too_high", most: 26_000 }],
-    ] as const) {
-      const refused = await previewed(at, { starting_xof });
-      expect(refused["problems"]).toEqual([{ field: "starting_xof", ...bound }]);
-      expect(refused).not.toHaveProperty("terms_hash");
-    }
+    // Even one that was refused: its app reads the plan as buyers will, with the hash of the terms alone.
+    for (const starting_xof of [13_000, 15_000, 150_000])
+      expect(await previewed(at, { starting_xof })).toEqual({ ...plain, server_time: expect.any(String) as string });
   });
 
   it("moves with the product's photo and its version, which the shop didn't read", async () => {

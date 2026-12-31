@@ -3334,114 +3334,6 @@
                       "yields": []
                     }
                   },
-                  "starting_too_low": {
-                    "summary": "A starting price of 13 500, which is the plan's own first price (ADR-087)",
-                    "value": {
-                      "product": {
-                        "variant": {
-                          "id": "var_ventilateur_sur_pied",
-                          "title": "Ventilateur sur pied 16 pouces",
-                          "generic": true,
-                          "pack": {
-                            "count": 1
-                          },
-                          "attributes": []
-                        },
-                        "catalog_version": 1,
-                        "condition": "new"
-                      },
-                      "simulated": true,
-                      "currency": "XOF",
-                      "free_units": 38,
-                      "server_time": "2026-12-01T09:03:00Z",
-                      "problems": [
-                        {
-                          "field": "starting_xof",
-                          "problem": "too_low",
-                          "least": 13501
-                        }
-                      ],
-                      "deposit": {
-                        "least_xof": 2000,
-                        "most_xof": 3000,
-                        "step_xof": 500
-                      },
-                      "yields": [
-                        {
-                          "from": 10,
-                          "unit_xof": 13500,
-                          "online_xof": 3000,
-                          "counter_xof": 10500
-                        },
-                        {
-                          "from": 20,
-                          "unit_xof": 12000,
-                          "online_xof": 3000,
-                          "counter_xof": 9000
-                        },
-                        {
-                          "from": 30,
-                          "unit_xof": 10000,
-                          "online_xof": 3000,
-                          "counter_xof": 7000
-                        }
-                      ]
-                    }
-                  },
-                  "starting_too_high": {
-                    "summary": "A starting price of 150 000 for a fan at 13 500: twice its first price at most (FQ154)",
-                    "value": {
-                      "product": {
-                        "variant": {
-                          "id": "var_ventilateur_sur_pied",
-                          "title": "Ventilateur sur pied 16 pouces",
-                          "generic": true,
-                          "pack": {
-                            "count": 1
-                          },
-                          "attributes": []
-                        },
-                        "catalog_version": 1,
-                        "condition": "new"
-                      },
-                      "simulated": true,
-                      "currency": "XOF",
-                      "free_units": 38,
-                      "server_time": "2026-12-01T09:03:00Z",
-                      "problems": [
-                        {
-                          "field": "starting_xof",
-                          "problem": "too_high",
-                          "most": 27000
-                        }
-                      ],
-                      "deposit": {
-                        "least_xof": 2000,
-                        "most_xof": 3000,
-                        "step_xof": 500
-                      },
-                      "yields": [
-                        {
-                          "from": 10,
-                          "unit_xof": 13500,
-                          "online_xof": 3000,
-                          "counter_xof": 10500
-                        },
-                        {
-                          "from": 20,
-                          "unit_xof": 12000,
-                          "online_xof": 3000,
-                          "counter_xof": 9000
-                        },
-                        {
-                          "from": 30,
-                          "unit_xof": 10000,
-                          "online_xof": 3000,
-                          "counter_xof": 7000
-                        }
-                      ]
-                    }
-                  },
                   "half_typed": {
                     "summary": "The second price has its buyers and not its sum yet, and the third is for more buyers than the places",
                     "value": {
@@ -114691,7 +114583,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -114953,7 +114845,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -118908,7 +118800,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -119950,7 +119842,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -120030,7 +119922,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "« Prix de départ (facultatif) »: the shop's price for one piece without the plan, above the first of `tiers` and at most twice it (ADR-087; FQ154). Buyers see it beside the plan's prices, and nobody pays it. In whole F CFA."
+            "description": "Taken from an app that still asks for one, judged by nothing, and left out: the plan's first price is its « Prix de départ » (ADR-107). In whole F CFA."
           },
           "upfront": {
             "$ref": "#/components/schemas/PaymentKind"
@@ -120377,7 +120269,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as the draft gives it. Nobody pays it. In whole F CFA."
+            "description": "No longer said (ADR-107): the first of `tiers` is the plan's « Prix de départ ». In whole F CFA."
           },
           "opens_at": {
             "type": "string",
@@ -136083,7 +135975,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -136597,7 +136489,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",

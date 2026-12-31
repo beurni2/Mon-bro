@@ -1507,3 +1507,17 @@ Alternatives:
 - **On offers too:** two sets of photos on one page, one of them not of the item offered.
 Consequences: a bad photo can be seen until someone reports it and Studio decides (FQ168). A copy already fetched by a phone can't be recalled, and a cache of Mon Bro's own host may serve a removed one up to an hour more. To undo: the server before this one runs on migration 0115 and shows none of them; the public copies made stay until the founder approves their removal.
 Links: M07, B09, B11, B31, S04; spec §18, §19, §25; T6 to T9, T14, T15, T24, T47, T52, T62, T63, T65, T68, T71 to T73; FQ40, FQ89, FQ157, FQ168; ADR-010, ADR-046, ADR-056, ADR-090 to ADR-092; `docs/plans/stage-6-own-photos.md`.
+
+## ADR-107 · A plan keeps and says no other « Prix de départ » than its first price · 2026-12-31 · the founder's words
+Context: by ADR-087 a shop could type, beside its plan's prices, what one piece costs without the plan, up to twice the first of them. Buyers read it crossed out above three other amounts. On 31 December 2026 at 19:50 UTC the founder, looking at such a plan: « there are so many prices and it becomes confusing », and « during the plan creation remove the prix de depart cause a partir de 1 is already le prix de depart ». ADR-106, with the app's pull request, is what the pages show, and changes T28's two lines on it; this is what the server does. It undoes ADR-087.
+Decision:
+- **The server works out `starting_xof` for nobody,** on plans published before too: not for buyers, not for the shop, not for Studio. Only a request sent again within its thirty days gets the first answer it had, whole, by whoever had it (T54). « Prix de départ » is `maximum_xof`, the first of the plan's prices, which is the most anyone pays (T28, ADR-085).
+- **A draft that still sends one is taken, and left without it.** It's neither judged nor covered by the terms' hash nor kept, so an app from before goes on publishing. A draft checked before this server and published after it answers PREVIEW_STALE, and its form checks it again.
+- **« Prix de départ », « prix initial », « prix du début » in a shop's own words are its price from one piece.** « Prix normal », « le vrai prix » and the like, or « prix de départ sans le plan », say what one costs without it: they still fill nothing, and the shop writes its prices itself.
+- **The column and the contract's field go later,** each once nothing names it: the field when the app and the web pages no longer read it, the column in a migration of its own.
+Alternatives:
+- **Answering the first price under the old name:** the pages from before would show it with no change, but they refuse one that isn't above the maximum, and two names for one amount is how it became confusing.
+- **Refusing a draft that sends one:** a shop on yesterday's app couldn't publish any more.
+- **Changing the plans already published:** their terms never change (T31), and their buyers were never bound by that price; not saying it is enough.
+Consequences: a price nobody pays is no longer shown anywhere: one crossed out is a price the plan itself began at. What counsel is asked of a price shown beside a former one (FQ154, FQ163) stays to check. A plan from before whose shop typed one shows its first price instead. To undo: the server before this one says again what the rows hold, and new plans have none.
+Links: M13, M14, B15, B16, S06; ux §11; T1, T9, T28, T31, T54, T67; FQ154; ADR-085, ADR-087, ADR-095, ADR-106; `docs/plans/stage-6-first-price.md`.

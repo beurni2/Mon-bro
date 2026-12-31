@@ -141,13 +141,13 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
     ]);
   });
 
-  it("says a price for fewer buyers than it needs as its starting price alone (ADR-085, ADR-087, T28)", async () => {
+  it("says a price for fewer buyers than it needs nowhere (ADR-085, ADR-107, T28)", async () => {
     const at = await alone();
     // The founder's own plan, published before the rule: its 15 000 was nobody's to pay.
     const id = await planning.older(at, FOUNDERS);
     const page = await open(id);
     expect(page).toMatchObject({
-      ...{ provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500, starting_xof: 15_000 },
+      ...{ provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500 },
       tiers: [
         { from: 3, to: 6, unit_xof: 14_000, current: true },
         { from: 7, to: 9, unit_xof: 13_000, current: false },
@@ -157,45 +157,36 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       balance: { now_xof: 11_000, most_xof: 11_000 },
     });
     const [line] = items(answered(await listed([at.zone])));
-    const prices = { provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500, starting_xof: 15_000 };
-    expect(line).toMatchObject({ id, ...prices });
-    expect(JSON.stringify([page, line]).split("15000")).toHaveLength(3);
+    expect(line).toMatchObject({ id, provisional_xof: 14_000, maximum_xof: 14_000, lowest_xof: 12_500 });
     // Its shop reads the same, on its line and on its page.
     const shops = [answered(await planning.page(at, id)), items(answered(await planning.list(at)))[0]];
-    for (const read of shops) expect(read).toMatchObject({ id, maximum_xof: 14_000, starting_xof: 15_000 });
+    for (const read of shops) expect(read).toMatchObject({ id, maximum_xof: 14_000 });
+    expect(JSON.stringify([page, line, shops])).not.toContain("15000");
     // One from before that needs every place has one price left, and no next one.
     const single = await open(await planning.older(at, { ...FOUNDERS, minimum: 10 }));
     expect(single["tiers"]).toEqual([{ from: 10, to: 10, unit_xof: 12_500, current: true }]);
     expect(single).not.toHaveProperty("next");
-    expect(single["starting_xof"]).toBe(15_000);
-    // One from before says such a price up to twice its highest, as a shop may give one today, and no dearer (FQ154).
-    for (const [first, said] of [
-      [28_000, 28_000],
-      [28_001, undefined],
-    ] as const) {
-      const steps = [[1, first] as const, ...FOUNDERS.steps.slice(1)];
-      const its = await open(await planning.older(at, { ...FOUNDERS, steps }));
-      expect([its["starting_xof"], its["maximum_xof"]]).toEqual([said, 14_000]);
-    }
   });
 
-  it("says the shop's price without the plan, which counts in nothing; and none when it gave none (ADR-087)", async () => {
-    const at = await alone(76);
+  it("says a starting price a shop gave to nobody, from now on or before (ADR-107)", async () => {
+    const at = await alone(98);
     const [given, none] = [await planning.published(at, { starting_xof: 15_000 }), await planning.published(at)];
-    const [one, other] = [await open(idOf(given)), await open(idOf(none))];
-    expect(one).toMatchObject({ starting_xof: 15_000, maximum_xof: 13_000, balance: { most_xof: 10_000 } });
-    expect(given["starting_xof"]).toBe(15_000);
-    for (const read of [other, none]) expect(read).not.toHaveProperty("starting_xof");
-    // But for it, the two plans say the same.
-    const said = (plan: Json) => ({ ...plan, ...{ id: "", starting_xof: 0, opens_at: "", server_time: "" } });
-    expect(said(one)).toEqual(said(other));
-    const lines = items(answered(await listed([at.zone]))).map((line) => [line["id"], line["starting_xof"]]);
-    expect(new Map(lines as [string, number][])).toEqual(
-      new Map<unknown, unknown>([
-        [idOf(given), 15_000],
-        [idOf(none), undefined],
-      ]),
-    );
+    const [kept] = await kit.sql`SELECT starting_xof FROM app.campaign WHERE id = ${idOf(given)}`;
+    expect(kept).toEqual({ starting_xof: null });
+    const steps = [[1, 13_000] as const, [20, 12_000] as const, [30, 10_000] as const];
+    const before = await planning.older(at, { places: 30, minimum: 10, steps }, { starting_xof: 15_000 });
+    const reads = await Promise.all([
+      ...[idOf(given), idOf(none), before].map(open),
+      ...[planning.page(at, before), planning.list(at), listed([at.zone])].map(async (one) => answered(await one)),
+    ]);
+    expect(JSON.stringify([given, ...reads])).not.toMatch(/starting|15000/u);
+    // The first of its prices is the most anyone pays, on every plan: « Prix de départ » is that one.
+    for (const plan of reads.slice(0, 3))
+      expect((plan["tiers"] as Json[])[0]).toMatchObject({ unit_xof: 13_000, current: true });
+    expect(reads.slice(0, 3).map((plan) => plan["maximum_xof"])).toEqual([13_000, 13_000, 13_000]);
+    // And the two published today say the same.
+    const said = (plan: Json | undefined) => ({ ...plan, ...{ id: "", opens_at: "", server_time: "" } });
+    expect(said(reads[0])).toEqual(said(reads[1]));
   });
 
   it("keeps the terms of a plan paid in full that was published before: from one buyer (ADR-085, T31)", async () => {
@@ -206,8 +197,6 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       [4, 12_000],
     ] as const;
     const page = await open(await planning.older(at, { places: 4, minimum: 2, steps, full: true }));
-    // Its first price is paid, so it isn't one to compare with (ADR-087).
-    expect(page).not.toHaveProperty("starting_xof");
     expect(page).toMatchObject({
       ...{ provisional_xof: 15_000, maximum_xof: 15_000, lowest_xof: 12_000 },
       upfront: { kind: "full", amount_xof: 15_000 },

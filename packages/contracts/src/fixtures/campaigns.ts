@@ -2,7 +2,7 @@
 // it's Thursday 3 December 2026 at 10:00 until an example says otherwise. The fan at Boutique A: 30 places, at least 10
 // buyers, 13 500, 12 000 from 20 then 10 000, a deposit of 3 000, until Friday 4 December at 18:00. The specification's fan
 // starts at 15 000 for one to nine buyers: nobody pays that when ten must join (ADR-085), so it's the shop's price without
-// the plan, said beside the others (ADR-087). The rice, paid in full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All
+// the plan (ADR-087): the server no longer says one (ADR-107), and the examples keep it until no page's tests read it. The rice, paid in full, until Saturday; the solar kit until Tuesday. The blender missed its ten buyers the day before. All
 // of it is the simulated partner's money (T44), and everything is synthetic (T60).
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, NETWORK, products, ventilateur, without } from "./payments.ts";
@@ -28,7 +28,7 @@ export interface Terms {
   readonly maxEach?: number;
   /** As the shop writes them: the first from one buyer, each of the others from more than the minimum (ADR-085). */
   readonly steps: readonly Step[];
-  /** The shop's price without the plan, when it gave one (ADR-087). */
+  /** The shop's price without the plan, when it gave one: no longer said by the server (ADR-107). */
   readonly starting?: number;
   readonly deposit?: number;
   readonly fees?: number;

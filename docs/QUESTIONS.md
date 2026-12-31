@@ -868,6 +868,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - As built (ADR-087, `docs/plans/stage-6-starting-price.md`): optional, above the plan's highest price, and read in Studio on the plan.
     - The other readings: no limit; or only a price the shop had confirmed in Le Prix du Jour that month.
     - To check before the pilot, with counsel (FQ22): what the law of Burkina Faso asks of a price shown for comparison. Its law n° 016-2017/AN forbids misleading advertising, prices included, by a summary of it (leconomistedufaso.com, 22 January 2018); its text hasn't been read here.
+    - Answered again by the founder on 31 December 2026 at 19:50 UTC: none. The price from one piece is the starting price, and a shop types no other (ADR-107, `docs/plans/stage-6-first-price.md`). What's above is how it was.
     - Needed by: Stage 6.
 - **FQ155. Whether a used product gets a public price too.**
     - The founder chose « price on every product » for a shop's own list (29 December 2026, ADR-089). FQ108's default compares new goods only in Le Prix du Jour, because two used phones aren't the same thing.

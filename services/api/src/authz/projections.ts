@@ -198,7 +198,6 @@ const CAMPAIGN_LINE: readonly string[] = [
   "minimum",
   "provisional_xof",
   "maximum_xof",
-  "starting_xof",
   "final_xof",
   "opens_at",
   "stops[]",
@@ -289,8 +288,6 @@ const PLAN_LINE_FIELDS = [
   "provisional_xof",
   "maximum_xof",
   "lowest_xof",
-  // The shop's price without the plan, which it gave for everyone to read (ADR-087).
-  "starting_xof",
   // Once it's successful: the one price of all (T36).
   "final_xof",
   "upfront:CampaignUpfront",
@@ -1584,7 +1581,6 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "minimum",
       "warranty_months",
       "tiers:CampaignTier[]",
-      "starting_xof",
       "upfront:CampaignUpfront",
       "closes_at",
       "cancel_before",

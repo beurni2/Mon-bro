@@ -105,7 +105,7 @@ export const CampaignTerms = named(
     ),
     starting_xof: opt(
       amountXof(
-        "« Prix de départ (facultatif) »: the shop's price for one piece without the plan, above the first of `tiers` and at most twice it (ADR-087; FQ154). Buyers see it beside the plan's prices, and nobody pays it.",
+        "Taken from an app that still asks for one, judged by nothing, and left out: the plan's first price is its « Prix de départ » (ADR-107).",
       ),
     ),
     upfront: opt(PaymentKind),
@@ -219,12 +219,7 @@ export const CampaignWillSay = named(
     max_each: atLeast(1, "« Jusqu’à 3 par personne »: 1 for one each."),
     minimum: atLeast(1, "1, unless the draft still gives one."),
     ...publicTerms,
-    starting_xof: opt(
-      amountXof(
-        "« Prix de départ »: the shop's price for one piece without the plan, as the draft gives it. Nobody pays it.",
-        1,
-      ),
-    ),
+    starting_xof: opt(amountXof("No longer said (ADR-107): the first of `tiers` is the plan's « Prix de départ ».", 1)),
     opens_at: opt(instant("Absent: as soon as it's published.")),
   }),
 );
