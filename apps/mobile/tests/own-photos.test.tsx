@@ -7,7 +7,7 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
-import { shopDetails } from "../src/api/shopDetails.ts";
+import { ownDetails, shopDetails, shopProductDetails } from "../src/api/shopDetails.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import {
   addMerchant,
@@ -365,6 +365,13 @@ test("buyers see them under that shop's price, as the shop's, and open one large
 
 test("photos alone are details; one without an address is left out", () => {
   const photos = [publicPhoto("a"), { ...publicPhoto("b"), url: "http://exemple.invalid/b.jpg" }];
-  expect(shopDetails({ id: "det", photos }).details?.photos).toHaveLength(1);
-  expect(shopDetails({ id: "det", photos: [] })).toEqual({});
+  expect(shopProductDetails({ id: "det", photos }).details?.photos).toHaveLength(1);
+  expect(shopProductDetails({ id: "det", photos: [] })).toEqual({});
+});
+
+test("a branch's own words, kept on the phone, and an offer's never take a photo, whatever the answer holds (T14)", () => {
+  const said = { id: "det", note: "Garantie 1 an." };
+  const own = { ...said, saved_at: "2026-12-09T07:30:00.000Z", photos: [ownPhoto("upl_a")] };
+  expect(ownDetails(own)).toEqual(said);
+  expect(shopDetails({ ...said, photos: [publicPhoto("a")] })).toEqual({ details: said });
 });

@@ -36,14 +36,21 @@ export type OwnDetails = {
   takenOffAt?: string;
 };
 
+/** Without its photos, whatever the answer holds: a branch's own goes in the phone's cache, where no signed address may
+ * (T14). */
 export const ownDetails = (said: OwnDetailsBody): OwnDetails => ({
   id: said.id,
   ...(said.note === undefined ? {} : { note: said.note }),
   ...(said.voice === undefined ? {} : { voice: { recordingId: said.voice.recording_id, seconds: said.voice.seconds } }),
+  ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
+});
+
+/** A product's, with the shop's own photos of it: read in memory alone. */
+export const ownProductDetails = (said: OwnDetailsBody): OwnDetails => ({
+  ...ownDetails(said),
   ...(said.photos === undefined
     ? {}
     : { photos: said.photos.map((photo) => ({ id: photo.upload_id, uri: photo.small_url ?? photo.url })) }),
-  ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
 });
 
 /** What buyers read and hear of them now: once taken off by Mon Bro, nothing. */
@@ -68,8 +75,13 @@ export function plainNote(note: string): string {
   return [...lines.slice(0, MOST_LINES - 1), lines.slice(MOST_LINES - 1).join(" ")].filter(Boolean).join("\n");
 }
 
-/** An answer's `details`, as the app keeps them: nothing for a shop that says nothing. */
-export function shopDetails(body: ShopDetailsBody | undefined): { details?: ShopDetails } {
+/** An answer's `details`, as the app keeps them: nothing for a shop that says nothing. Never a photo: an offer has its own,
+ * and so has a shop's page (ADR-104). */
+export const shopDetails = (body: ShopDetailsBody | undefined): { details?: ShopDetails } =>
+  body === undefined ? {} : shopProductDetails({ ...body, photos: [] });
+
+/** The same beside a shop's price of a product, with its own photos of it. */
+export function shopProductDetails(body: ShopDetailsBody | undefined): { details?: ShopDetails } {
   if (body === undefined) return {};
   const { id, voice } = body;
   const note = body.note === undefined ? "" : plainNote(body.note);

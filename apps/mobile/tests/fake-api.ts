@@ -3930,7 +3930,7 @@ export type FakeDayPrice = {
     id: string;
     note?: string;
     voice?: { seconds: number };
-    photos?: Omit<ReturnType<typeof ownPhoto>, "upload_id">[];
+    photos?: Omit<ReturnType<typeof ownPhoto>, "upload_id" | "url_expires_at">[];
   };
 };
 /** `sellers`: the shops that registered it, which a price request reaches. */
@@ -5737,6 +5737,7 @@ export const ownPhoto = (uploadId: string) => ({
   upload_id: uploadId,
   url: `https://${STORAGE}/own/${uploadId}.jpg`,
   small_url: `https://${STORAGE}/own/${uploadId}-small.jpg`,
+  url_expires_at: "2026-12-09T09:00:00.000Z",
   width: 1200,
   height: 900,
 });
