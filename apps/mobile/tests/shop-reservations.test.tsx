@@ -345,7 +345,7 @@ describe("the number a buyer shows", () => {
     await type(one.reference.slice(0, 5));
     expect(screen.getByTestId(`sale-${one.id}-amount`)).toBeTruthy();
     await type(one.reference);
-    const card = `sale-${one.purchase_id}`;
+    const card = `sale-${String(one.purchase_id)}`;
     expect(screen.getByTestId(`${card}-status`)).toHaveTextContent(tp("reservations.badges.cancelled"));
     expect(screen.queryByTestId(`${card}-amount`)).toBeNull();
     await press(`${card}-open`);
@@ -362,7 +362,7 @@ describe("the number a buyer shows", () => {
     await type("ZZZZ-ZZZZ");
     expect(said.mock.calls.flat()).toContain(tp("counter.search.none"));
     await type(one.reference);
-    expect(said.mock.calls.flat().filter((words) => String(words).includes("à encaisser"))).toHaveLength(1);
+    expect(said.mock.calls.flat().filter((words) => words.includes("à encaisser"))).toHaveLength(1);
     said.mockRestore();
   });
 });
