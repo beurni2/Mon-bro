@@ -503,9 +503,8 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
   };
 }
 
-/** A plan as Accueil draws it, the buyer's own or another (the founder's picture of 31 December 2026; ADR-106): its price
- * for one piece, the next one with the pieces it takes, and how many are reserved. Its end, its steps and what is paid to
- * take part are its page's. */
+/** A plan as Accueil draws it, the buyer's own or another (ADR-106): its price for one piece, and the bar to the next one
+ * with the pieces still missing. Its end, its steps and what is paid to take part are its page's. */
 export type HomePlanView = {
   id: string;
   entry: BuyerEntry;
@@ -513,20 +512,13 @@ export type HomePlanView = {
   shop: string;
   /** « Tu participes », on theirs. */
   stands: string | null;
-  /** Null once its end has passed: `over` says what's known of it. */
-  price: {
-    /** « Prix provisoire par pièce », « Prix maximum, dès 3 pièces réservées »: what the amount is (T28). */
-    label: string;
-    amount: string;
-    /** « 12 500 F à 10 pièces »; how low it can go when the server gives no count; null at its lowest. */
-    next: string | null;
-    /** « Maximum : 14 000 F », once the price is below it (T28). */
-    most: string | null;
-  } | null;
+  /** Null once its end has passed: `over` says what's known of it. `label`: what the amount is; `most`: « Maximum :
+   * 14 000 F », once the price is below it (T28). */
+  price: { label: string; amount: string; most: string | null } | null;
   over: string | null;
-  /** « 5/10 pièces réservées », and its bar. */
-  count: string;
-  share: number;
+  /** The bar, from 0 to 1, the price at its end while it can fall, and what it takes: « Encore 3 pièces pour passer à
+   * 6 500 F. »; without that count, how many pieces of all are reserved, and how low the price can go. */
+  goal: { share: number; amount: string | null; line: string };
   /** The whole card, as a screen reader hears it. */
   spoken: string;
 };
@@ -534,56 +526,58 @@ export type HomePlanView = {
 export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs = false): HomePlanView {
   const stage = stageAt(plan, now, readAt);
   const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage, false, true) : null;
-  const next = price && nextStep(plan, plan.price, stage, price);
   // The partner's fees come on top: with the maximum once it's said, here until then (T38).
   const apart = plan.upfront.fees > 0 && !price?.most ? tb("plan.lowerFees") : "";
   const over = price ? null : tb(stage === "verifying" ? "plan.verifying.title" : "plan.ended");
-  const progress = progressOf(plan);
   const exact = entryLine(plan.entry);
   const shop = placeOf(plan);
   const stands = theirs ? tb("plan.participation.confirmed.short") : null;
+  const { spoken, ...goal } = goalOf(plan, stage, price);
   return {
     id: plan.id,
     entry: plan.entry,
     exact,
     shop,
     stands,
-    price: price && {
-      label: `${price.label}${apart}`,
-      amount: price.amount.text,
-      next: next?.text ?? null,
-      most: price.most?.text ?? null,
-    },
+    price: price && { label: `${price.label}${apart}`, amount: price.amount.text, most: price.most?.text ?? null },
     over,
-    count: tb("plan.countShort", { count: plan.confirmed, places: plan.places }),
-    share: progress.share,
+    goal,
     spoken: [
       stands,
       plan.entry.title,
       exact,
       shop,
       price && `${price.label}, ${price.amount.spoken}${price.lower ? apart : ""}`,
-      next?.spoken,
       price?.most?.spoken,
       over,
-      progress.spoken,
+      spoken,
     ]
       .filter(Boolean)
       .join(". "),
   };
 }
 
-/** The next price and the pieces it takes, while it can still fall; without its count, how low it can go. */
-function nextStep(plan: PlanCard, now: number | null, stage: PlanStage, { lower }: PriceView): Said | null {
-  const { next } = plan;
-  if (next && now !== null && next.price < now && mayFall(stage)) {
-    const count = plan.confirmed + next.missing;
+function goalOf(plan: PlanCard, stage: PlanStage, price: PriceView | null): HomePlanView["goal"] & { spoken: string } {
+  const { next, confirmed } = plan;
+  if (price && next && plan.price !== null && next.price < plan.price && mayFall(stage)) {
+    const words = (amount: string) =>
+      tb(next.missing === 1 ? "plan.nextOne" : "plan.next", { count: next.missing, amount });
     return {
-      text: tb("plan.nextPrice", { amount: formatAmountShort(next.price), count }),
-      spoken: tb("plan.nextPriceSpoken", { amount: spokenAmount(next.price), count }),
+      share: confirmed / (confirmed + next.missing),
+      amount: formatAmountShort(next.price),
+      line: words(formatAmountShort(next.price)),
+      spoken: words(spokenAmount(next.price)),
     };
   }
-  return lower && { text: `${tb("plan.lower")} ${lower.text}`, spoken: `${tb("plan.lower")} ${lower.spoken}` };
+  const { share, spoken } = progressOf(plan);
+  const lower = price?.lower;
+  const count = tb("plan.countShort", { count: confirmed, places: plan.places });
+  return {
+    share,
+    amount: lower?.text ?? null,
+    line: lower ? `${count}. ${tb("plan.lower")} ${lower.text}.` : count,
+    spoken: lower ? `${spoken}. ${tb("plan.lower")} ${lower.spoken}` : spoken,
+  };
 }
 
 export type MyPlanView = {

@@ -44,16 +44,7 @@ function useOnChange(value: string | number, move: () => (() => void) | undefine
 }
 
 /** A bar filled from 0 to 1, for the eye: its words are beside it. */
-export function FillBar({
-  share,
-  sunny = false,
-  testID,
-}: {
-  share: number;
-  /** On Accueil's plans, sunshine as the founder drew it: the count beside it says the same (T49). */
-  sunny?: boolean;
-  testID?: string;
-}) {
+export function FillBar({ share, testID }: { share: number; testID?: string }) {
   const still = useStillness();
   const [filled] = useState(() => new Animated.Value(share));
   useOnChange(share, () => {
@@ -80,11 +71,7 @@ export function FillBar({
       testID={testID}
     >
       <Animated.View
-        style={[
-          styles.filled,
-          sunny && styles.sunny,
-          { width: filled.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) },
-        ]}
+        style={[styles.filled, { width: filled.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]}
       />
     </View>
   );
@@ -124,5 +111,4 @@ export function Gently({ of, children }: { of: string; children: ReactNode }) {
 const styles = StyleSheet.create({
   bar: { height: 10, borderRadius: 5, backgroundColor: ground.bar, overflow: "hidden" },
   filled: { height: 10, borderRadius: 5, backgroundColor: color.forest },
-  sunny: { backgroundColor: color.sunshine },
 });
