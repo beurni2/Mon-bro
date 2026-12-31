@@ -4,7 +4,7 @@
 // and saved by the page's one button.
 import { Image } from "expo-image";
 import { useRef, useState, type ComponentRef } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { useAnnounceRefusal } from "../ui/a11y.ts";
@@ -56,6 +56,9 @@ export function OwnPhotos({
     way();
   };
   const first = photos.length === 0;
+  // Past this, « Ajouter » is wider than a small box on a narrow phone: the plus says it, and a screen reader the words.
+  const plusAlone = useWindowDimensions().fontScale > 1.5 && !first;
+  const lively = held ? color.secondary : color.forest;
   return (
     <View style={styles.block} testID="products-own-photos">
       <Txt variant="strong">
@@ -80,8 +83,8 @@ export function OwnPhotos({
               testID={`products-own-remove-${String(index + 1)}`}
             >
               {({ pressed }) => (
-                <View style={[styles.cross, pressed && styles.pressed]}>
-                  <Icon name="plus" size={16} color={color.ink} />
+                <View style={[styles.cross, held && styles.off, pressed && styles.pressed]}>
+                  <Icon name="plus" size={16} color={held ? color.secondary : color.ink} />
                 </View>
               )}
             </Pressable>
@@ -97,14 +100,21 @@ export function OwnPhotos({
             onPress={() => {
               setAsking(true);
             }}
-            style={({ pressed }) => [styles.add, first ? styles.wide : styles.one, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.add,
+              first ? styles.wide : styles.one,
+              held && styles.off,
+              pressed && styles.pressed,
+            ]}
             testID="products-own-add"
           >
-            <Icon name="plus" size={24} color={color.forest} />
-            <Txt variant={first ? "strong" : "sub"} style={styles.addWords}>
-              {tp(first ? "attach.gallery" : "products.page.own.more")}
-              <Room />
-            </Txt>
+            <Icon name="plus" size={24} color={lively} />
+            {plusAlone ? null : (
+              <Txt variant={first ? "strong" : "sub"} style={[styles.addWords, { color: lively }]}>
+                {tp(first ? "attach.gallery" : "products.page.own.more")}
+                <Room />
+              </Txt>
+            )}
           </Pressable>
         )}
       </View>
@@ -201,6 +211,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
   },
   wide: { width: "100%", minHeight: 88, padding: 12 },
-  addWords: { color: color.forest, textAlign: "center" },
+  addWords: { textAlign: "center" },
+  off: { backgroundColor: color.cream, borderColor: color.control },
   pressed: { backgroundColor: color.cream },
 });

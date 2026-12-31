@@ -66,14 +66,20 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
   async function pick(source: "gallery" | "camera") {
     if (picking) return;
     const since = turn.current;
+    const stays = () => !closed.current && since === turn.current;
     // The same refusal twice is said twice.
     setError(null);
     setPicking(true);
     // iOS shows nothing over a sheet that is still closing.
     if (Platform.OS === "ios") await new Promise((go) => setTimeout(go, SHEET_GONE_MS));
+    // The page left meanwhile, or another condition chosen: nothing opens over what came next.
+    if (!stays()) {
+      setPicking(false);
+      return;
+    }
     const result = await pickPhoto(source).catch(() => ({ kind: "refused", reason: "unreadable" }) as const);
     setPicking(false);
-    const here = !closed.current && since === turn.current;
+    const here = stays();
     if (result.kind === "picked") {
       if (!here) {
         forgetPicked(result.file);

@@ -7,6 +7,8 @@ import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
+import { Platform } from "react-native";
+
 import { ownDetails, shopDetails, shopProductDetails } from "../src/api/shopDetails.ts";
 import { tb, tp } from "../src/copy/index.ts";
 import {
@@ -278,6 +280,33 @@ test("a photo the phone is still copying: nothing else is picked, and nothing sa
   expect(shown()).toBe(1);
   await press("products-save", 3_000);
   expect(details()).toEqual([{ photo_upload_ids: ["upl_1"] }]);
+});
+
+test("the camera opens once the sheet is gone on iOS, at once on Android, and never over a page left meanwhile", async () => {
+  const camera = jest.requireMock<{ launchCameraAsync: jest.Mock }>("expo-image-picker").launchCameraAsync;
+  camera.mockClear();
+  await openProduct();
+  await press("products-own-add");
+  await press("products-own-camera", 300);
+  expect(camera).not.toHaveBeenCalled();
+  await settle(400);
+  expect(camera).toHaveBeenCalledTimes(1);
+
+  await press("products-own-add");
+  await press("products-own-camera", 100);
+  await act(() => {
+    navigation.dismissTo("/pro/boutique/produits");
+  });
+  await settle(1_000);
+  expect(camera).toHaveBeenCalledTimes(1);
+
+  await screen.unmount();
+  const phone = jest.replaceProperty(Platform, "OS", "android");
+  await open(`${PAGE}&etat=new`);
+  await press("products-own-add");
+  await press("products-own-camera", 50);
+  expect(camera).toHaveBeenCalledTimes(2);
+  phone.restore();
 });
 
 test("the recording that can't go waits for the photo on its way: pressed again, the photo goes once", async () => {
