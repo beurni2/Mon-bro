@@ -26,7 +26,7 @@ export type PlanFields = {
   minimum: string;
   /** From the highest price down. The first is from one piece, and its row's `from` stays empty. */
   rows: PlanRow[];
-  /** « Prix de départ (facultatif) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
+  /** « Prix de départ (optionnel) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
   starting: string;
   upfront: "" | "deposit" | "full";
   deposit: string;

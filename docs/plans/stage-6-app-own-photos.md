@@ -11,8 +11,10 @@ is public at once); FQ19, T50 (no invented photo); T14, T15 (a file's way); T20,
 
 ## What a shop does (M07, the product's page)
 
-- Under the product's name, before the price: **« Vos photos · facultatif »**, « Choisir une photo » and « Prendre une photo ».
-  Each photo stands small, whole, with « Retirer ». At three, the two ways to add one are gone until one is taken away.
+- Under the product's name, before the price: **« Vos photos · optionnel »** and one box, **« Ajouter une photo »**. A press asks
+  « Prendre une photo » or « Choisir une photo ». Each photo then stands small, whole, with a cross to take it away, the box beside
+  it; at three the box is gone. The founder, seeing the first drawing (19:38 UTC): « it is optional, and make be much simpler and
+  very easy ».
 - The page's one button saves them with the rest. Nothing leaves the phone before; each copy the picker made is deleted once
   it's saved, taken away, refused, or the page left.
 - **On a product sold new only** (the api lane's ADR-104): a used one has no price of the day to show them under, and its offers
@@ -40,7 +42,7 @@ is public at once); FQ19, T50 (no invented photo); T14, T15 (a file's way); T20,
 
 ## Lab states
 
-M07-photos, M07-photos-trois, M07-photos-a-corriger; B11-details-photos; B05-un-produit-photos.
+M07-photos, M07-photos-choix, M07-photos-trois, M07-photos-a-corriger; B11-details-photos; B05-un-produit-photos.
 
 ## Checks
 

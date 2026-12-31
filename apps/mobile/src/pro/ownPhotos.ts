@@ -4,6 +4,7 @@
 // - A picked copy is deleted once it's saved, taken away or refused, or the page is left: while a save sends them, once
 //   that ends.
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
 import type { OwnPhoto } from "../api/shopDetails.ts";
@@ -14,6 +15,8 @@ import { forgetPicked, pickPhoto } from "./picked.ts";
 import { failureOf } from "./StorefrontFlow.tsx";
 
 export const MOST_OWN_PHOTOS = 3;
+/** How long the sheet that asks « camera or photos » takes to go, and a little more. */
+const SHEET_GONE_MS = 600;
 
 type Item = { key: string; uri: string; file: LocalFile | null; id: string | null };
 
@@ -66,6 +69,8 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
     // The same refusal twice is said twice.
     setError(null);
     setPicking(true);
+    // iOS shows nothing over a sheet that is still closing.
+    if (Platform.OS === "ios") await new Promise((go) => setTimeout(go, SHEET_GONE_MS));
     const result = await pickPhoto(source).catch(() => ({ kind: "refused", reason: "unreadable" }) as const);
     setPicking(false);
     const here = !closed.current && since === turn.current;

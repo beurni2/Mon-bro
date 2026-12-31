@@ -63,7 +63,7 @@ describe("Mon audience (M24)", () => {
   test("a row of Boutique; the people who follow the shop, this month's new ones, its visits and its products looked at", async () => {
     world.audience = { ...COUNTS };
     await openAs("/pro/boutique");
-    await fireEvent.press(await screen.findByTestId("verification-audience"));
+    await fireEvent.press(await screen.findByTestId("shop-way-audience"));
     await screen.findByTestId("audience");
     expect(spoken("audience-followers")).toBe("428 personnes suivent votre boutique, dont 32 depuis le début du mois");
     expect(spoken("audience-visits")).toBe("1240 visites ce mois-ci");
@@ -106,14 +106,14 @@ describe("Mon audience (M24)", () => {
 
   test("a manager finds it from their role", async () => {
     await openAs("/pro/boutique", { capabilities: ["answer_requests", "manage_branches"] });
-    await fireEvent.press(await screen.findByTestId("role-audience"));
+    await fireEvent.press(await screen.findByTestId("shop-way-audience"));
     expect(await screen.findByTestId("audience")).toBeTruthy();
   });
 
   test("whoever may not manage the branch has no row for it", async () => {
     await openAs("/pro/boutique", { capabilities: ["answer_requests", "confirm_prices"] });
-    await screen.findByTestId("role-prices");
-    expect(screen.queryByTestId("role-audience")).toBeNull();
+    await screen.findByTestId("shop-way-prices");
+    expect(screen.queryByTestId("shop-way-audience")).toBeNull();
   });
 
   test.each(["audience", "qr"])("nor by a link to « %s », which reads nothing", async (page) => {
@@ -126,7 +126,7 @@ describe("Mon audience (M24)", () => {
   test("before buyers can see the shop there's no row for it", async () => {
     await openAs("/pro/boutique", { status: "submitted" });
     await screen.findByTestId("verification-submitted");
-    expect(screen.queryByTestId("verification-audience")).toBeNull();
+    expect(screen.queryByTestId("shop-way-audience")).toBeNull();
   });
 
   test("nor, by a link, anything to share or a code: « Mon audience » says why", async () => {

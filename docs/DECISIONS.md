@@ -1482,7 +1482,8 @@ Links: B31, M07, M20; spec §18, §19; T9, T13, T14, T20, T47 to T54, T61, T63, 
 ## ADR-105 · A shop's own photos of a product stand in the shop's card, never among the catalog's · 2026-12-31 · the founder's words
 Context: the founder, on 31 December 2026 at 18:25 UTC: beside the photos a product has already, « add the option where a merchant can add his own photo of a product he has chosen max 3 ». A shop may already write and record details on a product (ADR-092). The catalog's photos are approved by Studio, and an exact one stands for the product itself (T71).
 Decision:
-- **On the product's page in Espace Pro,** « Vos photos · facultatif », three at most, right under its name and saved by the page's one button.
+- **On the product's page in Espace Pro,** « Vos photos · optionnel », three at most, right under its name and saved by the page's one button: one box to press, then the camera or the phone's photos. The founder asked for it « much simpler and very easy » at 19:38 UTC, on seeing two links and a « Retirer » under each photo.
+- **« Optionnel », not « facultatif »,** in every sentence of the app: the founder's word, the same message.
 - **For buyers, in that shop's card,** under its price, titled « Photos de la boutique »: in Le Prix du Jour and on a product at one shop. The catalog's photos still lead the page.
 - **They're part of the shop's details,** so they're reported, taken off and lost with them. On a product sold new only: a used one has no price of the day to stand under (ADR-104).
 Alternatives:
@@ -1491,6 +1492,19 @@ Alternatives:
 - **On offers too:** an offer has photos of the actual item, up to six; two sets would say the same thing twice.
 Consequences: a shop's card grows by one row when it has photos, and by nothing when it has none. No new package, no new screen id. To undo: take the block off the page and the row off the card.
 Links: B05, B11, B31, M07; T14, T20, T48 to T54, T61, T71, T73; FQ89, FQ168, FQ169; ADR-089, ADR-092, ADR-104; `docs/plans/stage-6-app-own-photos.md`.
+## ADR-103 · An approved shop's Boutique is a short menu, and « Ajouter un produit » opens the catalogue · 2026-12-31 · the founder's words
+Context: under a picture of an approved shop's Boutique tab (M02 / Approuvée), the founder wrote on 31 December 2026 at 17:42 UTC: « This screen is is confusing and too much, and also when adding once I tap add a product open the catalog directly with the recherche ». The page told what Mon Bro had decided before what the shop can do; a member of the team had the same kind of page about their role (M03 / Rôle actif). « Ajouter un produit » was one page further and opened the guided search first, without a product (ai §4.2), then the catalogue under a line about the guidance when that is off.
+Decision:
+- **Once approved, Boutique is « Ma boutique »:** a line for each thing to do, with the right to it, and one filled button, « Ajouter un produit ». The same page for the owner and for whoever works there. M02 stays for a file being looked at, asked about, restricted or refused.
+- **A decision is said only where something is missing:** to the owner, an activity Studio left out (« Non autorisé pour votre boutique »), whose page would only stay empty, and what Plans d'offre wait for, in M13's words; to whoever works there, a branch not verified yet or refused.
+- **M03 / Rôle actif is retired.** The header says the role. Changing shop lands on that shop's Boutique, with no page of the other shop behind it.
+- **Adding a product starts on the catalogue,** its search ready to type in; typed words are searched as they're written, in the shop as in Trouve-moi ça (ADR-097). The guidance (ai §4.2) serves what's said to the microphone, where voice is on.
+Alternatives:
+- **The approval's page made shorter, with the links above it:** still a page about a decision that was taken once.
+- **The guided search as a second way beside the catalogue's:** one choice more before the first product, for words the catalogue finds.
+- **What a role allows, listed somewhere else:** the owner reads it in Équipe de la boutique; for the person, the lines there are say it.
+Consequences: the shop's owner no longer reads « approuvée » on Boutique after the approval: the menu and the tabs are what they get. A clerk isn't told there which rights they lack; a page they can't open says so, and who can change it (M03 / Accès refusé). No rule, no right and no contract changes. To undo: draw M02 for an approved shop again, and open the guidance with the search.
+Links: M02, M03, M07, M20; spec §18; ux §16; ai §4.2; T20, T47, T51, T53, T65, T67, T69; ADR-067, ADR-073, ADR-088, ADR-089, ADR-097; `docs/plans/stage-6-app-simple-boutique.md`.
 ## ADR-104 · A shop's own photos of a product: beside its price, public copies the worker removes · 2026-12-31 · approved with its PR
 Context: the founder asked, on 31 December 2026, for « the option where a merchant can add his own photo of a product he has chosen max 3 », the photos already there staying. T71 keeps a shop's upload private and shows only photographs Studio approved, so that a photo never misleads on what is sold; FQ157 already lets a shop say things of a product in its own words, shown at once, reported, taken off by Studio. A photo has to be seen without being asked for, on a weak connection, by people who aren't signed in.
 Decision:

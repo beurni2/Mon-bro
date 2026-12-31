@@ -100,7 +100,7 @@ describe("the team (F19)", () => {
   test("opens from M02 for the owner: the owner alone, and the way to invite", async () => {
     owner();
     await open("/pro/boutique");
-    await fireEvent.press(await screen.findByTestId("verification-team"));
+    await fireEvent.press(await screen.findByTestId("shop-way-team"));
     expect(await screen.findByTestId("staff-team")).toBeTruthy();
     // The owner's own card says « Vous » (F51): only they read the team.
     const mine = within(screen.getByTestId("staff-owner"));
@@ -159,9 +159,9 @@ describe("the team (F19)", () => {
   test("only manage_staff shows the way to the team", async () => {
     manager();
     await open("/pro/boutique");
-    expect(await screen.findByTestId("role")).toBeTruthy();
-    expect(screen.getByTestId("role-fiche")).toBeTruthy();
-    expect(screen.queryByTestId("role-team")).toBeNull();
+    expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+    expect(screen.getByTestId("shop-way-fiche")).toBeTruthy();
+    expect(screen.queryByTestId("shop-way-team")).toBeNull();
   });
 
   test("a typed link reads nothing for anyone else", async () => {
@@ -182,7 +182,7 @@ describe("the team (F19)", () => {
   test("offline with nothing read: the offline panel, and the team once back online", async () => {
     owner();
     await open("/pro/boutique");
-    const entry = await screen.findByTestId("verification-team");
+    const entry = await screen.findByTestId("shop-way-team");
     await act(() => {
       onlineManager.setOnline(false);
     });
@@ -570,7 +570,7 @@ describe("an invitation received (F20)", () => {
     for (const line of PICKUPS) expect(screen.getByText(tp(line))).toBeTruthy();
     expect(await screen.findByText(tp("staff.verified", { number: "+226 •• •• •• 27" }))).toBeTruthy();
     await fireEvent.press(screen.getByTestId("staff-accept"));
-    expect(await screen.findByTestId("role")).toBeTruthy();
+    expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(proBranch()).toBe("Pissy");
     expect(sent("POST", "/v1/staff-grants/grt_wend/acceptance")).toHaveLength(1);
     expect(screen.queryByTestId("invitation-grt_wend")).toBeNull();

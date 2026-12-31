@@ -79,12 +79,17 @@ async function press(testID: string, ms = 400) {
   await fireEvent.press(screen.getByTestId(testID));
   await settle(ms);
 }
+/** The one box, then the camera or the phone's photos. */
+async function from(way: "gallery" | "camera") {
+  await press("products-own-add");
+  await press(`products-own-${way}`, 1_000);
+}
 /** Picks `n` photos, each from the gallery; where their copies are. */
 async function pick(...names: string[]) {
   const copies: string[] = [];
   for (const name of names) {
     copies.push(nextPhoto({ name: `${name}.jpg` }));
-    await press("products-own-gallery");
+    await from("gallery");
   }
   return copies;
 }
@@ -107,13 +112,11 @@ test("two photos go up at the page's one save, in order, and leave the phone", a
 test("three at most: nothing more can be added until one is taken away", async () => {
   await openProduct();
   const [first = ""] = await pick("un", "deux", "trois");
-  expect(screen.getByTestId("products-own-hint")).toHaveTextContent(tp("products.page.own.full"));
-  expect(screen.queryByTestId("products-own-gallery")).toBeNull();
-  expect(screen.queryByTestId("products-own-camera")).toBeNull();
+  expect(screen.queryByTestId("products-own-add")).toBeNull();
   await press("products-own-remove-1");
   expect(files.has(first)).toBe(false);
   expect(shown()).toBe(2);
-  expect(screen.getByTestId("products-own-gallery")).toBeOnTheScreen();
+  expect(screen.getByTestId("products-own-add")).toBeOnTheScreen();
 });
 
 test("those buyers see are on the page; one added keeps them and the note, a price alone says nothing of any", async () => {
@@ -157,10 +160,10 @@ test("a file that isn't a photo, or a camera refused, is said under them; the re
   await openProduct();
   await pick("face");
   nextPhoto({ name: "anim.gif" });
-  await press("products-own-gallery");
+  await from("gallery");
   expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.photoType"));
   refuseCamera();
-  await press("products-own-camera");
+  await from("camera");
   expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.camera"));
   expect(shown()).toBe(1);
 });
@@ -264,8 +267,8 @@ test("a photo the phone is still copying: nothing else is picked, and nothing sa
       };
     }),
   );
-  await press("products-own-gallery");
-  expect(screen.getByTestId("products-own-camera")).toBeDisabled();
+  await from("gallery");
+  expect(screen.getByTestId("products-own-add")).toBeDisabled();
   await press("products-save");
   expect(sent("POST", SAVES)).toEqual([]);
   await act(() => {

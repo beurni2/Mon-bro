@@ -33,7 +33,8 @@ import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import type { DocumentKind } from "../screens/Attachments.tsx";
 import type { ProStale } from "../screens/Pro.tsx";
-import { Verification, type ResendProps, type Ways } from "../screens/Verification.tsx";
+import type { Ways } from "../screens/ShopMenu.tsx";
+import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { toE164 } from "../ui/fields.ts";
 import { useAttachment, type Attachment } from "./attach.ts";
 import {
@@ -458,7 +459,6 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       stale={props.stale}
       onFile={props.onFile}
       onSupport={props.onSupport}
-      onOpenPro={() => undefined}
       {...(answeredAt === undefined ? { resend: fields } : { answeredAt, ...props.ways })}
     />
   );
