@@ -64465,7 +64465,7 @@
       "post": {
         "operationId": "recordStorefrontVisit",
         "summary": "Count a visit to a shop",
-        "description": "Once each time someone opens the shop's page, or one of its products from there or from its news: one more in the day's total its shop reads (`getShopAudience`), and nothing else (ADR-099; T16). Nothing of who, of where from or of which product is kept, a guest's or a buyer's alike; the shop's own staff, signed in, aren't counted. Nobody waits for it, and it's never sent again. An unknown or unpublished `public_id` answers NOT_FOUND (T7). Public.",
+        "description": "Once each time someone opens the shop's page, or one of its products from there or from its news: one more in the day's total its shop reads (`getShopAudience`), and nothing else (ADR-099; T16). Nothing of who, of where from or of which product is kept, a guest's or a buyer's alike; the shop's own staff, signed in, aren't counted. Nobody waits for it, and once counted it's never sent again. Without a token, the visitor is a guest; one that isn't live any more answers UNAUTHENTICATED and counts nothing, so the app renews its session and sends it once more. An unknown or unpublished `public_id` answers NOT_FOUND (T7). Public.",
         "security": [],
         "parameters": [
           {
@@ -64494,6 +64494,26 @@
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
               }
             }
           },

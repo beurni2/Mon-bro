@@ -1406,6 +1406,8 @@ const AUDIENCES: Readonly<
     ],
     ReviewResponse: ["text", "responded_at"],
     ReportReceipt: ["id", "received_at"],
+    // Mon audience (ADR-099): four totals, never who follows the shop or opened its page.
+    ShopAudience: ["followers", "new_followers", "visits", "product_views", "since", "server_time"],
     // Espace Pro's Accueil (M04; T20): counts only, each for a capability the caller holds there.
     BranchDashboard: [
       "branch",

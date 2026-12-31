@@ -120,6 +120,7 @@ import { getStudioServiceHealth } from "./studio-service.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
 import { listMyShopNews } from "./shop-news.ts";
 import { listStorefronts } from "./storefront-list.ts";
+import { getShopAudience, recordStorefrontVisit } from "./storefront-audience.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
   applyGeographyChange,
@@ -458,6 +459,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   deletePriceAlert,
   listMyFavourites,
   listMyShopNews,
+  recordStorefrontVisit,
+  getShopAudience,
   listStorefronts,
   saveFavourite,
   removeFavourite,
@@ -665,10 +668,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-6-api.md). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  recordStorefrontVisit: "api/st6-boutiques-audience",
-  getShopAudience: "api/st6-boutiques-audience",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

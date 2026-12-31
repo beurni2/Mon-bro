@@ -2007,6 +2007,8 @@ describe("the projection rules (T9, T13, T14)", () => {
         .map((op) => op.id)
         .sort(),
     ).toEqual(["getPublicStorefront", "listStorefrontReviews", "listStorefronts", "recordStorefrontVisit"]);
+    // A visit from a dead session is told so, never taken for a guest's: it may be the shop's own staff.
+    expect(OPERATIONS.find((op) => op.id === "recordStorefrontVisit")?.errors).toEqual(["UNAUTHENTICATED"]);
   });
 
   it("tell a buyer only what a followed shop did and what it is now, the latest first, and a shop only totals (ADR-099; T2, T9, T16, T46)", () => {
