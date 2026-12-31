@@ -1513,12 +1513,12 @@ Context: the founder sent a picture of a plan's card on 31 December 2026 (`desig
 Decision:
 - **A plan's price says three amounts at most, in one order everywhere** (Accueil, « Bons plans », the plan's page, a shop's page, the public page): « Prix de départ : 7 500 F », its amount crossed out; the price, large, with « prix provisoire »; « Peut encore baisser à 6 000 F » while it can.
 - **The starting price is the plan's own first price,** the one « à partir de 1 ». It's crossed out only once the price is below it. Until then it stands alone, large, with « prix de départ ». Never beside « Prix final ».
-- **« Maximum : … » is said beside no price any more.** The first price is that maximum, and « Les conditions du plan » says so: « Le prix de départ : 7 500 F CFA. Le prix ne peut pas monter plus haut. », with « frais à part » when there are fees, which the price itself no longer says: the line of what is paid now does (T38).
+- **« Maximum : … » is said beside no price any more.** The first price is that maximum, and « Les conditions du plan » says so: « Le prix de départ : 7 500 F CFA. Le prix ne peut pas monter plus haut. », with « frais à part » when there are fees, which the page's price itself no longer says: the line of what is paid now does. A card, which has no such line, says « Frais à part » (T38).
 - **Checkout keeps « au maximum »:** there the buyer agrees to a sum (T33; FQ170).
 - **A shop's form no longer asks for a starting price** and sends none. A plan published with one shows its first price instead. One sent just before the change, whose answer never came, goes again as it was (T54).
 - **Two older cases:** a plan that needs several pieces names its price by them until they're reserved (« dès 3 pièces réservées »); a plan of one price says « le même prix pour tous ».
 - **On the shop's own plan** the first two amounts; the third is its line « Encore 6 pour passer à 10 000 F » and its steps.
-- **What's left at the counter,** in the conditions: at the price now once it has dropped, with the sum it can't pass; at the first price until then.
+- **What's left at the counter,** in the conditions: one sum, at the first price, « ou moins si le prix est plus bas à la fin ».
 - **Accueil's card,** the same for every plan: on the left the name, the shop and its zone, and the price, the largest thing there; the product large on the right, on the white of every card; under them, across the card, how low the price can go, how many pieces are reserved and their bar. One the buyer takes part in has « Tu participes » over it. Its last day, its steps and what is paid now are on its page: the whole card opens it. At large text the product stands over the words (T51).
 Alternatives:
 - **Accueil's bar to the next price, « Encore 3 pièces pour passer à 6 500 F. »** (built first): a fourth price.

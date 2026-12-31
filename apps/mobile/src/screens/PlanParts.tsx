@@ -88,6 +88,7 @@ export const CardPrice = ({ price }: { price: PriceView }) => (
   <View style={styles.panel}>
     <PriceNow price={price} />
     {price.lower ? <Lower lower={price.lower} /> : null}
+    {price.apart ? <Txt variant="sub">{price.apart}</Txt> : null}
   </View>
 );
 

@@ -603,6 +603,14 @@ test("with fees, the conditions say that they come on top of the first price (T3
   expect(plain(planTermsOf({ ...tele, upfront }, TELE)?.[0]?.text)).toBe(
     "14 000 F CFA, frais à part. Le prix ne peut pas monter plus haut.",
   );
+  // On a card, which says no sum to pay, that they come on top; the page says them with it, and only there.
+  const fees = { ...tele, upfront };
+  expect(planLineOf(fees, TELE, tele.serverTime)?.spoken).toContain("Frais à part");
+  expect(homePlanOf(fees, TELE, tele.serverTime).price?.apart).toBe("Frais à part");
+  expect([planViewOf(fees, TELE).price?.apart, planLineOf(tele, TELE, tele.serverTime)?.price.apart]).toEqual([
+    null,
+    null,
+  ]);
   expect(plain(planViewOf({ ...tele, upfront }, TELE).offer?.upfront?.text)).toBe("Acompte : 2 500 F + 100 F de frais");
 });
 
@@ -650,7 +658,7 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
     ["Acompte", "Pour participer, tu paies 3 000 F CFA. Au retrait, tu paies le reste."],
     [
       "Au retrait",
-      "Il te reste 10 500 F CFA à payer, ou moins si le prix baisse. Du samedi 5 décembre à 8 h au vendredi 11 décembre à 18 h.",
+      "Il te reste 10 500 F CFA à payer, ou moins si le prix est plus bas à la fin. Du samedi 5 décembre à 8 h au vendredi 11 décembre à 18 h.",
     ],
     [
       "La fin du plan",
@@ -668,12 +676,10 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
     "Pour participer, tu paies le prix de départ, 12 500 F CFA. Si le prix est plus bas à la fin, la différence te revient.",
   ]);
   expect(rice[3]).toEqual(["Au retrait", "Rien à payer. Du lundi 7 décembre à 8 h au samedi 12 décembre à 18 h."]);
-  // What's left at the counter: at the price now once it has dropped, at the first until then, and one sum when it can't.
+  // What's left at the counter: one sum, and that it may be less while the price can still move.
   const left = (plan: TheirPlan) => says(plan, TELE)[3]?.[1];
-  expect(left(teleLower)).toContain(
-    "Il te reste 10 500 F CFA à payer au prix provisoire, et jamais plus de 11 500 F CFA. Du",
-  );
-  expect(left(teleReached)).toContain("Il te reste 11 500 F CFA à payer, ou moins si le prix baisse. Du");
+  for (const plan of [teleReached, teleLower])
+    expect(left(plan)).toContain("Il te reste 11 500 F CFA à payer, ou moins si le prix est plus bas à la fin. Du");
   expect(left({ ...teleReached, lowest: 14_000 })).toContain("Il te reste 11 500 F CFA à payer. Du");
   // Before enough have paid there's no price « provisoire » yet: the one from the fewest buyers is said.
   expect(says(tele, TELE)[1]).toEqual([

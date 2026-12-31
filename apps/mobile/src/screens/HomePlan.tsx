@@ -65,6 +65,7 @@ export function HomePlan({ plan, onOpen }: { plan: HomePlanView; onOpen: (id: st
       </View>
       <View style={styles.progress}>
         {price?.lower ? <Lower lower={price.lower} /> : null}
+        {price?.apart ? <Txt variant="sub">{price.apart}</Txt> : null}
         <Progress progress={progress} inCard />
       </View>
     </Pressable>

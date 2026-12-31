@@ -120,6 +120,8 @@ export type PriceView = {
   amount: Said;
   /** « Peut encore baisser à 6 000 F », as long as it can, once others pay. */
   lower: Said | null;
+  /** « Frais à part », on a card alone: the page says them with what is paid now (T38). */
+  apart: string | null;
 };
 
 const priceWords = (kind: "provisional" | "first" | "only", each: boolean) => ({
@@ -137,6 +139,7 @@ function priceOf(
   { maximum, lowest, minimum, confirmed, upfront }: PlanCard,
   now: number,
   stage: PlanStage,
+  inCard: boolean,
   /** Said to be for one piece, where the sums around it are for several of theirs. */
   each = false,
 ): PriceView {
@@ -153,15 +156,17 @@ function priceOf(
     ...words,
     amount: priceSaid(shown),
     lower: mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
+    apart: inCard && upfront.fees > 0 ? tb("plan.apart") : null,
   };
 }
 
 /** The same, as a screen reader hears it. */
-export const priceSpoken = ({ start, label, amount, lower }: PriceView) =>
+export const priceSpoken = ({ start, label, amount, lower, apart }: PriceView) =>
   [
     start && tb("plan.startSpoken", { amount: start.spoken }),
     `${label}, ${amount.spoken}`,
     lower && `${tb("plan.lower")} ${lower.spoken}`,
+    apart,
   ]
     .filter(Boolean)
     .join(". ");
@@ -448,7 +453,7 @@ export type PlanLineView = {
 export function planLineOf(plan: PlanCard, now: number, readAt: string, named = true): PlanLineView | null {
   const stage = stageAt(plan, now, readAt);
   if (!isLive(stage) || plan.price === null) return null;
-  const price = priceOf(plan, plan.price, stage);
+  const price = priceOf(plan, plan.price, stage, true);
   const progress = progressOf(plan);
   const when = stage === "scheduled" ? opensSaid(plan, now) : endSaid(plan.closesAt, false);
   const held = stage === "full" ? tb("plan.fullShort") : stage === "suspended" ? tb("plan.suspended") : null;
@@ -488,7 +493,7 @@ export type HomePlanView = {
 
 export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs = false): HomePlanView {
   const stage = stageAt(plan, now, readAt);
-  const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage) : null;
+  const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage, true) : null;
   const over = price ? null : tb(stage === "verifying" ? "plan.verifying.title" : "plan.ended");
   const exact = entryLine(plan.entry);
   const shop = placeOf(plan);
@@ -901,9 +906,10 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
             beside: null,
             amount: priceSaid(plan.finalPrice),
             lower: null,
+            apart: null,
           }
         : provisional !== null
-          ? priceOf(plan, provisional, stage, place?.confirmed === true && (plan.place?.quantity ?? 1) > 1)
+          ? priceOf(plan, provisional, stage, false, place?.confirmed === true && (plan.place?.quantity ?? 1) > 1)
           : null,
     final: plan.finalPrice !== null,
     fixed:
@@ -999,14 +1005,9 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
       const left =
         upfront.kind === "full"
           ? tb("plan.terms.balance.none")
-          : balance.now < balance.most
-            ? tb("plan.terms.balance.lower", {
-                now: eachSaid(plan, amount(balance.now)),
-                most: amount(balance.most),
-              })
-            : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
-                most: eachSaid(plan, amount(balance.most)),
-              });
+          : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
+              most: eachSaid(plan, amount(balance.most)),
+            });
       return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
     }),
     term(

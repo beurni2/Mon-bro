@@ -311,6 +311,7 @@
     "from": "dès {count} pièces réservées",
     "fromSpoken": "Prix dès {count} pièces réservées",
     "lower": "Peut encore baisser à",
+    "apart": "Frais à part",
     "marks": {
       "current": "Prix actuel",
       "best": "Meilleur prix"
@@ -400,8 +401,7 @@
       "feesOnce": "Les frais, {amount}, se paient une seule fois.",
       "balance": {
         "title": "Au retrait",
-        "body": "Il te reste {most} à payer, ou moins si le prix baisse.",
-        "lower": "Il te reste {now} à payer au prix provisoire, et jamais plus de {most}.",
+        "body": "Il te reste {most} à payer, ou moins si le prix est plus bas à la fin.",
         "only": "Il te reste {most} à payer.",
         "none": "Rien à payer.",
         "when": "Du {from} au {until}."

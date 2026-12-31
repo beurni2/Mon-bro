@@ -721,7 +721,7 @@ describe("the plan's page (B16)", () => {
     for (const line of [
       "13 500 F CFA par pièce",
       "Pour participer, tu paies 3 000 F CFA par pièce.",
-      "Il te reste 10 500 F CFA par pièce à payer, ou moins si le prix baisse.",
+      "Il te reste 10 500 F CFA par pièce à payer, ou moins si le prix est plus bas à la fin.",
       "Les frais, 150 F CFA, se paient une seule fois.",
       "Il s’arrête si la boutique ou Mon Bro l’annule.",
     ])
