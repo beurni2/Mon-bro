@@ -8,7 +8,8 @@
 // - `LeadPage`: one lead, read for the branch it was opened at (another branch chosen closes it,
 //   back to the list), in memory only with the buyer's reference photos (T14). While the branch may
 //   answer it, the page is M06's form under what the buyer wants (`AnswerForm`; ADR-067,
-//   docs/plans/simple-answer.md); otherwise what became of it, with the branch's offer when it has one.
+//   docs/plans/simple-answer.md), or, for a request sent to its category's shops, the way to add a product it hasn't yet
+//   (ADR-094); otherwise what became of it, with the branch's offer when it has one.
 //   A lead the branch may no longer read answers like one that doesn't exist (T7): "Demande
 //   indisponible", and the list is read again so it leaves it. « Signaler cette demande » while the
 //   request is open to the branch (reportIntent; spec §19, FQ102).
@@ -26,7 +27,7 @@ import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
 import { useAskedRows } from "./AskedFlow.tsx";
 import { useProContext } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
-import { useReadOnReturn } from "./fresh.ts";
+import { useReadAgainOnReturn, useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { ASKED, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import {
@@ -37,9 +38,20 @@ import {
   leadPageOf,
   leadReportWords,
   reportable,
+  toAdd,
+  unlisted,
 } from "./leadWords.ts";
 import { AnswerForm, type HeldLead } from "./OffersFlow.tsx";
-import { HOME as PRODUCTS, mayRegister, staleOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import {
+  FIND,
+  HOME as PRODUCTS,
+  mayRegister,
+  staleOf,
+  stopOf,
+  useGate,
+  useLost,
+  useOpenedFor,
+} from "./ProductsFlow.tsx";
 import { useReportSend } from "./reporting.ts";
 import { hasCapability, mayConfirmPrices } from "./words.ts";
 
@@ -147,6 +159,12 @@ export function LeadPage() {
   });
   useLost(lead.error);
   const found = lead.data?.data ?? null;
+  // Back from adding the product it asks for (ADR-094), the request says what the branch may offer now.
+  const adds = answerable(found) && found !== null && unlisted(found);
+  useReadAgainOnReturn(branchId, "lead", id, here && adds);
+  const onAdd = () => {
+    router.push(FIND, { withAnchor: true });
+  };
   const shown = found ? currentOffer(found.offers) : null;
   // Keyed by the version the lead names, so a newer one is read once, never refetched in a loop.
   const offer = useQuery({
@@ -195,7 +213,11 @@ export function LeadPage() {
     : undefined;
   // A send whose end isn't known keeps its form, with what it sent, whatever the lead reads meanwhile (T54).
   const answering =
-    held?.lead.id === id ? held : found && answerable(found) ? { lead: found, at: lead.dataUpdatedAt } : null;
+    held?.lead.id === id
+      ? held
+      : found && answerable(found) && !toAdd(found)
+        ? { lead: found, at: lead.dataUpdatedAt }
+        : null;
   if (answering) {
     // The offers' drafts come with the person's own notes, read once at launch.
     if (context.reading) return <ProWaiting header={header} testID="lead-waiting" />;
@@ -210,6 +232,7 @@ export function LeadPage() {
         onHold={setHeld}
         onClosed={setClosed}
         onThread={onThread}
+        onAdd={adds ? onAdd : undefined}
         report={reportItem}
       />
     );
@@ -240,6 +263,14 @@ export function LeadPage() {
           shown
             ? () => {
                 router.push({ pathname: OFFER_FROM_LEAD, params: { id: shown.id } });
+              }
+            : undefined
+        }
+        add={
+          toAdd(found)
+            ? {
+                onAdd,
+                onReread: () => void lead.refetch(),
               }
             : undefined
         }

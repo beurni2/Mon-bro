@@ -45,6 +45,7 @@ import {
   type Ending,
   type Refusal,
 } from "../requests/reservationWords.ts";
+import { piecesIn } from "../requests/listedWords.ts";
 import { quantityOf, quantityText } from "../requests/terms.ts";
 import { useReserving } from "../requests/useReserving.ts";
 import { Stopped } from "../screens/Daily.tsx";
@@ -63,7 +64,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { counts } from "./dayWords.ts";
 import { cut, unread, useReadAtEnd } from "./read.ts";
 import { useSeenPrice } from "./seen.ts";
-import { useCarriedZones, useDayZones } from "./zones.tsx";
+import { useCarriedZones, useDayZones, useMyZones, type DayZones, type MyZones } from "./zones.tsx";
 
 /** A price that holds, as read since the page opened. */
 export type Priced = {
@@ -183,17 +184,21 @@ type ReviewProps = {
   /** Reads the price again: whether that read was answered. */
   readAgain: () => Promise<boolean>;
   onBack: () => void;
+  /** Back to where the price was seen, and its words. */
   onPrices: () => void;
+  onward: string;
+  /** How many the buyer already asked for. */
+  start?: number;
 };
 
-function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPrices }: ReviewProps) {
+function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPrices, onward, start = 1 }: ReviewProps) {
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
   const focused = useIsFocused();
-  const [typed, setTyped] = useState("1");
+  const [typed, setTyped] = useState(String(start));
   /** The last quantity that can be asked for: what a changed price is shown for while another is typed. */
-  const [last, setLast] = useState(1);
+  const [last, setLast] = useState(start);
   const [ticked, setTicked] = useState<number | null>(null);
   const [accepted, setAccepted] = useState<string | null>(null);
   /** What « Réserver » was refused with, until another quantity is typed: units may come back. */
@@ -373,7 +378,7 @@ function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPri
             : null,
         );
       }}
-      onward={holding(ending) ? tb("reserve.mine") : tb("reserve.backPrices")}
+      onward={holding(ending) ? tb("reserve.mine") : onward}
       onOthers={
         holding(ending)
           ? () => {
@@ -392,24 +397,40 @@ const unreadAs = (query: UseQueryResult<Fetched<unknown>>, online: boolean, retr
   return unread(query) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
 };
 
-/** B22 at one of the pack's prices (B11). */
-export function ReservePriceScreen() {
-  usePreferencesGate();
+/** B22 at a shop's price of the day, read again in `zoneIds`, wherever the buyer saw it. */
+function PriceAt({
+  variantId,
+  priceId,
+  zoneIds,
+  queryKey,
+  mine,
+  waiting,
+  onPrices,
+  onward,
+  start,
+}: {
+  variantId: string;
+  priceId: string;
+  /** As the reads' keys name them; empty until they're known. */
+  zoneIds: string;
+  /** Where the page it was opened from reads them. */
+  queryKey: readonly unknown[];
+  /** The buyer's own zones: a shop outside them is said, and accepted. Null until they're known. */
+  mine: readonly Place[] | null;
+  /** Why the zones aren't known yet; null once they are. */
+  waiting: ReviewStopped | null;
+  onPrices: () => void;
+  onward: string;
+  start?: number;
+}) {
   const router = useRouter();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
-  const params = useLocalSearchParams<{ id?: string; prix?: string }>();
-  const variantId = typeof params.id === "string" ? params.id : "";
-  const priceId = typeof params.prix === "string" ? params.prix : "";
   const seen = useSeenPrice(priceId);
   const { session } = useSession();
   const signedIn = session.status === "signedIn";
   const focused = useIsFocused();
-  useCarriedZones(focused, signedIn);
-  const zones = useDayZones();
-  const zoneIds = zones.kind === "ready" ? zones.key : "";
-  const queryKey = keys.dailyPrices(variantId, zoneIds);
   const prices = useQuery({
     queryKey,
     queryFn: dayPricesQuery(send, variantId, zoneIds),
@@ -422,39 +443,11 @@ export function ReservePriceScreen() {
   const now = useServerNow(read?.serverTime, prices.dataUpdatedAt, listed ? [listed.expiresAt] : []);
   const holds = listed !== undefined && counts(listed, now);
   useReadAtEnd(client, queryKey, listed && !holds ? 1 : 0, focused);
-  const toPrices = () => {
-    router.dismissTo({ pathname: "/prix-du-jour/[id]", params: { id: variantId } });
-  };
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else toPrices();
-  };
-  if (session.status === "guest")
-    return <Redirect href={{ pathname: "/prix-du-jour/[id]", params: { id: variantId } }} />;
-  // An account without a zone yet, or whose zones can't be read: the comparison says so too.
-  if (zones.kind === "none")
-    return (
-      <Screen title={tb("reserve.reviewTitle")} onBack={back} backLabel={tb("daily.back")} testID="reserve-no-zones">
-        <Stopped
-          stopped={{
-            kind: "noZones",
-            onZones: () => {
-              router.push("/mes-zones");
-            },
-          }}
-        />
-      </Screen>
-    );
-  const stopped = (): ReviewStopped => {
-    if (zones.kind === "offline") return { kind: "offline" };
-    if (zones.kind === "failed") return { kind: "failed", onRetry: zones.retry };
-    if (zones.kind !== "ready" || !signedIn) return { kind: "loading" };
-    return unreadAs(prices, online, () => void prices.refetch());
-  };
   const priced = (): Priced | null => {
     if (!listed || !holds || !read) return null;
-    const mine = zones.kind === "ready" && zones.defaults.some((zone) => zone.id === listed.shop.zoneId);
-    const outside = mine ? null : { id: listed.shop.zoneId, name: listed.shop.zone };
+    const outside = mine?.some((zone) => zone.id === listed.shop.zoneId)
+      ? null
+      : { id: listed.shop.zoneId, name: listed.shop.zone };
     return {
       source: {
         type: "daily_price",
@@ -473,12 +466,110 @@ export function ReservePriceScreen() {
     <PriceReview
       slot={`prix ${priceId}`}
       seen={seen}
-      price={answered ? priced() : undefined}
-      stopped={stopped()}
+      price={answered && mine ? priced() : undefined}
+      stopped={waiting ?? (signedIn ? unreadAs(prices, online, () => void prices.refetch()) : { kind: "loading" })}
       now={now}
       readAgain={async () => (await prices.refetch()).isSuccess}
-      onBack={back}
+      onBack={() => {
+        if (router.canGoBack()) router.back();
+        else onPrices();
+      }}
+      onPrices={onPrices}
+      onward={onward}
+      {...(start === undefined ? {} : { start })}
+    />
+  );
+}
+
+/** Why the zones to read a price in aren't known yet. */
+const zonesWait = (zones: DayZones | MyZones): ReviewStopped | null =>
+  zones.kind === "offline"
+    ? { kind: "offline" }
+    : zones.kind === "failed"
+      ? { kind: "failed", onRetry: zones.retry }
+      : zones.kind === "loading"
+        ? { kind: "loading" }
+        : null;
+
+/** B22 at one of the pack's prices (B11). */
+export function ReservePriceScreen() {
+  usePreferencesGate();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string; prix?: string }>();
+  const variantId = typeof params.id === "string" ? params.id : "";
+  const { session } = useSession();
+  const focused = useIsFocused();
+  useCarriedZones(focused, session.status === "signedIn");
+  const zones = useDayZones();
+  const toPrices = () => {
+    router.dismissTo({ pathname: "/prix-du-jour/[id]", params: { id: variantId } });
+  };
+  if (session.status === "guest")
+    return <Redirect href={{ pathname: "/prix-du-jour/[id]", params: { id: variantId } }} />;
+  // An account without a zone yet, or whose zones can't be read: the comparison says so too.
+  if (zones.kind === "none")
+    return (
+      <Screen
+        title={tb("reserve.reviewTitle")}
+        onBack={() => {
+          if (router.canGoBack()) router.back();
+          else toPrices();
+        }}
+        backLabel={tb("daily.back")}
+        testID="reserve-no-zones"
+      >
+        <Stopped
+          stopped={{
+            kind: "noZones",
+            onZones: () => {
+              router.push("/mes-zones");
+            },
+          }}
+        />
+      </Screen>
+    );
+  return (
+    <PriceAt
+      variantId={variantId}
+      priceId={typeof params.prix === "string" ? params.prix : ""}
+      zoneIds={zones.kind === "ready" ? zones.key : ""}
+      queryKey={keys.dailyPrices(variantId, zones.kind === "ready" ? zones.key : "")}
+      mine={zones.kind === "ready" ? zones.defaults : null}
+      waiting={zonesWait(zones)}
       onPrices={toPrices}
+      onward={tb("reserve.backPrices")}
+    />
+  );
+}
+
+/** B22 at a price Trouve-moi ça found (B05; ADR-097): read again in its shop's own zone, which the address names. */
+export function ReserveListedScreen() {
+  usePreferencesGate();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id?: string; prix?: string; zone?: string; nombre?: string }>();
+  const { session } = useSession();
+  const mine = useMyZones();
+  const results = "/trouve-moi-ca/resultats";
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const variantId = text(params.id);
+  const priceId = text(params.prix);
+  const zoneId = text(params.zone);
+  // An address that names no price at a shop reserves nothing.
+  if (session.status === "guest" || variantId === "" || priceId === "" || zoneId === "")
+    return <Redirect href={results} />;
+  return (
+    <PriceAt
+      variantId={variantId}
+      priceId={priceId}
+      zoneIds={zoneId}
+      queryKey={keys.listedPrices(variantId, zoneId)}
+      start={Math.min(piecesIn(text(params.nombre)), MOST_AT_A_PRICE)}
+      mine={mine.kind === "ready" ? mine.defaults : mine.kind === "none" ? [] : null}
+      waiting={zonesWait(mine)}
+      onPrices={() => {
+        router.dismissTo(results);
+      }}
+      onward={tb("listed.backResults")}
     />
   );
 }
@@ -540,6 +631,7 @@ export function ReserveAnswerScreen() {
         else toAnswers();
       }}
       onPrices={toAnswers}
+      onward={tb("reserve.backPrices")}
     />
   );
 }

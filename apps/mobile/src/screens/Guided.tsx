@@ -85,10 +85,9 @@ export type FindGuidedProps = {
   voice?: VoiceSlot | null | undefined;
 };
 
-/** The guidance's one line above B05's results: unavailable, manual, out of messages, or resumed,
- * as plain text (part 1's F05 and F06). */
-export function GuideNote({ kind }: { kind: "unavailable" | "manual" | "spent" | "resumed" }) {
-  return <Txt testID={`guide-note-${kind}`}>{tb(`guide.${kind}`)}</Txt>;
+/** The guidance taken up again where the buyer left it, as plain text (part 1's F06). */
+export function GuideResumed() {
+  return <Txt testID="guide-note-resumed">{tb("guide.resumed")}</Txt>;
 }
 
 /** A tap that wasn't taken: "Réessayer" sends it again under its own key, once the server's wait has

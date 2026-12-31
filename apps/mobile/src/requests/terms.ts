@@ -41,9 +41,10 @@ export type Stated = {
   value: string | number | boolean;
 };
 
-/** The entry the draft names, read again when the composer opens (T64, T71). */
+/** The entry the draft names, read again when the composer opens (T64, T71); or, `wanted`, the buyer's own words for a
+ * product the catalog doesn't know, which state nothing and have no entry (ADR-094: `wantedProduct`). */
 export type ComposeProduct = {
-  kind: "family" | "variant";
+  kind: "family" | "variant" | "wanted";
   id: string;
   title: string;
   /** Its published version, which the request names (T64). */
@@ -61,10 +62,24 @@ export type ComposeProduct = {
   conditions: readonly ("new" | "used")[];
 };
 
+/** The id of a product in the buyer's own words, on this phone alone: nothing of it is sent. */
+export const WANTED = "wanted";
+
+/** The product as the buyer wrote it (ADR-094): nothing is asked or stated of it. */
+export const wantedProduct = (words: string): ComposeProduct => ({
+  kind: "wanted",
+  id: WANTED,
+  title: words,
+  version: 0,
+  categoryId: "",
+  stated: [],
+  required: [],
+  conditions: ["new", "used"],
+});
+
 /** A request's product as its pages name it: an entry of the catalog, or, `wanted`, the buyer's own words, which have no
  * entry and no photo (ADR-094). */
-export type AskedProduct = Pick<ComposeProduct, "title" | "image"> & {
-  kind: ComposeProduct["kind"] | "wanted";
+export type AskedProduct = Pick<ComposeProduct, "kind" | "title" | "image"> & {
   id?: string | undefined;
   brand?: string | undefined;
 };
@@ -285,12 +300,6 @@ export function budgetEdited(shown: string, text: string): string {
   if (before === 0) return next;
   return budgetText(next.slice(0, before - 1) + next.slice(before));
 }
-
-/** The budget as a summary writes it ("150 000 F CFA"), or null for none. */
-export const budgetWritten = (text: string) => {
-  const value = budgetOf(text);
-  return value === null || value > MOST_BUDGET ? null : formatAmount(value);
-};
 
 export type Problem = "attribute" | "quantity" | "budget" | "budgetWhole" | "budgetTooBig";
 

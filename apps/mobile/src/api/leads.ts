@@ -70,8 +70,13 @@ export type OwnLead = {
   expiresAt: string;
   receivedAt: string;
   requirements: OwnRequirement[];
+  /** None when the branch sells the category alone (ADR-094): it answers once the product is among its own. */
   matches: OwnMatch[];
   offerState?: BranchOfferState | undefined;
+  /** The category whose shops received it, because none of the buyer's zones had the product (ADR-094). */
+  category?: string | undefined;
+  /** Shops listed it, all above what this buyer would pay: all a shop ever reads of that amount (T8). */
+  cheaper?: boolean | undefined;
 };
 
 /** The branch's leads, with the server's time of the answer (T1: an expiry is read against it). */
@@ -95,6 +100,12 @@ const ownMatch = (match: LeadSummaryBody["matches"][number]): OwnMatch => ({
   alternative: match.alternative,
 });
 
+/** Why the branch received it, when it's not only that it has the product. */
+const sentHow = (lead: Pick<LeadSummaryBody, "category" | "wants_cheaper">): Pick<OwnLead, "category" | "cheaper"> => ({
+  ...(lead.category ? { category: lead.category.name } : {}),
+  ...(lead.wants_cheaper ? { cheaper: true } : {}),
+});
+
 /** The fields kept, by name (T9's whitelist, on this side). */
 export const ownLead = (lead: LeadSummaryBody): OwnLead => ({
   id: lead.id,
@@ -110,6 +121,7 @@ export const ownLead = (lead: LeadSummaryBody): OwnLead => ({
   requirements: lead.requirements.map(ownRequirement),
   matches: lead.matches.map(ownMatch),
   ...(lead.offer_state ? { offerState: lead.offer_state } : {}),
+  ...sentHow(lead),
 });
 
 /** The most pages read in one go: a pilot branch gets far fewer leads. */
@@ -182,6 +194,7 @@ const leadDetail = (lead: LeadBody): LeadDetail => ({
   receivedAt: lead.received_at,
   requirements: lead.requirements.map(ownRequirement),
   matches: lead.matches.map(ownMatch),
+  ...sentHow(lead),
   revision: lead.revision,
   product: {
     kind: lead.product.kind,

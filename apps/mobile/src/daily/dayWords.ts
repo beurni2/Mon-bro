@@ -93,7 +93,7 @@ export function packViewOf(pack: DayPack, now: number, noneKnown = true): DayPac
 }
 
 /** « aujourd’hui à 08:40 », and the full date for a screen reader (T4). */
-const confirmedWhen = (at: string, now: number): Said => ({
+export const confirmedWhen = (at: string, now: number): Said => ({
   text: formatConfirmedAt(at, { now: new Date(now).toISOString(), start: false }),
   spoken: tb("daily.on", { when: formatFullDateTime(at) }),
 });

@@ -271,6 +271,12 @@ export function Request({
         <Txt variant="sub" testID="request-line">
           {line}
         </Txt>
+        {/* None of its zones had the product: whose shops the buyer sent it to (ADR-094). */}
+        {intent.category ? (
+          <Txt variant="sub" testID="request-category">
+            {tb("mine.toCategory", { category: intent.category.name })}
+          </Txt>
+        ) : null}
       </View>
       <View>
         <Badge label={tb(`mine.states.${state}`)} testID="request-state" />

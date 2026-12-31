@@ -77,6 +77,11 @@ const waitRetries = () =>
     await jest.advanceTimersByTimeAsync(5000);
   });
 
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
+  });
+
 const savedCache = () =>
   JSON.stringify(
     asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
@@ -163,6 +168,118 @@ test("a lead's detail shows what the buyer shared, its photo through the signed 
   expect(saved).not.toContain("lead-photo-sentinel");
   expect(saved).not.toContain(lead.description);
   expectNonePlanted(saved);
+});
+
+/** A request sent to its category's shops, whose buyer takes no other product (ADR-094): the server says nothing the
+ * branch may offer. */
+const only = {
+  accepts_alternatives: false,
+  matches: [],
+  category: { id: "cat_tv", name: "Téléviseurs" },
+};
+/** One in the buyer's own words, sent the same way: anything the branch sells of that category may do. */
+const wanted = {
+  title: "Moulin à maïs électrique",
+  product: { kind: "wanted", title: "Moulin à maïs électrique", archived: false } as const,
+  requirements: [],
+  category: { id: "cat_menager", name: "Électroménager" },
+};
+type Registered = NonNullable<ReturnType<typeof world.products.get>>[number];
+const matchOf = (one: Registered | undefined, alternative = false) => {
+  if (!one) throw new Error("no product");
+  return { registration_id: one.id, variant: one.variant, condition: one.condition, alternative };
+};
+/** Back on the request from the tab, once the product was added. */
+async function backToLead() {
+  const tab = screen.getAllByTestId("tab-demandes").at(-1);
+  if (tab) await fireEvent.press(tab);
+  await settle();
+}
+
+test("a request sent to a category's shops: why it came, and the way to add the product; the offer's form once it's there (ADR-094)", async () => {
+  awa();
+  const lead = addLead(BRANCH, only);
+  await open();
+  const note = tp("leads.toCategory", { category: "Téléviseurs" });
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("lead-add-panel")).toBeTruthy();
+  expect(screen.getByTestId("lead-note").props.children).toBe(note);
+  // Nothing to offer yet: no form, and nothing asked of the guide.
+  expect(screen.queryByTestId("offer-compose")).toBeNull();
+  expect(sent("GET", `${LEADS}/${lead.id}`)).toHaveLength(1);
+
+  await fireEvent.press(screen.getByTestId("lead-add"));
+  await settle();
+  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/produits/recherche");
+  // Added there with its price; back on the request, it's read again, and the branch may answer.
+  lead.matches = [matchOf(world.products.get(BRANCH)?.[0])];
+  await backToLead();
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  // The one asked for is there: it's the one offered, with nothing to add.
+  expect(screen.queryByTestId("offer-add")).toBeNull();
+  expect(screen.queryByTestId(/^offer-choose-/u)).toBeNull();
+  expect(sent("GET", `${LEADS}/${lead.id}`).length).toBeGreaterThan(1);
+  expect(screen.queryByTestId("lead-add-panel")).toBeNull();
+});
+
+test("a request in the buyer's own words: the shop says which of its products answers, or adds the one asked for (ADR-094)", async () => {
+  awa();
+  const mine = matchOf(world.products.get(BRANCH)?.[0]);
+  const lead = addLead(BRANCH, { ...wanted, matches: [mine] });
+  await open();
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByText("Moulin à maïs électrique")).toBeTruthy();
+  // Its only product of that category isn't taken for the one asked for.
+  const choice = () => screen.getByTestId(`offer-choose-${mine.registration_id}`);
+  const chosen = () => (choice().props as { accessibilityState?: { checked?: boolean } }).accessibilityState?.checked;
+  expect(chosen()).toBe(false);
+  expect(within(screen.getByTestId("offer-add")).getByText(tp("leads.addOther"))).toBeTruthy();
+  await fireEvent.press(choice());
+  expect(chosen()).toBe(true);
+  expect(screen.getByTestId("offer-add")).toBeTruthy();
+
+  const reads = sent("GET", `${LEADS}/${lead.id}`).length;
+  await fireEvent.press(screen.getByTestId("lead-add"));
+  await settle();
+  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/produits/recherche");
+  const added = {
+    ...mine,
+    registration_id: "bpr_moulin",
+    variant: { ...mine.variant, id: "var_moulin", title: "Moulin" },
+  };
+  lead.matches = [mine, added];
+  await backToLead();
+  expect(sent("GET", `${LEADS}/${lead.id}`).length).toBeGreaterThan(reads);
+  expect(screen.getByTestId("offer-choose-bpr_moulin")).toBeTruthy();
+  // What was chosen before stays chosen.
+  expect(chosen()).toBe(true);
+});
+
+test("a category's shop with other products alone: marked as such, none chosen for it, and the way to add the one asked for", async () => {
+  awa();
+  const other = matchOf(world.products.get(BRANCH)?.[0], true);
+  const lead = addLead(BRANCH, { category: only.category, matches: [other] });
+  await open();
+  await fireEvent.press(await screen.findByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("offer-compose")).toBeTruthy();
+  expect(screen.getByTestId(`offer-choose-${other.registration_id}`)).toBeTruthy();
+  expect(screen.getByText(tp("leads.alternativeNote"))).toBeTruthy();
+  expect(screen.getByTestId("offer-add")).toBeTruthy();
+});
+
+test("a buyer who wants it cheaper than what's listed: said on the card and on the request, never at what price (T8)", async () => {
+  awa();
+  const lead = addLead(BRANCH, { wants_cheaper: true });
+  const plain = addLead(BRANCH, { id: "int_plain" });
+  await open();
+  expect(await screen.findByTestId(`leads-note-${lead.id}`)).toHaveTextContent(tp("leads.cheaperShort"));
+  expect(screen.getByTestId(`leads-item-${lead.id}`).props.accessibilityLabel).toContain(tp("leads.cheaperShort"));
+  expect(screen.queryByTestId(`leads-note-${plain.id}`)).toBeNull();
+  await fireEvent.press(screen.getByTestId(`leads-item-${lead.id}`));
+  expect(await screen.findByTestId("lead-note")).toHaveTextContent(tp("leads.cheaper"));
+  expectNonePlanted(shown());
+  expectNonePlanted(savedCache());
 });
 
 test("another branch chosen shows its own leads, none of the first's (T20)", async () => {

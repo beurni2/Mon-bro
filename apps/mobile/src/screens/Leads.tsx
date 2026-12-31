@@ -54,6 +54,8 @@ export type LeadCardView = {
   needs: string | null;
   /** « 1 article · Neuf ». */
   terms: string;
+  /** « Cherche moins cher » (ADR-094); null otherwise. */
+  note: string | null;
   expires: When;
 };
 
@@ -65,6 +67,8 @@ export type AskView = {
   terms: string;
   /** « Souhaité : 4K », what they'd rather have without requiring it; null when nothing. */
   wishes: string | null;
+  /** « L'acheteur cherche moins cher que les prix affichés. », or the category whose shops received it (ADR-094). */
+  note: string | null;
   /** Their own words; null when they wrote none. */
   words: string | null;
   photos: readonly Photo[];
@@ -121,7 +125,7 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
     <Pressable
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={[lead.title, lead.badge, lead.needs, lead.terms, lead.expires.spoken]
+      accessibilityLabel={[lead.title, lead.badge, lead.needs, lead.terms, lead.note, lead.expires.spoken]
         .filter(Boolean)
         .join(". ")}
       testID={`leads-item-${lead.id}`}
@@ -136,6 +140,7 @@ function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) 
         ) : null}
         {lead.needs ? <Txt testID={`leads-needs-${lead.id}`}>{lead.needs}</Txt> : null}
         <Txt testID={`leads-terms-${lead.id}`}>{lead.terms}</Txt>
+        {lead.note ? <Txt testID={`leads-note-${lead.id}`}>{lead.note}</Txt> : null}
         <Txt variant="sub" testID={`leads-expires-${lead.id}`}>
           {lead.expires.text}
         </Txt>
@@ -207,6 +212,7 @@ export function AskCard({ ask, answering }: { ask: AskView; answering?: { onRere
       <PlainHead card={ask.card} />
       <Txt testID="lead-terms">{ask.terms}</Txt>
       {ask.wishes ? <Txt testID="lead-wishes">{ask.wishes}</Txt> : null}
+      {ask.note ? <Txt testID="lead-note">{ask.note}</Txt> : null}
       {answering && ask.words ? (
         <Txt accessibilityLabel={tp("leads.wordsSpoken", { words: ask.words })} testID="lead-description">
           {tp("leads.words", { words: ask.words })}
@@ -298,6 +304,9 @@ export type LeadProps = {
   onList: () => void;
   /** F20's "Voir mon offre", F18's "Ouvrir mon offre": the branch's offer, once known. */
   onOffer?: (() => void) | undefined;
+  /** An open request for a product the branch hasn't among its own (ADR-094): its way to add it, after which this page
+   * becomes the offer's; and the buyer's photo read again. */
+  add?: { onAdd: () => void; onReread: () => void } | undefined;
   /** « Conversation avec l’acheteur », once the thread exists. */
   onThread?: (() => void) | undefined;
   /** « Signaler cette demande », at the page's foot; left out where the branch may not report it. */
@@ -325,6 +334,10 @@ export function Lead(props: LeadProps) {
           testID="lead-offer-open"
         />
       </Dock>
+    ) : view?.kind === "open" && props.add ? (
+      <Dock>
+        <Button label={tp("leads.add")} onPress={props.add.onAdd} testID="lead-add" />
+      </Dock>
     ) : undefined;
   // The report's panel takes the dock's place while it's open, as in a conversation (part 6's F20): one
   // main action at a time.
@@ -343,7 +356,7 @@ export function Lead(props: LeadProps) {
       ) : null}
       <Problems stopped={props.stopped} refusal={props.refusal} id="lead" />
       {!view && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-      {view ? <LeadBody view={view} offerStopped={props.offerStopped} /> : null}
+      {view ? <LeadBody view={view} offerStopped={props.offerStopped} add={props.add} /> : null}
       {view && !reporting ? conversation : null}
       {view && props.report ? <LeadReport report={props.report} /> : null}
       <Offline offline={props.offline && reporting} />
@@ -363,7 +376,15 @@ export function LeadReport({ report }: { report: ReportItemView }) {
   );
 }
 
-function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: Stopped | null | undefined }) {
+function LeadBody({
+  view,
+  offerStopped,
+  add,
+}: {
+  view: LeadPageView;
+  offerStopped?: Stopped | null | undefined;
+  add: LeadProps["add"];
+}) {
   const offerProblem = offerStopped ? (
     <FailurePanel
       tone="stopped"
@@ -389,7 +410,12 @@ function LeadBody({ view, offerStopped }: { view: LeadPageView; offerStopped?: S
     );
   return (
     <>
-      {view.ask ? <AskCard ask={view.ask} /> : null}
+      {view.ask ? <AskCard ask={view.ask} answering={add ? { onReread: add.onReread } : undefined} /> : null}
+      {view.kind === "open" && add ? (
+        <StatusCard icon="shop" title={tp("leads.addTitle")} testID="lead-add-panel">
+          <Txt>{tp("leads.addBody")}</Txt>
+        </StatusCard>
+      ) : null}
       {view.kind === "expired" ? (
         <Notice icon="clock" testID="lead-expired-panel">
           {tp("leads.expiredBody")}

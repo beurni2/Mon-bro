@@ -1116,6 +1116,13 @@
     "wishes": "Souhaité : {values}",
     "words": "« {words} »",
     "wordsSpoken": "L’acheteur écrit : {words}",
+    "cheaper": "L’acheteur cherche moins cher que les prix affichés.",
+    "cheaperShort": "Cherche moins cher",
+    "toCategory": "Envoyée aux boutiques du rayon {category}.",
+    "addTitle": "Vous avez ce produit ?",
+    "addBody": "Ajoutez-le à votre boutique avec votre prix, puis revenez répondre ici.",
+    "addOther": "Vous avez exactement ce produit ?",
+    "add": "Ajouter ce produit",
     "condition": "État",
     "conditions": {
       "new": "Neuf",

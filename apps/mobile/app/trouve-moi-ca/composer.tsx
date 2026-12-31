@@ -1,5 +1,4 @@
-// B06 · Trouve-moi ça, the request's terms (src/requests/ComposeFlow.tsx), opened by B05's choice;
-// with `reprendre=1`, a composed draft shows "Reprends ta recherche" first (Home's search, part 4c).
+// B06 · Précise ta demande: the request's details, for whoever wants to add some (src/requests/ComposeFlow.tsx).
 import { ComposeScreen } from "../../src/requests/ComposeFlow.tsx";
 
 export default ComposeScreen;

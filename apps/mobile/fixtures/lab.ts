@@ -936,6 +936,12 @@ const leadOffer = {
   threadId: null as string | null,
   serverTime: "2026-12-02T09:30:00.000Z",
 };
+const leadFan = {
+  registration: "bpr_ventilo",
+  variant: { id: "var_ventilo_16", title: "Ventilateur sur pied 16\u00a0pouces", attributes: [] },
+  condition: "new" as const,
+  alternative: false,
+};
 export const labLeads = {
   registrations: labProducts.registered,
   serverTime: "2026-12-02T09:30:00.000Z",
@@ -964,6 +970,42 @@ export const labLeads = {
   ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
+  /** Sent to the shops of a category this branch sells, by a buyer who takes no other product: it has nothing to offer
+   * yet (ADR-094). */
+  only: {
+    ...leadDetail,
+    product: { kind: "family" as const, title: "Téléviseur 43 pouces" },
+    category: "Électronique",
+    acceptsAlternatives: false,
+    matches: [],
+    photos: [],
+    description: "",
+  },
+  /** A product the catalog doesn't know, in the buyer's own words, sent the same way: what the branch sells of that
+   * category may do, or the product itself once it's added. */
+  wanted: {
+    ...leadDetail,
+    product: { kind: "wanted" as const, title: "Moulin à maïs électrique" },
+    category: "Électroménager",
+    requirements: [],
+    matches: [leadFan],
+    description: "Pour un petit commerce, courant monophasé.",
+    photos: [],
+  },
+  /** Shops listed it, all above what this buyer would pay: said, never the amount (T8). */
+  cheaper: { ...leadDetail, cheaper: true },
+  listCheaper: [
+    { ...leadBase, title: "Téléviseur 43 pouces", cheaper: true },
+    {
+      ...leadBase,
+      id: "int_moulin",
+      reference: "K2MW-9QRT",
+      title: "Moulin à maïs électrique",
+      requirements: [],
+      matches: [],
+      category: "Électroménager",
+    },
+  ],
   /** F18: the request's version 2, for 2, after the offer for version 1. */
   reconfirm: {
     ...leadDetail,
@@ -2264,6 +2306,45 @@ const dayComparison = (prices: typeof dayPrices) => ({
   prices,
   serverTime: pricesAt,
 });
+/** Trouve-moi ça as the founder approved it on 30 December 2026 (ADR-097; docs/plans/stage-6-app-listed-first.md):
+ * Ben's television at 150 000 F CFA at most, read at 09:10 in Gounghin, Pissy and Patte d’Oie. Three shops list one at
+ * that price or below; or the cheapest starts at 165 000; or none lists any. */
+const listedAt = (
+  id: string,
+  shop: { name: string; zone: typeof gounghin },
+  entry: typeof hisenseModel,
+  amount: number,
+  confirmedAt: string,
+) => ({
+  entry,
+  price: {
+    ...dayPrice(id, shop.name, shop.zone, amount),
+    confirmedAt,
+    expiresAt: new Date(Date.parse(confirmedAt) + 24 * 3_600_000).toISOString(),
+    reservable: true,
+  },
+  total: amount,
+});
+const listedItems = [
+  listedAt("lis_wend", { name: "Wend Électronique", zone: pissy }, hisenseModel, 125_000, "2026-12-02T08:40:00.000Z"),
+  listedAt("lis_awa", { name: "Maison Awa", zone: gounghin }, tclModel, 135_000, "2026-12-02T09:05:00.000Z"),
+  listedAt("lis_a", { name: "Boutique A", zone: gounghin }, hisenseModel, 148_000, "2026-12-01T17:30:00.000Z"),
+];
+export const labListed = {
+  words: "Téléviseur 43 pouces",
+  price: 150_000,
+  zones: [gounghin.name, pissy.name, patteDoie.name],
+  now: pricesAt,
+  items: listedItems,
+  /** Two of them: each under the total price. */
+  two: listedItems.slice(0, 2).map((one) => ({ ...one, total: one.price.amount * 2 })),
+  above: { lowest: 165_000 },
+  /** The buyer's own words, for a product the catalog doesn't know. */
+  wanted: "Moulin à maïs électrique",
+  /** What the words found in the catalog, the television first. */
+  matches: [labCompose.family, labCompose.model],
+};
+
 export const labDay = {
   zones: [gounghin.name, pissy.name],
   now: pricesAt,

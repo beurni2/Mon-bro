@@ -1,8 +1,8 @@
 // A buyer's suggestion of a missing product, as a buyer makes and follows it
 // (docs/plans/stage-2-app-requests.md, part 4d), over Expo Router's testing library and the fake API
 // in tests/fake-api.ts:
-// - B05 with nothing found: "Proposer ce produit" for a signed-in buyer keeps the words and opens
-//   Suggérer un produit on them; a guest sees no button and reads it needs an account;
+// - Suggérer un produit opens on the words a buyer kept (« Proposer ce produit », tests/guided.test.tsx, and Le Prix du
+//   Jour's); a guest is sent back to the search;
 // - "Envoyer ma suggestion" sends the product's fields alone (no budget, zone or phone), once, under
 //   one key across its tries, kept with the draft before it goes (T54), so a restart sends it again;
 //   nothing goes without a name; an email address or a link is refused on its field before anything
@@ -14,7 +14,7 @@
 // - Ma suggestion: the answer to Studio's question with `If-Match` and one key across its tries; a
 //   suggestion that moved meanwhile read again and said; an address refused, a number said first;
 //   a resolved one's "Vérifier le produit et reprendre" keeps the entry with the draft's terms and
-//   opens the composer (T64), "Ce n'est pas mon produit" opens B05 on the name; a refusal with its
+//   opens the search on it (T64), "Ce n'est pas mon produit" opens it on the name; a refusal with its
 //   reason; another buyer's (NOT_FOUND) reads as gone (T7);
 // - since `app/st2a-frames-suggestions` (handoff 4's part 4, F40 and F41): an answer with no answer
 //   back holds its words and its send until « Réessayer », and stays held when the screen opens again
@@ -36,7 +36,6 @@ import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
   ben,
-  HISENSE,
   installFakeApi,
   pressBack,
   refusal,
@@ -102,9 +101,11 @@ async function open(url: string, draft?: Partial<FindDraft>) {
   await settle();
 }
 
-async function search(words: string) {
-  await fireEvent.changeText(await screen.findByTestId("find-words"), words);
-  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+/** « Chercher », with these words and this price. */
+async function search(words: string, price = "150000") {
+  await fireEvent.changeText(await screen.findByTestId("ask-words"), words);
+  await fireEvent.changeText(screen.getByTestId("ask-price"), price);
+  await fireEvent.press(screen.getByTestId("ask-go"));
   await settle();
 }
 
@@ -126,33 +127,18 @@ async function press(testID: string) {
   await settle();
 }
 
-test("nothing found: a signed-in buyer's Proposer ce produit keeps the words and opens Suggérer un produit on them", async () => {
+test("Suggérer un produit opens on the words the buyer kept", async () => {
   signIn();
-  await open("/trouve-moi-ca");
-  await search("ventilateur sur pied");
-  expect(await screen.findByTestId("find-none")).toBeTruthy();
-  expect(within(screen.getByTestId("find-private")).getByText(tb("find.privateBody"))).toBeTruthy();
-  await press("find-suggest");
+  await open("/trouve-moi-ca/suggerer", { words: "ventilateur sur pied" });
   expect(await screen.findByTestId("suggest")).toBeTruthy();
   expect(value("suggest-name")).toBe("ventilateur sur pied");
-  expect((await kept())?.words).toBe("ventilateur sur pied");
   expect(posts()).toHaveLength(0);
 });
 
-test("nothing found: a guest sees no Proposer ce produit, reads it needs an account, and Suggérer un produit sends them back", async () => {
-  await open("/trouve-moi-ca");
-  await search("ventilateur sur pied");
-  expect(await screen.findByTestId("find-none")).toBeTruthy();
-  expect(screen.queryByTestId("find-suggest")).toBeNull();
-  expect(within(screen.getByTestId("find-private")).getByText(tb("find.suggestGuest"))).toBeTruthy();
-  expect(screen.getByTestId("find-keep-draft")).toBeTruthy();
-
-  await act(() => {
-    navigation.push("/trouve-moi-ca/suggerer");
-  });
-  await settle();
+test("a guest is sent back to the search: a suggestion needs an account", async () => {
+  await open("/trouve-moi-ca/suggerer");
   expect(screen.queryByTestId("suggest")).toBeNull();
-  expect(screen.getByTestId("find")).toBeTruthy();
+  expect(screen.getByTestId("ask")).toBeTruthy();
 });
 
 test("Envoyer ma suggestion sends the product's fields alone, once, and opens Suggestion envoyée over Recherches with the draft linked", async () => {
@@ -493,17 +479,17 @@ test("a draft waits on its suggestion only while it names no entry and keeps its
   await search("smart tv");
   expect((await kept())?.suggestion).toBeUndefined();
 
-  // An entry chosen: the composer's draft names the entry, not the suggestion.
+  // An entry chosen on the results: the draft names the entry, not the suggestion.
   await saveDraft(TAG, { words: "smart tv", chosen: null, keptAt: recently(), suggestion: linked });
   queryClient.clear();
   await renderRouter(app, { initialUrl: "/trouve-moi-ca" });
   await settle();
   await search("smart tv");
   expect((await kept())?.suggestion).toEqual(linked);
-  await press(`find-choose-${HISENSE.id}`);
-  expect(await screen.findByTestId("compose")).toBeTruthy();
+  await press("listed-other-product");
+  await press(`listed-product-${TCL.id}`);
   const draft = await kept();
-  expect(draft?.chosen?.id).toBe(HISENSE.id);
+  expect(draft?.chosen?.id).toBe(TCL.id);
   expect(draft?.suggestion).toBeUndefined();
 });
 
@@ -862,7 +848,7 @@ test("Informations demandées: too many tries on a first answer hold its send wh
 
 const tclBody = () => ({ ...TCL, attributes: TCL.attributes });
 
-test("Produit ajouté: Vérifier le produit et reprendre keeps the entry with the draft's terms and opens the composer", async () => {
+test("Produit ajouté: Vérifier le produit et reprendre keeps the entry with the draft's terms, and Chercher looks for that product", async () => {
   signIn();
   suggested({ status: "resolved", entry: tclBody(), decided_at: SERVER_AT, version: 3 });
   await open("/trouve-moi-ca/suggestion/sug_1", {
@@ -881,12 +867,17 @@ test("Produit ajouté: Vérifier le produit et reprendre keeps the entry with th
   expect(draft?.terms?.condition).toBe("new");
   expect(draft?.words).toBe("TCL 43");
   expect(draft?.suggestion).toBeUndefined();
-  // The composer reads the entry again before anything is published (T64).
-  expect(sent("GET", `/v1/catalog/entries/${TCL.id}`).length).toBeGreaterThan(0);
+  // The buyer's words and price are there; nothing went before « Chercher », and a request would name that product
+  // at the version just read (T64).
+  expect(value("ask-words")).toBe("TCL 43");
+  expect(sent("POST", "/v1/listed-product-searches")).toHaveLength(0);
+  await press("ask-go");
+  expect(await screen.findByTestId("listed-none")).toBeTruthy();
+  expect(sent("POST", "/v1/intent-previews")[0]?.body).toMatchObject({ product: { entry_id: TCL.id, version: 1 } });
   expect(sent("POST", "/v1/intents")).toHaveLength(0);
 });
 
-test("Produit ajouté: Ce n'est pas mon produit opens B05 on the name; a refusal says why and searches again", async () => {
+test("Produit ajouté: Ce n'est pas mon produit opens the search on the name; a refusal says why and searches again", async () => {
   signIn();
   suggested({ status: "resolved", entry: tclBody(), decided_at: SERVER_AT });
   suggested({
@@ -898,8 +889,8 @@ test("Produit ajouté: Ce n'est pas mon produit opens B05 on the name; a refusal
   await open("/trouve-moi-ca/suggestion/sug_1", {});
   expect(await screen.findByTestId("suggestion-added")).toBeTruthy();
   await press("suggestion-not-mine");
-  expect(await screen.findByTestId("find")).toBeTruthy();
-  expect(value("find-words")).toBe("Téléviseur 43 pouces");
+  expect(await screen.findByTestId("ask")).toBeTruthy();
+  expect(value("ask-words")).toBe("Téléviseur 43 pouces");
   expect((await kept())?.words).toBe("Téléviseur 43 pouces");
 
   await renderRouter(app, { initialUrl: "/trouve-moi-ca/suggestion/sug_2" });
@@ -907,7 +898,7 @@ test("Produit ajouté: Ce n'est pas mon produit opens B05 on the name; a refusal
   expect(await screen.findByTestId("suggestion-refused")).toBeTruthy();
   expect(screen.getByText("Ce produit n’est pas vendu au Burkina Faso.")).toBeTruthy();
   await press("suggestion-search");
-  expect(value("find-words")).toBe("Ventilateur sur pied");
+  expect(value("ask-words")).toBe("Ventilateur sur pied");
 });
 
 test("Produit ajouté with a draft of another search: Vérifier le produit et reprendre starts a new draft, without that search's terms", async () => {
@@ -922,7 +913,8 @@ test("Produit ajouté with a draft of another search: Vérifier le produit et re
   // The draft waits on no suggestion here: it isn't shown as this one's.
   expect(screen.queryByTestId("suggest-draft")).toBeNull();
   await press("suggestion-resume");
-  expect(await screen.findByTestId("compose")).toBeTruthy();
+  expect(await screen.findByTestId("ask")).toBeTruthy();
+  expect(value("ask-price")).toBe("");
   const draft = await kept();
   expect(draft?.words).toBe("Téléviseur 43 pouces");
   expect(draft?.chosen?.id).toBe(TCL.id);

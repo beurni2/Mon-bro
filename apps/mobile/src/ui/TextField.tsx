@@ -206,22 +206,33 @@ export function WordsBox({
   onSubmit,
   maxLength,
   autoFocus = false,
+  example,
+  error,
+  attempt,
   testID,
 }: {
   label: string;
   value: string;
   onChange: (text: string) => void;
+  /** What such words look like, while there are none; else its label's words. */
+  example?: string | undefined;
   /** The keyboard's search key: the words go when asked, never as they change. */
   onSubmit?: (() => void) | undefined;
   maxLength?: number;
   /** The keyboard comes with the page: nothing is typed yet, and typing is what the page is for. */
   autoFocus?: boolean | undefined;
+  /** Why the words are refused, which its page writes under it: they take the focus at each try (T51). */
+  error?: string | undefined;
+  attempt?: number | undefined;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useFocusOnError(error, input, true, attempt);
   return (
-    <View style={[styles.ring, focused && styles.ringOn]}>
+    <View style={[styles.ring, focused && !error && styles.ringOn]}>
       <TextInput
+        ref={input}
         testID={testID}
         value={value}
         onChangeText={onChange}
@@ -231,11 +242,12 @@ export function WordsBox({
         onBlur={() => {
           setFocused(false);
         }}
-        placeholder={label}
-        placeholderTextColor={color.ink}
+        placeholder={example ?? label}
+        placeholderTextColor={example === undefined ? color.ink : color.secondary}
         maxLength={maxLength}
         autoFocus={autoFocus}
         accessibilityLabel={label}
+        {...(error ? { accessibilityHint: error } : {})}
         autoCorrect={false}
         returnKeyType="search"
         multiline
@@ -243,7 +255,7 @@ export function WordsBox({
         onSubmitEditing={onSubmit}
         textAlignVertical="top"
         scrollEnabled={false}
-        style={[styles.field, styles.input]}
+        style={[styles.field, styles.input, error ? styles.invalid : null]}
       />
     </View>
   );

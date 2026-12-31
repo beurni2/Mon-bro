@@ -903,6 +903,15 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - Two limits come from what exists: a reservation takes five pieces at most (FQ115), so a buyer who wants more reads the prices and asks the shop; and a search shows its first fifty products, so past them the buyer writes something more exact.
     - The other readings: prices older than 24 hours, marked as such, so that more is found; or, for a category, every shop whose type covers it, product or not.
     - Needed by: Stage 6.
+- **FQ161. How the new Trouve-moi ça looks for a product, and what it asks first.**
+    - The founder asked for it on 30 December 2026 at 21:09 UTC (FQ159 has the server's part) and chose « Build it this way » on its pages at 21:21 UTC. Their card said that the price is asked for, and that only prices confirmed in the last 24 hours show.
+    - Defaults for the rest (ADR-097, `docs/plans/stage-6-app-listed-first.md`):
+        - what's typed is searched as it's written, and Mon Bro's guidance opens from the microphone, for a signed-in buyer, once live AI is on; how the guided search should end on these pages is looked at again before it is;
+        - when a product is found at the buyer's price, no request is offered beside it: to ask for less, the buyer changes their price;
+        - « Proposer ce produit » isn't on the page that finds nothing any more, since the request goes to shops; it stays in the guided search and in Le Prix du Jour;
+        - for a product in the buyer's own words, the buyer chooses among the catalog's top categories.
+    - The other readings: an optional price; a request offered under what was found too; both the request and « Proposer ce produit » when nothing is found.
+    - Needed by: the pilot.
 - **FQ160. How many pieces of a Plan d'offre one buyer may take.**
     - The founder asked for it on 30 December 2026 at 21:09 UTC: a shop chooses how many pieces each buyer may take, and a buyer may reserve more than one. Decided the same day: « Count pieces » on « Lower a plan's price by counting buyers or pieces? » (21:16 UTC, in the api thread); no minimum to set any more (21:27 UTC, in the app thread).
     - **Defaults for the rest** (ADR-095, `docs/plans/stage-6-plan-pieces.md`):

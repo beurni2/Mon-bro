@@ -392,7 +392,7 @@ test("a guest has no requests: Aucune recherche, and Créer une recherche opens 
   expect(sent("GET", "/v1/me/intents")).toEqual([]);
   await fireEvent.press(screen.getByTestId("searches-create"));
   await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await screen.findByTestId("ask")).toBeTruthy();
 });
 
 test("a signed-in buyer with none: Aucune recherche with Créer une recherche", async () => {
@@ -403,7 +403,7 @@ test("a signed-in buyer with none: Aucune recherche with Créer une recherche", 
   expect(screen.queryByTestId("searches-current")).toBeNull();
 });
 
-test("Home's search opens B05, its field ready to type in; a composed draft kept opens Reprends ta recherche", async () => {
+test("Home's search opens Que cherches-tu ?, its field ready to type in; a draft kept fills it", async () => {
   signIn();
   await open("/accueil");
   await screen.findByTestId("home-find");
@@ -425,11 +425,11 @@ test("Home's search opens B05, its field ready to type in; a composed draft kept
   const before = world.calls.length;
   await fireEvent.press(screen.getByTestId("home-find"));
   // From its first drawing: a field takes the keyboard only as it comes.
-  expect((await screen.findByTestId("find-words")).props.autoFocus).toBe(true);
+  expect((await screen.findByTestId("ask-words")).props.autoFocus).toBe(true);
   await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
-  // Its search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. B05, since Stage 2A
-  // slice 3, opens Trouve-moi ça's own guided session, which the fake refuses as AI_UNAVAILABLE unless a
+  expect(await screen.findByTestId("ask")).toBeTruthy();
+  // Its search starts Trouve-moi ça and nothing else (T66): no price, plan or count read. Since Stage 2A's
+  // slice 3 it opens Trouve-moi ça's own guided session, which the fake refuses as AI_UNAVAILABLE unless a
   // test turns it on (tests/guided.test.tsx).
   const others = world.calls.slice(before).filter((call) => call.path !== "/v1/me");
   expect(said(others)).toEqual(["POST /v1/intent-guidance"]);
@@ -455,7 +455,11 @@ test("Home's search opens B05, its field ready to type in; a composed draft kept
   await open("/accueil");
   await fireEvent.press(await screen.findByTestId("home-find"));
   await settle();
-  expect(await screen.findByTestId("compose-resume")).toBeTruthy();
+  // The words and the price are there to search again: no page asks whether to resume.
+  const words = await screen.findByTestId("ask-words");
+  expect(words.props.value).toBe("smart tv");
+  expect(words.props.autoFocus).toBe(false);
+  expect(screen.getByTestId("ask-price").props.value).toBe("150\u202f000");
 });
 
 test("a request served without its short reference is refused like any answer the app can't read", async () => {

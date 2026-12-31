@@ -53,7 +53,17 @@ import { seemsToHoldContact } from "./contact.ts";
 import { changeOf, droppedOf, holds, isEmpty, lowersBudget, termsOfIntent } from "./edit.ts";
 import { keepAnswer } from "./ManageFlow.tsx";
 import { useReferencePhoto } from "./photo.ts";
-import { neededOf, openOf, problemsOf, requirementsOf, termsFor, type Problem, type Terms } from "./terms.ts";
+import {
+  neededOf,
+  openOf,
+  problemsOf,
+  requirementsOf,
+  termsFor,
+  wantedProduct,
+  type Problem,
+  type SchemaAttribute,
+  type Terms,
+} from "./terms.ts";
 import { precisionsLine } from "./termWords.ts";
 
 /** A read that stopped: offline when the phone said so or the request couldn't leave it. */
@@ -85,6 +95,9 @@ function stopWords(stop: EditStop): string {
   if (stop.kind === "productMoved") return `${tb("edit.failedTitle")}. ${tb("edit.productMoved")}`;
   return `${tb(`edit.${stop.kind}Title`)}. ${tb(`edit.${stop.kind}Body`)}`;
 }
+
+/** A product in the buyer's own words asks nothing of the catalog's. */
+const NONE: readonly SchemaAttribute[] = [];
 
 type Step = "form" | "product" | "family" | "review" | "done";
 
@@ -118,13 +131,15 @@ export function EditScreen() {
     queryFn: composeEntryQuery(send, entryId),
     enabled: entryId !== "",
   });
-  const product = entry.data?.data;
+  // In the buyer's own words (ADR-094), the product is those words: nothing to read, nothing it states.
+  const inWords = !newProduct && opened?.product.kind === "wanted" ? wantedProduct(opened.product.title) : null;
+  const product = inWords ?? entry.data?.data;
   const schema = useQuery({
     queryKey: keys.categorySchema(product?.categoryId ?? ""),
     queryFn: categorySchemaQuery(send, product?.categoryId ?? ""),
-    enabled: Boolean(product),
+    enabled: Boolean(product) && !inWords,
   });
-  const attributes = schema.data?.data;
+  const attributes = inWords ? NONE : schema.data?.data;
   const open = product && attributes ? openOf(product, attributes) : [];
   const needed = product ? neededOf(product) : [];
   // The request's fields on the product read; with a new product, its condition as published, so
@@ -559,8 +574,7 @@ export function EditScreen() {
       </>
     );
   if (!product || !attributes || !base || !terms || !change || (chosenGone && step !== "review")) {
-    // A request in the buyer's own words has no entry to read: another product may be chosen.
-    const gone = entry.data?.data === null || chosenGone || entryId === "";
+    const gone = entry.data?.data === null || chosenGone;
     const stoppedRead = (query: typeof entry | typeof schema) =>
       query.error !== null && query.fetchStatus !== "fetching";
     const stopped: ComposeStopped = gone

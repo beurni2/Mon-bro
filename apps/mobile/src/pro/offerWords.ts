@@ -20,7 +20,16 @@ import type {
   OfferPhotoItem,
   OfferStatus,
 } from "../screens/Offers.tsx";
-import { askOf, leadConditionWord, matchOf, priceRows, requiredLine, shortCardOf, whenOf } from "./leadWords.ts";
+import {
+  askOf,
+  leadConditionWord,
+  matchOf,
+  priceRows,
+  requiredLine,
+  shortCardOf,
+  unlisted,
+  whenOf,
+} from "./leadWords.ts";
 import { cardOf } from "./ProductsFlow.tsx";
 import { conditionWord } from "./productWords.ts";
 
@@ -40,18 +49,18 @@ const HOUR = 3_600_000;
 const HOURS: Record<Exclude<Validity, "end">, number> = { day: 24, twoDays: 48, threeDays: 72 };
 
 /** The registration the form offers: the one chosen while it still matches the lead, else the only one, else
- * one to choose. */
-export const registrationOf = (matches: readonly OwnMatch[], chosen: string | null): string | null =>
+ * one to choose. `choose`: the only one may not be what's asked for, so the shop says it (`unlisted`). */
+export const registrationOf = (matches: readonly OwnMatch[], chosen: string | null, choose = false): string | null =>
   matches.some((one) => one.registration === chosen)
     ? chosen
-    : matches.length === 1
+    : matches.length === 1 && !choose
       ? (matches[0]?.registration ?? null)
       : null;
 
-/** A fresh form for a lead: its one match chosen (several: none), the stock unconfirmed, no
+/** A fresh form for a lead: its one match chosen (several, or one to `choose`: none), the stock unconfirmed, no
  * fees, 24 hours' validity, the warranty to choose. */
-export const newFields = (matches: readonly OwnMatch[]): OfferFields => ({
-  registration: registrationOf(matches, null),
+export const newFields = (matches: readonly OwnMatch[], choose = false): OfferFields => ({
+  registration: registrationOf(matches, null, choose),
   confirmed: false,
   unitPrice: "",
   fees: "0",
@@ -281,6 +290,7 @@ export function composeOf(
       const view = matchOf(one);
       return { ...view, says: saysOf(view.condition, one === match ? free : null) };
     }),
+    choose: lead.matches.length > 1 || (!revising && unlisted(lead)),
     stockNote: match
       ? stockNoteOf(
           registrations?.find((one) => one.id === match.registration),

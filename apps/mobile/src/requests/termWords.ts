@@ -10,6 +10,7 @@ import {
   quantityOf,
   shownOf,
   statedWords,
+  type AskedProduct,
   type ComposeProduct,
   type SchemaAttribute,
   type ShownValue,
@@ -35,9 +36,9 @@ export const valueText = (value: ShownValue): string => {
   }
 };
 
-type Branded = { kind: "family" | "variant"; title: string; brand?: string | undefined };
+type Branded = Pick<AskedProduct, "kind" | "title" | "brand">;
 
-/** « Toutes marques », or a model's brand unless its title says it. */
+/** « Toutes marques », or a model's brand unless its title says it; nothing of the buyer's own words. */
 const brandWords = ({ kind, title, brand }: Branded): string[] =>
   kind === "family"
     ? [tb("compose.allBrands")]

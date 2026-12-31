@@ -17,6 +17,7 @@ import type { TestInstance } from "test-renderer";
 import {
   fixtures,
   labCatalog,
+  labCompose,
   labCounter,
   labProposals,
   labPickup,
@@ -2019,7 +2020,7 @@ describe("B08's edit rebuilt from handoff 4's part 4 (slice 8.4b)", () => {
     expect(held("edit-next")).toBe(true);
   });
 
-  test("the same short form as B06: the product, what a shop needs, then the precisions' line", async () => {
+  test("the form stays short: the product, what a shop needs, then the precisions' line", async () => {
     await show("B08-modifier");
     const order = ["compose-product", "compose-quantity", "compose-condition-new", "compose-budget", "compose-precise"];
     expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
@@ -2239,24 +2240,35 @@ describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
   });
 
   test("the count being read is a line of its own, not a card (F19)", async () => {
-    await show("B07-comptage");
-    expect(screen.getByTestId("publish-counting").type).toBe("Text");
-    expect(held("preview-publish")).toBe(true);
+    await show("B05-comptage");
+    expect(screen.getByTestId("listed-counting").type).toBe("Text");
+    expect(held("listed-send")).toBe(true);
+  });
+
+  test("a try with no answer: that request as it went, « Réessayer » alone, held while it goes again (F23; T54)", async () => {
+    await show("B05-envoi-non-confirme");
+    expect(within(screen.getByTestId("publish-lost")).getByText(tb("publish.lostBody"))).toBeTruthy();
+    expect(within(screen.getByTestId("listed-request")).getByText(labCompose.family.title)).toBeTruthy();
+    expect(held("publish-retry")).toBe(false);
+    for (const way of ["listed-send", "listed-edit", "listed-precise", "listed-other"])
+      expect([way, screen.queryByTestId(way)]).toEqual([way, null]);
+    await show("B05-nouvel-envoi");
+    expect(held("publish-retry")).toBe(true);
+    expect(screen.queryByTestId("publish-lost")).toBeNull();
   });
 
   test.each([
-    // [state, the notice's « Réessayer », « Modifier ma recherche » held]
-    ["B07-publication-impossible", true, false],
-    ["B07-publication-non-confirmee", true, true],
-    ["B07-trop-d-essais", false, false],
+    // [state, the notice's « Réessayer », « Modifier » held]
+    ["B05-envoi-impossible", true, false],
+    ["B05-envoi-trop-d-essais", false, false],
   ] as const)(
-    "%s: the dock waits; « Réessayer » in the notice: %s; « Modifier » held: %s (F22 to F24)",
+    "%s: « Envoyer » waits; « Réessayer » in the notice: %s; « Modifier » held: %s (F22 to F24)",
     async (id, retry, edit) => {
       await show(id);
-      expect(held("preview-publish")).toBe(true);
-      expect(screen.queryByTestId("preview-retry") !== null).toBe(retry);
-      expect(screen.getByTestId("preview-edit").props.accessibilityRole).toBe("button");
-      expect(held("preview-edit")).toBe(edit);
+      expect(held("listed-send")).toBe(true);
+      expect(screen.queryByTestId("publish-retry") !== null).toBe(retry);
+      expect(screen.getByTestId("listed-edit").props.accessibilityRole).toBe("button");
+      expect(held("listed-edit")).toBe(edit);
     },
   );
 
@@ -2353,9 +2365,9 @@ describe("the catalog product's head as handoff 4 draws it", () => {
   test.each([
     "B05-resultats",
     "B05-modele-a-preciser",
-    "B06-etape-1",
+    "B05-aucune-boutique-ne-l-affiche",
+    "B05-demande-precisee",
     "B06-modele",
-    "B07-apercu-boutique",
     "B07-recherche-publiee",
     "B08-modifier",
     "B22-a-retirer",

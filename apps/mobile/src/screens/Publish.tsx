@@ -1,18 +1,13 @@
-// B07 · Trouve-moi ça, the second of its two pages and what follows (spec §4, §28; ai §7.2, §7.3;
-// T8, T14, T17, T54, T65; docs/plans/simple-publish.md; ADR-067):
-// - Aperçu boutique, "Vérifie ta recherche": what shops will read (T14); the zones and « Ajouter une
-//   zone »; how many branches in them registered a matching product, naming none (ai §7.3; T73); the
-//   budget apart, "Visible uniquement par toi" (T8; ux §06); the expiry; "Publier ma recherche".
-// - Zones, "Où chercher ?", opened from there: Mes zones ticked and fixed (the request is published to
-//   them), then the city's others, each added to this request only (T17), and « Valider ».
-// - Aucune boutique: none eligible, nothing published or sent (ai §7.2): change the terms, add a
-//   zone, or keep the draft.
-// - Coordonnées détectées: the description that seems to hold contact details, before it goes
-//   (spec §4, T14): "Modifier ma description" or "Publier tel quel".
-// - Recherche publiée, and Envoi en double when the answer came to a retry of the same key (T54):
-//   one request, opened by "Voir ma recherche".
-// The count being read or stopped, and a publish that stopped, are said on "Vérifie ta recherche".
-// The flow (src/requests/PublishFlow.tsx) holds every piece of state; these screens only draw it.
+// What a request to shops needs around its own page (src/screens/Listed.tsx; spec §4, §28; ai §7.2, §7.3; T8, T14, T17,
+// T54, T65; ADR-097), first drawn for B07:
+// - Zones, "Où chercher ?": Mes zones ticked and fixed, then the city's others, each added to this search only (T17), and
+//   « Valider ».
+// - Coordonnées détectées: the words that seem to hold contact details, before they go (spec §4, T14): change them, or
+//   « Envoyer tel quel ».
+// - Demande envoyée: how many shops, until when, and « Voir ma demande »; the same request when the answer came to a retry
+//   of the same key (T54).
+// - The count being read or stopped, and a press that sent nothing or may have, for the page that sends.
+// The flows (src/requests/ListedFlow.tsx, PublishFlow.tsx) hold every piece of state; these screens only draw it.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -21,7 +16,6 @@ import { tb } from "../copy/index.ts";
 import type { Zone } from "../api/intents.ts";
 import {
   type AskedProduct,
-  budgetOf,
   countText,
   quantityOf,
   shownOf,
@@ -30,12 +24,11 @@ import {
   type ShownValue,
   type Terms,
 } from "../requests/terms.ts";
-import { brandLine, checkRows, productLine, valueText } from "../requests/termWords.ts";
+import { brandLine, valueText } from "../requests/termWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, StatusCard } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -53,15 +46,10 @@ export type Count =
   | { kind: "zoneClosed" }
   | { kind: "rateLimited"; wait: number | null };
 
-/** How many branches the request can reach now (ai §7.3), naming none (T73): those that registered a
- * matching product, never a stock or a price confirmed. */
-const reachText = (count: number) =>
-  count === 1 ? tb("publish.reachOne") : tb("publish.reach", { count: countText(count) });
-
-/** The count: one line once read. Being read, a line of its own; stopped, a notice, a rate limit's
- * `wait` being the seconds still left, counted down by the flow. A zone closed since it was added
- * names the way to take it off (`onZones`). */
-function CountLine({ count, onRetry, onZones }: { count: Count; onRetry: () => void; onZones: () => void }) {
+/** The count of the shops a request would reach (ai §7.3), while there's none to say: being read, a line of its own;
+ * stopped, a notice, a rate limit's `wait` being the seconds still left, counted down by the flow. A zone closed since it
+ * was added names the way to take it off (`onZones`). Once read, the page says it in its own words. */
+export function CountStop({ count, onRetry, onZones }: { count: Count; onRetry: () => void; onZones: () => void }) {
   if (count.kind === "loading")
     return (
       <Txt variant="sub" accessibilityLiveRegion="polite" testID="publish-counting">
@@ -106,14 +94,7 @@ function CountLine({ count, onRetry, onZones }: { count: Count; onRetry: () => v
         {count.kind === "offline" ? tb("publish.countOfflineBody") : tb("publish.countFailedBody")}
       </FailurePanel>
     );
-  return (
-    <View style={styles.inline} testID="publish-count">
-      <Icon name="shop" color={color.forest} />
-      <Txt variant="strong" tone="forest" style={styles.grow} accessibilityLiveRegion="polite">
-        {reachText(count.eligible)}
-      </Txt>
-    </View>
-  );
+  return null;
 }
 
 /** The budget and who sees it, wherever the buyer reads it: « Ton budget : 150 000 F CFA », for how many
@@ -184,10 +165,6 @@ export function ZonesLine({ names, testID }: { names: readonly string[]; testID?
     </View>
   );
 }
-
-/** Seven days from the server's time, as the server will fix it at publishing (spec §4; T1). */
-export const EXPIRY_DAYS = 7;
-const expiryFrom = (serverTime: string) => new Date(Date.parse(serverTime) + EXPIRY_DAYS * 24 * 60 * 60 * 1000);
 
 /** A requirement as "Exigences" writes it: a feature by its name ("Wi-Fi"), a value with its
  * attribute's ("Résolution 4K"). */
@@ -318,72 +295,83 @@ export function ZonesForm({
   );
 }
 
-/** B07 · Aucune boutique: nothing is published or sent (ai §7.2; T65). */
-export function NoneEligible({
-  onBack,
-  onEdit,
-  onZones,
-  onKeep,
-}: {
-  onBack: () => void;
-  onEdit: () => void;
-  onZones: () => void;
-  onKeep: () => void;
-}) {
-  return (
-    <Screen
-      title={tb("find.title")}
-      onBack={onBack}
-      backLabel={tb("publish.backPreview")}
-      dock={<Button label={tb("publish.keepDraft")} onPress={onKeep} testID="publish-keep" />}
-      testID="publish-none"
-    >
-      <StatusCard icon="search" title={tb("publish.noneTitle")} testID="publish-none-card">
-        <Txt>{tb("publish.noneBody")}</Txt>
-      </StatusCard>
-      <Button kind="secondary" label={tb("publish.noneEdit")} onPress={onEdit} testID="publish-none-edit" />
-      <Button kind="secondary" icon="plus" label={tb("publish.addOne")} onPress={onZones} testID="publish-add" />
-    </Screen>
-  );
-}
-
 /** Why the last press published nothing, or may not have: `lost`, sent and no answer came;
  * `rateLimited`, too many tries, with the server's wait (the seconds still left, counted down by the
  * flow), and `held` when a try with no answer before it is still held, so it may have published. */
-export type PreviewStopped =
-  | { kind: "offline" | "lost" | "failed" | "zoneClosed" | "photoLapsed" | "productMoved" }
+export type PublishStopped =
+  | { kind: "offline" | "lost" | "failed" | "none" | "zoneClosed" | "photoLapsed" | "productMoved" }
   | { kind: "rateLimited"; wait: number | null; held: boolean };
-
-export type PreviewProps = {
-  onBack: () => void;
-  product: ComposeProduct;
-  schema: readonly SchemaAttribute[];
-  terms: Terms;
-  zones: readonly string[];
-  count: Count;
-  onRetryCount: () => void;
-  /** The server's time of the count: the expiry is seven days from it. */
-  serverTime: string | null;
-  onEdit: () => void;
-  /** B07's zones: « Ajouter une zone », or an added one that closed meanwhile to take off. */
-  onZones: () => void;
-  onPublish: () => void;
-  busy: boolean;
-  /** Why the last press didn't publish, when it didn't. */
-  stopped?: PreviewStopped | null | undefined;
-  onRetry: () => void;
-};
-
-/** A stop whose panel says « Réessayer »: the panel's button sends again, and the dock waits (handoff
- * 4's part 3, F22, F23). */
-const retried = (stopped: PreviewStopped | null | undefined) =>
-  stopped?.kind === "offline" || stopped?.kind === "lost" || stopped?.kind === "failed";
 
 /** A try that may have published (its key still held): the page's own ways to change the request wait,
  * as F23 draws them, so its next press sends the same body under the same key. Going back to B06
  * keeps the draft, and a request changed there is a new one (T54). */
-export const mayHavePublished = (stopped: PreviewStopped | null | undefined) =>
+export const mayHavePublished = (stopped: PublishStopped | null | undefined) =>
   stopped?.kind === "lost" || (stopped?.kind === "rateLimited" && stopped.held);
+
+/** A stop whose panel says « Réessayer »: the panel's button sends again, and the dock waits (handoff
+ * 4's part 3, F22, F23). */
+export const retried = (stopped: PublishStopped | null) =>
+  stopped?.kind === "offline" || stopped?.kind === "lost" || stopped?.kind === "failed";
+
+/** Why the last press sent nothing, or may have. */
+export function PublishStop({
+  stopped,
+  onRetry,
+  onZones,
+  onPhoto,
+}: {
+  stopped: PublishStopped;
+  /** Null when there's nobody to send it to now. */
+  onRetry: (() => void) | null;
+  onZones: () => void;
+  onPhoto: () => void;
+}) {
+  // Nothing to press here: « Envoyer ma demande » sends again once the wait is over, and only when pressed (F24).
+  if (stopped.kind === "rateLimited")
+    return (
+      <FailurePanel
+        tone="wait"
+        look="notice"
+        icon="clock"
+        title={tooManyTitle(stopped.wait)}
+        testID="publish-rateLimited"
+      >
+        {tb(stopped.held ? "publish.lostBody" : "publish.rateLimitedBody")}
+      </FailurePanel>
+    );
+  const { kind } = stopped;
+  if (kind === "offline" || kind === "lost" || kind === "failed")
+    return (
+      <FailurePanel
+        tone="stopped"
+        look="notice"
+        icon={kind === "failed" ? "warning" : kind === "lost" ? "clock" : "offline"}
+        title={tb(`publish.${kind}Title`)}
+        retry={onRetry ? { label: tb("publish.retry"), onPress: onRetry, testID: "publish-retry" } : undefined}
+        testID={`publish-${kind}`}
+      >
+        {tb(`publish.${kind}Body`)}
+      </FailurePanel>
+    );
+  return (
+    <FailurePanel
+      tone="stopped"
+      look="notice"
+      icon="warning"
+      title={tb("publish.failedTitle")}
+      retry={
+        kind === "zoneClosed"
+          ? { label: tb("publish.toZones"), onPress: onZones, testID: "publish-to-zones" }
+          : kind === "photoLapsed"
+            ? { label: tb("publish.toPhoto"), onPress: onPhoto, testID: "publish-to-photo" }
+            : undefined
+      }
+      testID={`publish-${kind}`}
+    >
+      {tb(`publish.${kind}`)}
+    </FailurePanel>
+  );
+}
 
 /** What shops will read of a request, as rows (F16's preview; part 4's edit review, F24): the
  * model's brand (unless `brand` is false, where the screen fixes it apart, part 4's F36), what the
@@ -434,149 +422,7 @@ export function PhotoBox() {
   );
 }
 
-/** B07 · Aperçu boutique: what shops will read, then the zones, the count, what only the buyer sees
- * and the expiry (T8, T14). Stopped, as handoff 4's part 3 draws it (F22 to F24): the notice above,
- * the dock held while the notice's « Réessayer » sends again or the server's wait runs, and
- * « Modifier ma recherche » a text button, held after a try with no answer. */
-export function Preview(props: PreviewProps) {
-  const { product, schema, terms } = props;
-  const quantity = quantityOf(terms.quantity) ?? 1;
-  const expiry = props.serverTime ? expiryFrom(props.serverTime) : null;
-  const stopped = props.stopped;
-  const waiting = stopped?.kind === "rateLimited" && (stopped.wait ?? 0) > 0;
-  // Nothing is published before its count is read, « Réessayer » included; a try that may have
-  // published sends the same request again whatever the count.
-  const countable = props.count.kind === "read" && props.count.eligible > 0;
-  const description = terms.description.trim();
-  return (
-    <Screen
-      title={tb("find.title")}
-      onBack={props.onBack}
-      backLabel={tb("publish.backPreview")}
-      dock={
-        <Button
-          label={tb("publish.publish")}
-          onPress={props.onPublish}
-          busy={props.busy}
-          busyLabel={tb("publish.publishing")}
-          disabled={!countable || retried(stopped) || waiting}
-          testID="preview-publish"
-        />
-      }
-      testID="preview"
-    >
-      <Txt variant="sub">{tb("publish.step2")}</Txt>
-      <Txt variant="title" accessibilityRole="header">
-        {tb("publish.previewTitle")}
-      </Txt>
-      {stopped?.kind === "rateLimited" ? (
-        // Nothing to press here: "Publier ma recherche" sends again once the wait is over, and only
-        // when pressed (F24).
-        <FailurePanel
-          tone="wait"
-          look="notice"
-          icon="clock"
-          title={tooManyTitle(stopped.wait)}
-          testID="preview-rateLimited"
-        >
-          {tb(stopped.held ? "publish.lostBody" : "publish.rateLimitedBody")}
-        </FailurePanel>
-      ) : stopped ? (
-        stopped.kind === "offline" || stopped.kind === "lost" || stopped.kind === "failed" ? (
-          <FailurePanel
-            tone="stopped"
-            look="notice"
-            icon={stopped.kind === "failed" ? "warning" : stopped.kind === "lost" ? "clock" : "offline"}
-            title={tb(`publish.${stopped.kind}Title`)}
-            retry={
-              countable || stopped.kind === "lost"
-                ? { label: tb("publish.retry"), onPress: props.onRetry, testID: "preview-retry" }
-                : undefined
-            }
-            testID={stopped.kind === "lost" ? "preview-lost" : "preview-stopped"}
-          >
-            {tb(`publish.${stopped.kind}Body`)}
-          </FailurePanel>
-        ) : (
-          <FailurePanel
-            tone="stopped"
-            look="notice"
-            icon="warning"
-            title={tb("publish.failedTitle")}
-            retry={
-              stopped.kind === "zoneClosed"
-                ? { label: tb("publish.toZones"), onPress: props.onZones, testID: "preview-to-zones" }
-                : stopped.kind === "photoLapsed"
-                  ? { label: tb("publish.edit"), onPress: props.onEdit, testID: "preview-to-photo" }
-                  : undefined
-            }
-            testID={`preview-${stopped.kind}`}
-          >
-            {stopped.kind === "zoneClosed"
-              ? tb("publish.zoneClosed")
-              : stopped.kind === "photoLapsed"
-                ? tb("publish.photoLapsed")
-                : tb("publish.productMoved")}
-          </FailurePanel>
-        )
-      ) : null}
-      <Card testID="preview-shops">
-        <Txt variant="strong" tone="forest" accessibilityRole="header">
-          {tb("publish.shopsSee")}
-        </Txt>
-        <ProductLines entry={entryOf(product)} line={productLine(product)} />
-        <Rows bare rows={checkRows(product, schema, terms)} />
-        {description === "" ? null : (
-          <View style={styles.ruled}>
-            <Txt variant="sub">{tb("publish.description")}</Txt>
-            <Txt testID="preview-description">{description}</Txt>
-          </View>
-        )}
-        {terms.photoId ? (
-          <View style={[styles.inline, styles.ruled]} testID="preview-photo">
-            <Icon name="image" color={color.ink} />
-            <View style={styles.grow}>
-              <Txt>{tb("publish.photo")}</Txt>
-              <Txt variant="sub">{tb("publish.photoNote")}</Txt>
-            </View>
-          </View>
-        ) : null}
-      </Card>
-      <View>
-        <ZonesLine names={props.zones} testID="preview-zones" />
-        <Link
-          label={tb("publish.addOne")}
-          role="button"
-          onPress={props.onZones}
-          disabled={mayHavePublished(stopped)}
-          testID="publish-add"
-        />
-      </View>
-      <CountLine count={props.count} onRetry={props.onRetryCount} onZones={props.onZones} />
-      <PrivateBudget budget={budgetOf(terms.budget) ?? 0} quantity={quantity} />
-      {expiry ? (
-        <DateLine
-          text={tb("publish.expires", { date: formatDateTime(expiry, { now: props.serverTime ?? expiry }) })}
-          spoken={tb("publish.expires", { date: formatFullDateTime(expiry) })}
-          testID="preview-expires"
-        />
-      ) : null}
-      {stopped ? (
-        <Button
-          kind="text"
-          label={tb("publish.edit")}
-          onPress={props.onEdit}
-          disabled={mayHavePublished(stopped)}
-          testID="preview-edit"
-        />
-      ) : (
-        <Link label={tb("publish.edit")} chevron onPress={props.onEdit} testID="preview-edit" />
-      )}
-    </Screen>
-  );
-}
-
-/** B07 · Coordonnées détectées: the description as shops would read it, before it goes (T14). */
+/** Coordonnées détectées: the buyer's words as shops would read them, before they go (T14). */
 export function ContactWarning({
   onBack,
   description,
@@ -606,7 +452,7 @@ export function ContactWarning({
             label={tb("publish.contactPublish")}
             onPress={onPublish}
             busy={busy}
-            busyLabel={tb("publish.publishing")}
+            busyLabel={tb("listed.sending")}
             disabled={held}
             testID="contact-publish"
           />
@@ -629,14 +475,14 @@ export function ContactWarning({
   );
 }
 
-/** F19 · Recherche publiée, or F18 · Envoi en double: the request as the server published it. */
+/** Demande envoyée: to how many shops, until when they may answer, and what was sent. */
 export function Published({
   onBack,
   twice,
   product,
+  line,
   eligible,
   zones,
-  createdAt,
   expiresAt,
   serverTime,
   onSee,
@@ -645,17 +491,15 @@ export function Published({
   /** The answer came to a retry of the same key: one request was made. */
   twice: boolean;
   product: AskedProduct;
+  /** « Neuf · 1 pièce ». */
+  line: string;
   eligible: number;
   zones: readonly string[];
-  createdAt: string;
   expiresAt: string;
   serverTime: string;
   onSee: () => void;
 }) {
-  const now = { now: serverTime };
   const { kind } = product;
-  const published = tb("publish.publishedAt", { date: formatDateTime(createdAt, now) });
-  const publishedSpoken = tb("publish.publishedAt", { date: formatFullDateTime(createdAt) });
   return (
     <Screen
       title={tb("find.title")}
@@ -664,55 +508,38 @@ export function Published({
       dock={<Button label={tb("publish.see")} onPress={onSee} testID="published-see" />}
       testID="published"
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("publish.publishedTitle")}
-      </Txt>
-      {twice ? (
-        <StatusCard icon="check" edge="confirmed" title={tb("publish.doubleTitle")} testID="published-double">
-          <Txt>{tb("publish.doubleBody")}</Txt>
-          <Txt variant="sub" accessibilityLabel={publishedSpoken} testID="published-line">
-            {published}
-          </Txt>
-        </StatusCard>
-      ) : (
-        <StatusCard
-          icon="check"
-          edge="confirmed"
-          title={eligible === 1 ? tb("publish.reachOne") : tb("publish.reach", { count: countText(eligible) })}
-          testID="published-reach"
+      <StatusCard
+        icon="check"
+        edge="confirmed"
+        title={eligible === 1 ? tb("publish.sentOne") : tb("publish.sent", { count: countText(eligible) })}
+        testID="published-reach"
+      >
+        <Txt
+          accessibilityLabel={tb("publish.answers", { date: formatFullDateTime(expiresAt) })}
+          testID="published-expires"
         >
-          <Txt>{tb("publish.reachBody")}</Txt>
-          <Txt variant="sub" accessibilityLabel={publishedSpoken} testID="published-line">
-            {published}
-          </Txt>
-        </StatusCard>
-      )}
-      <Card>
-        {kind === "wanted" ? (
-          <Txt variant="strong">{product.title}</Txt>
-        ) : (
-          <ProductLines entry={entryOf({ ...product, kind })} line={brandLine({ ...product, kind })} />
-        )}
-      </Card>
-      {twice ? (
-        <Txt variant="sub" testID="published-recipients">
-          {eligible === 1 ? tb("publish.recipientsOne") : tb("publish.recipients", { count: countText(eligible) })}
+          {tb("publish.answers", { date: formatDateTime(expiresAt, { now: serverTime }) })}
         </Txt>
-      ) : (
-        <ZonesLine names={zones} testID="published-zones" />
-      )}
-      <DateLine
-        text={tb("publish.expires", { date: formatDateTime(expiresAt, now) })}
-        spoken={tb("publish.expires", { date: formatFullDateTime(expiresAt) })}
-        testID="published-expires"
-      />
-      {twice ? (
-        <View style={[styles.done, styles.dashed]} accessible accessibilityLabel={tb("publish.published")}>
-          <Txt variant="strong" tone="secondary">
-            {tb("publish.published")}
+        {twice ? (
+          <Txt variant="sub" testID="published-double">
+            {tb("publish.once")}
           </Txt>
-        </View>
-      ) : null}
+        ) : null}
+      </StatusCard>
+      <Card testID="published-product">
+        {kind === "wanted" ? (
+          <>
+            <Txt variant="section">{product.title}</Txt>
+            <Txt variant="sub">{line}</Txt>
+          </>
+        ) : (
+          <ProductLines
+            entry={entryOf({ ...product, kind })}
+            line={[brandLine({ ...product, kind }), line].filter(Boolean).join(" · ")}
+          />
+        )}
+        <ZonesLine names={zones} testID="published-zones" />
+      </Card>
     </Screen>
   );
 }
