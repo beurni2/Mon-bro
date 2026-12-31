@@ -1,7 +1,7 @@
 // M14 and M15 · A shop's own Plan d'offre, and its line in Offres (Stage 6, slice 8; ux §16, §17; spec §10, §12, §18;
 // docs/plans/stage-6-app-shop-plan.md), as handoff 8's F15 and F16 draw them, their differences in
 // docs/design/handoff-8/check.md:
-// - While it runs: the price now with its maximum on the pale green ground, as the buyer's page has it (the founder's
+// - While it runs: the price now under its first one, on the pale green ground, as the buyer's page has it (the founder's
 //   mockups, ADR-086, ADR-088; docs/plans/stage-6-app-pro-pages.md), the bar of its buyers with what brings the next
 //   price and the other figures apart (T37), the shop's prices as steps, its days. Decided: « Prix final », then its buyers
 //   on one card with what was paid online and what's left to collect.
@@ -152,7 +152,7 @@ function Cancel({
   );
 }
 
-/** Its price now, on its ground: what it starts from, crossed out, what the price is, and the most it can be. */
+/** Its price now, on its ground: what it started from, crossed out, and what the price is. */
 function Price({ view, price }: { view: ShopPlanView; price: NonNullable<ShopPlanView["price"]> }) {
   const stacked = useStacked();
   return (
@@ -162,7 +162,6 @@ function Price({ view, price }: { view: ShopPlanView; price: NonNullable<ShopPla
         accessibilityLabel={[
           view.start && `${view.start.label}, ${view.start.amount.spoken}`,
           `${price.label}, ${price.amount.spoken}`,
-          view.most?.spoken,
         ]
           .filter(Boolean)
           .join(". ")}
@@ -183,7 +182,6 @@ function Price({ view, price }: { view: ShopPlanView; price: NonNullable<ShopPla
           {price.amount.text}
           <Room />
         </Txt>
-        {view.most ? <Txt>{view.most.text}</Txt> : null}
       </View>
     </Panel>
   );
@@ -322,7 +320,6 @@ function PlanLine({ plan, onOpen }: { plan: ShopPlanLine; onOpen: () => void }) 
               {plan.price.amount.text}
               <Room />
             </Txt>
-            {plan.most ? <Txt variant="sub">{plan.most.text}</Txt> : null}
           </View>
         ) : null}
         {plan.progress ? <Progress progress={plan.progress} inCard /> : null}

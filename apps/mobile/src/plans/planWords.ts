@@ -5,8 +5,8 @@
 // - Every amount is the server's; nothing is added up here (T38, T39), but what a buyer of several still has to pay, or
 //   pays in all, which is the plan's own amount for one piece, that many times (`forAll`). The one count made here is how
 //   many pieces a plan published with a minimum still needs. Without one, it says nothing of it.
-// - One price is large: the one from the fewest pieces a plan needs, until they're reserved; then the price now, with the
-//   most it can be once it's below it (T28). How low it can still go is said as that: « Peut encore baisser à … ».
+// - One price is large: the first one, then the price now, over which the first is crossed out once it's below it (T28,
+//   ADR-106). How low it can still go is said as that: « Peut encore baisser à … ».
 // - « Provisoire » before the result, « Prix final » after a plan that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody, whatever the copy on the phone says (T1). What
 //   became of it is the server's to say: until it does, the page says that it has ended and gives no price.
@@ -108,94 +108,65 @@ function progressOf({ confirmed, places }: Pick<PlanCard, "confirmed" | "places"
   };
 }
 
-/** A plan's price, each amount with one plain meaning (the founder, 29 December 2026): what one costs without the plan,
- * crossed out; the price, with what it is; then how low it can still go. */
+/** A plan's price in three amounts at most (the founder, 31 December 2026; ADR-106): what it started from, crossed out
+ * once it's below it; the price, with what it is; then how low it can still go. */
 export type PriceView = {
-  /** « Prix de départ : 15 000 F »: the shop's own price, which nobody pays here; null when it gave none, and once the
-   * price is final. */
+  /** « Prix de départ : 7 500 F »: its first price, once the price is below it; null until then, and once it's final. */
   start: Said | null;
-  /** « Prix maximum, dès 3 pièces réservées », « Prix provisoire », « Prix final »: what the amount is, by ear (T28). */
+  /** « Prix provisoire », « Prix de départ », « Prix final »: what the amount is, by ear (T28). */
   label: string;
-  /** The same in few words, beside the amount: « dès 3 pièces réservées », « prix provisoire », « maximum »; null for
-   * « Prix final », which stands over it. */
+  /** The same in few words, beside the amount; null for « Prix final », which stands over it. */
   beside: string | null;
   amount: Said;
-  /** « Peut encore baisser à 12 500 F », as long as it can, once others pay; its amount, and what follows it. */
-  lower: (Said & { after: string }) | null;
-  /** « Maximum : 14 000 F », once the price is below it: it can go back up when someone leaves (T28). */
-  most: Said | null;
+  /** « Peut encore baisser à 6 000 F », as long as it can, once others pay. */
+  lower: Said | null;
+  /** « Frais à part », on a card alone: the page says them with what is paid now (T38). */
+  apart: string | null;
 };
 
-/** The price of the fewest pieces a plan needs, from its steps. A card has none: it's its highest one there, but in a plan
- * paid in full and published before ADR-085. */
-const firstPrice = ({ tiers, minimum }: Partial<Pick<TheirPlan, "tiers">> & Pick<PlanCard, "minimum">) =>
-  tiers?.find((one) => one.to >= minimum)?.price ?? null;
-
-/** What that price is, in words. A plan that needs one piece says no number, nor one whose first step isn't known. */
-const fromWords = (minimum: number | null, under: boolean): { label: string; beside: string } =>
-  minimum === null || minimum === 1
-    ? { label: tb("plan.most"), beside: tb("plan.mostShort") }
-    : {
-        label: tb(under ? "plan.fromSpoken" : "plan.mostFrom", { count: minimum }),
-        beside: tb("plan.from", { count: minimum }),
-      };
+const priceWords = (kind: "provisional" | "first" | "only", each: boolean) => ({
+  label: tb(`plan.price.${kind}${each ? "Each" : ""}`),
+  beside: tb(`plan.price.${kind}${each ? "Each" : ""}Short`),
+});
 
 /** Whether its price may still fall: not once the last payments alone are checked, nor in a suspended plan. In a full one
  * it may: who holds a place may still pay. */
 const mayFall = (stage: PlanStage) => stage === "scheduled" || stage === "running" || stage === "full";
 
-/** The price of the fewest pieces the plan needs, until they're reserved; then the price now. Then how low it can still go,
- * and, once the price is below it, the most anyone pays. A price at its highest that can't go lower is said to be the
- * maximum: a provisional one never stands without it (T28). */
+/** The price now, from the plan's first one, which is the most anyone pays. An older plan may need several pieces to go
+ * ahead: until they're reserved, its price is named by how many it takes (ADR-095). */
 function priceOf(
-  plan: Pick<PlanCard, "start" | "maximum" | "lowest" | "confirmed" | "minimum" | "upfront"> &
-    Partial<Pick<TheirPlan, "tiers">>,
+  { maximum, lowest, minimum, confirmed, upfront }: PlanCard,
   now: number,
   stage: PlanStage,
   inCard: boolean,
-  /** For several pieces of theirs, the sums around it are for all of them: this one is said to be for one. */
+  /** Said to be for one piece, where the sums around it are for several of theirs. */
   each = false,
 ): PriceView {
-  const { start, maximum, lowest, minimum } = plan;
-  const reached = plan.confirmed >= minimum;
-  const first = firstPrice(plan);
-  const shown = reached ? now : (first ?? maximum);
+  const waiting = confirmed < minimum;
+  const shown = waiting ? maximum : now;
   const under = shown < maximum;
-  const still = mayFall(stage) && lowest !== null && lowest < shown ? lowest : null;
-  const provisional = inCard ? under : reached && (under || still !== null);
-  const words = provisional
-    ? {
-        label: tb(each ? "plan.price.provisionalEach" : "plan.price.provisional"),
-        beside: tb(each ? "plan.price.shortEach" : "plan.price.short"),
-      }
-    : fromWords(reached && !inCard ? null : first === null && plan.upfront.kind === "full" ? null : minimum, under);
-  // The partner's fees, when there are any, come on top (T38): said once, after the last of these lines.
-  const fees = plan.upfront.fees > 0 ? "Fees" : "";
-  const apart = fees && !inCard && !under ? tb("plan.lowerFees") : "";
-  const alone = still === null ? apart : "";
-  const amount = priceSaid(shown);
+  const words =
+    // One paid in full before ADR-085 may start above the price its fewest pieces bring: no number is said there.
+    waiting && minimum > 1 && upfront.kind === "deposit"
+      ? { label: tb("plan.fromSpoken", { count: minimum }), beside: tb("plan.from", { count: minimum }) }
+      : priceWords(under ? "provisional" : lowest === maximum ? "only" : "first", each);
   return {
-    start: start === null ? null : priceSaid(start),
-    label: words.label,
-    beside: `${words.beside}${alone}`,
-    amount: { text: amount.text, spoken: `${amount.spoken}${alone}` },
-    lower: still === null ? null : { ...priceSaid(still), after: apart },
-    most: under
-      ? {
-          text: tb(`plan.maximum${fees}`, { amount: formatAmountShort(maximum) }),
-          spoken: tb(`plan.maximum${fees}Spoken`, { amount: spokenAmount(maximum) }),
-        }
-      : null,
+    start: under ? priceSaid(maximum) : null,
+    ...words,
+    amount: priceSaid(shown),
+    lower: mayFall(stage) && lowest !== null && lowest < shown ? priceSaid(lowest) : null,
+    apart: inCard && upfront.fees > 0 ? tb("plan.apart") : null,
   };
 }
 
 /** The same, as a screen reader hears it. */
-export const priceSpoken = ({ start, label, amount, lower, most }: PriceView) =>
+export const priceSpoken = ({ start, label, amount, lower, apart }: PriceView) =>
   [
     start && tb("plan.startSpoken", { amount: start.spoken }),
     `${label}, ${amount.spoken}`,
-    lower && `${tb("plan.lower")} ${lower.spoken}${lower.after}`,
-    most?.spoken,
+    lower && `${tb("plan.lower")} ${lower.spoken}`,
+    apart,
   ]
     .filter(Boolean)
     .join(". ");
@@ -503,6 +474,46 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
   };
 }
 
+/** A plan as Accueil draws it, the buyer's own or another (ADR-106): its price as its page says it, and how many of its
+ * pieces are reserved. Its end, its steps and what is paid to take part are its page's. */
+export type HomePlanView = {
+  id: string;
+  entry: BuyerEntry;
+  exact: string;
+  shop: string;
+  /** « Tu participes », on theirs. */
+  stands: string | null;
+  /** Null once its end has passed: `over` says what's known of it. */
+  price: PriceView | null;
+  over: string | null;
+  progress: ProgressView;
+  /** The whole card, as a screen reader hears it. */
+  spoken: string;
+};
+
+export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs = false): HomePlanView {
+  const stage = stageAt(plan, now, readAt);
+  const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage, true) : null;
+  const over = price ? null : tb(stage === "verifying" ? "plan.verifying.title" : "plan.ended");
+  const exact = entryLine(plan.entry);
+  const shop = placeOf(plan);
+  const stands = theirs ? tb("plan.participation.confirmed.short") : null;
+  const progress = progressOf(plan);
+  return {
+    id: plan.id,
+    entry: plan.entry,
+    exact,
+    shop,
+    stands,
+    price,
+    over,
+    progress,
+    spoken: [stands, plan.entry.title, exact, shop, price && priceSpoken(price), over, progress.spoken]
+      .filter(Boolean)
+      .join(". "),
+  };
+}
+
 export type MyPlanView = {
   id: string;
   entry: BuyerEntry;
@@ -519,10 +530,14 @@ export type MyPlanView = {
   spoken: string;
 };
 
-/** A running plan the buyer takes part in, as Accueil and « Bons plans » say it (B04 / Plan en cours). */
+/** The partner has confirmed their payment (T34). */
+export const participates = ({ state, checking }: MyPlan["place"]) =>
+  !checking && (state === "confirmed" || state === "counted");
+
+/** A running plan the buyer takes part in, as « Bons plans » says it (B15 / Je participe). */
 export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): MyPlanView {
   const stage = stageAt(plan, now, readAt);
-  const confirmed = !place.checking && (place.state === "confirmed" || place.state === "counted");
+  const confirmed = participates(place);
   const stands = tb(confirmed ? "plan.participation.confirmed.short" : "payments.states.checking");
   const progress = progressOf(plan);
   const when =
@@ -890,8 +905,8 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
             label: tb("plan.price.final"),
             beside: null,
             amount: priceSaid(plan.finalPrice),
-            most: null,
             lower: null,
+            apart: null,
           }
         : provisional !== null
           ? priceOf(plan, provisional, stage, false, place?.confirmed === true && (plan.place?.quantity ?? 1) > 1)
@@ -952,34 +967,29 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
   const canLeave = now < Date.parse(plan.cancelBefore);
   // What comes back is the product's money; fees, when there are any, aren't promised (spec §13).
   const back = tb(upfront.fees > 0 ? "plan.terms.productBack" : "plan.terms.paidBack");
-  const { start } = plan;
   const reached = plan.confirmed >= plan.minimum;
   const several = plan.maxEach > 1;
   const fees = upfront.fees > 0;
   return [
-    ...(start === null
-      ? []
-      : [
-          term("start", tb("plan.terms.start.title"), (amount) =>
-            tb("plan.terms.start.body", { amount: amount(start) }),
-          ),
-        ]),
-    term("maximum", tb("plan.terms.maximum.title"), (amount) =>
-      tb(`plan.terms.maximum.${several ? "each" : "body"}${fees ? "Fees" : ""}`, {
+    term("start", tb("plan.terms.start.title"), (amount) =>
+      tb(fees ? "plan.terms.start.bodyFees" : "plan.terms.start.body", {
         amount: eachSaid(plan, amount(plan.maximum)),
       }),
     ),
-    term("price", tb(reached ? "plan.terms.price.provisional" : "plan.terms.price.title"), (amount) =>
-      [
-        reached || plan.minimum === 1
-          ? tb("plan.terms.price.body", { amount: eachSaid(plan, amount(price)), count: progressOf(plan).spoken })
-          : tb("plan.terms.price.from", {
-              amount: eachSaid(plan, amount(firstPrice(plan) ?? price)),
-              count: plan.minimum,
-            }),
-        ...(plan.next && mayFall(stage) ? [tb("plan.terms.price.falls")] : []),
-        ...(canLeave && price < plan.maximum ? [tb("plan.terms.price.rises")] : []),
-      ].join(" "),
+    term(
+      "price",
+      tb(reached && price < plan.maximum ? "plan.terms.price.provisional" : "plan.terms.price.title"),
+      (amount) =>
+        [
+          reached || plan.minimum === 1
+            ? tb("plan.terms.price.body", { amount: eachSaid(plan, amount(price)), count: progressOf(plan).spoken })
+            : tb("plan.terms.price.from", {
+                amount: eachSaid(plan, amount(plan.tiers.find((one) => one.to >= plan.minimum)?.price ?? price)),
+                count: plan.minimum,
+              }),
+          ...(plan.next && mayFall(stage) ? [tb("plan.terms.price.falls")] : []),
+          ...(canLeave && price < plan.maximum ? [tb("plan.terms.price.rises")] : []),
+        ].join(" "),
     ),
     term("upfront", tb(`payments.kinds.${upfront.kind}`), (amount) =>
       [
@@ -995,12 +1005,9 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
       const left =
         upfront.kind === "full"
           ? tb("plan.terms.balance.none")
-          : balance.now === balance.most
-            ? tb("plan.terms.balance.most", { most: eachSaid(plan, amount(balance.most)) })
-            : tb("plan.terms.balance.body", {
-                now: eachSaid(plan, amount(balance.now)),
-                most: amount(balance.most),
-              });
+          : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
+              most: eachSaid(plan, amount(balance.most)),
+            });
       return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
     }),
     term(

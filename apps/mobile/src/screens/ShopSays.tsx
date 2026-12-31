@@ -1,15 +1,19 @@
-// What a shop tells the buyers in its own words, as it wrote them, then its voice, played at a press, and the way to
+// What a shop tells the buyers of its own: its photos of the product (ADR-104), its words as it wrote them, then its voice, played at a press, and the way to
 // report them: about its product (ADR-092; docs/plans/stage-6-app-product-details.md), under its price in Le Prix du Jour
 // (B11) and on its offer (B09), and about itself (docs/plans/stage-6-app-shop-presentation.md), on its page (B31). The same
 // for every shop (T73). A shop that says nothing shows nothing.
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { ProductPhotos, type ShownPhoto } from "../ui/CatalogPhotos.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { VoiceNote, type VoiceNoteView } from "../ui/VoiceNote.tsx";
+import { photosWords } from "./Find.tsx";
 import { useReportParts, type ReportItemView } from "./Report.tsx";
 
 export type ShopSaysView = {
+  /** The shop's own of the product, never among the catalog's (T71; ADR-104); null for none. */
+  photos: readonly ShownPhoto[] | null;
   /** `spoken`: whose words they are, said with them. */
   note: { text: string; spoken: string } | null;
   voice: VoiceNoteView | null;
@@ -22,7 +26,7 @@ export function Said({
   voice,
   quoted,
   testID,
-}: Omit<ShopSaysView, "report"> & { quoted: boolean; testID: string }) {
+}: Omit<ShopSaysView, "report" | "photos"> & { quoted: boolean; testID: string }) {
   return (
     <>
       {note ? (
@@ -52,6 +56,17 @@ export function ShopSays({
   const { action, after } = useReportParts(says.report, { name: `${testID}-report`, pro: false });
   return (
     <View style={styles.block} testID={testID}>
+      {says.photos && says.photos.length > 0 ? (
+        <>
+          <Txt variant="sub">{tb("shopSays.photos")}</Txt>
+          <ProductPhotos
+            photos={says.photos}
+            size="own"
+            words={{ ...photosWords(), one: tb("shopSays.photoOne"), all: () => "" }}
+            testID={`${testID}-photo`}
+          />
+        </>
+      ) : null}
       {alone ? (
         <Txt variant="section">{tb("shopSays.title")}</Txt>
       ) : says.note && !itself ? (

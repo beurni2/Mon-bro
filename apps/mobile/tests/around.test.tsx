@@ -116,6 +116,16 @@ describe("Accueil: others of their zones after theirs (B04)", () => {
     expect(sent("GET", "/v1/campaigns")).toHaveLength(0);
   });
 
+  test("each says its price as its page does, and how many are reserved (ADR-106)", async () => {
+    offered({ closesAt: day(11) });
+    await open("/accueil");
+    const card = screen.getByTestId("plan-pl_1");
+    expect(card).toHaveTextContent(
+      /13 500 F prix de départ.*Peut encore baisser à 10 000 F.*17 sur 30 pièces réservées/u,
+    );
+    expect(card).not.toHaveTextContent(/maximum|Encore 3/iu);
+  });
+
   test("in none: two of their zones, the way to the rest, and what's paid now on each", async () => {
     offered({ closesAt: day(12) });
     offered({ closesAt: day(11) });

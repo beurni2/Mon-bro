@@ -452,8 +452,8 @@ export function PlanPiecesFlow() {
     send: useApi(),
     branchId,
     inFront: useInFront(editor.focused),
-    onHeard: (session, said) => {
-      const fill = fillOf(session, planDraft(branchId, produit).fields, said);
+    onHeard: (session) => {
+      const fill = fillOf(session, planDraft(branchId, produit).fields);
       if (fill.said.filled.length + fill.said.left.length === 0 && !fill.said.minimum) return false;
       fillPlan(cacheTag, branchId, produit, fill);
       setWords("");

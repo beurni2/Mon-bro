@@ -15,7 +15,7 @@ import { priceSaid, type HiddenReason, type PriceSaid } from "./priceSaid.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { CARD_POINTS, shapeOf, SHARP, sizeFor, WIDE_POINTS } from "./requests.ts";
 import type { Send } from "./session.ts";
-import { ownDetails, type OwnDetails } from "./shopDetails.ts";
+import { ownProductDetails, type OwnDetails } from "./shopDetails.ts";
 import {
   isBranchListedProductPage,
   isBranchProductBatch,
@@ -334,7 +334,7 @@ export const branchProductQuery =
               }),
           ...priceAndStock(line),
           ...(line.no_price_reason === undefined ? {} : { noPrice: line.no_price_reason }),
-          ...(line.details === undefined ? {} : { details: ownDetails(line.details) }),
+          ...(line.details === undefined ? {} : { details: ownProductDetails(line.details) }),
         })),
         ...(hidden === undefined ? {} : { hidden }),
         serverTime: server_time,

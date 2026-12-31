@@ -1479,6 +1479,19 @@ Alternatives:
 Consequences: the photo and the words are public as soon as they're saved, as a shop's photos already are (FQ89); buyers may report the words and the voice, and Studio may take them off. No new package and no new screen id: states of M20 and B31. To undo: take the link off the fiche and `says` off the shop's page; what shops wrote stays on the server.
 Links: B31, M07, M20; spec §18, §19; T9, T13, T14, T20, T47 to T54, T61, T63, T73; FQ89, FQ157, FQ163, FQ164, FQ166; ADR-092, ADR-099, ADR-100, ADR-101; `docs/plans/stage-6-app-shop-presentation.md`.
 
+## ADR-105 · A shop's own photos of a product stand in the shop's card, never among the catalog's · 2026-12-31 · the founder's words
+Context: the founder, on 31 December 2026 at 18:25 UTC: beside the photos a product has already, « add the option where a merchant can add his own photo of a product he has chosen max 3 ». A shop may already write and record details on a product (ADR-092). The catalog's photos are approved by Studio, and an exact one stands for the product itself (T71).
+Decision:
+- **On the product's page in Espace Pro,** « Vos photos · optionnel », three at most, right under its name and saved by the page's one button: one box to press, then the camera or the phone's photos. The founder asked for it « much simpler and very easy » at 19:38 UTC, on seeing two links and a « Retirer » under each photo.
+- **« Optionnel », not « facultatif »,** in every sentence of the app: the founder's word, the same message.
+- **For buyers, in that shop's card,** under its price, titled « Photos de la boutique »: in Le Prix du Jour and on a product at one shop. The catalog's photos still lead the page.
+- **They're part of the shop's details,** so they're reported, taken off and lost with them. On a product sold new only: a used one has no price of the day to stand under (ADR-104).
+Alternatives:
+- **In one row with the catalog's:** in Le Prix du Jour the row is every shop's, so one shop's photo would stand for the others' product.
+- **A page of their own in Espace Pro:** one more step for what is one press.
+- **On offers too:** an offer has photos of the actual item, up to six; two sets would say the same thing twice.
+Consequences: a shop's card grows by one row when it has photos, and by nothing when it has none. No new package, no new screen id. To undo: take the block off the page and the row off the card.
+Links: B05, B11, B31, M07; T14, T20, T48 to T54, T61, T71, T73; FQ89, FQ168, FQ169; ADR-089, ADR-092, ADR-104; `docs/plans/stage-6-app-own-photos.md`.
 ## ADR-103 · An approved shop's Boutique is a short menu, and « Ajouter un produit » opens the catalogue · 2026-12-31 · the founder's words
 Context: under a picture of an approved shop's Boutique tab (M02 / Approuvée), the founder wrote on 31 December 2026 at 17:42 UTC: « This screen is is confusing and too much, and also when adding once I tap add a product open the catalog directly with the recherche ». The page told what Mon Bro had decided before what the shop can do; a member of the team had the same kind of page about their role (M03 / Rôle actif). « Ajouter un produit » was one page further and opened the guided search first, without a product (ai §4.2), then the catalogue under a line about the guidance when that is off.
 Decision:
@@ -1521,3 +1534,21 @@ Alternatives:
 - **Changing the plans already published:** their terms never change (T31), and their buyers were never bound by that price; not saying it is enough.
 Consequences: a price nobody pays is no longer shown anywhere: one crossed out is a price the plan itself began at. What counsel is asked of a price shown beside a former one (FQ154, FQ163) stays to check. A plan from before whose shop typed one shows its first price instead. To undo: the server before this one says again what the rows hold, and new plans have none.
 Links: M13, M14, B15, B16, S06; ux §11; T1, T9, T28, T31, T54, T67; FQ154; ADR-085, ADR-087, ADR-095, ADR-106; `docs/plans/stage-6-first-price.md`.
+## ADR-106 · A plan's price in three amounts at most, its first price the starting one; Accueil's card · 2026-12-31 · approved with its PR
+Context: the founder sent a picture of a plan's card on 31 December 2026 (`design/reference/screens/founder-plans-d-offre/bon-plan-accueil.jpeg`): « On accueil I want the bon plan to look like this but without the green background ». Shown it built, they asked: « can you propose me something better than this? » Then, on the price panel of a plan's page (19:50 UTC): « I want the wording to be like this, but remove maximum: 7500 F, because there are so many prices and it becomes confusing. And also during the plan creation remove the prix de depart cause a partir de 1 is already le prix de depart ». It amends ADR-086's words of a price and replaces ADR-087.
+Decision:
+- **A plan's price says three amounts at most, in one order everywhere** (Accueil, « Bons plans », the plan's page, a shop's page, the public page): « Prix de départ : 7 500 F », its amount crossed out; the price, large, with « prix provisoire »; « Peut encore baisser à 6 000 F » while it can.
+- **The starting price is the plan's own first price,** the one « à partir de 1 ». It's crossed out only once the price is below it. Until then it stands alone, large, with « prix de départ ». Never beside « Prix final ».
+- **« Maximum : … » is said beside no price any more.** The first price is that maximum, and « Les conditions du plan » says so: « Le prix de départ : 7 500 F CFA. Le prix ne peut pas monter plus haut. », with « frais à part » when there are fees, which the page's price itself no longer says: the line of what is paid now does. A card, which has no such line, says « Frais à part » (T38).
+- **Checkout keeps « au maximum »:** there the buyer agrees to a sum (T33; FQ170).
+- **A shop's form no longer asks for a starting price** and sends none. A plan published with one shows its first price instead. One sent just before the change, whose answer never came, goes again as it was (T54).
+- **Two older cases:** a plan that needs several pieces names its price by them until they're reserved (« dès 3 pièces réservées »); a plan of one price says « le même prix pour tous ».
+- **On the shop's own plan** the first two amounts; the third is its line « Encore 6 pour passer à 10 000 F » and its steps.
+- **What's left at the counter,** in the conditions: one sum, at the first price, « ou moins si le prix est plus bas à la fin ».
+- **Accueil's card,** the same for every plan: on the left the name, the shop and its zone, and the price, the largest thing there; the product large on the right, on the white of every card; under them, across the card, how low the price can go, how many pieces are reserved and their bar. One the buyer takes part in has « Tu participes » over it. Its last day, its steps and what is paid now are on its page: the whole card opens it. At large text the product stands over the words (T51).
+Alternatives:
+- **Accueil's bar to the next price, « Encore 3 pièces pour passer à 6 500 F. »** (built first): a fourth price.
+- **Crossing out the price a shop typed, on plans that have one:** two starting prices on one page, 7 600 F over a first step of 7 500 F.
+- **« prix provisoire » from the start:** the same figure would change its name for nothing the buyer sees.
+Consequences: T28 says it so. The server stops sending `starting_xof` in a change of its own. To undo: the shop's field, the crossed-out price from `starting_xof`, and the maximum's line come back from ADR-086 and ADR-087.
+Links: B04, B15, B16, M13, M14, W01; ux §04, §10; T28, T31, T33, T38, T48, T49, T51, T54; ADR-085 to ADR-087, ADR-091, ADR-095, ADR-098; FQ154, FQ170; `docs/plans/stage-6-app-home-plan.md`.

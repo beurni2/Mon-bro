@@ -87,8 +87,13 @@ function fieldsOf(value: unknown): PlanFields | null {
 }
 
 /** One that's written, or written again: it goes ahead from its first piece, and says how many a buyer may take (ADR-098).
- * One kept from before that had a minimum, which is no longer a field. */
-const written = (fields: PlanFields): PlanFields => ({ ...fields, each: fields.each || NEW_PLAN.each, minimum: "" });
+ * One kept from before had a minimum, or a starting price apart from its first one: neither is a field now (ADR-106). */
+const written = (fields: PlanFields): PlanFields => ({
+  ...fields,
+  each: fields.each || NEW_PLAN.each,
+  minimum: "",
+  starting: "",
+});
 
 /** A minimum it had and no longer has is said on its first page (`saidOn`), as one asked for in words is. */
 const NO_MINIMUM: PlanSaid = { filled: [], left: [], minimum: true, seen: [] };

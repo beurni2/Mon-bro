@@ -181,9 +181,8 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(screen.queryByTestId("plan-edition")).toBeNull();
   await days();
   // What buyers will read, in the server's figures.
-  // No starting price given: none is said.
   expect(screen.queryByTestId("plan-start")).toBeNull();
-  expect(spoken("plan-range")).toBe("15000 francs CFA au maximum. Peut encore baisser à 10000 francs CFA.");
+  expect(spoken("plan-range")).toBe("Prix de départ : 15000 francs CFA. Peut encore baisser à 10000 francs CFA.");
   expect(spoken("plan-upfront")).toBe("Acompte, 3000 francs CFA");
   expect(screen.queryByTestId("plan-fees")).toBeNull();
   expect(says(tp("plans.publish.cancel"))).toBe(1);
@@ -213,31 +212,21 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(screen).toHavePathname("/pro/offres");
 });
 
-test("a starting price is asked for, never required: what isn't above the first price or is over twice it is said there, and buyers' reading has it crossed out (ADR-087)", async () => {
+test("the first price is the starting one: no other is asked for or sent (ADR-106)", async () => {
   boutique();
   await open(from("pieces"));
   await pieces();
-  expect(says(tp("plans.prices.startingHint"))).toBe(1);
+  expect(screen.queryByTestId("plan-starting")).toBeNull();
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "13500");
-  await type("plan-starting", "15000");
   await press("plan-deposit-choice");
   await type("plan-deposit", "3000");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
-  expect(says(tp("plans.errors.startLow", { amount: formatAmount(15_000) }))).toBe(1);
-  await type("plan-starting", "31000");
-  await press("plan-next");
-  expect(says(tp("plans.errors.startHigh", { amount: formatAmount(30_000) }))).toBe(1);
-  await type("plan-starting", "18000");
-  await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/publier");
   await days();
-  expect(spoken("plan-start")).toBe("Prix de départ, 18000 francs CFA");
-  expect(screen.getByText(formatAmount(18_000))).toHaveStyle({ textDecorationLine: "line-through" });
+  expect(spoken("plan-range")).toBe("Prix de départ : 15000 francs CFA. Peut encore baisser à 13500 francs CFA.");
   await press("plan-send");
-  expect(sent("POST", PLANS)[0]?.body).toMatchObject({ terms: { starting_xof: 18_000, deposit_xof: 3_000 } });
+  expect((sent("POST", PLANS)[0]?.body as { terms: object }).terms).not.toHaveProperty("starting_xof");
 });
 
 test("from Mes produits, the product is known, and its tab keeps the way through", async () => {

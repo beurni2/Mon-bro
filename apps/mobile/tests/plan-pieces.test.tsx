@@ -721,7 +721,7 @@ describe("the plan's page (B16)", () => {
     for (const line of [
       "13 500 F CFA par pièce",
       "Pour participer, tu paies 3 000 F CFA par pièce.",
-      "Il te reste 10 500 F CFA par pièce à payer au maximum.",
+      "Il te reste 10 500 F CFA par pièce à payer, ou moins si le prix est plus bas à la fin.",
       "Les frais, 150 F CFA, se paient une seule fois.",
       "Il s’arrête si la boutique ou Mon Bro l’annule.",
     ])
@@ -838,11 +838,11 @@ describe("two pieces, on every page after: how many, and each sum for both (T28,
     const terms = (plan: typeof tele) =>
       Object.fromEntries((planTermsOf(plan, at(plan.serverTime)) ?? []).map(({ id, text }) => [id, plain(text)]));
     expect(terms(several)).toMatchObject({
-      maximum: "14 000 F CFA par pièce.",
+      start: "14 000 F CFA par pièce. Le prix ne peut pas monter plus haut.",
       upfront: "Pour participer, tu paies 2 500 F CFA par pièce. Au retrait, tu paies le reste.",
       back: "Il s’arrête si la boutique ou Mon Bro l’annule. Ce que tu as payé te revient en entier.",
     });
-    expect(terms(tele).maximum).toBe("14 000 F CFA pour ce produit.");
+    expect(terms(tele).start).toBe("14 000 F CFA. Le prix ne peut pas monter plus haut.");
     expect(terms(tele).back).toMatch(/^Il s’arrête s’il a moins de \d+ pièces réservées à la fin/u);
   });
 });
