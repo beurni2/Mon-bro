@@ -66,13 +66,22 @@ export const PaymentProblem = named(
   Type.Enum(["not_confirmed", "refund_missing", "not_supplied", "asked_more", "defective", "different", "other"]),
 );
 
+/** On a payment, its order and the case about them. */
+export const piecesOfASale = () =>
+  Type.Integer({
+    minimum: 1,
+    description:
+      "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it.",
+  });
+
 export const PaymentProduct = named(
   "PaymentProduct",
-  "What a payment is for: the product, its version and its condition, and the shop's branch, kept as they were accepted (T59).",
+  "What a payment is for: the product, its version and its condition, how many, and the shop's branch, kept as they were accepted (T59).",
   Type.Object({
     variant: CatalogVariantSummary,
     catalog_version: Type.Integer({ minimum: 1 }),
     condition: ItemCondition,
+    quantity: opt(piecesOfASale()),
     branch: BranchRef,
   }),
 );
@@ -158,7 +167,12 @@ export const Payment = named(
         "What the partner says it took, fees included. Absent until it says so; it may differ from what was asked.",
       ),
     ),
-    final_price_xof: opt(amountXof("The order's final price, once set: it never changes (T36).", 1)),
+    final_price_xof: opt(
+      amountXof(
+        "The order's final price, once set: it never changes (T36). For all its pieces (`for.quantity`), as every amount here.",
+        1,
+      ),
+    ),
     pickup_balance_xof: opt(
       amountXof(
         "What's left to pay at the shop: the final price less the deposit, 0 for a full payment. Absent until there's a final price, once the product was handed over or the order ended without it, and whenever `has_place` is false.",

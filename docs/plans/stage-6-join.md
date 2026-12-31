@@ -32,7 +32,7 @@ Under the locks of T24 (the zones and the switches, shared; the plan; its shop's
 2. **A payment of theirs for this plan isn't settled,** though its place has ended: STATE_CONFLICT, and no second payment.
 3. **The plan takes nobody:** not open yet, closed, ended, or stopped; or the partner that's there isn't of the plan's kind (T44). STATE_CONFLICT.
 4. **What they accepted** is what this buyer was quoted, for this plan, and still holds. Otherwise QUOTE_STALE: not theirs, used, over, other terms, or no longer true since their zones, the shop's address or the partner's networks changed. Then the highest price, the network, the pickup outside their zones: INVALID_REQUEST names the first that isn't the quote's (T18, A11).
-5. **No place is free:** CAMPAIGN_FULL (F02). A place counts while its five minutes run, or once it's paid.
+5. **No place is free:** CAMPAIGN_FULL (F02). Fewer pieces than the buyer asked for: STOCK_CONFLICT with how many are left (ADR-095; T24). A place counts while its five minutes run, or once it's paid.
 6. **The place,** the paid order at the plan's terms, the payment for the worker to ask the partner for, the event: all in one transaction.
 
 A quote is used once. Someone whose payment failed asks for another one, and reads the terms again.
@@ -57,7 +57,7 @@ A quote is used once. Someone whose payment failed asks for another one, and rea
 | `confirmed` | The partner's word paid its order (T34) |
 | `ended`, with why | It's over |
 
-The payment is said beside it as it stands (Stage 4's words), and the sums paid, owed back and given back come from the journal. A place never says how many others are paying (T9, T10), nor anything of the partner's.
+The payment is said beside it as it stands (Stage 4's words), and the sums paid, owed back and given back come from the journal. A place never says how many others are paying (T9, T10; a refusal says how many pieces are left, above), nor anything of the partner's.
 
 **A plan's three numbers** are its places as they stood at the answer's own time (T1, T37): one taken a moment later doesn't count in it, so they always add up to the places the plan has.
 

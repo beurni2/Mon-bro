@@ -166,6 +166,7 @@ describe("what a shop reads (T9, T13)", () => {
       "reference",
       "product_title",
       "condition",
+      "quantity",
       "final_price_xof",
       "share_xof",
       "at_counter_xof",

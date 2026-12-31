@@ -3,7 +3,7 @@
 // was read, since a messenger keeps it longer than its price stays true.
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 
-import { isRunning, planPrice, type Plan, type PriceSaid } from "./plan.ts";
+import { endedKey, isRunning, planPrice, type Plan, type PriceSaid } from "./plan.ts";
 import { titleWords } from "./product.ts";
 import { t } from "./strings.ts";
 
@@ -91,10 +91,10 @@ function panelOf(plan: Plan): PlanImage["panel"] {
       label: t("plan.price.final.label"),
       main: formatAmount(priceXof),
       amount: true,
-      lines: [count === 1 ? t("plan.buyersOne") : t("plan.buyers", { count })],
+      lines: [count === 1 ? t("plan.bookedOne") : t("plan.booked", { count })],
     };
   }
-  return { label: null, main: t(state === "cancelled" ? "plan.cancelled" : "plan.failed"), amount: false, lines: [] };
+  return { label: null, main: t(endedKey(plan)), amount: false, lines: [] };
 }
 
 function headOf({ state, closedToNew }: Plan): string {

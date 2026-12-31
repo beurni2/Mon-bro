@@ -3,7 +3,17 @@
 // and 3 free on Friday 4 December 2026 at 11:00, thirty at the close and 10 000 F CFA for all. The oil missed its twenty
 // buyers two days before; the television opens the day after. All of it is the simulated partner's money (T44), and
 // everything is synthetic (T60).
-import { boutiqueAPublicId, endsOf, fan, fanInFull, plan, productOf, shopOf, type Terms } from "./campaigns.ts";
+import {
+  boutiqueAPublicId,
+  endsOf,
+  fan,
+  fanInFull,
+  fanSeveral,
+  plan,
+  productOf,
+  shopOf,
+  type Terms,
+} from "./campaigns.ts";
 import { ecranorCard } from "./catalog-v2.ts";
 import type { Examples } from "./examples.ts";
 import { FAN_PLAN, fanDeposit, products, without } from "./payments.ts";
@@ -54,6 +64,10 @@ export const television: Terms = {
 
 export interface More {
   readonly beingPaid?: number;
+  /** How many people its confirmed pieces are of: one each, unless said (ADR-095). */
+  readonly buyers?: number;
+  /** How many pieces the purchases handed over and ended are of: one each, unless said. */
+  readonly pieces?: { readonly handed_over: number; readonly ended: number };
   readonly stops?: readonly string[];
   readonly registration?: string;
   /** What became of the purchases by now: those not collected are still to hand over. */
@@ -66,11 +80,14 @@ export interface More {
 export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}) {
   const { beingPaid = 0, stops = [], registration = REGISTRATION, counter = {}, stopped, cancelled } = more;
   const { page } = plan(terms, now);
+  const { buyers = page.confirmed } = more;
   const running = ["scheduled", "open", "verifying"].includes(page.state);
   const paidByEach = page.upfront.amount_xof;
   const final = page.state === "successful" ? page.tiers.find((tier) => tier.current)?.unit_xof : undefined;
   const online = Math.min(paidByEach, final ?? 0);
   const { handed_over = 0, late = 0, on_hold = 0, ended = 0 } = counter;
+  const pieces = more.pieces ?? { handed_over, ended };
+  const sold = page.confirmed - pieces.ended;
   const card = {
     id: page.id,
     state: page.state,
@@ -81,6 +98,7 @@ export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = 
     being_paid: beingPaid,
     free: page.state === "scheduled" || page.state === "open" ? page.places - page.confirmed - beingPaid : 0,
     places: page.places,
+    max_each: page.max_each,
     minimum: page.minimum,
     ...("provisional_xof" in page ? { provisional_xof: page.provisional_xof } : {}),
     ...(final === undefined ? {} : { final_xof: final }),
@@ -101,7 +119,7 @@ export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = 
     ...("next" in page ? { next: page.next } : {}),
     result_expected_at: page.result_expected_at,
     ...(running
-      ? { if_cancelled: { buyers: page.confirmed, back_xof: page.confirmed * page.upfront.amount_xof } }
+      ? { if_cancelled: { buyers, pieces: page.confirmed, back_xof: page.confirmed * page.upfront.amount_xof } }
       : {}),
     ...("decided_at" in page ? { decided_at: page.decided_at } : {}),
     ...(final === undefined
@@ -109,11 +127,12 @@ export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = 
       : {
           result: {
             final_xof: final,
-            buyers: page.confirmed,
-            online_xof: (page.confirmed - ended) * online,
-            counter_xof: (page.confirmed - ended) * (final - online),
-            left_to_collect_xof: (page.confirmed - handed_over - ended) * (final - online),
-            to_hand_over: page.confirmed - handed_over - ended,
+            buyers,
+            pieces: page.confirmed,
+            online_xof: sold * online,
+            counter_xof: sold * (final - online),
+            left_to_collect_xof: (sold - pieces.handed_over) * (final - online),
+            to_hand_over: buyers - handed_over - ended,
             handed_over,
             late,
             on_hold,
@@ -122,7 +141,9 @@ export function own(terms: Terms, now: Parameters<typeof plan>[1], more: More = 
         }),
     ...(stopped === undefined ? {} : { stopped }),
     ...(cancelled === undefined ? {} : { cancelled }),
-    ...(running || final !== undefined ? {} : { back_xof: page.confirmed * page.upfront.amount_xof }),
+    ...(running || final !== undefined
+      ? {}
+      : { back_xof: page.confirmed * page.upfront.amount_xof, back_buyers: buyers }),
     server_time: page.server_time,
   };
   return { card, page: whole };
@@ -152,6 +173,7 @@ export const CANCEL_REASON = "Le modèle en stock n’est pas celui de la fiche 
 const limits = {
   places_min: 2,
   places_max: 1_000,
+  max_each: 50,
   tiers_min: 2,
   tiers_max: 4,
   opens_within_days: 14,
@@ -172,6 +194,7 @@ const readiness = (status: string, missing: readonly string[] = [], check?: stri
 
 const willSay = {
   places: fan.places,
+  max_each: 1,
   minimum: fan.minimum,
   warranty_months: fan.warrantyMonths,
   tiers: published.page.tiers,
@@ -201,6 +224,17 @@ const preview = {
   })),
   will_say: willSay,
   terms_hash: HASH,
+};
+/** The same draft without a minimum, letting one buyer take three pieces: its first price holds from the first (ADR-095). */
+const several = {
+  ...preview,
+  yields: preview.yields.map((one, step) => (step === 0 ? { ...one, from: 1 } : one)),
+  will_say: {
+    ...willSay,
+    max_each: 3,
+    minimum: 1,
+    tiers: willSay.tiers.map((tier, step) => (step === 0 ? { ...tier, from: 1 } : tier)),
+  },
 };
 const refused = (problems: readonly object[], more: object = {}) => ({ ...previewed, problems, yields: [], ...more });
 const missing = (...fields: string[]) => fields.map((field) => ({ field, problem: "missing" }));
@@ -234,11 +268,22 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       summary: "Nothing wrong: at the lowest price, 3 000 online and 7 000 at the counter",
       value: preview,
     },
+    several_each: {
+      summary: "Up to three pieces each and no minimum: the first price holds from the first piece (ADR-095)",
+      value: several,
+    },
     empty: {
       summary: "A new draft: what's still to give, each on its field",
       value: refused(
-        missing("places", "minimum", "warranty_months", "tiers", "upfront", "closes_at", "pickup_from", "pickup_until"),
+        missing("places", "warranty_months", "tiers", "upfront", "closes_at", "pickup_from", "pickup_until"),
       ),
+    },
+    too_many_each: {
+      summary: "Forty pieces for one buyer, in a plan of thirty (FQ160)",
+      value: {
+        ...without(several, "will_say", "terms_hash"),
+        problems: [{ field: "max_each", problem: "too_high", most: 30 }],
+      },
     },
     limits: {
       summary: "Under the least, past the most, too early or too late: each says how far it may go",
@@ -360,6 +405,18 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         "The shop is restricted, and paid places are closed for everyone: nobody new, and the close goes on (FQ143)",
       value: own(fan, { confirmed: 24, readAt: FRIDAY }, { stops: ["shop_restricted", "not_open"] }).page,
     },
+    several_each: {
+      summary: "Up to three pieces each: 24 of 30 paid by 14 people, so 72 000 F CFA would go back (ADR-095)",
+      value: own(fanSeveral, { confirmed: 24, readAt: FRIDAY }, { beingPaid: 3, buyers: 14 }).page,
+    },
+    several_each_collecting: {
+      summary: "Thirty pieces for 17 people: 15 handed over, 27 pieces in all, and two people still to come, for 3",
+      value: own(
+        fanSeveral,
+        { state: "successful", confirmed: 30, readAt: at(8, "17:00"), decidedAt: DECIDED },
+        { buyers: 17, counter: { handed_over: 15 }, pieces: { handed_over: 27, ended: 0 } },
+      ).page,
+    },
     verifying: {
       summary: "Closed at 18:00, two payments still being checked",
       value: own(fan, { state: "verifying", confirmed: 28, readAt: at(4, "18:02") }, { beingPaid: 2 }).page,
@@ -443,6 +500,16 @@ const bought = {
   reservation_id: "res_debby_ventilateur_plan",
   deadline: LAST,
   campaign: from(),
+};
+/** Two fans in one purchase, of the plan that lets a buyer take three (ADR-095). */
+const boughtTwo = {
+  ...bought,
+  id: "pur_debby_ventilateur_deux",
+  reference: "T3XH-9VCD",
+  quantity: 2,
+  amount_due_xof: 14_000,
+  reservation_id: "res_debby_ventilateur_deux",
+  campaign: from({ campaign_id: fanSeveral.id, final_xof: 20_000, paid_online_xof: 6_000 }),
 };
 const collecting = at(5, "11:00");
 const handedOver = at(5, "11:04");
@@ -594,6 +661,10 @@ export const PLAN_PURCHASE_EXAMPLES: Record<string, Examples> = {
     from_a_plan: {
       summary: "To hand over: 7 000 to collect, 3 000 already paid online",
       value: { ...bought, server_time: collecting },
+    },
+    from_a_plan_two: {
+      summary: "Two pieces, handed over together: 14 000 to collect, 6 000 already paid online",
+      value: { ...boughtTwo, server_time: collecting },
     },
     from_a_plan_paid: {
       summary: "Paid in full online: 0 to collect",

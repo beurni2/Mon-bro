@@ -6,6 +6,12 @@ import type { JsonObject } from "./document.ts";
 
 const xof = (row: JsonObject, field: string) => row[field] as number;
 
+/** `buyers` people who took `pieces` pieces of the plan `value`: one at least and `max_each` at most for each (ADR-095). */
+export function apart(where: string, value: JsonObject, buyers: number, pieces: number): void {
+  expect(buyers, where).toBeLessThanOrEqual(pieces);
+  expect(pieces, where).toBeLessThanOrEqual(buyers * xof(value, "max_each"));
+}
+
 /** Its prices, from its minimum of buyers to its last place; the one marked, which is the price it gives; the next (ADR-085). */
 export function pricesAgree(where: string, value: JsonObject): void {
   const tiers = value.tiers as JsonObject[];
@@ -13,6 +19,7 @@ export function pricesAgree(where: string, value: JsonObject): void {
   // Made up for as long as the partner is the simulated one (T44).
   expect(value.simulated, where).toBe(true);
   expect(xof(value, "minimum"), where).toBeLessThanOrEqual(xof(value, "places"));
+  expect(xof(value, "max_each"), where).toBeLessThanOrEqual(xof(value, "places"));
   if (value.state === "successful") expect(confirmed, where).toBeGreaterThanOrEqual(xof(value, "minimum"));
   if (value.state === "unsuccessful") expect(confirmed, where).toBeLessThan(xof(value, "minimum"));
   tiers.forEach((tier, i) => {

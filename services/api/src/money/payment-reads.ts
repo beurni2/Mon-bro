@@ -86,6 +86,8 @@ export interface OrderRow {
   readonly variant_id: string;
   readonly catalog_version: number;
   readonly condition: "new" | "used";
+  /** How many pieces its place in a plan is for; one for any other. */
+  readonly quantity: number;
   readonly branch_id: string;
   readonly merchant_id: string;
   readonly branch_name: string;
@@ -190,7 +192,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
            o.buyer_fees_xof::int4 AS buyer_fees_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
            ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, u.reference AS account_reference,
            o.variant_id, o.catalog_version, o.condition, o.branch_id, b.merchant_id, o.branch_name, o.zone_id,
-           o.zone_name, joined.campaign_id, bought.id AS purchase_id, accepted.version AS product
+           o.zone_name, joined.campaign_id, COALESCE(joined.quantity, 1) AS quantity, bought.id AS purchase_id, accepted.version AS product
     FROM app.payment p
     LEFT JOIN app.debit d ON d.id = p.debit_id
     LEFT JOIN app.paid_order o ON o.id = p.order_id
@@ -213,6 +215,7 @@ export const productOf = (order: OrderRow, deps: Pick<Deps, "storage">) => ({
   variant: variantCard(order.variant_id, order.product, deps.storage),
   catalog_version: order.catalog_version,
   condition: order.condition,
+  quantity: order.quantity,
   branch: branchOf(order),
 });
 

@@ -4,7 +4,7 @@
 // 28 buyers of the 30, and cancelled after its close. All of it is the simulated partner's money (T44), and everything
 // is synthetic (T60).
 import { CANCEL_REASON, oil, own, STOP_REASON, television, type More } from "./branch-campaigns.ts";
-import { fan, type plan, type Terms } from "./campaigns.ts";
+import { fan, fanSeveral, type plan, type Terms } from "./campaigns.ts";
 import type { Examples } from "./examples.ts";
 import { branches } from "./world.ts";
 
@@ -77,7 +77,7 @@ function read(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}, be
             },
           }),
       ...("if_cancelled" in page ? { if_cancelled: page.if_cancelled } : {}),
-      ...("back_xof" in page ? { back_xof: page.back_xof } : {}),
+      ...("back_xof" in page ? { back_xof: page.back_xof, back_buyers: page.back_buyers } : {}),
       ...("if_cancelled" in page ? {} : { unsettled }),
       ...(cancelled === undefined ? {} : { cancelled: { at: cancelled.at, by: cancelled.by } }),
       decisions: decisions.map((decision) => ({ ...decision, by: awa })),
@@ -160,6 +160,19 @@ export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         { stock: { short: 1 } },
       ).page,
     },
+    several_each: {
+      summary: "Up to three pieces each: 24 paid by 14 people, 3 being paid, 3 free (ADR-095)",
+      value: read(fanSeveral, { confirmed: 24, readAt: FRIDAY }, { beingPaid: 3, buyers: 14 }).page,
+    },
+    several_each_collecting: {
+      summary: "Thirty pieces for 17 people, whose purchases are counted one each: 15 handed over, two to come",
+      value: read(
+        fanSeveral,
+        { state: "successful", confirmed: 30, readAt: at(8, "17:00"), decidedAt: DECIDED },
+        { buyers: 17, counter: { handed_over: 15 }, pieces: { handed_over: 27, ended: 0 } },
+        { stock: { sold: 30 }, close: {} },
+      ).page,
+    },
     yours: { summary: "For an administrator who works at that shop: another person decides", value: yours },
     stopped: { summary: "Stopped by Mon Bro this morning, with the reason its shop reads", value: stopped(FRIDAY) },
     stopped_then_closed: {
@@ -190,7 +203,7 @@ export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         "18:25, and the partner has taken a buyer's payment back since the close: they still count for the price, and a cancellation would give back to the 27 others",
       value: {
         ...late.page,
-        if_cancelled: { buyers: 27, back_xof: 27 * late.page.upfront.amount_xof },
+        if_cancelled: { buyers: 27, pieces: 27, back_xof: 27 * late.page.upfront.amount_xof },
         server_time: at(4, "18:25"),
       },
     },

@@ -17,7 +17,7 @@ type VariantBody = Static<typeof CatalogVariantSummary>;
 type ShopBody = PlanBody["shop"];
 type PickupBody = PlanBody["pickup"];
 
-/** One price of the ladder: what everyone pays from that many buyers to that many (T31). */
+/** One price of the ladder: what everyone pays for a piece, from that many reserved to that many (T31, ADR-095). */
 export interface PlanStep {
   readonly from: number;
   readonly to: number;
@@ -48,9 +48,13 @@ export interface Plan {
   /** Why nobody new can take part now, when the plan is open: no free place, which may come back (T37), or
    * anything else, never said which (A14). */
   readonly closedToNew: "full" | "stopped" | null;
+  /** The pieces reserved, out of the plan's: a buyer of two counts for two (ADR-095). */
   readonly confirmed: number;
   readonly places: number;
+  /** 1 for a new plan, which then never speaks of one: only a plan published before ADR-095 may ask for more. */
   readonly minimum: number;
+  /** The most pieces one buyer may take, where it's more than one: null for one each. */
+  readonly maxEach: number | null;
   /** From the highest price to the lowest. */
   readonly steps: readonly PlanStep[];
   /** The most anyone pays, and the least: the first step's price and the last one's. */
@@ -62,11 +66,12 @@ export interface Plan {
    * one (T36); null for a plan that failed or was cancelled, which has none. */
   readonly priceXof: number | null;
   readonly next: { readonly missing: number; readonly priceXof: number } | null;
+  /** For one piece, as every price here: a buyer of several pays it for each. */
   readonly payment: {
     readonly kind: "deposit" | "full";
     readonly nowXof: number;
     readonly feesXof: number;
-    /** Both: what the partner asks for. */
+    /** Both: what the partner asks for one piece. The fees are paid once, whatever the pieces. */
     readonly totalXof: number;
     /** The most that can be left to pay at pickup; null once the plan is decided. */
     readonly leftAtMostXof: number | null;
@@ -95,6 +100,10 @@ export const isRunning = (state: PlanState): boolean =>
 
 /** Whether someone can take part now: the page invites only then. */
 export const takesPeople = (plan: Plan): boolean => plan.state === "open" && plan.closedToNew === null;
+
+/** What's said of a plan that ended without a price. One that asks for no minimum missed none: nobody reserved. */
+export const endedKey = ({ state, minimum }: Pick<Plan, "state" | "minimum">) =>
+  state === "cancelled" ? "plan.cancelled" : minimum === 1 ? "plan.ended" : "plan.failed";
 
 function stepOf(value: unknown): PlanStep | null {
   const tier = record(value);
@@ -145,7 +154,7 @@ function priceOf(plan: Fields, state: PlanState, steps: readonly PlanStep[]): nu
   return isSize(said) && current?.priceXof === said ? said : undefined;
 }
 
-/** « Encore 3 acheteurs pour passer à… », or null at the last price and once nobody can join; undefined when it
+/** « Encore 3 pièces pour passer à… », or null at the last price and once nobody can join; undefined when it
  * isn't the ladder's next step, or an open plan leaves it out. */
 function nextOf(
   value: unknown,
@@ -197,7 +206,7 @@ function isTimely(state: PlanState, now: string, opensAt: string, closesAt: stri
   return state !== "verifying" || at >= closes;
 }
 
-/** Whether the buyers counted are those of the price said (T31), the first until its number is there, and of
+/** Whether the pieces counted are those of the price said (T31), the first until its number is there, and of
  * the outcome (T36). */
 function isCounted(state: PlanState, confirmed: number, minimum: number, steps: readonly PlanStep[]): boolean {
   if (state === "unsuccessful") return confirmed < minimum;
@@ -266,13 +275,15 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   const confirmed = read("confirmed");
   const places = read("places");
   const minimum = read("minimum");
+  // An API from before ADR-095 says nothing of it: one each.
+  const maxEach = read("max_each") ?? 1;
   const warranty = read("warranty_months");
   const full = read("full_for_now");
   const suspended = read("suspended");
   if (!oneOf(PLAN_STATES, state) || typeof simulated !== "boolean") return null;
   if (typeof full !== "boolean" || typeof suspended !== "boolean") return null;
-  if (!isCount(confirmed) || !isSize(places) || !isSize(minimum) || !isCount(warranty) || confirmed > places)
-    return null;
+  if (!isCount(confirmed) || !isSize(places) || !isSize(minimum) || !isCount(warranty)) return null;
+  if (confirmed > places || !isSize(maxEach) || maxEach > places) return null;
   const [serverTime, opensAt, closesAt] = [read("server_time"), read("opens_at"), read("closes_at")];
   const [cancelBefore, priceExpectedAt] = [read("cancel_before"), read("result_expected_at")];
   const decidedAt = read("decided_at");
@@ -312,7 +323,8 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
     confirmed,
     places,
     minimum,
-    // What the plan can end at: a price for fewer buyers than its minimum is nobody's.
+    maxEach: maxEach === 1 ? null : maxEach,
+    // What the plan can end at: a price for fewer pieces than its minimum is nobody's.
     steps: steps.filter(({ to }) => to >= minimum).map((step) => ({ ...step, from: Math.max(step.from, minimum) })),
     maximumXof,
     lowestXof,
@@ -329,13 +341,13 @@ export function pickedPlan(answer: unknown, storage: string | null): Plan | null
   };
 }
 
-/** The price a plan says in large before its decision, with what goes with it (T28). */
+/** The price of a piece a plan says in large before its decision, with what goes with it (T28). */
 export interface PriceSaid {
   readonly xof: number;
-  /** The plan's minimum, for « dès 3 acheteurs »: said while the price is the one it brings. Null when one buyer is
+  /** The plan's minimum, for « dès 3 pièces réservées »: said while the price is the one it brings. Null when one piece is
    * enough, or where it isn't known: the price is then said « maximum ». */
   readonly from: number | null;
-  /** Whether that many have paid: the price is the one of the moment, « prix provisoire ». */
+  /** Whether that many are reserved: the price is the one of the moment, « prix provisoire ». */
   readonly provisional: boolean;
   /** The most anyone pays, when it's above the price in large; null when it's that price. */
   readonly mostXof: number | null;

@@ -171,7 +171,7 @@ export const Saving = named(
     quantity: Type.Integer({ minimum: 1 }),
     branch: BranchRef,
     paid_xof: amountXof(
-      "What was paid when it was collected, fees included: a plan's final price, never what was paid online above it (T45). A sum given back since doesn't lower it.",
+      "What was paid when it was collected, fees included: a plan's final price for all its pieces, never what was paid online above it (T45). A sum given back since doesn't lower it.",
     ),
     collected_at: instant("When it was collected."),
     simulated: opt(

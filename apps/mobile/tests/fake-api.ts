@@ -6926,7 +6926,7 @@ function shopPlansAnswer(method: string, path: string, body: unknown): Response 
     stops: [],
     registration_id: sent.registration_id,
     result_expected_at: new Date(Date.parse(String(sent.terms.closes_at)) + 600_000).toISOString(),
-    if_cancelled: { buyers: 0, back_xof: 0 },
+    if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
     next: { missing: sent.terms.tiers?.[1]?.from, unit_xof: sent.terms.tiers?.[1]?.unit_xof },
     server_time: world.priceTime,
   };

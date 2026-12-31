@@ -216,7 +216,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T28. Price types never mix.**
     - Private offers, current retail prices and Plans d'offre stay separate, each with its own label, checkout and branch.
     - A request's results are its private offers alone, and Le Prix du Jour shows retail quotes alone. Before any request, Trouve-moi ça lists the retail prices at the buyer's price or below, as what they are, with their shop and the time of their confirmation (ADR-094). Campaigns are matched and shown only inside Les bons plans (T66; FQ51, decided 11 December 2026).
-    - A campaign shows its price, how low it can still go while it can, and its maximum as soon as the price is below it (« Maximum : 14 000 F »); a price at its maximum that can't fall says « maximum ». Until enough buyers have paid, the price is named by how many it takes (« 14 000 F dès 3 acheteurs »), or « maximum » when one is enough. Its upfront amount is on the plan's page and at checkout, not on its card (ADR-086). It matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
+    - A campaign shows its price, how low it can still go while it can, and its maximum as soon as the price is below it (« Maximum : 14 000 F »); a price at its maximum that can't fall says « maximum ». In a plan with a minimum, until enough pieces are paid, the price is named by how many it takes (« 14 000 F dès 3 pièces »), or « maximum » when one is enough, as in every new plan (ADR-095). Its upfront amount is on the plan's page and at checkout, not on its card (ADR-086). It matches a budget on its maximum. A hoped-for tier is never sorted or matched as a guaranteed price. Inside Les bons plans, a buyer's strict maximum is checked against a plan's maximum payable amount, never its best tier (ai §10.2).
     - A Plan d'offre may show its shop's price for one piece without the plan, « Prix de départ » (ADR-087): labelled, above every price of the plan and at most twice the highest. It's never a price to pay, and never counts in a tier, an amount, a sort, a budget match or a saving.
     - A higher maximum, or an alternative product ("Alternative", with the changed specification shown), needs the buyer's explicit acceptance.
     - Eligibility follows spec §5's order, and every predicate is checked again at checkout, because search indexes lag.
@@ -243,23 +243,24 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 ## Plans d'offre
 
 - **T31. Terms are validated and versioned.** At publication:
-    - thresholds are unique, positive, increasing and reachable within capacity, and the first band starts at one buyer;
+    - thresholds are unique, positive, increasing and reachable within capacity, and the first band starts at one piece (they count pieces reserved, not buyers, since ADR-095);
     - prices are positive whole francs that strictly fall as thresholds rise;
-    - the minimum lies between one and the capacity, each price after the first of a new plan asks for more buyers than it (ADR-085), and the allocated stock is at least the capacity;
-    - a deposit is positive and no more than the lowest tier's price; full prepayment collects the maximum product price, which is the price at the minimum of buyers (ADR-085);
+    - a shop sets no minimum any more: a new plan succeeds from its first piece (ADR-095), and one published with a minimum keeps it. A minimum lies between one and the capacity, each price after the first asks for more than it (ADR-085), and the allocated stock is at least the capacity;
+    - the most pieces one buyer may take lies between one and the capacity (FQ160); what one buyer could owe stays within the largest amount, and several pieces never come online to more than the partner pays a shop at once;
+    - a deposit is positive and no more than the lowest tier's price; full prepayment collects the maximum product price, which is the price in force at the minimum (ADR-085), so a new plan's first;
     - every fee is a separate, disclosed component;
     - start < close, opening ≤ cancellation cutoff ≤ close, and the pickup period follows the close.
 
     Terms are published as a version. Once a hold or a payment exists, a material change goes through the cancellation and refund workflow. (spec §10.1, §10.2)
-- **T32. One payment model, one unit, one place.**
+- **T32. One payment model, one place for a buyer.**
     - Each Plan d'offre uses one payment model, deposit or full prepayment, for every participant.
-    - Each buyer has at most one active place and one unit per campaign.
+    - Each buyer has at most one active place per campaign, for one piece or several, up to what its shop allowed (ADR-095, FQ160). It's one quote, one payment and one code for all of them: they're taken, left, refunded and handed over together. How many never changes: a buyer who wants another number leaves, and joins again while the plan is open.
 
     (spec §10.1, §27, §40; F01)
 - **T33. Checkout is a fresh quote and one attempt.**
-    - "Payer" works from a fresh server quote: quote id, edition, branch, terms hash, payment model, amounts, fees, currency and expiry. A changed term clears consent and needs a new quote.
+    - "Payer" works from a fresh server quote: quote id, edition, branch, terms hash, payment model, how many pieces, amounts for them all, fees, currency and expiry. A changed term clears consent and needs a new quote.
     - Consent starts unchecked.
-    - Tapping "Payer" locks capacity, holds one place, and creates one payment attempt with a unique provider reference.
+    - Tapping "Payer" locks capacity, holds one place for all its pieces or none, and creates one payment attempt with a unique provider reference.
     - A repeated tap, or another device of the same buyer, finds and reuses the unresolved attempt: one charge instruction, never a second debit prompt while one is unresolved.
 
     (spec §11, §30; ux §03, §11; F01; UX06)
@@ -267,14 +268,14 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T35. A hold expires but proves nothing.**
     - The hold lasts five minutes in tests by default.
     - A timed-out hold releases its capacity, but never proves that a debit failed: the payment stays visible until reconciliation settles it.
-    - A success that arrives after its place has gone is given a free eligible place while the campaign is open, the terms match and the buyer has no other place. Otherwise it becomes a full-return obligation.
+    - A success that arrives after its place has gone is given a free eligible place while the campaign is open with all of its pieces free, the terms match and the buyer has no other place. Otherwise it becomes a full-return obligation.
 
     (spec §11; F05)
 - **T36. The close is serialized and immutable.**
     - One close per campaign, under the campaign's lock, from database time:
         1. a durable cutoff roster of confirmed places and still-owned holds, then frozen;
         2. a bounded verification window, ten minutes in the test fixture;
-        3. one transaction that stores the eligible ids, N, the rules version, the outcome, the final price and a unique close id.
+        3. one transaction that stores the eligible ids, N, the pieces they hold (ADR-095), the rules version, the outcome, the final price and a unique close id.
     - Success sets the price to the tier of the greatest threshold at or below N. Below the minimum, the campaign fails and confirmed upfront principal is returned.
     - Replays use the stored close.
     - A finalized price never changes. A later reversal or no-show never raises anyone else's price, and Studio can't edit it.
@@ -282,7 +283,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §12, §19, §40; F07, F08, F10, F11, F15)
 - **T37. Full is a display state.**
     - "Full" can turn back to open when a place is released before the cutoff.
-    - Available places and the confirmed count are separate figures, and unpaid holds affect only availability.
+    - Available places and the confirmed count are separate figures, both in pieces, and unpaid holds affect only availability.
     - Only the final result says "Prix final".
 
     (spec §11, §12, §40; ux §03; F08; UX07)
@@ -295,7 +296,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - No floating point anywhere in money.
 
     (spec §13)
-- **T39. The arithmetic is the spec's.** With final price P, deposit D and maximum M:
+- **T39. The arithmetic is the spec's.** With final price P, deposit D and maximum M, each for one piece and times the pieces of the buyer (ADR-095):
     - a successful deposit leaves P − D to pay at pickup;
     - a successful full prepayment returns M − P automatically and leaves zero at pickup;
     - failure below the minimum, a merchant's cancellation, or an inability to supply returns all remaining principal;

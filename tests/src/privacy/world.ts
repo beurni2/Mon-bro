@@ -343,6 +343,7 @@ export type PlantedPlan =
   | "again"
   | "joined"
   | "joining"
+  | "several"
   | "stopped"
   | "withdrawn"
   | "deciding";
@@ -5548,16 +5549,19 @@ export async function plantWorld(
     const over = await plain(keepers.first);
     const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
     await plantEnd(sql, { campaignId: over, at, by: keepers.first.user });
-    const [ended, leaving, again] = [await plain(owner), await plain(owner), await plain(owner)];
-    const [joined, joining] = [await plain(owner, 4), await plain(owner, 200)];
+    // Where a buyer may take several pieces (ADR-095), the owning buyer's place is for two.
+    const two = { max_each: 2 };
+    const [ended, leaving, again] = [await plain(owner, 2, two), await plain(owner), await plain(owner)];
+    const [joined, joining] = [await plain(owner, 4, two), await plain(owner, 200)];
+    const several = await plain(owner, 200, { max_each: 3 });
     // One that closed an hour ago, after an hour.
     const [opened, closed] = [isoOf(hoursAgo(now, 2)), isoOf(hoursAgo(now, 1))];
     const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
-    const sold = await plain(owner, 3, hour);
+    const sold = await plain(owner, 4, { ...hour, ...two });
     const [stopped, withdrawn, deciding] = [await plain(owner), await plain(owner), await plain(owner)];
     await sql.begin((tx) => plantDecision(tx, stopped, "stop", at));
     return {
-      ...{ ...ids, over, ended, sold, leaving, again, joined, joining, stopped, withdrawn, deciding },
+      ...{ ...ids, over, ended, sold, leaving, again, joined, joining, several, stopped, withdrawn, deciding },
       open: { branch: paid.branch, registration },
     };
   }
@@ -5600,7 +5604,15 @@ export async function plantWorld(
   ): Promise<Pick<PlantedWorld["campaigns"], "places" | "strangersQuote" | "collected" | "unsupplied">> {
     const { joined, ended, sold, shown: quoted, withdrawn } = plans;
     const partner = simulatedAdapter(simulatedPartner({ sql, clock, signingKey: randomBytes(32) }), randomBytes(32));
-    const planted = async (role: "buyer.owner" | "buyer.other", userId: string, paid: boolean, campaignId = joined) => {
+    /** How many pieces the owning buyer's places are for, where a buyer may take two (ADR-095). */
+    const TWO = 2;
+    const planted = async (
+      role: "buyer.owner" | "buyer.other",
+      userId: string,
+      paid: boolean,
+      campaignId = joined,
+      pieces = 1,
+    ) => {
       const since = {
         [joined]: "",
         [ended]: " in a plan since cancelled",
@@ -5613,7 +5625,7 @@ export async function plantWorld(
       const { place, theirs } = await sql.begin(async (tx) => {
         const sampled = await clock.sample(tx);
         const now = campaignId === sold ? hoursAgo(sampled, 1.5) : sampled;
-        const made = await plantPlace(tx, { campaignId, userId, partner }, now);
+        const made = await plantPlace(tx, { campaignId, userId, partner, pieces }, now);
         return { place: made, theirs: paid ? [await confirmPlace(tx, made.id, now)] : [] };
       });
       const [its] = await sql<{ payment: string; order: string }[]>`
@@ -5660,10 +5672,10 @@ export async function plantWorld(
       return { id: place.id, payment: place.paymentId };
     };
     const places = {
-      "buyer.owner": await planted("buyer.owner", owner, true),
+      "buyer.owner": await planted("buyer.owner", owner, true, joined, TWO),
       "buyer.other": await planted("buyer.other", other, false),
-      cancelled: await planted("buyer.owner", owner, true, ended),
-      counted: await planted("buyer.owner", owner, true, sold),
+      cancelled: await planted("buyer.owner", owner, true, ended, TWO),
+      counted: await planted("buyer.owner", owner, true, sold, TWO),
       late: await planted("buyer.other", other, false, sold),
       withdrawn: await planted("buyer.owner", owner, true, withdrawn),
     };
@@ -5686,11 +5698,11 @@ export async function plantWorld(
     );
     await sql.begin(async (tx) => {
       const at = isoOf(await clock.sample(tx));
-      await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: 1 } });
+      await plantEnd(tx, { campaignId: ended, at, by, change: { confirmed: TWO } });
       const decision_id = await plantDecision(tx, withdrawn, "cancel", at);
       const withdraws = { confirmed: 1, decision_id };
       await plantEnd(tx, { campaignId: withdrawn, at, by: studioUsers["studio.admin"], change: withdraws });
-      const change = { outcome: "successful", confirmed: 2, final_xof: 12_000 };
+      const change = { outcome: "successful", confirmed: TWO + 1, final_xof: 12_000 };
       await plantEnd(tx, { campaignId: sold, at, change });
       await tx`
         INSERT INTO app.campaign_roll (campaign_id, participation_id, listed, counted, because)
@@ -5715,7 +5727,7 @@ export async function plantWorld(
 
   /**
    * What a buyer collects from `planId`, whose place `placeId` counted (`PlantedWorld["campaigns"]`; B23, M16; ADR-078;
-   * 0092, 0093), as `finishPlace` writes it: their order's price, the reservation at that price, its unit from the plan's
+   * 0092, 0093), as `finishPlace` writes it: their order's price, the reservation at that price, its units from the plan's
    * pool, the purchase and the code. Its id, reference and purchase's id are the buyer's and that shop's counter's; its
    * code the buyer's alone, in getPickupCode alone (T13). The owning buyer's, unless `who` says whose, who's no role.
    */
@@ -5738,14 +5750,26 @@ export async function plantWorld(
       { label: `${label}: its pickup code`, forms: [code], visibleTo: buyer, onlyIn: ["getPickupCode"] },
     );
     const branchId = await sql.begin(async (tx) => {
-      const [plan] = await tx<{ branch_id: string; variant_id: string; person: string; price: number; due: number }[]>`
-        SELECT c.branch_id, c.variant_id, c.published_by AS person, e.final_xof::int AS price,
-               (e.final_xof - c.upfront_xof)::int AS due
-        FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
+      const [plan] = await tx<
+        {
+          branch_id: string;
+          variant_id: string;
+          person: string;
+          pieces: number;
+          order_id: string;
+          price: number;
+          due: number;
+        }[]
+      >`
+        SELECT c.branch_id, c.variant_id, c.published_by AS person, r.quantity AS pieces, r.order_id,
+               (e.final_xof * r.quantity)::int AS price, ((e.final_xof - c.upfront_xof) * r.quantity)::int AS due
+        FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id
+        JOIN app.participation r ON r.campaign_id = c.id AND r.id = ${placeId}
+        WHERE c.id = ${planId}`;
       if (plan === undefined) throw new Error("privacy: the plan with a purchase wasn't decided");
+      const { pieces } = plan;
       const line = await lockLine(tx, { branchId: plan.branch_id, variantId: plan.variant_id, condition: "new" });
-      const [place] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
-      const order = await lockOrder(tx, place?.order_id ?? "");
+      const order = await lockOrder(tx, plan.order_id);
       const now = await clock.sample(tx);
       const at = isoOf(now);
       // Its price and the purchase together (0092).
@@ -5756,7 +5780,7 @@ export async function plantWorld(
                                      deadline, pickup_address, pickup_landmark, pickup_hours, state, on_hold, version,
                                      created_at, updated_at)
         SELECT ${id}, ${buyerId}, 'campaign', ${placeId}, c.branch_id, c.registration_id, c.variant_id, c.catalog_version,
-               c.condition, false, 1, e.final_xof, '[]'::jsonb, e.final_xof, c.pickup_until, c.pickup_address,
+               c.condition, false, ${pieces}, e.final_xof, '[]'::jsonb, ${plan.price}, c.pickup_until, c.pickup_address,
                c.pickup_landmark, c.pickup_hours, 'reserved', false, 1, ${at}, ${at}
         FROM app.campaign c JOIN app.campaign_end e ON e.campaign_id = c.id WHERE c.id = ${planId}`;
       await tx`
@@ -5764,12 +5788,13 @@ export async function plantWorld(
                                     reserved_delta, pooled_delta, on_hand_after, free_after, reserved_after,
                                     pooled_after, version_after, source, recorder_id, campaign_id, reservation_id,
                                     request_id, recorded_at)
-        VALUES (${random("smv")}, ${plan.branch_id}, ${plan.variant_id}, 'new', 'allot', 0, 0, 1, -1, ${line.on_hand},
-                ${line.free}, ${line.reserved + 1}, ${line.pooled - 1}, ${line.version + 1}, 'campaign', ${plan.person},
+        VALUES (${random("smv")}, ${plan.branch_id}, ${plan.variant_id}, 'new', 'allot', 0, 0, ${pieces}, ${-pieces},
+                ${line.on_hand}, ${line.free}, ${line.reserved + pieces}, ${line.pooled - pieces}, ${line.version + 1}, 'campaign', ${plan.person},
                 ${planId}, ${id}, ${`req_${letters(11)}`}, ${at})`;
       await tx`
         UPDATE app.branch_stock
-        SET reserved = ${line.reserved + 1}, pooled = ${line.pooled - 1}, version = ${line.version + 1}, updated_at = ${at}
+        SET reserved = ${line.reserved + pieces}, pooled = ${line.pooled - pieces}, version = ${line.version + 1},
+            updated_at = ${at}
         WHERE branch_id = ${plan.branch_id} AND variant_id = ${plan.variant_id} AND condition = 'new'`;
       await tx`
         INSERT INTO app.purchase (id, reservation_id, reference, amount_due_xof, state, created_at)

@@ -109,7 +109,7 @@ function paid(confirmed: number) {
   Object.assign(plan ?? {}, {
     confirmed,
     being_paid: 27 - confirmed,
-    if_cancelled: { buyers: confirmed, back_xof: confirmed * 3_000 },
+    if_cancelled: { buyers: confirmed, pieces: confirmed, back_xof: confirmed * 3_000 },
     next: { ...(plan?.next as Body), missing: 30 - confirmed },
   });
 }

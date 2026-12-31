@@ -1723,7 +1723,8 @@ const RESERVATION_REFERENCE = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 /** What a Plan d'offre adds to the reservation and the purchase it made (Stage 6; ADR-078): what was paid online is a
  * part of its final price, and the counter collects the rest: exactly that while it's still to hand over, or nothing once
- * it's over, and only then a reason (T39). The receipt of one handed over says the same two sums. */
+ * it's over, and only then a reason (T39). The receipt of one handed over says the same two sums. All of them are for
+ * every piece the buyer took (ADR-095): one's price, where it's said, times how many. */
 const isPlanSale = (plan: unknown, sale: Fields) =>
   isObject(plan) &&
   isText(plan.campaign_id) &&
@@ -1741,7 +1742,9 @@ const isPlanSale = (plan: unknown, sale: Fields) =>
       sale.receipt.paid_online_xof === plan.paid_online_xof &&
       sale.receipt.outstanding_xof === 0 &&
       sale.receipt.paid_at_counter_xof === plan.final_xof - plan.paid_online_xof)) &&
-  sale.quantity === 1 &&
+  isWhole(sale.quantity, 1) &&
+  (sale.unit_price_xof === undefined ||
+    plan.final_xof === (sale.unit_price_xof as number) * (sale.quantity as number)) &&
   typeof plan.late === "boolean" &&
   isOptionalText(plan.ended_because);
 
@@ -3115,12 +3118,21 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
 export const isBranchPlanPage = (value: unknown): value is BranchCampaignPageBody =>
   isPageOf(value, isBranchPlanCard) && isObject(value) && isInstant(value.server_time);
 
-/** What a plan that succeeded brings (M15; T36, T38): one price for everyone who bought, each piece handed over, to hand
- * over or ended, and what's left at the counter within what the counter brings. */
+/** How many buyers those pieces have (ADR-095): one at least for any piece, and never more than the pieces. */
+const areTheirBuyers = (buyers: unknown, pieces: unknown) =>
+  isWhole(pieces, 0) &&
+  isWhole(buyers, 0) &&
+  (buyers as number) <= (pieces as number) &&
+  (buyers === 0) === (pieces === 0);
+
+/** What a plan that succeeded brings (M15; T36, T38): one price for everyone who bought, the pieces its count decided it
+ * by, each buyer's purchase handed over, to hand over or ended, and what's left at the counter within what the counter
+ * brings. */
 const isPlanResult = (value: unknown, { final_xof, confirmed }: Record<string, unknown>) =>
   isObject(value) &&
   value.final_xof === final_xof &&
-  value.buyers === confirmed &&
+  value.pieces === confirmed &&
+  areTheirBuyers(value.buyers, value.pieces) &&
   [value.online_xof, value.counter_xof, value.left_to_collect_xof].every((one) => isWhole(one, 0)) &&
   (value.left_to_collect_xof as number) <= (value.counter_xof as number) &&
   [value.to_hand_over, value.handed_over, value.late, value.on_hold, value.ended].every((one) => isWhole(one, 0)) &&
@@ -3131,7 +3143,7 @@ const isPlanResult = (value: unknown, { final_xof, confirmed }: Record<string, u
 /** `GET /v1/branches/{branch_id}/campaigns/{campaign_id}` and its cancellation (M14, M15): the plan with its terms; what a
  * cancellation gives back only while one is possible, what went back only when the money does, a result only with its
  * price (T36, T37). A buyer whose payment the partner took back while the plan is checked still counts for its price,
- * and has their money already; what goes back is always what each paid for the product. */
+ * and has their money already; what goes back is always what was paid for each piece. */
 export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
   if (!isBranchPlanCard(value) || !isObject(value.upfront)) return false;
   const { state, upfront, if_cancelled: stopped, cancelled } = value;
@@ -3148,10 +3160,10 @@ export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
     isPickupPlace(value.pickup.place) &&
     (undecided
       ? isObject(stopped) &&
-        isWhole(stopped.buyers, 0) &&
-        (stopped.buyers === value.confirmed ||
-          (state === "verifying" && (stopped.buyers as number) < (value.confirmed as number))) &&
-        stopped.back_xof === (stopped.buyers as number) * (upfront.amount_xof as number)
+        areTheirBuyers(stopped.buyers, stopped.pieces) &&
+        (stopped.pieces === value.confirmed ||
+          (state === "verifying" && (stopped.pieces as number) < (value.confirmed as number))) &&
+        stopped.back_xof === (stopped.pieces as number) * (upfront.amount_xof as number)
       : stopped === undefined) &&
     (state === "unsuccessful" || state === "cancelled"
       ? isWhole(value.back_xof, 0) &&

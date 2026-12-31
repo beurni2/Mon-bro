@@ -5,11 +5,11 @@
 // confirms a place. A plan that has ended gives none, whatever else is said of it: each place still open then ends as that
 // end says, but for those that counted in a plan that succeeded. One of those ends once its shop says it can't supply it.
 //
-// Whoever may change one takes its plan's lock before the order's (`lockPlanOf`): how many places are free is counted
-// under it, so the last one goes to one buyer.
+// Whoever may change one takes its plan's lock before the order's (`lockPlanOf`): how many pieces are free is counted
+// under it, so the last ones go to one buyer. A place is for all of its buyer's pieces, or none (ADR-095).
 
 import type postgres from "postgres";
-import { campaignRows, isFull } from "./campaign-view.ts";
+import { campaignRows, piecesLeft } from "./campaign-view.ts";
 import { outbox } from "./command.ts";
 import { newId } from "./ids.ts";
 import { jobDue } from "./jobs.ts";
@@ -36,12 +36,14 @@ export async function lockPlanOf(tx: Tx, orders: Rest): Promise<void> {
 /**
  * Whether money the partner took at `takenAt` may still give its place to the buyer of this order, its plan's lock held.
  * The plan hasn't ended (T36), and the partner took it before the close (T3). And the place is still theirs: its five minutes run, or ran at the close
- * (F15). Once they're over it isn't lost by that alone (T35): it's theirs again while the plan takes new buyers and has a
- * place free, and never someone else's (F05). An order that isn't a plan's has no place to wait for.
+ * (F15). Once they're over it isn't lost by that alone (T35): it's theirs again while the plan takes new buyers and has
+ * all of its pieces free, and never someone else's (F05). An order that isn't a plan's has no place to wait for.
  */
 export async function mayAdmit(tx: Tx, orderId: string, takenAt: bigint, now: ServerNow): Promise<boolean> {
-  const [place] = await tx<{ campaign_id: string; ended: boolean; held_us: string; closes_us: string }[]>`
-    SELECT r.campaign_id, r.ended_at IS NOT NULL OR e.campaign_id IS NOT NULL AS ended,
+  const [place] = await tx<
+    { campaign_id: string; quantity: number; ended: boolean; held_us: string; closes_us: string }[]
+  >`
+    SELECT r.campaign_id, r.quantity, r.ended_at IS NOT NULL OR e.campaign_id IS NOT NULL AS ended,
            ${us(tx, tx`r.held_until`)} AS held_us, ${us(tx, tx`c.closes_at`)} AS closes_us
     FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id WHERE r.order_id = ${orderId}`;
@@ -50,7 +52,7 @@ export async function mayAdmit(tx: Tx, orderId: string, takenAt: bigint, now: Se
   if (place.ended || takenAt >= closes) return false;
   if (held > (at < closes ? at : closes)) return true;
   const [plan] = await campaignRows(tx, tx`c.id = ${place.campaign_id}`, now);
-  return plan?.state === "open" && plan.stops.length === 0 && !isFull(plan);
+  return plan?.state === "open" && plan.stops.length === 0 && piecesLeft(plan) >= place.quantity;
 }
 
 /** Who ends a place by their own word: its buyer leaves (F06), or its shop can't supply what they bought (F12). */

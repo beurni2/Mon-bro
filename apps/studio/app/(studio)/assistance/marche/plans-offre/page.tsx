@@ -1,7 +1,7 @@
 // S06 / Plans d'offre (spec §10 to §13, §19, §33; ux §20; studio §8.5; T1, T6, T9, T36, T37, T44): the shops'
 // plans still to end, the soonest first, or those that ended (`?etat=termines`), the last first. A line per
-// plan: the exact product, the shop and its zone, where the plan stands, how many payments are confirmed out
-// of its places, and when it ends. A plan whose result is awaited too long is said above the list, with the
+// plan: the exact product, the shop and its zone, where the plan stands, how many pieces are reserved out
+// of its own, and when it ends. A plan whose result is awaited too long is said above the list, with the
 // way to it: such a plan ended before the others, so the first page holds it.
 // Pages follow the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST
 // naming `cursor`) reads the first page. Only the fields shown reach the page (src/plans.ts).

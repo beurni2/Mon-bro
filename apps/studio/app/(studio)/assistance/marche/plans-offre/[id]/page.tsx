@@ -1,6 +1,6 @@
 // S06, one Plan d'offre (spec §10 to §13, §19, §33; ux §20; studio §8.5; FQ133, FQ135, FQ140, FQ142; T6, T7,
 // T9, T13, T22, T28, T31, T36, T37, T44, T72): the exact product and the shop that sells it; what's wrong with
-// it, if anything; its places while they can be taken, then its last list and what was decided from it, or its
+// it, if anything; its pieces while they can be taken, then its last list and what was decided from it, or its
 // cancellation; every price, with the one that holds; what became of the purchases and of the pieces; its terms;
 // and what Mon Bro decided there. A price, a date, a place or a close never changes here; an administrator stops new
 // places, opens them again or cancels the plan, each on a page of its own (./act.tsx; FQ143), unless they
@@ -17,7 +17,6 @@ import { isPast } from "../../../../../../src/instant.ts";
 import {
   actsOf,
   bandWords,
-  buyersWords,
   isBeforeEnd,
   isRunning,
   keptKey,
@@ -26,6 +25,7 @@ import {
   planHref,
   planListOf,
   planWords,
+  piecesWords,
   settlesLate,
   type Plan,
   type PlanClose,
@@ -130,7 +130,7 @@ export default async function PlanPage({
 }
 
 /** What someone should look at: a result awaited too long; why nobody new can take part; or, once the plan has
- * ended, places still to deal with, and pieces the shop lacks for the buyers still to come. With `workLate`,
+ * ended, buyers still to deal with, and pieces the shop lacks for the buyers still to come. With `workLate`,
  * « Travail automatique » says what waits, that Mon Bro tries again and when to tell someone: its link stands alone. */
 function troubleOf(plan: Plan, when: When, workLate: boolean): ReactNode {
   const { late, resultExpectedAt, stops, state, confirmed, stock } = plan;
@@ -195,7 +195,7 @@ const back = ({ backXof }: Plan): Fact | null =>
 /** Beside that sum: a payment that comes later, or came with another sum, goes back too. */
 const BackToo = ({ plan }: { readonly plan: Plan }) =>
   back(plan) !== null && moreGoesBack(plan) ? <p className="secondary">{t("plans.page.backToo")}</p> : null;
-/** The places on the last list that didn't count, by reason. */
+/** The pieces on the last list that didn't count, by reason. */
 const others = ({ notCounted }: PlanClose): Fact | null =>
   notCounted.length === 0
     ? null
@@ -212,7 +212,7 @@ const others = ({ notCounted }: PlanClose): Fact | null =>
       };
 /** A count worth a line only when there's one. */
 const some = (label: string, n: number): Fact | null => (n === 0 ? null : fact(label, n));
-/** The places its end hasn't reached yet; once that's late, they're said with what's wrong. */
+/** The buyers its end hasn't reached yet; once that's late, they're said with what's wrong. */
 const settling = (plan: Plan): Fact | null =>
   settlesLate(plan) ? null : some(t("plans.page.unsettled"), plan.unsettled);
 
@@ -228,7 +228,7 @@ function Part({ id, title, children }: { readonly id: string; readonly title: st
 /** What was published, which nothing changes since (T31, T72): but what only counts while the plan goes on. */
 function Terms({ plan, when }: PartProps) {
   const { pack, condition, warrantyMonths, payment, publishedAt, opensAt, cancelBefore, closesAt, pickup } = plan;
-  const { state, cancelled } = plan;
+  const { state, cancelled, minimum, maxEach } = plan;
   const kind = t(`plans.page.${condition}`);
   return (
     <Part id="terms" title={t("plans.page.planTitle")}>
@@ -251,7 +251,9 @@ function Terms({ plan, when }: PartProps) {
             label: t(cancelled === null || plan.close !== null ? "plans.page.closes" : "plans.page.closesExpected"),
             value: when(closesAt),
           },
-          { label: t("plans.page.minimum"), value: buyersWords(plan.minimum), figure: true },
+          // One each, or no minimum: nothing to say of it (ADR-095).
+          minimum === 1 ? null : { label: t("plans.page.minimum"), value: piecesWords(minimum), figure: true },
+          maxEach === 1 ? null : { label: t("plans.page.maxEach"), value: piecesWords(maxEach), figure: true },
           plan.startingXof === null
             ? null
             : {
@@ -273,8 +275,16 @@ function Terms({ plan, when }: PartProps) {
             value: (
               <Lines
                 lines={[
-                  t(`plans.page.${payment.kind}`, { amount: formatAmount(payment.nowXof) }),
-                  ...(payment.feesXof === 0 ? [] : [t("plans.page.fees", { amount: formatAmount(payment.feesXof) })]),
+                  t(`plans.page.${payment.kind}${maxEach === 1 ? "" : "Each"}`, {
+                    amount: formatAmount(payment.nowXof),
+                  }),
+                  ...(payment.feesXof === 0
+                    ? []
+                    : [
+                        t(maxEach === 1 ? "plans.page.fees" : "plans.page.feesOnce", {
+                          amount: formatAmount(payment.feesXof),
+                        }),
+                      ]),
                 ]}
               />
             ),
@@ -301,7 +311,7 @@ function Terms({ plan, when }: PartProps) {
   );
 }
 
-/** Its places while they can be taken; from the end, its last list; or its cancellation, with that list when the plan
+/** Its pieces while they can be taken; from the end, its last list; or its cancellation, with that list when the plan
  * had closed. */
 function Standing({ plan, when }: PartProps) {
   const { close } = plan;
@@ -325,7 +335,7 @@ function Standing({ plan, when }: PartProps) {
   }
   if (close !== null) return <End plan={plan} close={close} when={when} />;
   return (
-    <Part id="places" title={t("plans.page.placesTitle")}>
+    <Part id="pieces" title={t("plans.page.piecesTitle")}>
       <Facts
         facts={[
           fact(t("plans.page.confirmed"), plan.confirmed),
@@ -338,7 +348,7 @@ function Standing({ plan, when }: PartProps) {
   );
 }
 
-/** The places on the list at the last instant, and what became of each; the decision, once and for good (T36). */
+/** The pieces on the list at the last instant, and what became of each; the decision, once and for good (T36). */
 function End({ plan, close, when }: PartProps & { readonly close: PlanClose }) {
   const { confirmed, finalXof, late, resultExpectedAt } = plan;
   const { decidedAt, listed, toCheck } = close;
@@ -376,7 +386,7 @@ function Prices({ plan }: { readonly plan: Plan }) {
       <table className="datatable worklist" aria-labelledby="prices-title">
         <thead>
           <tr>
-            <th scope="col">{t("plans.page.colBuyers")}</th>
+            <th scope="col">{t("plans.page.colPieces")}</th>
             <th scope="col">{t("plans.page.colPrice")}</th>
           </tr>
         </thead>
@@ -402,13 +412,15 @@ function Prices({ plan }: { readonly plan: Plan }) {
   );
 }
 
-/** What became of the purchases of a plan that succeeded; those someone must look at are in Dossiers, where finance
+/** What became of the purchases of a plan that succeeded, one for each buyer (said where they may have taken several
+ * pieces, so that these figures are never taken for pieces); those someone must look at are in Dossiers, where finance
  * reads only the cases about money (`cases`: whether the reader finds them there). */
-function Pickups({ plan: { pickups }, cases }: { readonly plan: Plan; readonly cases: boolean }) {
+function Pickups({ plan: { pickups, maxEach }, cases }: { readonly plan: Plan; readonly cases: boolean }) {
   if (pickups === null) return null;
   const { toHandOver, handedOver, late, onHold, notSupplied, ended } = pickups;
   return (
     <Part id="pickups" title={t("plans.page.pickupsTitle")}>
+      {maxEach === 1 ? null : <p className="secondary">{t("plans.page.pickupsWhat")}</p>}
       <Facts
         facts={[
           {

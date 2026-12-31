@@ -78,7 +78,7 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       simulated: true,
       currency: "XOF",
       product: { variant, catalog_version: 1, condition: "new" },
-      ...{ confirmed: 0, being_paid: 0, free: 30, places: 30, minimum: 10 },
+      ...{ confirmed: 0, being_paid: 0, free: 30, places: 30, max_each: 1, minimum: 10 },
       // From its ten buyers: it brings nothing with fewer (ADR-085).
       ...{ provisional_xof: 13_000, maximum_xof: 13_000, warranty_months: 12 },
       ...{ registration_id: at.sells, opens_at: now(), closes_at: "2026-12-05T18:00:00.000Z" },
@@ -93,7 +93,7 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       next: { missing: 20, unit_xof: 12_000 },
       result_expected_at: "2026-12-05T18:10:00.000Z",
       stops: [],
-      if_cancelled: { buyers: 0, back_xof: 0 },
+      if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
       server_time: now(),
     });
     // The dates and the place are the check's own words.
@@ -514,7 +514,7 @@ describe("the shop's plans (listBranchCampaigns; M14, M18)", () => {
     expect(Object.keys(card ?? {}).sort()).toEqual(
       [
         ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-        ...["provisional_xof", "maximum_xof", "opens_at", "stops", "closes_at"],
+        ...["max_each", "provisional_xof", "maximum_xof", "opens_at", "stops", "closes_at"],
       ].sort(),
     );
   });

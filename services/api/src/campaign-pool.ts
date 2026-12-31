@@ -1,8 +1,8 @@
 // The units a Plan d'offre sets aside (spec §9, §10.3; A09; T1, T22, T23, T24; docs/plans/stage-6-api.md sections 4
-// and 6): one unit for each place, taken from the branch's free stock when the plan is published, so no reservation,
+// and 6): one unit for each of its pieces, taken from the branch's free stock when the plan is published, so no reservation,
 // sale or other plan can have them. Once it has ended, each buyer who counted has theirs moved to their reservation, and
 // those nobody will collect are given back. The database keeps them to their plan, and says how many it still keeps
-// (db/migrations/0079, 0091 `app.units_kept`).
+// (db/migrations/0079, 0091 and 0110 `app.units_kept`).
 //
 // A count or a discrepancy that finds fewer units than the line promises leaves the pool as it is and the missing
 // units uncovered (./stock-ledger.ts); what a plan gives back covers those first, then is free, as a release does.
@@ -84,21 +84,21 @@ export async function drainPool(
 }
 
 /**
- * Holds one of the plan `campaignId`'s units for the buyer whose reservation `reservationId` was just made
- * (./campaign-purchases.ts): from its pool to reserved, whatever the line is short of, since it was promised when the
+ * Holds `units` of the plan `campaignId`'s for the buyer whose reservation `reservationId` was just made
+ * (./campaign-purchases.ts): from its pool to reserved, whatever the line is short of, since they were promised when the
  * plan was published (spec §9). Once each, by the reservation. Same locks as `drainPool`.
  */
-export async function allotUnit(
+export async function allotUnits(
   tx: postgres.TransactionSql,
   line: Line,
   campaignId: string,
-  reservationId: string,
+  { reservationId, units }: { readonly reservationId: string; readonly units: number },
   command: { readonly requestId: string; readonly now: ServerNow },
 ): Promise<Line> {
   const { personId } = await poolOf(tx, campaignId);
   const moved = await move(tx, line, {
     reason: "allot",
-    delta: { on_hand: 0, free: 0, reserved: 1, pooled: -1, uncovered: 0 },
+    delta: { on_hand: 0, free: 0, reserved: units, pooled: -units, uncovered: 0 },
     recorder: { source: "campaign", personId, campaignId, reservationId },
     key: null,
     ...command,

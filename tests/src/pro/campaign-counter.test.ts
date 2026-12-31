@@ -164,7 +164,8 @@ describe("a plan's purchase handed over at the counter (M17, B24; A10; T25)", ()
     const shown = await call(kit, "GET", `/v1/reservations/${its.reservationId}/pickup-code`, awa.access);
     expect(refusal(shown)).toEqual([409, "STATE_CONFLICT"]);
     expect(await result(its)).toEqual({
-      ...{ final_xof: 12_000, buyers: 2, online_xof: 6_000, counter_xof: 18_000, left_to_collect_xof: 9_000 },
+      ...{ final_xof: 12_000, buyers: 2, pieces: 2, online_xof: 6_000, counter_xof: 18_000 },
+      ...{ left_to_collect_xof: 9_000 },
       ...{ to_hand_over: 1, handed_over: 1, late: 0, on_hold: 0, ended: 0 },
     });
   });

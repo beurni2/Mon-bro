@@ -73,6 +73,7 @@ describe("whether a shop may publish (getBranchCampaignReadiness; spec §18)", (
       limits: {
         places_min: 2,
         places_max: 1_000,
+        max_each: 50,
         tiers_min: 2,
         tiers_max: 4,
         opens_within_days: 14,
@@ -224,6 +225,7 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
       yields: steps.map((step) => ({ ...step, online_xof: 3_000, counter_xof: step.unit_xof - 3_000 })),
       will_say: {
         places: 30,
+        max_each: 1,
         minimum: 10,
         warranty_months: 12,
         tiers: steps.map((step, i) => ({ ...step, to: [19, 29, 30][i], current: i === 0 })),
@@ -253,6 +255,7 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     const others = [];
     for (const change of [
       { places: 31 },
+      { max_each: 3 },
       { minimum: 11 },
       { starting_xof: 15_000 },
       { starting_xof: 15_500 },
@@ -414,7 +417,6 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
     const empty = answered(await preview(at.branchId, at.owner, at.sells, {}));
     expect((empty["problems"] as Json[]).map((found) => found["field"])).toEqual([
       "places",
-      "minimum",
       "warranty_months",
       "tiers",
       "upfront",

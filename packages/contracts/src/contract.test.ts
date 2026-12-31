@@ -2154,7 +2154,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "collected_at",
         "share",
       ]),
-      ...of("PaymentProduct", ["catalog_version", "variant", "condition", "branch"]),
+      ...of("PaymentProduct", ["catalog_version", "variant", "condition", "quantity", "branch"]),
       ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),
       ...of("ShopShare", ["amount_xof", "state", "reasons", "payable_from"]),
       // Each refund as its buyer reads it, by our reference: no word of the partner's, nor its reference.
@@ -2178,6 +2178,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "reference",
         "product_title",
         "condition",
+        "quantity",
         "final_price_xof",
         "share_xof",
         "at_counter_xof",
@@ -3443,10 +3444,10 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const terms = own("CampaignTerms");
     const heard = own("CampaignTermsHeard");
     // The page's end is an hour of a day, each heard by itself; the opening and the end of cancellations never are, nor is
-    // the shop's price without the plan, which it types itself (ADR-087).
+    // the shop's price without the plan, which it types itself (ADR-087), or how many pieces one buyer may take (ADR-095).
     expect(heard.filter((field) => !terms.includes(field))).toEqual(["closes_on", "closes_time"]);
     expect(terms.filter((field) => !heard.includes(field))).toEqual([
-      ...["cancel_before", "closes_at", "opens_at", "starting_xof"],
+      ...["cancel_before", "closes_at", "max_each", "opens_at", "starting_xof"],
     ]);
     expect([...((schemas["CampaignTermsHeardField"] as JsonObject)["enum"] as string[])].sort()).toEqual(heard);
     expect(own("CampaignGuidance")).toEqual(
@@ -3563,7 +3564,9 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const retry = operationOf("/v1/studio/indexing-jobs/{job_id}/retry", "post");
     expect((retry.requestBody as JsonObject).required).toBe(true);
     for (const op of OPERATIONS.filter((o) => o.body !== undefined)) {
-      expect((operationOf(op.path, op.method).requestBody as JsonObject).required, op.id).toBe(true);
+      // One took none before, and an app that sends none asks for one piece (ADR-095).
+      const may = op.id === "createCampaignQuote";
+      expect((operationOf(op.path, op.method).requestBody as JsonObject).required, op.id).toBe(!may);
     }
     const reason = Schema.Compile(StudioIndexingRetry);
     expect(reason.Check({ reason: "Le fournisseur répond de nouveau" })).toBe(true);

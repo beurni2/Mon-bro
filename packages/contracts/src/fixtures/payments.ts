@@ -34,6 +34,7 @@ const accepted = (variant: { id: string; title: string }, branch: object) => ({
   variant,
   catalog_version: 1,
   condition: "new",
+  quantity: 1,
   branch,
 });
 

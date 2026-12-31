@@ -188,7 +188,7 @@ test("S06 / Plans d'offre / aucun, an old page and no answer: each says its own 
   await shoot(page, "S06-plans-offre-indisponible", ["390", "1280"]);
 });
 
-test("S06 / Édition: a plan running, its places, its prices and its pieces, and the way to its shop", async ({
+test("S06 / Édition: a plan running, its pieces, its prices and its stock, and the way to its shop", async ({
   page,
   context,
 }) => {
@@ -204,7 +204,7 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
     "État du produit: Neuf, garantie 6 mois",
     "Ouverture: 1er décembre à 09:05",
     "Fin: 4 décembre à 18 h",
-    "Minimum: 10 acheteurs",
+    "Minimum: 10 pièces",
     ...startingOf("running").map((fact) => `${fact} Les acheteurs le voient barré.`),
     "À payer en ligne: Acompte de 3 000 F CFA",
     "Un acheteur peut annuler: Jusqu’à la fin du plan",
@@ -214,17 +214,17 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
     "href",
     "/boutiques/mer_boutique_a",
   );
-  expect(await facts(page, "Places")).toEqual([
-    "Paiements confirmés: 24",
-    "Paiements en cours: 3",
-    "Places libres: 3",
+  expect(await facts(page, "Pièces")).toEqual([
+    "Pièces réservées: 24",
+    "En cours de paiement: 3",
+    "Pièces libres: 3",
     "En tout: 30",
   ]);
   await expect(rows(page, "Prix")).toHaveText(
     example("running").tiers.map(({ from, to, unit_xof, current }) => {
       const band = from === to ? String(from) : `${String(from)} à ${String(to)}`;
       const price = figures(unit_xof).replace(" ", "\\s+");
-      return new RegExp(`^${band} acheteurs\\s*${price}\\s+F\\s+CFA${current ? "\\s*Prix provisoire" : ""}$`, "u");
+      return new RegExp(`^${band} pièces\\s*${price}\\s+F\\s+CFA${current ? "\\s*Prix provisoire" : ""}$`, "u");
     }),
   );
   expect(await facts(page, "Stock du plan")).toEqual(["Pièces gardées: 30"]);
@@ -255,7 +255,7 @@ test("S06 / Édition: a plan running, its places, its prices and its pieces, and
   await mock(context, { getStudioCampaign: "example=web-plan-full" });
   await page.goto(PLAN);
   await expect(badge(page)).toHaveText("Complet pour le moment");
-  expect(await facts(page, "Places")).toContain("Places libres: 0");
+  expect(await facts(page, "Pièces")).toContain("Pièces libres: 0");
   await expect(page.locator(".record-actions .status")).toHaveCount(0);
   await shoot(page, "S06-complet", ["390", "1280"]);
 
@@ -327,11 +327,11 @@ test("S06 / Liste de clôture: being checked, late, then decided, its one final 
   await expect(badge(page)).toHaveText("Derniers paiements en vérification");
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat attendu: 4 décembre à 18:10",
-    "Places prises à la fin: 30",
-    "Paiements confirmés: 28",
-    "Paiements en vérification: 2",
+    "Pièces prises à la fin: 30",
+    "Pièces réservées: 28",
+    "Paiement en vérification: 2",
   ]);
-  await expect(part(page, "Places")).toHaveCount(0);
+  await expect(part(page, "Pièces")).toHaveCount(0);
   await expect(page.getByText("Prix final")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S06-liste-de-cloture");
@@ -345,10 +345,10 @@ test("S06 / Liste de clôture: being checked, late, then decided, its one final 
     "Signalez-le à la personne qui s’occupe de la technique.",
   ]);
   expect(await facts(page, "Fin du plan")).toEqual([
-    "Places prises à la fin: 30",
-    "Paiements confirmés: 28",
-    "Paiements en vérification: 1",
-    "Places non comptées: Paiement non abouti : 1",
+    "Pièces prises à la fin: 30",
+    "Pièces réservées: 28",
+    "Paiement en vérification: 1",
+    "Pièces non comptées: Paiement non abouti : 1",
   ]);
   await accessible(page);
   await shoot(page, "S06-liste-de-cloture-en-retard");
@@ -359,11 +359,11 @@ test("S06 / Liste de clôture: being checked, late, then decided, its one final 
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat fixé: 4 décembre à 18:06",
     "Prix final: 10 000 F CFA",
-    "Places prises à la fin: 30",
-    "Acheteurs comptés: 30",
+    "Pièces prises à la fin: 30",
+    "Pièces comptées: 30",
   ]);
   await expect(page.getByText("Ce prix ne change plus.")).toBeVisible();
-  await expect(rows(page, "Prix").last()).toHaveText(/^30 acheteurs\s*10\s+000\s+F\s+CFA\s*Prix final$/u);
+  await expect(rows(page, "Prix").last()).toHaveText(/^30 pièces\s*10\s+000\s+F\s+CFA\s*Prix final$/u);
   await expect(page.getByText("Prix provisoire")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "S06-liste-de-cloture-decidee");
@@ -375,8 +375,8 @@ test("S06 / Retraits: what became of the purchases, and the pieces that are shor
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat fixé: 4 décembre à 18:06",
     "Prix final: 10 000 F CFA",
-    "Places prises à la fin: 30",
-    "Acheteurs comptés: 30",
+    "Pièces prises à la fin: 30",
+    "Pièces comptées: 30",
   ]);
   expect(await facts(page, "Retraits")).toEqual([
     "À retirer: 5 1 en attente d’un dossier",
@@ -391,15 +391,15 @@ test("S06 / Retraits: what became of the purchases, and the pieces that are shor
   await accessible(page);
   await shoot(page, "S06-retraits");
 
-  // Fewer buyers than places on the last list, and one order that ended before its purchase was made.
+  // Fewer pieces counted than on the last list, and one order that ended before its purchase was made.
   await mock(context, { getStudioCampaign: "example=fewer" });
   await page.goto(PLAN);
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat fixé: 4 décembre à 18:11",
     "Prix final: 12 000 F CFA",
-    "Places prises à la fin: 30",
-    "Acheteurs comptés: 28",
-    "Places non comptées: Paiement non abouti : 1 Partenaire sans réponse à temps : 1",
+    "Pièces prises à la fin: 30",
+    "Pièces comptées: 28",
+    "Pièces non comptées: Paiement non abouti : 1 Partenaire sans réponse à temps : 1",
   ]);
   expect(await facts(page, "Retraits")).toEqual(["À retirer: 7", "Retirés: 20", "Terminés sans vente: 1"]);
   expect(await facts(page, "Stock du plan")).toEqual([
@@ -411,7 +411,7 @@ test("S06 / Retraits: what became of the purchases, and the pieces that are shor
   await mock(context, { getStudioCampaign: "example=web-plan-short" });
   await page.goto(PLAN);
   await expect(part(page, "Il manque des pièces en boutique")).toContainText(
-    "un acheteur pourrait ne pas recevoir la sienne.",
+    "un acheteur pourrait ne pas recevoir ce qu’il a réservé.",
   );
 });
 
@@ -425,9 +425,9 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
   await expect(badge(page)).toHaveText("Minimum non atteint");
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat fixé: 2 décembre à 18:04",
-    "Places prises à la fin: 13",
-    "Acheteurs comptés: 12",
-    "Places non comptées: Paiement non abouti : 1",
+    "Pièces prises à la fin: 13",
+    "Pièces comptées: 12",
+    "Pièces non comptées: Paiement non abouti : 1",
     `Argent qui revient aux acheteurs: ${figures(example("unsuccessful").back_xof)} F CFA`,
   ]);
   await expect(page.getByText(/Prix final|Prix provisoire/u)).toHaveCount(0);
@@ -440,7 +440,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
   expect(await facts(page, "Annulation")).toEqual([
     "Annulé: 3 décembre à 15 h",
     "Par: Mon Bro",
-    "Acheteurs qui avaient payé: 17",
+    "Pièces qui étaient réservées: 17",
     "Argent qui revient aux acheteurs: 51 000 F CFA",
   ]);
   await expect(page.getByText(/Prix final|Prix provisoire/u)).toHaveCount(0);
@@ -455,7 +455,7 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
     "État du produit: Neuf, garantie 6 mois",
     "Ouverture: 1er décembre à 09:05",
     "Fin prévue: 4 décembre à 18 h",
-    "Minimum: 10 acheteurs",
+    "Minimum: 10 pièces",
     ...startingOf("cancelled_by_shop"),
     "À payer en ligne: Acompte de 3 000 F CFA",
   ]);
@@ -467,9 +467,9 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
   expect(await facts(page, "Annulation")).toEqual([
     "Annulé: 4 décembre à 18:35",
     "Par: Mon Bro",
-    "Places prises à la fin: 30",
-    "Acheteurs qui avaient payé: 28",
-    "Places non comptées: Paiement non abouti : 1 Partenaire sans réponse avant l’annulation : 1",
+    "Pièces prises à la fin: 30",
+    "Pièces qui étaient réservées: 28",
+    "Pièces non comptées: Paiement non abouti : 1 Partenaire sans réponse avant l’annulation : 1",
     "Argent qui revient aux acheteurs: 84 000 F CFA",
   ]);
   await expect(
@@ -485,23 +485,23 @@ test("S06 / Minimum non atteint and Annulé: no final price, and what goes back 
   await shoot(page, "S06-annule-apres-la-fin");
 });
 
-test("S06 / Places en cours de traitement: how many, a moment after the end; what to do once that's too long", async ({
+test("S06 / Acheteurs en cours de traitement: how many, a moment after the end; what to do once that's too long", async ({
   page,
   context,
 }) => {
   await signedIn(context, { getStudioCampaign: "example=web-plan-settling" });
   await page.goto(PLAN);
-  expect(await facts(page, "Annulation")).toContain("Places en cours de traitement: 17");
+  expect(await facts(page, "Annulation")).toContain("Acheteurs en cours de traitement: 17");
   await mock(context, { getStudioCampaign: "example=web-plan-settling-result" });
   await page.goto(PLAN);
-  expect(await facts(page, "Fin du plan")).toContain("Places en cours de traitement: 30");
+  expect(await facts(page, "Fin du plan")).toContain("Acheteurs en cours de traitement: 30");
   const late = page.getByRole("region", { name: "Des acheteurs attendent peut-être" });
   await expect(late).toHaveCount(0);
 
   await mock(context, { getStudioCampaign: "example=web-plan-settling-late" });
   await page.goto(PLAN);
   await expect(late).toHaveText(
-    /^Des acheteurs attendent peut-être\s*2 places ne sont pas encore traitées\s: un achat ou un remboursement peut manquer\.\s*Signalez-le à la personne qui s’occupe de la technique\.$/u,
+    /^Des acheteurs attendent peut-être\s*Il manque peut-être un achat ou un remboursement à 2 acheteurs\.\s*Signalez-le à la personne qui s’occupe de la technique\.$/u,
   );
   // Beside the pieces its shop lacks: each says its own thing.
   await expect(page.getByRole("region", { name: "Il manque des pièces en boutique" })).toBeVisible();
@@ -510,9 +510,7 @@ test("S06 / Places en cours de traitement: how many, a moment after the end; wha
   await shoot(page, "S06-places-en-retard");
   await mock(context, { getStudioCampaign: "example=web-plan-settling-one" });
   await page.goto(PLAN);
-  await expect(late).toContainText(
-    /Une place n’est pas encore traitée\s: un achat ou un remboursement peut manquer\./u,
-  );
+  await expect(late).toContainText("Il manque peut-être un achat ou un remboursement à un acheteur.");
 });
 
 test("S06 / Travail automatique: an administrator goes from a late plan to what waits, once something is listed there", async ({
@@ -546,21 +544,70 @@ test("S06 / Travail automatique: an administrator goes from a late plan to what 
   await expect(tells).toHaveCount(0);
 });
 
+test("S06 / several pieces per buyer: how many each may take, the price of one, and the purchases counted by buyer (ADR-095)", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, { getStudioCampaign: "example=several_each" });
+  await page.goto(PLAN);
+  await expect(badge(page)).toHaveText("En cours");
+  const terms = await facts(page, "Conditions du plan");
+  expect(terms).toContain("Maximum par acheteur: 3 pièces");
+  expect(terms).toContain("À payer en ligne: Acompte de 3 000 F CFA par pièce");
+  // No minimum: nothing is said of one.
+  await expect(page.locator("main")).not.toContainText(/minimum/iu);
+  expect(await facts(page, "Pièces")).toEqual([
+    "Pièces réservées: 24",
+    "En cours de paiement: 3",
+    "Pièces libres: 3",
+    "En tout: 30",
+  ]);
+  await expect(rows(page, "Prix").first()).toHaveText(/^1 à 19 pièces\s*13\s+500\s+F\s+CFA$/u);
+  await accessible(page);
+  await shoot(page, "S06-plusieurs-pieces");
+
+  await mock(context, { getStudioCampaign: "example=several_each_collecting" });
+  await page.goto(PLAN);
+  expect(await facts(page, "Fin du plan")).toContain("Pièces comptées: 30");
+  expect(await facts(page, "Retraits")).toEqual(["À retirer: 2", "Retirés: 15"]);
+  await expect(part(page, "Retraits").getByText("Un retrait par acheteur, avec toutes ses pièces.")).toBeVisible();
+  await accessible(page);
+  await shoot(page, "S06-plusieurs-pieces-retraits");
+  // One each, a purchase is a piece: nothing more to say.
+  await mock(context, { getStudioCampaign: "example=collecting" });
+  await page.goto(PLAN);
+  await expect(part(page, "Retraits")).not.toContainText("Un retrait par acheteur");
+  expect((await facts(page, "Conditions du plan")).join()).not.toContain("Maximum par acheteur");
+
+  // Paid in full; its fees are paid once, whatever the pieces.
+  await mock(context, { getStudioCampaign: "example=web-plan-several-full" });
+  await page.goto(PLAN);
+  const most = figures(example("several_each").maximum_xof);
+  expect(await facts(page, "Conditions du plan")).toContain(
+    `À payer en ligne: ${most} F CFA par pièce, le prix le plus haut en entier Frais : 150 F CFA, payés une seule fois`,
+  );
+});
+
 test("S06 / nobody in it: no money said to go back, nor pieces that others wait for", async ({ page, context }) => {
   await signedIn(context, { getStudioCampaign: "example=web-plan-nobody" });
   await page.goto(PLAN);
   await expect(badge(page)).toHaveText("Minimum non atteint");
   expect(await facts(page, "Fin du plan")).toEqual([
     "Résultat fixé: 2 décembre à 18 h",
-    "Places prises à la fin: 0",
-    "Acheteurs comptés: 0",
+    "Pièces prises à la fin: 0",
+    "Pièces comptées: 0",
   ]);
+  // Without a minimum, it missed none.
+  await mock(context, { getStudioCampaign: "example=web-plan-nobody-no-minimum" });
+  await page.goto(PLAN);
+  await expect(badge(page)).toHaveText("Terminé sans acheteur");
+  await expect(page.locator("main")).not.toContainText(/minimum/iu);
   await mock(context, { getStudioCampaign: "example=web-plan-cancelled-early" });
   await page.goto(PLAN);
   expect(await facts(page, "Annulation")).toEqual([
     "Annulé: 3 décembre à 15 h",
     "Par: La boutique",
-    "Acheteurs qui avaient payé: 0",
+    "Pièces qui étaient réservées: 0",
   ]);
   expect(await facts(page, "Stock du plan")).toEqual(["Pièces revenues au stock: 30"]);
   expect((await facts(page, "Conditions du plan")).join()).not.toContain("Ouverture");

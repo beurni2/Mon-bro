@@ -36,9 +36,9 @@ export class Taking {
     return this.paying.kit;
   }
 
-  /** `who`'s place in the plan just taken, and its payment. */
-  async takes(planId: string, who: Person): Promise<Taken> {
-    const its = place(await this.joining.joins(planId, who));
+  /** `who`'s place in the plan just taken, for `pieces` of them, and its payment. */
+  async takes(planId: string, who: Person, pieces?: number): Promise<Taken> {
+    const its = place(await this.joining.joins(planId, who, pieces));
     const paymentId = String(its["payment_id"]);
     const { reference } = await this.paying.payment(paymentId, who);
     return { who, planId, placeId: idOf(its), paymentId, reference: String(reference) };
@@ -55,8 +55,8 @@ export class Taking {
     this.kit.clock.advance(3 * MINUTE);
     await this.paying.heard();
   }
-  async joinsAndPays(planId: string, who: Person): Promise<Taken> {
-    const its = await this.takes(planId, who);
+  async joinsAndPays(planId: string, who: Person, pieces?: number): Promise<Taken> {
+    const its = await this.takes(planId, who, pieces);
     await this.pays(its);
     return its;
   }

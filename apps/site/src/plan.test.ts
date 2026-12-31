@@ -3,7 +3,7 @@
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { describe, expect, it } from "vitest";
 
-import { isRunning, pickedPlan, planPrice, priceSaid, takesPeople, type Plan } from "./plan.ts";
+import { endedKey, isRunning, pickedPlan, planPrice, priceSaid, takesPeople, type Plan } from "./plan.ts";
 
 const STORAGE = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/";
 type Body = Record<string, unknown>;
@@ -41,6 +41,7 @@ describe("pickedPlan", () => {
       confirmed: 17,
       places: 30,
       minimum: 10,
+      maxEach: null,
       steps: [
         { from: 10, to: 19, priceXof: 13_500, current: true },
         { from: 20, to: 29, priceXof: 12_000, current: false },
@@ -76,9 +77,47 @@ describe("pickedPlan", () => {
       expect(steps?.[0]?.priceXof, name).toBe(value["maximum_xof"]);
     }
     expect(Object.keys(EXAMPLES)).toEqual([
-      ...["deposit", "full_payment", "leave_earlier", "first_buyers", "full_for_now", "lowest", "suspended"],
+      ...[
+        "deposit",
+        "several_each",
+        "full_payment",
+        "leave_earlier",
+        "first_buyers",
+        "full_for_now",
+        "lowest",
+        "suspended",
+      ],
       ...["scheduled", "verifying", "successful", "unsuccessful", "cancelled"],
     ]);
+  });
+
+  it("says how many pieces one buyer may take only where it's more than one (ADR-095)", () => {
+    expect(plan("several_each")).toMatchObject({
+      confirmed: 5,
+      minimum: 1,
+      maxEach: 3,
+      steps: [{ from: 1, to: 19 }, { from: 20 }, { from: 30 }],
+      next: { missing: 15, priceXof: 12_000 },
+      payment: { nowXof: 3_000, leftAtMostXof: 10_500 },
+    });
+    // No minimum: the first piece brings the price, which is then said without a number (FQ160).
+    expect(planPrice(plan("several_each"))).toMatchObject({ xof: 13_500, from: null, provisional: true });
+    expect(plan("deposit", { max_each: 1 }).maxEach).toBeNull();
+    // An API that says nothing of it sells one each.
+    expect(plan("deposit", { max_each: undefined }).maxEach).toBeNull();
+    for (const max_each of [0, -1, 1.5, "3", 31])
+      expect(pick(answer("several_each", { max_each })), String(max_each)).toBeNull();
+    expect(plan("several_each", { max_each: 30 }).maxEach).toBe(30);
+  });
+
+  it("says that a plan missed its minimum only where it had one (ADR-095)", () => {
+    expect(endedKey(plan("unsuccessful"))).toBe("plan.failed");
+    // Every price of it from the first piece, and nobody took one.
+    const [first, ...rest] = answer("unsuccessful")["tiers"] as Body[];
+    const tiers = [{ ...first, from: 1 }, ...rest];
+    const nobody = plan("unsuccessful", { minimum: 1, max_each: 3, confirmed: 0, tiers });
+    expect([endedKey(nobody), nobody.maxEach]).toEqual(["plan.ended", 3]);
+    for (const minimum of [1, 10]) expect(endedKey({ state: "cancelled", minimum })).toBe("plan.cancelled");
   });
 
   it("refuses an answer that lacks what the page needs, or gives it another shape", () => {
@@ -117,7 +156,7 @@ describe("pickedPlan", () => {
       ["two current prices", { tiers: step(1, { current: true }) }],
       ["a price that doesn't fall", { tiers: step(1, { unit_xof: 13_500 }), next: { missing: 3, unit_xof: 13_500 } }],
       ["a hole in the ladder", { tiers: step(1, { from: 21 }) }],
-      ["a step for no number of buyers", { tiers: tiers.with(-1, last).toSpliced(-1, 0, empty) }],
+      ["a step for no number of pieces", { tiers: tiers.with(-1, last).toSpliced(-1, 0, empty) }],
       ["a ladder that starts later", { tiers: step(0, { from: 11 }) }],
       ["a ladder that ends before the last place", { places: 31 }],
       ["a single price that stops before the last place", { tiers: tiers.slice(0, 1) }],
@@ -132,8 +171,8 @@ describe("pickedPlan", () => {
       ["nothing missing for the next price", { next: { missing: 0, unit_xof: 12_000 } }],
       ["another next price than the ladder's", { next: { missing: 3, unit_xof: 9_000 } }],
       ["another count for the next price", { next: { missing: 1, unit_xof: 12_000 } }],
-      ["fewer buyers than the price says", { ...held(1, 12_000), confirmed: 17 }],
-      ["more buyers than the price says", { confirmed: 20 }],
+      ["fewer pieces than the price says", { ...held(1, 12_000), confirmed: 17 }],
+      ["more pieces than the price says", { confirmed: 20 }],
       ["a deposit and a rest that aren't the maximum", { balance: { now_xof: 0, most_xof: 2_000 } }],
       [
         "a deposit as high as the maximum",
@@ -160,10 +199,10 @@ describe("pickedPlan", () => {
     expect(pick(answer("unsuccessful", { final_xof: 9_500 })), "a final price for a failed plan").toBeNull();
     expect(pick(answer("cancelled", { final_xof: 13_500 })), "a final price for a cancelled plan").toBeNull();
     const { places } = answer("cancelled");
-    expect(pick(answer("cancelled", { confirmed: Number(places) + 1 })), "more buyers than places").toBeNull();
+    expect(pick(answer("cancelled", { confirmed: Number(places) + 1 })), "more pieces than the plan has").toBeNull();
   });
 
-  it("reads one price alone, and refuses one from another number of buyers or lower than its count (T31, ADR-085)", () => {
+  it("reads one price alone, and refuses one from another number of pieces or lower than its count (T31, ADR-085)", () => {
     const { places, minimum } = plan();
     const alone = {
       provisional_xof: 13_500,
@@ -245,7 +284,7 @@ describe("pickedPlan", () => {
 
   it("invites only while the plan takes people, and says a stop before a full plan", () => {
     const taking = Object.keys(EXAMPLES).filter((name) => takesPeople(plan(name)));
-    expect(taking).toEqual(["deposit", "full_payment", "leave_earlier", "first_buyers"]);
+    expect(taking).toEqual(["deposit", "several_each", "full_payment", "leave_earlier", "first_buyers"]);
     expect(plan("deposit", { full_for_now: true, suspended: true }).closedToNew).toBe("stopped");
     expect(
       ["scheduled", "open", "verifying", "successful", "unsuccessful", "cancelled"].filter((s) =>
@@ -369,7 +408,7 @@ describe("priceSaid", () => {
       provisional: false,
       mostXof: null,
     });
-    // Where the API doesn't say it, nor from how many buyers the maximum holds.
+    // Where the API doesn't say it, nor from how many pieces the maximum holds.
     expect(priceSaid({ ...before, successXof: null })).toMatchObject({ xof: 15_000, from: null, mostXof: null });
     expect(priceSaid({ ...before, minimum: 1, confirmed: 0 }).from).toBeNull();
     // Nor promises something lower when the price at the minimum is the last one.

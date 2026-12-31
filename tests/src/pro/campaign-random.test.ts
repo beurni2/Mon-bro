@@ -3,7 +3,8 @@
 // late, only when asked, or takes money back, before the close and after it; the shop hands some of the purchases over, and
 // can't supply others; and the worker does its jobs in whatever order they're drawn. Then, whatever happened: one final
 // price for all who counted; no order left open; each buyer's money with the shop up to that price, and the rest back
-// once; and each piece in one place.
+// once; and each piece in one place. From the eleventh run on, a buyer may take several pieces (ADR-095): the plan's count,
+// its price and its shop's stock go by pieces, and each buyer's money by theirs.
 //
 // Each run is drawn from its number, so one that fails is played again by it: `PLAN_RUNS=17-17`.
 import { randomUUID } from "node:crypto";
@@ -19,9 +20,11 @@ import { Paying } from "./paying.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
 import { MINUTE, SECOND, type Taken, Taking } from "./taking.ts";
 
-const [FROM = 1, TO = 10] = (process.env["PLAN_RUNS"] ?? "1-10").split("-").map(Number);
+const [FROM = 1, TO = 16] = (process.env["PLAN_RUNS"] ?? "1-16").split("-").map(Number);
 const UNITS = 20;
 const PRICES = [15_000, 12_000, 10_000, 9_000];
+/** The last run where each buyer takes one piece. */
+const ONE_EACH = 10;
 
 const partner: PartnerAdapter = { ...SIMULATED };
 const kit = makeKit({ partner });
@@ -58,13 +61,16 @@ class Run {
   readonly draw: Draw;
   at: Ready;
   readonly planId: string;
+  /** The most pieces one buyer may take. */
+  readonly most: number;
   buyers: Person[];
   readonly played: Played[] = [];
 
-  constructor(draw: Draw, at: Ready, planId: string, buyers: Person[]) {
+  constructor(draw: Draw, at: Ready, plan: { readonly id: string; readonly most: number }, buyers: Person[]) {
     this.draw = draw;
     this.at = at;
-    this.planId = planId;
+    this.planId = plan.id;
+    this.most = plan.most;
     this.buyers = buyers;
   }
 
@@ -78,7 +84,8 @@ class Run {
   }
   private async joins(): Promise<void> {
     const who = this.draw.one(this.buyers);
-    const quote = await joining.quote(this.planId, who);
+    const pieces = this.most === 1 ? undefined : 1 + this.draw.upTo(this.most - 1);
+    const quote = await joining.quote(this.planId, who, randomUUID(), pieces);
     expect(quote.statusCode).toBeLessThan(500);
     if (quote.statusCode !== 201) return;
     const place = await joining.pay(this.planId, who, joining.accepts(quote.json<Json>()));
@@ -200,6 +207,8 @@ class Run {
 /** What our books hold of each place of the plan, once all is done. */
 interface Outcome {
   readonly id: string;
+  /** How many pieces it's for: the amounts here are for them all. */
+  readonly quantity: number;
   readonly counted: boolean | null;
   readonly ended: string | null;
   readonly state: string;
@@ -213,7 +222,7 @@ interface Outcome {
   readonly in_time: boolean;
 }
 const outcomes = (planId: string) => kit.sql<Outcome[]>`
-  SELECT r.id, w.counted, r.ended_because AS ended, o.state, o.final_price_xof::int AS price, o.due_now_xof::int AS due_now,
+  SELECT r.id, r.quantity, w.counted, r.ended_because AS ended, o.state, o.final_price_xof::int AS price, o.due_now_xof::int AS due_now,
          v.total_xof::int AS bought, v.state AS holds, o.handed_over_at IS NOT NULL AS handed,
          EXISTS (SELECT 1 FROM app.payment p JOIN app.simulated_movement m ON m.reference = p.reference
                  WHERE p.order_id = o.id AND m.kind = 'collection' AND m.settles_as = 'confirmed'
@@ -254,25 +263,38 @@ const debits = (planId: string) => kit.sql<
 /** How often the runs came to what they're drawn for. */
 const seen = {
   ...{ tooFew: 0, sold: 0, belowTheTop: 0, reversedOnceSold: 0, reversedBefore: 0, twice: 0, late: 0 },
-  ...{ handed: 0, reversedOnceHanded: 0, unsupplied: 0 },
+  ...{ handed: 0, reversedOnceHanded: 0, unsupplied: 0, severalSold: 0, severalBack: 0 },
 };
 
-async function played(number: number): Promise<void> {
-  const draw = drawn(number);
-  const at = await planning.ready(UNITS);
-  const buyers: Person[] = [];
-  while (buyers.length < 5) buyers.push(await counter.shopper([planning.zone]));
+/** A drawn plan: its places, its minimum, its prices, and how many pieces a buyer may take. */
+function terms(draw: Draw, several: boolean) {
+  if (several) {
+    // No minimum, as the shop's app asks for none (FQ160), and the prices from any number of pieces.
+    const [most, room] = [2 + draw.upTo(1), 5 + draw.upTo(3)];
+    const from = [1, 2 + draw.upTo(1), 4 + draw.upTo(1)];
+    return { most, room, tiers: from.map((pieces, n) => ({ from: pieces, unit_xof: PRICES[n] ?? 0 })) };
+  }
   const minimum = 1 + draw.upTo(1);
   const room = minimum + 1 + draw.upTo(3 - minimum);
   // The second price from more buyers than the minimum, which leaves room for one (ADR-085).
   const tiers = PRICES.slice(0, 2 + draw.upTo(room - minimum - 1)).map((unit_xof, n) => ({
     ...{ from: n === 0 ? 1 : minimum + n, unit_xof },
   }));
+  return { most: 1, room, minimum, tiers };
+}
+const sum = (all: readonly Outcome[]) => all.reduce((pieces, one) => pieces + one.quantity, 0);
+
+async function played(number: number): Promise<void> {
+  const draw = drawn(number);
+  const at = await planning.ready(UNITS);
+  const buyers: Person[] = [];
+  while (buyers.length < 5) buyers.push(await counter.shopper([planning.zone]));
+  const { most, room, minimum, tiers } = terms(draw, number > ONE_EACH);
   const planId = await joining.plan(at, {
-    ...{ places: room, minimum, tiers },
+    ...{ places: room, max_each: most, minimum, tiers },
     ...(draw.chance(0.5) ? { upfront: "full", deposit_xof: undefined } : { deposit_xof: 2_500 }),
   });
-  const run = new Run(draw, at, planId, buyers);
+  const run = new Run(draw, at, { id: planId, most }, buyers);
   for (let step = 0; step < 9; step += 1) await run.step();
   const page = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
   const closes = Date.parse(String(page["closes_at"]));
@@ -316,7 +338,7 @@ async function played(number: number): Promise<void> {
     taken.filter((one) => one.reversed && (one.pays || !paidFor.has(one.place))).map(({ place }) => place),
   );
   const counted = all.filter((one) => one.counted === true);
-  expect(counted.length).toBe(end.confirmed);
+  expect(sum(counted)).toBe(end.confirmed);
   expect(end.confirmed).toBeLessThanOrEqual(room);
   expect(end.outcome).toBe(end.confirmed >= end.minimum ? "successful" : "unsuccessful");
   expect(end.final).toBe(
@@ -324,8 +346,9 @@ async function played(number: number): Promise<void> {
   );
   for (const one of all) {
     expect(one.state, `${one.id}: nobody waits any more`).not.toBe("open");
-    // Sold at the one price, or not at all: with the purchase, and never one without the other (T36).
-    expect([one.price, one.bought]).toEqual(one.price === null ? [null, null] : [end.final, end.final]);
+    // Sold at the one price, for each of its pieces, or not at all: with the purchase, and never one without the other (T36).
+    const final = end.final === null ? null : end.final * one.quantity;
+    expect([one.price, one.bought]).toEqual(one.price === null ? [null, null] : [final, final]);
     // It holds a piece for its buyer until it's collected, or until their money goes back (F10).
     if (one.bought !== null) {
       const holds = one.handed ? "collected" : "reserved";
@@ -337,20 +360,20 @@ async function played(number: number): Promise<void> {
     }
     // It counted: the partner had its money by then, and only the partner can undo it (F10), or its shop (F12).
     expect(one.in_time, one.id).toBe(true);
-    if (one.ended === "not_supplied") expect([one.state, one.price], one.id).toEqual(["cancelled", end.final]);
+    if (one.ended === "not_supplied") expect([one.state, one.price], one.id).toEqual(["cancelled", final]);
     else if (one.state === "cancelled") {
       expect(reversed.has(one.id), one.id).toBe(true);
       // The plan's word when it had already failed.
       expect(["payment_taken_back", ...(end.final === null ? ["minimum_not_met"] : [])]).toContain(one.ended);
     } else if (end.final === null) expect([one.state, one.ended]).toEqual(["failed", "minimum_not_met"]);
-    else expect([one.state, one.ended, one.price]).toEqual(["successful", null, end.final]);
+    else expect([one.state, one.ended, one.price]).toEqual(["successful", null, final]);
   }
   const sold = new Map(all.filter(({ state }) => state === "successful").map((one) => [one.id, one]));
   for (const debit of taken) {
     const its = sold.get(debit.place);
     const handed = its?.handed === true;
     const theirs = its !== undefined && debit.pays && (!debit.reversed || handed);
-    const shops = theirs ? Math.min(its.due_now, end.final ?? 0) : 0;
+    const shops = theirs ? Math.min(its.due_now, (end.final ?? 0) * its.quantity) : 0;
     // Everything the partner took is with the shop up to the final price, or back; what it took back itself, nowhere (T39).
     expect([debit.shops, debit.owed], JSON.stringify(debit)).toEqual([shops, 0]);
     // Unless the goods had been handed over, or it had gone back already: that waits for who bears it (T41).
@@ -362,8 +385,8 @@ async function played(number: number): Promise<void> {
     SELECT on_hand, free, reserved, pooled, uncovered FROM app.branch_stock
     WHERE branch_id = ${at.branchId} AND on_hand > 0`;
   const handed = all.filter((one) => one.handed);
-  const held = sold.size - handed.length;
-  const onHand = UNITS - handed.length;
+  const onHand = UNITS - sum(handed);
+  const held = sum([...sold.values()]) - sum(handed);
   expect(line).toEqual({ on_hand: onHand, free: onHand - held, reserved: held, pooled: 0, uncovered: 0 });
 
   seen.tooFew += end.final === null ? 1 : 0;
@@ -375,6 +398,10 @@ async function played(number: number): Promise<void> {
   seen.twice += taken.filter(({ pays }) => !pays).length;
   seen.handed += handed.length;
   seen.reversedOnceHanded += handed.filter(({ id }) => reversed.has(id)).length;
+  seen.severalSold += [...sold.values()].filter(({ quantity }) => quantity > 1).length;
+  seen.severalBack += taken.filter(
+    ({ place, back }) => back > 0 && all.some((one) => one.id === place && one.quantity > 1),
+  ).length;
   seen.late += all.filter(({ ended }) => ended === "not_confirmed").length;
 }
 

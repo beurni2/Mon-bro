@@ -20,7 +20,7 @@ import {
 import { named, opt, tagged } from "../registry.ts";
 import { ItemCondition } from "./catalog.ts";
 import { PrivatePhoto } from "./intents.ts";
-import { moneyReference, simulated } from "./payments.ts";
+import { moneyReference, piecesOfASale, simulated } from "./payments.ts";
 import { BranchDebt, PayoutState, saleReference } from "./shop-money.ts";
 
 const caseReference = () =>
@@ -55,7 +55,8 @@ export const BranchCaseSale = named(
     reference: saleReference(),
     product_title: Type.String({ description: "As accepted (T59)." }),
     condition: ItemCondition,
-    final_price_xof: opt(amountXof("Its final price, once set.", 1)),
+    quantity: opt(piecesOfASale()),
+    final_price_xof: opt(amountXof("Its final price, once set: for all its pieces.", 1)),
     share_xof: opt(
       amountXof(
         "The shop's share of it at the partner, as `BranchBlockedSale.amount_xof`: once handed over, with `at_counter_xof` it makes the final price. Absent before a final price, and once it went back to its buyer.",

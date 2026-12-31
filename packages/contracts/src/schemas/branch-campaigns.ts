@@ -30,6 +30,7 @@ export const CampaignLimits = named(
   Type.Object({
     places_min: atLeast(2, "The fewest places."),
     places_max: atLeast(2, "The most, and never more than the branch's free units."),
+    max_each: atLeast(1, "The most pieces a shop may let one buyer take, and never more than the plan has (FQ160)."),
     tiers_min: atLeast(2, "The fewest prices, the highest included."),
     tiers_max: atLeast(2, "The most."),
     opens_within_days: atLeast(1, "How far ahead it may open, at most."),
@@ -65,22 +66,31 @@ const tierInput = input({
     Type.Integer({
       minimum: 0,
       maximum: 100_000,
-      description: "From how many buyers: 1 for the first price, then more than `minimum`.",
+      description: "From how many pieces reserved: 1 for the first price, then more than the one before.",
     }),
   ),
-  unit_xof: opt(amountXof("What everyone then pays.")),
+  unit_xof: opt(amountXof("What everyone then pays for a piece.")),
 });
 
 export const CampaignTerms = named(
   "CampaignTerms",
-  "What the shop decides (M13; spec §10.1): one payment model, and one piece for each buyer, always (T32). Anything may still be missing or out of bounds, a price's row half filled included, and 0 is taken as it's typed: the answer says so on its field. INVALID_REQUEST is only for what the page keeps out by itself: a text for a number, a date that doesn't exist, a number past its field's `maximum`, or a deposit beside the full price, which the phone drops when the shop picks the full price. Dates and days are the branch's.",
+  "What the shop decides (M13; spec §10.1): one payment model (T32), and how many pieces one buyer may take (ADR-095). Anything may still be missing or out of bounds, a price's row half filled included, and 0 is taken as it's typed: the answer says so on its field. INVALID_REQUEST is only for what the page keeps out by itself: a text for a number, a date that doesn't exist, a number past its field's `maximum`, or a deposit beside the full price, which the phone drops when the shop picks the full price. Dates and days are the branch's.",
   input({
     places: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Pièces pour ce plan »." })),
+    max_each: opt(
+      Type.Integer({
+        minimum: 0,
+        maximum: 100_000,
+        description:
+          "« Maximum par acheteur »: the most pieces one buyer may take (ADR-095). Absent: one each. At most `CampaignLimits.max_each` and `places`, and never so many that one buyer could owe more than an amount may be, or, with several, pay online more than the partner pays a shop at once.",
+      }),
+    ),
     minimum: opt(
       Type.Integer({
         minimum: 0,
         maximum: 100_000,
-        description: "« Nombre minimum d’acheteurs »: fewer than `places`.",
+        description:
+          "Not asked any more (ADR-095): absent, 1, so the plan succeeds from the first piece paid. Taken from an app that still asks it: fewer pieces than `places`.",
       }),
     ),
     warranty_months: opt(
@@ -90,7 +100,7 @@ export const CampaignTerms = named(
       Type.Array(tierInput, {
         maxItems: 10,
         description:
-          "In the order typed: buyers rise, prices fall. The first price holds from `minimum` buyers, since the plan brings nothing with fewer, until the second, which asks for more than `minimum` (ADR-085).",
+          "In the order typed: pieces reserved rise, prices fall. The first price holds from the first piece until the second price; with a `minimum`, from it, and the second asks for more than it (ADR-085).",
       }),
     ),
     starting_xof: opt(
@@ -123,6 +133,7 @@ export const CampaignTermsField = named(
   Type.Enum([
     "product",
     "places",
+    "max_each",
     "minimum",
     "warranty_months",
     "tiers",
@@ -139,7 +150,7 @@ export const CampaignTermsField = named(
 
 export const CampaignTermsProblem = named(
   "CampaignTermsProblem",
-  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_low with a `row` says one thing: this price is for no more buyers than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
   Type.Object({
     field: CampaignTermsField,
     row: opt(atLeast(1, "With `tiers`: which price, 1 for the first. Absent when it's about how many there are.")),
@@ -158,7 +169,7 @@ export const CampaignTermsProblem = named(
       "no_photo",
       "not_sold",
     ]),
-    least: opt(atLeast(0, "With `too_low`: pieces, buyers, prices, months or F CFA, as its field counts.")),
+    least: opt(atLeast(0, "With `too_low`: pieces, prices, months or F CFA, as its field counts.")),
     most: opt(atLeast(0, "With `too_high` and `not_enough_stock`, the same.")),
     earliest: opt(instant("With `too_early`. For a day, when it starts.")),
     latest: opt(instant("With `too_late`. For a day, when it starts.")),
@@ -179,7 +190,7 @@ export const CampaignYield = named(
   "CampaignYield",
   "What one piece brings the shop at one price (spec §10.2): « Au plus bas, 10 000 F CFA par pièce ». The account the partner pays to is `getPayoutAccount`'s, for the owner and the finance role: a manager's line names none (FQ129).",
   Type.Object({
-    from: atLeast(1, "That price's first buyer: the plan's minimum for the highest."),
+    from: atLeast(1, "That price's first piece: the plan's minimum for the highest."),
     unit_xof: amountXof("The price.", 1),
     online_xof: amountXof("What the partner pays out to the shop, before any fee of its own."),
     counter_xof: amountXof("What the shop collects at the counter."),
@@ -204,8 +215,9 @@ export const CampaignWillSay = named(
   "CampaignWillSay",
   "« Voici ce que l’acheteur verra. » (M13): the terms as they'd be published, the shop's closing hour of the last day included (FQ133).",
   Type.Object({
-    places: atLeast(2, "« 30 places »."),
-    minimum: atLeast(1, "« Au moins 10 acheteurs »."),
+    places: atLeast(2, "« 30 pièces »."),
+    max_each: atLeast(1, "« Jusqu’à 3 par personne »: 1 for one each."),
+    minimum: atLeast(1, "1, unless the draft still gives one."),
     ...publicTerms,
     starting_xof: opt(
       amountXof(
@@ -267,13 +279,19 @@ export const shopCardFields = {
   simulated: simulated(),
   currency: currency(),
   product: CampaignProduct,
-  confirmed: count("« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."),
-  being_paid: count(
-    "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled.",
+  confirmed: count(
+    "« 24 sur 30 pièces réservées »: the pieces paid, a buyer of two counting for two (ADR-095). Once the plan is decided or cancelled, how many there were.",
   ),
-  free: count("« 3 places libres »: neither paid nor being paid. 0 once it has closed."),
-  places: atLeast(2, "How many can take part: the pieces set aside when it was published."),
-  minimum: atLeast(1, "Fewer buyers at the close, and what everyone paid for the product goes back."),
+  being_paid: count(
+    "The pieces being paid now. Those of a buyer whose five minutes are over are free again, even while their payment is still checked (T35). Once the plan has closed, the pieces the partner hasn't answered for; 0 once it's decided or cancelled.",
+  ),
+  free: count("The pieces neither paid nor being paid. 0 once it has closed."),
+  places: atLeast(2, "How many pieces it has: those set aside when it was published."),
+  max_each: atLeast(1, "The most pieces one buyer may take: 1 for one each."),
+  minimum: atLeast(
+    1,
+    "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan (ADR-095).",
+  ),
   provisional_xof: opt(amountXof("« Prix provisoire ». Absent once the plan is decided or cancelled (T37).", 1)),
   maximum_xof: amountXof("« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085).", 1),
   starting_xof: opt(amountXof(STARTING, 1)),
@@ -304,20 +322,22 @@ export const CampaignIfCancelled = named(
   "What cancelling the plan now would do, said before the question (« Annuler le plan »; spec §12). Absent once the plan is decided or cancelled.",
   Type.Object({
     buyers: count(
-      "How many have paid: what each paid for the product goes back. Fewer than `confirmed`, while the plan is `verifying`, once the partner took back the payment of someone who had paid at the close: they count for its price, and have their money already.",
+      "How many people have paid: what each paid for the product goes back. The partner may have taken back the payment of someone who had paid at the close: they count for the price while the plan is `verifying`, and have their money already, so they aren't here.",
     ),
+    pieces: count("How many pieces they paid for (ADR-095): `confirmed`, but for those of the buyers left out above."),
     back_xof: totalXof(
-      "What goes back to them, together. A payment without its answer yet is returned too if it's taken.",
+      "What goes back to them, together: what's paid online for a piece, times `pieces`. A payment without its answer yet is returned too if it's taken.",
     ),
   }),
 );
 
 export const CampaignResult = named(
   "CampaignResult",
-  "What a plan that succeeded brings (M15), and where its purchases are (M16). The price and the buyers are the decision's, for good (T36). The rest is as of this read: a purchase that ended without a sale counts in no amount.",
+  "What a plan that succeeded brings (M15), and where its purchases are (M16). The price, the buyers and the pieces are the decision's, for good (T36). The rest is as of this read: a purchase that ended without a sale counts in no amount. Purchases are counted one for each buyer, whatever their pieces.",
   Type.Object({
-    final_xof: amountXof("« Prix final ».", 1),
-    buyers: atLeast(1, "« 30 acheteurs »."),
+    final_xof: amountXof("« Prix final », for one piece.", 1),
+    buyers: atLeast(1, "« 24 acheteurs »."),
+    pieces: atLeast(1, "« 30 pièces »: what they bought together, the plan's `confirmed` (ADR-095)."),
     online_xof: totalXof(
       "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price.",
     ),
@@ -352,7 +372,12 @@ export const BranchCampaign = named(
     decided_at: opt(instant("With `successful` and `unsuccessful`: « Prix fixé le … ».")),
     back_xof: opt(
       totalXof(
-        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted.",
+        "With `unsuccessful` and `cancelled`: what the buyers of the `confirmed` pieces paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted.",
+      ),
+    ),
+    back_buyers: opt(
+      count(
+        "With `back_xof`: how many buyers it goes back to, fewer than its pieces when some took several (ADR-095).",
       ),
     ),
     result: opt(CampaignResult),
