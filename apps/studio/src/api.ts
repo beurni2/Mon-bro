@@ -69,6 +69,8 @@ import type {
   StudioMessageReportPage,
   StudioPriceCheck,
   StudioPriceCheckPage,
+  StudioPriceDrop,
+  StudioPriceDropPage,
   StudioPayment,
   StudioPaymentCheck,
   StudioPaymentSearchResult,
@@ -174,6 +176,8 @@ export type DetailsReportPageBody = Answer<typeof StudioDetailsReportPage>;
 export type RecordingLinkBody = Answer<typeof ShopRecordingLink>;
 export type PriceCheckBody = Answer<typeof StudioPriceCheck>;
 export type PriceCheckPageBody = Answer<typeof StudioPriceCheckPage>;
+export type PriceDropBody = Answer<typeof StudioPriceDrop>;
+export type PriceDropPageBody = Answer<typeof StudioPriceDropPage>;
 export type PlanPageBody = Answer<typeof StudioCampaignPage>;
 export type PlanBody = Answer<typeof StudioCampaign>;
 export type PaymentToCheckPageBody = Answer<typeof StudioPaymentToCheckPage>;
@@ -313,6 +317,8 @@ export type OperationId =
   | "listStudioPriceChecks"
   | "getStudioPriceCheck"
   | "recordStudioPriceCheck"
+  | "listStudioPriceDrops"
+  | "showStudioPriceDrop"
   | "listStudioCampaigns"
   | "getStudioCampaign"
   | "decideStudioCampaign"

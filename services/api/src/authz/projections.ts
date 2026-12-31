@@ -1975,6 +1975,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "queues:StudioQueue[]",
       "environment",
       "details_reports",
+      "price_drops",
       "ai_spending:StudioAiSpendingLine",
       "finance:StudioFinanceWork",
       "late_since",
@@ -3371,6 +3372,19 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "server_time",
     ],
     StudioPriceCheckResult: ["outcome", "note", "price_withdrawn", "by:Operator", "recorded_at"],
+    // The price drops too large to be said before someone looks (ADR-099): the shop's own price, now and before, and no
+    // follower of it.
+    StudioPriceDropPage: ["items:StudioPriceDrop[]", "next_cursor", "server_time"],
+    StudioPriceDrop: [
+      "id",
+      "version",
+      "variant:CatalogVariantSummary",
+      "shop:StudioCheckedShop",
+      "before_xof",
+      "amount_xof",
+      "lowered_at",
+      "expires_at",
+    ],
     PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
     // S05's reported requests (spec §19; slice 8's part 4; FQ69, FQ74): a request's terms, photos and reports,
     // the buyer by their account reference alone, its offers by branch with their totals, its decisions; never

@@ -417,6 +417,12 @@ export const PAGES: readonly Shown[] = [
     forms: 1,
     choices: { getStudioPriceCheck: "example=web-check" },
   },
+  {
+    path: "/assistance/marche/baisses-de-prix",
+    heading: "Baisses de prix",
+    forms: 2,
+    choices: { listStudioPriceDrops: "example=web-drops" },
+  },
   { path: "/assistance/marche/plans-offre", heading: "Plans d’offre", forms: 2 },
   {
     path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a",

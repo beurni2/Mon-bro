@@ -994,6 +994,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           { queue: "review_reports", open: 1 },
           { queue: "message_reports", open: 1 },
         ],
+        price_drops: 2,
         environment: "dev",
         server_time: SERVER_TIME,
       },

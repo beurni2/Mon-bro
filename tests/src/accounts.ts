@@ -493,11 +493,16 @@ async function removeQuotes(tx: TransactionSql, quotes: PendingQuery<Row[]>): Pr
   const ids = (await tx<{ id: string }[]>`${quotes}`).map((row) => row.id);
   if (ids.length === 0) return;
   await removeSavings(tx, tx`f.price_id = ANY(${ids})`);
-  // What 0056 keeps of them: the checks Studio drew.
-  await tx`LOCK TABLE app.price_check, app.retail_quote, app.retail_quote_version IN ACCESS EXCLUSIVE MODE`;
+  // What 0056 and 0114 keep of them: the checks Studio drew, and the drops it showed.
+  await tx`
+    LOCK TABLE app.price_check, app.price_drop_shown, app.retail_quote, app.retail_quote_version
+    IN ACCESS EXCLUSIVE MODE`;
   await tx`ALTER TABLE app.price_check DISABLE TRIGGER price_check_never_deleted`;
   await tx`DELETE FROM app.price_check WHERE price_id = ANY(${ids})`;
   await tx`ALTER TABLE app.price_check ENABLE TRIGGER price_check_never_deleted`;
+  await tx`ALTER TABLE app.price_drop_shown DISABLE TRIGGER price_drop_shown_kept`;
+  await tx`DELETE FROM app.price_drop_shown WHERE price_id = ANY(${ids})`;
+  await tx`ALTER TABLE app.price_drop_shown ENABLE TRIGGER price_drop_shown_kept`;
   await tx`ALTER TABLE app.retail_quote DISABLE TRIGGER retail_quote_never_deleted`;
   await tx`ALTER TABLE app.retail_quote_version DISABLE TRIGGER retail_quote_version_kept`;
   await tx`SET CONSTRAINTS app.retail_quote_says_its_version IMMEDIATE`;

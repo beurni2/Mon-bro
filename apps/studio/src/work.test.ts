@@ -62,7 +62,7 @@ describe("workGroups", () => {
 
   it("counts the reports of shops' own details after the messages', from their own field (ADR-092)", () => {
     const row = (roles: Parameters<typeof workGroups>[1], open?: number) =>
-      workGroups(all(1), roles, undefined, open)
+      workGroups(all(1), roles, undefined, open === undefined ? {} : { details_reports: open })
         .flatMap((group) => group.rows)
         .filter(({ queue }) => queue === "details_reports")
         .map(({ title, waiting, link }) => [t(title), waiting, link?.href ?? null]);
@@ -71,8 +71,21 @@ describe("workGroups", () => {
     // An API that doesn't count them yet, or a role that doesn't read them: nothing said.
     expect(row(["admin"])).toEqual([]);
     expect(row(["finance"], 3)).toEqual([]);
-    const assistance = workGroups(all(1), ["admin"], undefined, 1).find(({ key }) => key === "assistance");
-    expect(assistance?.rows.at(-1)?.queue).toBe("details_reports");
+  });
+
+  it("counts the price drops held from followers last in Assistance, for whoever reads their list (ADR-099, FQ121)", () => {
+    const last = (roles: Parameters<typeof workGroups>[1], own: Parameters<typeof workGroups>[3]) =>
+      workGroups(all(1), roles, undefined, own)
+        .find(({ key }) => key === "assistance")
+        ?.rows.at(-1);
+    const row = last(["support"], { details_reports: 1, price_drops: 2 });
+    expect([row && t(row.title), row?.waiting, row?.link?.href]).toEqual([
+      "Baisses de prix à vérifier",
+      2,
+      "/assistance/marche/baisses-de-prix",
+    ]);
+    expect(last(["admin"], { details_reports: 1 })?.queue).toBe("details_reports");
+    expect(last(["finance"], { price_drops: 2 })).toBeUndefined();
   });
 
   it("shows finance's payments, refunds, payouts, differences and cases in their own group, last, to the roles that read them (S07, S09 to S12)", () => {

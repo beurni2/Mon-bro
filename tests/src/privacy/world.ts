@@ -929,8 +929,16 @@ export interface PlantedWorld extends World {
   readonly favourites: Readonly<
     Record<"pack" | "shop" | "hidden" | "removing" | "others" | "nobodys" | "cursor", string>
   >;
-  /** What the shop the owning buyer follows did: a price lowered a moment ago, from what to what (`plantLowered`). */
-  readonly lowered: { readonly before: number; readonly amount: number };
+  /**
+   * What the shop the owning buyer follows did: a price lowered a moment ago, from what to what (`plantLowered`); and two
+   * cut by more than half, by their ids, which wait for Studio: the one it `shown`, and the one it never does, `held`.
+   */
+  readonly lowered: {
+    readonly before: number;
+    readonly amount: number;
+    readonly held: string;
+    readonly shown: string;
+  };
   /**
    * What the owning buyer's purchase at the requests place, the one its visible review is about, saved (B27; T45;
    * `plantSaved`): that purchase, how much, and the name kept of the shop it's measured against.
@@ -1687,6 +1695,8 @@ const SHOP_PRODUCTS = inShops("listStudioBranchProducts");
  */
 export const PRICE_CHECKS = inS05("listStudioPriceChecks", "getStudioPriceCheck", "recordStudioPriceCheck");
 export const PRICE_CHECK = inS05("getStudioPriceCheck", "recordStudioPriceCheck");
+/** Where the same two read a price cut by more than half (S05; ADR-099, FQ163): what it was, what it is, its shop. */
+const PRICE_DROPS = inS05("listStudioPriceDrops", "showStudioPriceDrop");
 
 /** Where a buyer reads their own payments (B28); one of them, with what was taken and its final price. */
 const MY_PAYMENTS = ["listMyPayments", "getPaymentAttempt", "checkPaymentAttempt"];
@@ -8667,33 +8677,43 @@ export async function plantWorld(
     }
   }
 
+  /** The prices the requests place lowered (`cutPrice`). */
+  async function plantLowered(): Promise<PlantedWorld["lowered"]> {
+    const { before, amount } = await cutPrice("a price lowered");
+    const held = await cutPrice("a price cut by more than half", "held");
+    const shown = await cutPrice("a price cut by more than half that Studio shows", "shown");
+    return { before, amount, held: held.id, shown: shown.id };
+  }
+
   /**
    * A price the requests place lowered, as confirmBranchPrices writes it: said twelve hours before, then again for less,
    * moments before this world was made, so it counts and it's the news of who follows the place (ADR-099, FQ163). What it
-   * asks now is everyone's; what it asked before, only theirs, in their news.
+   * asks now is everyone's; what it asked before, only theirs, in their news. Cut by more than half (`large`), it waits for
+   * Studio, which reads both: what it asked before is no follower's, but for the one Studio shows them.
    */
-  async function plantLowered(): Promise<PlantedWorld["lowered"]> {
+  async function cutPrice(what: string, large?: "held" | "shown") {
     const { variant, sentinel } = await plantFollowed();
     const [now] = await sql<{ ms: string }[]>`
       SELECT (EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()) * 1000)::int8::text AS ms`;
     const at = (ago: number) => new Date(Number(now?.ms) - ago).toISOString();
     const [first, second] = [at(12 * 3_600_000 + randomInt(1, 60_000)), at(randomInt(1, 60_000))];
     const readers: readonly Role[] = ["seller.eligible_branch"];
-    const amount = priceSentinel("a price lowered", readers);
-    // Cut by half at most: by more, it waits for Studio.
-    let before = priceSentinel("the price before it", []);
-    while (before.amount <= amount.amount || before.amount > 2 * amount.amount)
-      before = priceSentinel("the price before it", []);
+    const amount = priceSentinel(what, readers);
+    // Nine digits, so more than twice as much; or eight, drawn again until it's twice as much at most.
+    let before = priceSentinel(`${what}: the price before it`, [], large !== undefined);
+    while (large === undefined && (before.amount <= amount.amount || before.amount > 2 * amount.amount))
+      before = priceSentinel(`${what}: the price before it`, []);
     const [id, person] = [random("prc"), random("usr")];
     const told: Reading = { roles: ["buyer.owner"], onlyIn: ["listMyShopNews"] };
+    const saidTo = large === undefined ? [told] : large === "held" ? [PRICE_DROPS] : [PRICE_DROPS, told];
     sentinels.push(
       sentinel,
-      { ...amount, alsoTo: [PRICES_IN_PUBLIC, told] },
-      { ...before, alsoTo: told },
-      { ...shopSentinel("a price lowered's time", [second], readers), alsoTo: [PRICES_IN_PUBLIC, told] },
-      shopSentinel("the time of the price before it", [first], []),
-      { ...shopSentinel("a price lowered's id", [id], []), alsoTo: [PRICES_IN_PUBLIC, told] },
-      shopSentinel("who lowered a price", [person], []),
+      { ...amount, alsoTo: [PRICES_IN_PUBLIC, ...saidTo] },
+      { ...before, alsoTo: saidTo },
+      { ...shopSentinel(`${what}: its time`, [second], readers), alsoTo: [PRICES_IN_PUBLIC, ...saidTo] },
+      shopSentinel(`${what}: the time of the price before it`, [first], []),
+      { ...shopSentinel(`${what}: its id`, [id], []), alsoTo: [PRICES_IN_PUBLIC, ...saidTo] },
+      shopSentinel(`${what}: by whom`, [person], []),
     );
     await sql.begin(async (tx) => {
       await tx`
@@ -8712,7 +8732,7 @@ export async function plantWorld(
       await kept(two);
       await tx`UPDATE app.retail_quote SET ${tx(two)} WHERE id = ${id}`;
     });
-    return { before: before.amount, amount: amount.amount };
+    return { id, before: before.amount, amount: amount.amount };
   }
 
   /**
@@ -8945,6 +8965,13 @@ export async function plantWorld(
   sentinels.push({
     label: "the overview's count of the shops' words reported",
     forms: [`"details_reports":`],
+    visibleTo: ["studio.admin", "studio.support"],
+    onlyIn: ["getStudioOverview"],
+  });
+  // And of the prices cut by more than half (ADR-099).
+  sentinels.push({
+    label: "the overview's count of the prices cut by more than half",
+    forms: [`"price_drops":`],
     visibleTo: ["studio.admin", "studio.support"],
     onlyIn: ["getStudioOverview"],
   });
