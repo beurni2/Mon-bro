@@ -571,6 +571,14 @@ const AUDIENCES: Readonly<
     FavouriteShop: ["type", "id", "saved_at", "shop", "standing", "categories", "photo"],
     CategoryRef: ["id", "name"],
     StorefrontPhoto: ["url", "small_url", "width", "height"],
+    // What the shops a buyer follows did (« Actualités »; ADR-099): the shop as its page names it, the product, the price
+    // that counts and the one before it. Never the shop's own ids, how many it has or had, or who else follows it.
+    ShopNewsPage: ["items", "next_cursor", "counted_until", "server_time"],
+    PriceDropNews: ["type", "id", "shop", "at", "more", "variant", "before_xof", "price"],
+    NewProductNews: ["type", "id", "shop", "at", "more", "variant", "available", "price"],
+    BackInStockNews: ["type", "id", "shop", "at", "more", "variant", "available", "price"],
+    NewPlanNews: ["type", "id", "shop", "at", "more", "campaign"],
+    ShopPrice: ["id", "amount_xof", "confirmed_at", "expires_at"],
     // What a buyer's purchases saved (B27; T45): never the budget they had, nor the reference shop's price by its own id.
     Savings: ["total_xof", "items", "next_cursor", "server_time"],
     Saving: [
@@ -3274,6 +3282,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   createPriceAlert: [squares("self", "alert", "variant", "image")],
   updatePriceAlert: [squares("self", "alert", "variant", "image")],
   listMyFavourites: [squares("self", "items", "[]", "variant", "image"), ...publicCopy("self", "items", "[]", "photo")],
+  listMyShopNews: [
+    squares("self", "items", "[]", "variant", "image"),
+    squares("self", "items", "[]", "campaign", "product", "variant", "image"),
+  ],
   saveFavourite: [squares("self", "favourite", "variant", "image"), ...publicCopy("self", "favourite", "photo")],
   getMySavings: [squares("self", "items", "[]", "product", "variant", "image")],
   listStudioPriceChecks: [squares("studio", "items", "[]", "variant", "image")],

@@ -926,6 +926,8 @@ export interface PlantedWorld extends World {
   readonly favourites: Readonly<
     Record<"pack" | "shop" | "hidden" | "removing" | "others" | "nobodys" | "cursor", string>
   >;
+  /** What the shop the owning buyer follows did: a price lowered a moment ago, from what to what (`plantLowered`). */
+  readonly lowered: { readonly before: number; readonly amount: number };
   /**
    * What the owning buyer's purchase at the requests place, the one its visible review is about, saved (B27; T45;
    * `plantSaved`): that purchase, how much, and the name kept of the shop it's measured against.
@@ -3229,6 +3231,7 @@ export async function plantWorld(
   const campaigns = { ...plans, ...(await plantPlaces(plans, nobody, staffUsers["staff.owner"])) };
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
+  const lowered = await plantLowered();
   const savings = await plantSaved();
   const priced = {
     price: await plantPriced("the owning buyer's reservation at a price", {
@@ -8615,6 +8618,54 @@ export async function plantWorld(
   }
 
   /**
+   * A price the requests place lowered, as confirmBranchPrices writes it: said twelve hours before, then again for less,
+   * moments before this world was made, so it counts and it's the news of who follows the place (ADR-099, FQ163). What it
+   * asks now is everyone's; what it asked before, only theirs, in their news.
+   */
+  async function plantLowered(): Promise<PlantedWorld["lowered"]> {
+    const { variant, sentinel } = await plantFollowed();
+    const [now] = await sql<{ ms: string }[]>`
+      SELECT (EXTRACT(EPOCH FROM pg_catalog.clock_timestamp()) * 1000)::int8::text AS ms`;
+    const at = (ago: number) => new Date(Number(now?.ms) - ago).toISOString();
+    const [first, second] = [at(12 * 3_600_000 + randomInt(1, 60_000)), at(randomInt(1, 60_000))];
+    const readers: readonly Role[] = ["seller.eligible_branch"];
+    const amount = priceSentinel("a price lowered", readers);
+    // Cut by half at most: by more, it waits for Studio.
+    let before = priceSentinel("the price before it", []);
+    while (before.amount <= amount.amount || before.amount > 2 * amount.amount)
+      before = priceSentinel("the price before it", []);
+    const [id, person] = [random("prc"), random("usr")];
+    const told: Reading = { roles: ["buyer.owner"], onlyIn: ["listMyShopNews"] };
+    sentinels.push(
+      sentinel,
+      { ...amount, alsoTo: [PRICES_IN_PUBLIC, told] },
+      { ...before, alsoTo: told },
+      { ...shopSentinel("a price lowered's time", [second], readers), alsoTo: [PRICES_IN_PUBLIC, told] },
+      shopSentinel("the time of the price before it", [first], []),
+      { ...shopSentinel("a price lowered's id", [id], []), alsoTo: [PRICES_IN_PUBLIC, told] },
+      shopSentinel("who lowered a price", [person], []),
+    );
+    await sql.begin(async (tx) => {
+      await tx`
+        INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                        registered_at, updated_at, version)
+        VALUES (${random("bpr")}, ${requests.branch}, ${variant}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
+      const said = (version: number, amount_xof: number, confirmed_at: string) => ({
+        ...{ version, availability: "in_stock", amount_xof, amount_version: version, catalog_version: 1, confirmed_at },
+      });
+      const [one, two] = [said(1, before.amount, first), said(2, amount.amount, second)];
+      const kept = (row: ReturnType<typeof said>) =>
+        tx`INSERT INTO app.retail_quote_version
+           ${tx({ quote_id: id, ...row, person_id: person, request_id: random("req") })}`;
+      await tx`INSERT INTO app.retail_quote ${tx({ id, branch_id: requests.branch, variant_id: variant, ...one })}`;
+      await kept(one);
+      await kept(two);
+      await tx`UPDATE app.retail_quote SET ${tx(two)} WHERE id = ${id}`;
+    });
+    return { before: before.amount, amount: amount.amount };
+  }
+
+  /**
    * The owning buyer's support cases (`Cases`; slice 8), as createSupportCase and Studio's steps write them
    * (db/migrations/0032), each step by the world's admin, and the buyer's evidence uploads beside them.
    */
@@ -9088,6 +9139,7 @@ export async function plantWorld(
     inquiries,
     alerts,
     favourites,
+    lowered,
     savings,
     checks,
     payments,

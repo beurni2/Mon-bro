@@ -130,6 +130,46 @@ const stateOf = async (tx: TransactionSql, bpr: string) => {
 };
 
 describe("a branch's registration (app.branch_product)", () => {
+  it("says when it was first there, since when it's out, and when it was back after six hours (0111; ADR-099)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const { product: prd } = await product(tx);
+      const [brn, vrt] = [await branch(tx), await variant(tx, prd, { used: true })];
+      const minutes = (after: number) => new Date(Date.parse(AT) + after * 60_000).toISOString();
+      const times = async (bpr: string) => {
+        const [row] = await tx<{ there: Date | null; out: Date | null; back: Date | null }[]>`
+          SELECT available_at AS there, out_since AS out, back_at AS back FROM app.branch_product WHERE id = ${bpr}`;
+        return [row?.there, row?.out, row?.back].map((time) => time?.toISOString() ?? null);
+      };
+      // Never said to be there, « à confirmer » then out, it was never out: its first « disponible » is no return.
+      const bpr = await register(tx, brn, vrt);
+      await change(tx, bpr, { availability: "unavailable" }, minutes(10));
+      expect(await times(bpr)).toEqual([null, null, null]);
+      await change(tx, bpr, { availability: "available" }, minutes(400));
+      const first = minutes(400);
+      expect(await times(bpr)).toEqual([first, null, null]);
+      // Out for a minute less than six hours: no return either.
+      await change(tx, bpr, { availability: "unavailable" }, minutes(500));
+      expect(await times(bpr)).toEqual([first, minutes(500), null]);
+      await change(tx, bpr, { availability: "available" }, minutes(859));
+      expect(await times(bpr)).toEqual([first, null, null]);
+      // Six hours, with « à confirmer » and another « indisponible » in between: out all along, then back.
+      await change(tx, bpr, { availability: "unavailable" }, minutes(1000));
+      await change(tx, bpr, { availability: "unknown" }, minutes(1100));
+      await change(tx, bpr, { state: "paused" }, minutes(1150));
+      await change(tx, bpr, { availability: "unavailable", state: "active" }, minutes(1200));
+      expect(await times(bpr)).toEqual([first, minutes(1000), null]);
+      await change(tx, bpr, { availability: "available" }, minutes(1360));
+      expect(await times(bpr)).toEqual([first, null, minutes(1360)]);
+      // Nobody writes them, and a confirmation leaves them as they are.
+      await tx`UPDATE app.branch_product SET back_at = ${AT}, out_since = ${AT}, available_at = ${AT}, version = version + 1,
+                      updated_at = ${minutes(1400)} WHERE id = ${bpr}`;
+      expect(await times(bpr)).toEqual([first, null, minutes(1360)]);
+      // One listed as there says it from then; the used one is its own.
+      const used = await register(tx, brn, vrt, { condition: "used", availability: "available" });
+      expect(await times(used)).toEqual([new Date(AT).toISOString(), null, null]);
+    });
+  });
+
   it("is made active at version 1, its times one instant, and one per branch, variant and condition not removed", async () => {
     await rolledBack(sql, async (tx) => {
       const { product: prd } = await product(tx);

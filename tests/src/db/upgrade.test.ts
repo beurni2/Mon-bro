@@ -674,3 +674,71 @@ describe("the first use of an access token, on the tokens issued before it was k
     }),
   );
 });
+
+describe("0111 on the products shops listed before it (ADR-099, FQ163; T59; docs/plans/stage-6-boutiques.md)", () => {
+  it(
+    "counts each one there, or out, as there since it was listed, so that none is news; the server of before goes on",
+    onScratch(async (sql) => {
+      await migrate(sql, await migrationsUpTo(await before("product_back")));
+      const listed = new Map<string, string>();
+      const HERE = "2026-12-24T08:40:00Z";
+      const later = (hours: number) => new Date(Date.parse(HERE) + hours * 3_600_000).toISOString();
+      // As the server of before writes a registration, and its change.
+      const list = (tx: TransactionSql, shop: string, pack: string, state: string, availability: string) =>
+        tx<{ id: string }[]>`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${randomId("bpr")}, ${shop}, ${pack}, 'new', ${state}, ${availability}, ${HERE}, ${HERE}, ${HERE}, 1)
+          RETURNING id`;
+      const say = (id: string, availability: string, hours: number) => sql`
+        UPDATE app.branch_product SET availability = ${availability}, version = version + 1, updated_at = ${later(hours)}
+        WHERE id = ${id}`;
+      const shop = await sql.begin(async (tx) => {
+        const { id } = await branch(tx);
+        for (const availability of ["available", "unavailable", "unknown", "gone"]) {
+          const [row] = await list(
+            tx,
+            id,
+            await variant(tx),
+            "active",
+            availability === "gone" ? "available" : availability,
+          );
+          listed.set(availability, row?.id ?? "");
+        }
+        await tx`UPDATE app.branch_product SET state = 'removed', version = 2, updated_at = ${later(1)}
+                 WHERE id = ${listed.get("gone") ?? ""}`;
+        return id;
+      });
+      await migrate(sql, MIGRATIONS);
+      const times = async (what: string) => {
+        const [row] = await sql<{ there: Date | null; out: Date | null; back: Date | null; version: number }[]>`
+          SELECT available_at AS there, out_since AS out, back_at AS back, version FROM app.branch_product
+          WHERE id = ${listed.get(what) ?? ""}`;
+        return [row?.there, row?.out, row?.back]
+          .map((time) => time?.toISOString() ?? null)
+          .concat(String(row?.version));
+      };
+      const since = later(0);
+      expect(await times("available")).toEqual([since, null, null, "1"]);
+      expect(await times("unavailable")).toEqual([since, null, null, "1"]);
+      expect(await times("unknown")).toEqual([null, null, null, "1"]);
+      expect(await times("gone")).toEqual([since, null, null, "2"]);
+      // The guard set aside for that one statement is back.
+      expect(
+        await sql.begin((tx) =>
+          sqlState(tx, (sp) => sp`UPDATE app.branch_product SET registered_at = ${LATER} WHERE branch_id = ${shop}`),
+        ),
+      ).toBe(REFUSED);
+      // What the server of before writes from here on is timed too.
+      await say(listed.get("available") ?? "", "unavailable", 2);
+      await say(listed.get("unknown") ?? "", "available", 2);
+      const [added] = await sql.begin(async (tx) => list(tx, shop, await variant(tx), "active", "available"));
+      listed.set("added", added?.id ?? "");
+      expect(await times("available")).toEqual([since, later(2), null, "2"]);
+      expect(await times("unknown")).toEqual([later(2), null, null, "2"]);
+      expect(await times("added")).toEqual([since, null, null, "1"]);
+      await say(listed.get("available") ?? "", "available", 8);
+      expect(await times("available")).toEqual([since, null, later(8), "3"]);
+    }),
+  );
+});

@@ -2017,6 +2017,7 @@ describe("the projection rules (T9, T13, T14)", () => {
       shop: { public_id: string };
       at: string;
       more?: number;
+      variant?: { id: string };
       before_xof?: number;
       available?: boolean;
       price?: { amount_xof: number; confirmed_at: string; expires_at: string };
@@ -2052,6 +2053,11 @@ describe("the projection rules (T9, T13, T14)", () => {
         expect(alike.length).toBeLessThanOrEqual(3);
         if (more !== undefined) expect([alike.length, alike.at(-1)?.at]).toEqual([3, at]);
       }
+      // One line for a shop's product.
+      const products = items.flatMap(({ shop, variant }) =>
+        variant === undefined ? [] : [`${shop.public_id} ${variant.id}`],
+      );
+      expect(new Set(products).size).toBe(products.length);
     }
     for (const page of values<{ followers: number; new_followers: number; since: string }>("getShopAudience")) {
       expect(page.new_followers).toBeLessThanOrEqual(page.followers);
