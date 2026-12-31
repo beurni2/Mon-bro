@@ -189,16 +189,31 @@ async function mayMove(tx: postgres.TransactionSql, branchId: string): Promise<b
   return row !== undefined && !row.told && ["draft", "to_send", "needs_information"].includes(row.state);
 }
 
-/** The categories a merchant sells that are offered now, in French order, as the storefront names them. */
-export async function categoriesOf(tx: postgres.TransactionSql, merchantId: string): Promise<string[]> {
-  const rows = await tx<{ id: string }[]>`
-    SELECT c.id FROM app.merchant_category mc
+/** The contract's CategoryRef. */
+export interface CategoryRef {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** The categories each of these merchants sells that are offered now, by name in French order, as a storefront names them. */
+export async function categoriesSold(
+  tx: postgres.TransactionSql,
+  merchantIds: readonly string[],
+): Promise<Map<string, CategoryRef[]>> {
+  const rows = await tx<(CategoryRef & { merchant_id: string })[]>`
+    SELECT mc.merchant_id, c.id, c.name FROM app.merchant_category mc
     JOIN app.category c ON c.id = mc.category_id
-    WHERE mc.merchant_id = ${merchantId} AND app.category_offered(c.id)
+    WHERE mc.merchant_id = ANY(${merchantIds as string[]}) AND app.category_offered(c.id)
     ORDER BY c.name COLLATE app.fr, c.id
   `;
-  return rows.map((row) => row.id);
+  const sold = new Map<string, CategoryRef[]>(merchantIds.map((merchantId) => [merchantId, []]));
+  for (const { merchant_id: merchantId, id, name } of rows) sold.get(merchantId)?.push({ id, name });
+  return sold;
 }
+
+/** One merchant's, by their ids. */
+export const categoriesOf = async (tx: postgres.TransactionSql, merchantId: string): Promise<string[]> =>
+  ((await categoriesSold(tx, [merchantId])).get(merchantId) ?? []).map(({ id }) => id);
 
 /** The merchant as its owner sees it (the contract's Merchant), or null when there's none. */
 async function readMerchant(

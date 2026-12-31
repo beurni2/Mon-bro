@@ -663,6 +663,9 @@ describe("a shop's own page (getPublicStorefront; B31, W03)", () => {
     expect(amounts).toEqual(Array.from({ length: 100 }, (_, index) => 1_000 + index));
     // The first to end is the one past the hundredth.
     expect(shown["counted_until"]).toBe(new Date(Date.parse(last) + 24 * HOUR_MS - 100_000).toISOString());
+    // And its products: all of them counted, the hundred first listed (ADR-099).
+    expect(shown["product_count"]).toBe(101);
+    expect(listOf(shown, "products")).toHaveLength(100);
   });
 
   it("orders prices confirmed together by French title, then id", async () => {

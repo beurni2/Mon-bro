@@ -1,0 +1,75 @@
+# Stage 6: Mes boutiques, the server's part
+
+Api lane, 31 December 2026. The founder, the same day at 05:16 UTC: « now i want this implemented and make sure it is very simple, easily understandable and navigable. i do not want confusing things », with a specification, « Mon Bro V1, Mes boutiques ». Three pages for buyers: **Les boutiques** (the shops of my zones), **Boutique** (one shop's page), **Mes boutiques** (the news of the shops I follow, and all of them). Nothing for a shop to write: « No social media feed requiring merchants to create content. » In Espace Pro, **Mon audience** and the shop's link and QR code. « No separate messaging system. No new bottom navigation tab. »
+
+Sources: that specification (its proposals on tables and routes are its author's « proposed V1 implementation decisions »; this repository keeps its own); spec §6, §12, §18, §20, §21; W03, B26, B31, M02, M04; T1, T2, T6 to T10, T13, T16 to T19, T24, T28, T46, T54, T62, T66, T73; FQ42, FQ51, FQ88, FQ89, **FQ163**; ADR-045, ADR-056, ADR-092, **ADR-099**. The app's pages are the app lane's; the public page, the QR code and its page to print, and Studio's page the web lane's, by its own decision.
+
+## What exists already, and is used as it is
+
+| The specification asks | What does it |
+|---|---|
+| Follow a shop, no approval, per branch | A shop kept in Favoris: `saveFavourite`, `removeFavourite`. One row for each buyer and branch |
+| The shop's page | `getPublicStorefront`, the same for the app and the web |
+| « Baisse de prix » from real prices | Each change of a price of the day is already kept with its time (`app.retail_quote_version`) |
+| « Nouveau plan d'offre » | A plan's own publication (`app.campaign`) |
+| The shop's page to complete | The branch's own page in Espace Pro (`updateBranch`) |
+| Notifications | The outbox and the notices of Stage 3. A push needs the app from a store (T61), so it comes with Stage 5 |
+
+## The calls
+
+| Operation | What it does |
+|---|---|
+| `listStorefronts` (new, public) | The shops of the zones asked, each with its zone, what it sells and its first photo |
+| `getPublicStorefront` (changed) | `categories` by name, `products` (what the shop has now) and `product_count`; later `presentation` |
+| `listMyFavourites` (changed) | `type`, for the packs alone or the shops alone; a shop with its `categories` and its first `photo` |
+| `listMyShopNews` (new) | « Actualités » |
+| `recordStorefrontVisit` (new, public) | One more visit in the shop's day, and nothing of who |
+| `getShopAudience` (new) | « Mon audience »: four totals, for the owner and the manager |
+
+## Four slices
+
+1. **`api/st6-boutiques`:** this plan, the whole contract and its mock, then finding shops, the shop's page and following. No migration.
+2. **`api/st6-boutiques-news`:** the news, migration `0111`.
+3. **`api/st6-boutiques-audience`:** visits and audience, migration `0112`.
+4. **The shop's short text and voice**; then **Studio's price drops to look at**, in one pull request with the web lane's page.
+
+## The rules of slice 1
+
+- **Which shops are listed:** those whose page guests can open (`app.branch_published`) and that take buyers now: the zone and the locality open, neither the branch nor its merchant suspended. One a buyer follows and that closed stays in « Mes boutiques » with its `standing`, until they take it off themselves.
+- **In what order:** the shops with a price that counts now or an open plan, then the others; each by name, then id. The same for everybody, and never by how many follow them, which nobody but the shop reads (T73).
+- **The search and the categories' filter are the phone's:** the app reads the zones' shops once and looks through their names and categories itself, as it does Le Prix du Jour's packs, so it answers while one types and without a connection. The server has no words to read, and no model (T68).
+- **What a shop has now** (`products`): the packs it registered, new, that have a price that counts now or that it says it has: in its list, by its last price, or by the units it counts. None that ran out by its own count. « Indisponible » said among its prices holds for its day, as a price does, then until the shop gives a price or confirms the product in its list, so an older « disponible » doesn't bring it back, nor do its own words saved alone, nor units received while the list already says « disponible ». One Studio's check didn't find at the counter waits for the shop's next price (T73). Only those Le Prix du Jour compares, so that each line opens a page where there's a price to read or to ask for: a shop's first price opens one (ADR-090), or Studio does. Those with a price first, then by title. The first hundred, with how many there are. Never how many pieces (T10), and nothing of used goods, each of which is its own object (FQ163).
+- **A price is the same everywhere:** the one Le Prix du Jour compares, by its rule alone (`./authz/prices.ts`), with the same id, so the app opens the same product page. Past its 24 hours the product stays, without a price: never an old one (T2).
+- **A shop closed to buyers** lists no product and no price. Its page still opens and says it (FQ42); a plan of its there says that it takes nobody new, as today (A14).
+
+## The rules of the news (slice 2)
+
+- **Nobody writes one, not even the server.** The page is worked out as it's read, from what's already kept: every change of a price with its time (`app.retail_quote_version`), the shop's list, its stock's movements, its plans. The one thing missing is when a product marked unavailable came back: the migration adds it to the shop's list.
+- **A price drop** is a changed amount under the lowest the shop itself said for that pack in the thirty days before, among those that stood six hours. So confirming again says nothing, and a price raised to be cut says nothing. It's listed only while that price counts and hasn't changed since.
+- **A new product** is one the branch has for the first time; **back in stock**, one it was without for six hours or more. One a shop took off and listed again isn't new. A shop that lists its two hundred products the day it joins makes three lines.
+- **A new plan** is one published, with its state as it is now, ended or cancelled included.
+- **Few:** fourteen days, and at most three of a kind for one shop on one day, the last with how many more. Twenty prices lowered at once are three lines.
+- **Private both ways:** the news names no buyer; a shop never learns who follows it. It's made from the shops followed as it's read: following shows what a shop did lately, no longer following takes all of it off at once.
+- **Asked again on each read:** nothing of a shop that takes no buyers now, of a product it took out, or of a price that ended.
+- **More than half off** isn't shown until Studio says so: most often a zero forgotten.
+
+## The rules of the audience (slice 3)
+
+- A visit adds one to the branch's day: the page's, or a product's opened from it. Nothing else is kept: no account, address, phone or cookie, and not which product. The shop's own staff, signed in, aren't counted.
+- Reading a page counts nothing: only the call the app or the page makes once it's shown, so the robots that open links for WhatsApp's pictures don't count.
+- « Mon audience » says how many follow the branch, how many of those started this month, the month's visits and products opened. It changes no order anywhere (T73).
+
+## Tests first
+
+- `packages/contracts/src/contract.test.ts`: every new answer's fields, whole; no buyer in what a shop reads, no count of followers in what a buyer reads.
+- `tests/src/requests/boutiques.test.ts` (new): the list's zones, order, pages and categories, a shop closed, suspended or not published; the page's products (priced, without a price, run out, « Indisponible » among its prices, not found by a check, used, taken out, merged, past a hundred); a price's last second and the next; following, a shop closed after, the filter by `type`.
+- The privacy matrix and world for every operation and role; the scanner's lists for each new field.
+- The news and the audience, in their slices: what makes one and what doesn't, twice at once, the thirty days, the six hours, the last second of a price, a plan that ends, a shop suspended; the totals, the staff not counted, nobody kept.
+
+## Not in it
+
+- A second way to keep a shop, a public number of followers, likes, comments or posts.
+- A shop's phone number, in the app or on the web, and the specification's « Contact »: asked « Show a shop's phone number on its public page? », the founder chose « No number for now » (31 December 2026, 05:36 UTC). Buyers see the address and the hours (T13).
+- A shop's logo as a field of its own: its first photo is its image (FQ163).
+- « Produits consultés » by product: a total only.
+- A push, and its choices (« Notifications de mes boutiques »): with the store's app (T61).

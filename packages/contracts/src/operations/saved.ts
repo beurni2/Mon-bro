@@ -57,8 +57,9 @@ export const SAVED_OPERATIONS: readonly Operation[] = [
     path: "/v1/me/favourites",
     summary: "List the buyer's favourites",
     description:
-      "The packs and the shops the buyer keeps (B26; spec §20), each as it is now: a pack's lowest current price in Mes zones, or none (T2); a shop as its public page says it. With `variant_id` or `public_id`, that one alone, for a page to say whether it's kept. The packs merged into one show once.",
+      "The packs and the shops the buyer keeps (B26; spec §20), each as it is now: a pack's lowest current price in Mes zones, or none (T2); a shop as its public page says it. With `type`, the packs alone (« Favoris »), or the shops alone, which are the ones the buyer follows (« Mes boutiques »; ADR-099). With `variant_id` or `public_id`, that one alone, for a page to say whether it's kept. The packs merged into one show once.",
     query: Type.Object({
+      type: opt(Type.Enum(["pack", "shop"], { description: "Only the packs, or only the shops. Left out, both." })),
       variant_id: opt(id("Only this pack.")),
       public_id: opt(id("Only this shop, by its storefront's public id.")),
       ...pageQuery,
@@ -69,9 +70,9 @@ export const SAVED_OPERATIONS: readonly Operation[] = [
     id: "saveFavourite",
     method: "post",
     path: "/v1/me/favourites",
-    summary: "Keep a pack or a shop",
+    summary: "Keep a pack, or follow a shop",
     description:
-      "For a signed-in buyer (B26): once each, so keeping it again answers the one already kept. It holds nothing and asks no shop (A12). A pack that isn't followed answers NOT_FOLLOWED; a shop without a published page, NOT_FOUND naming `public_id` (T7).",
+      "For a signed-in buyer (B26). Keeping a shop is following it (ADR-099): its news then shows in « Mes boutiques », it opens nothing of the buyer's to the shop, and changes none of their zones (T17). Once each, so keeping it again answers the one already kept. It holds nothing and asks no shop (A12). A pack that isn't followed answers NOT_FOLLOWED; a shop without a published page, NOT_FOUND naming `public_id` (T7).",
     idempotent: true,
     body: v.FavouriteCreate,
     ok: { status: 201, json: v.FavouriteResult },

@@ -110,6 +110,12 @@ const listed = async (who: Who, shops: readonly Seller[], query = "?limit=100") 
   items(await list(who, query)).filter((item) =>
     shops.some((shop) => shop.branchId === (item["shop"] as Json)["branch_id"]),
   );
+/** What the shop's page says it has, each by what's said of it. */
+async function onItsPage(at: Shop): Promise<string[][]> {
+  const [branch] = await kit.sql`SELECT public_id FROM app.branch WHERE id = ${at.branchId}`;
+  const page = read(await call(kit, "GET", `/v1/storefronts/${String(branch?.["public_id"])}`, undefined));
+  return (page["products"] as Json[]).map((product) => Object.keys(product));
+}
 const compare = async (pack: string, at: Shop): Promise<Json> =>
   read(await call(kit, "GET", `/v1/daily-prices/${pack}?zone_id=${at.zoneId}`, undefined));
 const shops = async (pack: string, at: Shop) => (await compare(pack, at))["shops"];
@@ -434,6 +440,9 @@ describe("what a check found (recordStudioPriceCheck)", () => {
       expect(made(answer)).toMatchObject({ current: false, result: { outcome, price_withdrawn: true } });
       // Buyers don't read it any more, and what one reserved keeps its price (T72).
       expect(await compare(pack, at)).toMatchObject({ shops: 0, prices: [] });
+      // One that wasn't there leaves the shop's page too, whatever its list says, till its next price; one at another
+      // amount stays, without a price (ADR-099).
+      expect(await onItsPage(at)).toEqual(other ? [] : [["variant"]]);
       const kept = read(await call(kit, "GET", `/v1/reservations/${idOf(reservation)}`, buyer.access));
       expect(kept).toMatchObject({ state: "reserved", total_xof: AMOUNT });
       // The shop reads why, its own words and their time as they were, and never the note.
@@ -461,6 +470,7 @@ describe("what a check found (recordStudioPriceCheck)", () => {
       expect(said).toMatchObject({ outcome: "confirmed", price: { version: 3, current: true } });
       expect(said?.["price"]).not.toHaveProperty("withdrawal");
       expect(await shops(pack, at)).toBe(1);
+      expect(await onItsPage(at)).toEqual([["variant", "price"]]);
       expect(read(await get(admin, check))).toMatchObject({ current: true, result: { price_withdrawn: true } });
     },
   );
@@ -494,6 +504,14 @@ describe("what a check found (recordStudioPriceCheck)", () => {
     expect(made(await record(await operator(kit, "admin"), gone.check, { outcome: "unavailable" }))).toMatchObject({
       result: { price_withdrawn: false },
     });
+    // Not there, though its price had ended by itself: it leaves the shop's page all the same (ADR-099).
+    const late = await toCheck(2);
+    kit.clock.advance(DAY_MS);
+    expect(await onItsPage(late.at)).toEqual([["variant"]]);
+    expect(made(await record(await operator(kit, "admin"), late.check, { outcome: "unavailable" }))).toMatchObject({
+      result: { price_withdrawn: false },
+    });
+    expect(await onItsPage(late.at)).toEqual([]);
     const ended = await toCheck();
     kit.clock.advance(DAY_MS);
     expect(

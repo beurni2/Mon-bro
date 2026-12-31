@@ -1201,6 +1201,168 @@
         }
       }
     },
+    "/v1/branches/{branch_id}/audience": {
+      "get": {
+        "operationId": "getShopAudience",
+        "summary": "Read a branch's audience",
+        "description": "« Mon audience », for the merchant's owner or the branch's manager (`manage_branches`): how many follow it, and this month's new followers, visits and products opened. Totals alone: no name, no zone, no list, no ranking (T9; ADR-099).",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a branch's audience",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopAudience"
+                },
+                "examples": {
+                  "maison_awa": {
+                    "summary": "Maison Awa · Gounghin this month",
+                    "value": {
+                      "followers": 428,
+                      "new_followers": 32,
+                      "visits": 1240,
+                      "product_views": 610,
+                      "since": "2026-12-01T00:00:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "new_shop": {
+                    "summary": "A shop nobody follows yet",
+                    "value": {
+                      "followers": 0,
+                      "new_followers": 0,
+                      "visits": 0,
+                      "product_views": 0,
+                      "since": "2026-12-01T00:00:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/branches/{branch_id}/blocked-sales": {
       "get": {
         "operationId": "listBranchBlockedSales",
@@ -15866,7 +16028,7 @@
       "post": {
         "operationId": "saveBranchProduct",
         "summary": "List a product, or change it, in one save",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. The shop's own `details` (ADR-092), when sent, become exactly what's sent, for whoever may list the product: a new note or recording reaches buyers at once, beside its price of the day and on the offers sent or revised from then on; an offer already sent keeps the ones it had (T72). The same ones change nothing. They have the registration's version. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; a link or an e-mail address in the note, INVALID_REQUEST naming `details.note`; a recording still being checked or refused, MEDIA_NOT_READY naming `details.recording_id` (nothing is kept, so the same key may be sent again), and one the caller can't use, saved before or taken off by Studio included, NOT_FOUND naming it; no published variant, NOT_FOUND naming `variant_id`.",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, unless the save has `details` alone, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. The shop's own `details` (ADR-092), when sent, become exactly what's sent, for whoever may list the product: a new note or recording reaches buyers at once, beside its price of the day and on the offers sent or revised from then on; an offer already sent keeps the ones it had (T72). The same ones change nothing. They have the registration's version. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; a link or an e-mail address in the note, INVALID_REQUEST naming `details.note`; a recording still being checked or refused, MEDIA_NOT_READY naming `details.recording_id` (nothing is kept, so the same key may be sent again), and one the caller can't use, saved before or taken off by Studio included, NOT_FOUND naming it; no published variant, NOT_FOUND naming `variant_id`.",
         "parameters": [
           {
             "name": "branch_id",
@@ -46746,8 +46908,21 @@
       "get": {
         "operationId": "listMyFavourites",
         "summary": "List the buyer's favourites",
-        "description": "The packs and the shops the buyer keeps (B26; spec §20), each as it is now: a pack's lowest current price in Mes zones, or none (T2); a shop as its public page says it. With `variant_id` or `public_id`, that one alone, for a page to say whether it's kept. The packs merged into one show once.",
+        "description": "The packs and the shops the buyer keeps (B26; spec §20), each as it is now: a pack's lowest current price in Mes zones, or none (T2); a shop as its public page says it. With `type`, the packs alone (« Favoris »), or the shops alone, which are the ones the buyer follows (« Mes boutiques »; ADR-099). With `variant_id` or `public_id`, that one alone, for a page to say whether it's kept. The packs merged into one show once.",
         "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Only the packs, or only the shops. Left out, both.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pack",
+                "shop"
+              ]
+            }
+          },
           {
             "name": "variant_id",
             "in": "query",
@@ -46862,7 +47037,23 @@
                               "name": "Gounghin"
                             }
                           },
-                          "standing": "verified"
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            },
+                            {
+                              "id": "cat_vetements",
+                              "name": "Vêtements"
+                            }
+                          ],
+                          "photo": {
+                            "url": "https://media.example.invalid/public/shops/maison-awa/1200.jpg",
+                            "small_url": "https://media.example.invalid/public/shops/maison-awa/640.jpg",
+                            "width": 1200,
+                            "height": 900
+                          }
                         },
                         {
                           "type": "pack",
@@ -46928,10 +47119,168 @@
                               "name": "Gounghin"
                             }
                           },
-                          "standing": "closed"
+                          "standing": "closed",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            },
+                            {
+                              "id": "cat_vetements",
+                              "name": "Vêtements"
+                            }
+                          ],
+                          "photo": {
+                            "url": "https://media.example.invalid/public/shops/maison-awa/1200.jpg",
+                            "small_url": "https://media.example.invalid/public/shops/maison-awa/640.jpg",
+                            "width": 1200,
+                            "height": 900
+                          }
                         }
                       ],
                       "server_time": "2026-12-03T11:05:00Z"
+                    }
+                  },
+                  "shops": {
+                    "summary": "With `type=shop`: the shops followed, one of them closed for now (ADR-099)",
+                    "value": {
+                      "items": [
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_maison_awa",
+                          "saved_at": "2026-12-02T09:50:00Z",
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            },
+                            {
+                              "id": "cat_vetements",
+                              "name": "Vêtements"
+                            }
+                          ],
+                          "photo": {
+                            "url": "https://media.example.invalid/public/shops/maison-awa/1200.jpg",
+                            "small_url": "https://media.example.invalid/public/shops/maison-awa/640.jpg",
+                            "width": 1200,
+                            "height": 900
+                          }
+                        },
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_bq_3Hd8Kw6Pz1",
+                          "saved_at": "2026-12-01T18:05:00Z",
+                          "shop": {
+                            "public_id": "bq_3Hd8Kw6Pz1",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_electromenager",
+                              "name": "Électroménager"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_bq_3Wd8Pq1Hs6",
+                          "saved_at": "2026-12-01T17:20:00Z",
+                          "shop": {
+                            "public_id": "bq_3Wd8Pq1Hs6",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_bq_6Cr2Zn5Lf8",
+                          "saved_at": "2026-11-30T12:10:00Z",
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "standing": "restricted",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_bq_5Ts9Vb2Nc7",
+                          "saved_at": "2026-11-29T10:30:00Z",
+                          "shop": {
+                            "public_id": "bq_5Ts9Vb2Nc7",
+                            "name": "Comptoir Issa",
+                            "zone": {
+                              "id": "zone_patte_doie",
+                              "name": "Patte d’Oie"
+                            }
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "shop",
+                          "id": "fav_debby_bq_5Tn4Vd2Ye8",
+                          "saved_at": "2026-11-28T08:15:00Z",
+                          "shop": {
+                            "public_id": "bq_5Tn4Vd2Ye8",
+                            "name": "Boutique Awa",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "standing": "closed",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            },
+                            {
+                              "id": "cat_vetements",
+                              "name": "Vêtements"
+                            }
+                          ]
+                        }
+                      ],
+                      "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
                   "none": {
@@ -47012,8 +47361,8 @@
       },
       "post": {
         "operationId": "saveFavourite",
-        "summary": "Keep a pack or a shop",
-        "description": "For a signed-in buyer (B26): once each, so keeping it again answers the one already kept. It holds nothing and asks no shop (A12). A pack that isn't followed answers NOT_FOLLOWED; a shop without a published page, NOT_FOUND naming `public_id` (T7).",
+        "summary": "Keep a pack, or follow a shop",
+        "description": "For a signed-in buyer (B26). Keeping a shop is following it (ADR-099): its news then shows in « Mes boutiques », it opens nothing of the buyer's to the shop, and changes none of their zones (T17). Once each, so keeping it again answers the one already kept. It holds nothing and asks no shop (A12). A pack that isn't followed answers NOT_FOLLOWED; a shop without a published page, NOT_FOUND naming `public_id` (T7).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -47031,7 +47380,7 @@
         },
         "responses": {
           "201": {
-            "description": "Keep a pack or a shop",
+            "description": "Keep a pack, or follow a shop",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -47104,7 +47453,23 @@
                             "name": "Gounghin"
                           }
                         },
-                        "standing": "verified"
+                        "standing": "verified",
+                        "categories": [
+                          {
+                            "id": "cat_alimentation",
+                            "name": "Alimentation"
+                          },
+                          {
+                            "id": "cat_vetements",
+                            "name": "Vêtements"
+                          }
+                        ],
+                        "photo": {
+                          "url": "https://media.example.invalid/public/shops/maison-awa/1200.jpg",
+                          "small_url": "https://media.example.invalid/public/shops/maison-awa/640.jpg",
+                          "width": 1200,
+                          "height": 900
+                        }
                       },
                       "server_time": "2026-12-02T09:50:00Z"
                     }
@@ -50565,6 +50930,497 @@
                       "total_xof": 0,
                       "items": [],
                       "server_time": "2026-12-02T10:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/shop-news": {
+      "get": {
+        "operationId": "listMyShopNews",
+        "summary": "List what the followed shops did",
+        "description": "« Actualités », for the signed-in buyer: a price lowered, a new product, one back in stock, a new Plan d'offre, of the shops they follow, each with what it is now (T2, T46). The server makes it from what shops do anyway: none writes it, confirming an unchanged price makes none, and a price raised to be cut makes none (FQ163). It names no other buyer, and no shop learns who read it.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List what the followed shops did",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopNewsPage"
+                },
+                "examples": {
+                  "several": {
+                    "summary": "A price lowered, flour back in stock, a new product without a price today, and a plan taking buyers",
+                    "value": {
+                      "items": [
+                        {
+                          "type": "price_drop",
+                          "id": "snw_awa_huile",
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "at": "2026-12-03T08:45:00Z",
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "before_xof": 5750,
+                          "price": {
+                            "id": "prq_maison_awa_huile_5l",
+                            "amount_xof": 5500,
+                            "confirmed_at": "2026-12-03T08:45:00Z",
+                            "expires_at": "2026-12-04T08:45:00Z"
+                          }
+                        },
+                        {
+                          "type": "back_in_stock",
+                          "id": "snw_wend_farine",
+                          "shop": {
+                            "public_id": "bq_3Wd8Pq1Hs6",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "at": "2026-12-03T08:30:00Z",
+                          "variant": {
+                            "id": "var_farine_ble_50kg",
+                            "title": "Farine de blé · sac de 50 kg",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 50,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "available": true,
+                          "price": {
+                            "id": "prq_alimentation_wend_farine_50kg",
+                            "amount_xof": 24000,
+                            "confirmed_at": "2026-12-03T08:30:00Z",
+                            "expires_at": "2026-12-04T08:30:00Z"
+                          }
+                        },
+                        {
+                          "type": "new_product",
+                          "id": "snw_comptoir_brise",
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "at": "2026-12-02T11:00:00Z",
+                          "variant": {
+                            "id": "var_riz_brise_25kg",
+                            "title": "Riz brisé · sac de 25 kg",
+                            "grade": "brisé",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "available": true
+                        },
+                        {
+                          "type": "new_plan",
+                          "id": "snw_boutique_a_ventilateur",
+                          "shop": {
+                            "public_id": "bq_3Hd8Kw6Pz1",
+                            "name": "Boutique A",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "at": "2026-12-01T09:05:00Z",
+                          "campaign": {
+                            "id": "pl_ventilateur_boutique_a",
+                            "state": "open",
+                            "simulated": true,
+                            "currency": "XOF",
+                            "product": {
+                              "variant": {
+                                "id": "var_ventilateur_sur_pied",
+                                "title": "Ventilateur sur pied 16 pouces",
+                                "generic": true,
+                                "pack": {
+                                  "count": 1
+                                },
+                                "attributes": []
+                              },
+                              "catalog_version": 1,
+                              "condition": "new"
+                            },
+                            "shop": {
+                              "public_id": "bq_3Hd8Kw6Pz1",
+                              "name": "Boutique A",
+                              "zone": {
+                                "id": "zone_gounghin",
+                                "name": "Gounghin"
+                              }
+                            },
+                            "full_for_now": false,
+                            "suspended": false,
+                            "confirmed": 17,
+                            "places": 30,
+                            "max_each": 1,
+                            "minimum": 10,
+                            "provisional_xof": 13500,
+                            "maximum_xof": 13500,
+                            "lowest_xof": 10000,
+                            "starting_xof": 15000,
+                            "upfront": {
+                              "kind": "deposit",
+                              "amount_xof": 3000,
+                              "fees_xof": 0,
+                              "total_xof": 3000
+                            },
+                            "opens_at": "2026-12-01T09:05:00Z",
+                            "closes_at": "2026-12-04T18:00:00Z"
+                          }
+                        }
+                      ],
+                      "counted_until": "2026-12-04T08:30:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "over": {
+                    "summary": "What is over says so: a product sold out since, and a plan that ended",
+                    "value": {
+                      "items": [
+                        {
+                          "type": "new_product",
+                          "id": "snw_comptoir_brise",
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "at": "2026-12-02T11:00:00Z",
+                          "variant": {
+                            "id": "var_riz_brise_25kg",
+                            "title": "Riz brisé · sac de 25 kg",
+                            "grade": "brisé",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "available": false
+                        },
+                        {
+                          "type": "new_plan",
+                          "id": "snw_comptoir_issa_mixeur",
+                          "shop": {
+                            "public_id": "bq_5Ts9Vb2Nc7",
+                            "name": "Comptoir Issa",
+                            "zone": {
+                              "id": "zone_patte_doie",
+                              "name": "Patte d’Oie"
+                            }
+                          },
+                          "at": "2026-12-01T09:00:00Z",
+                          "campaign": {
+                            "id": "pl_mixeur_comptoir_issa",
+                            "state": "unsuccessful",
+                            "simulated": true,
+                            "currency": "XOF",
+                            "product": {
+                              "variant": {
+                                "id": "var_mixeur_1_5_l",
+                                "title": "Mixeur 1,5 L · 400 W",
+                                "generic": true,
+                                "pack": {
+                                  "count": 1
+                                },
+                                "attributes": []
+                              },
+                              "catalog_version": 1,
+                              "condition": "new"
+                            },
+                            "shop": {
+                              "public_id": "bq_5Ts9Vb2Nc7",
+                              "name": "Comptoir Issa",
+                              "zone": {
+                                "id": "zone_patte_doie",
+                                "name": "Patte d’Oie"
+                              }
+                            },
+                            "full_for_now": false,
+                            "suspended": false,
+                            "confirmed": 7,
+                            "places": 20,
+                            "max_each": 1,
+                            "minimum": 10,
+                            "maximum_xof": 9500,
+                            "lowest_xof": 8500,
+                            "upfront": {
+                              "kind": "deposit",
+                              "amount_xof": 2000,
+                              "fees_xof": 0,
+                              "total_xof": 2000
+                            },
+                            "opens_at": "2026-12-01T09:00:00Z",
+                            "closes_at": "2026-12-02T18:00:00Z"
+                          }
+                        }
+                      ],
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "many": {
+                    "summary": "Six prices lowered at once: three are listed, and the last says how many more",
+                    "value": {
+                      "items": [
+                        {
+                          "type": "price_drop",
+                          "id": "snw_awa_huile",
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "at": "2026-12-03T08:45:00Z",
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "before_xof": 5750,
+                          "price": {
+                            "id": "prq_maison_awa_huile_5l",
+                            "amount_xof": 5500,
+                            "confirmed_at": "2026-12-03T08:45:00Z",
+                            "expires_at": "2026-12-04T08:45:00Z"
+                          }
+                        },
+                        {
+                          "type": "price_drop",
+                          "id": "snw_awa_brise",
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "at": "2026-12-03T08:44:00Z",
+                          "variant": {
+                            "id": "var_riz_brise_25kg",
+                            "title": "Riz brisé · sac de 25 kg",
+                            "grade": "brisé",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "before_xof": 16500,
+                          "price": {
+                            "id": "prq_maison_awa_brise_25kg",
+                            "amount_xof": 16000,
+                            "confirmed_at": "2026-12-03T08:44:00Z",
+                            "expires_at": "2026-12-04T08:44:00Z"
+                          }
+                        },
+                        {
+                          "type": "price_drop",
+                          "id": "snw_awa_farine",
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "at": "2026-12-03T08:43:00Z",
+                          "variant": {
+                            "id": "var_farine_ble_50kg",
+                            "title": "Farine de blé · sac de 50 kg",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 50,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "before_xof": 25000,
+                          "price": {
+                            "id": "prq_maison_awa_farine_50kg",
+                            "amount_xof": 23500,
+                            "confirmed_at": "2026-12-03T08:43:00Z",
+                            "expires_at": "2026-12-04T08:43:00Z"
+                          },
+                          "more": 3
+                        }
+                      ],
+                      "counted_until": "2026-12-04T08:43:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "Nothing new, or no shop followed",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-03T10:00:00Z"
                     }
                   }
                 }
@@ -62531,11 +63387,208 @@
         }
       }
     },
+    "/v1/storefronts": {
+      "get": {
+        "operationId": "listStorefronts",
+        "summary": "List the shops of these zones",
+        "description": "« Les boutiques »: the shops whose page guests can open and that take buyers now, in the zones asked (T17). The app reads them once, then searches the names and filters by category on the phone, as it does Le Prix du Jour's packs: at once, without a connection and without any model (T68). The same for everyone, signed in or not (T9, T73): whether the buyer follows one is `listMyFavourites`'s to say. Public (T19).",
+        "security": [],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "query",
+            "required": true,
+            "description": "The zones to look in, once each: `zone_id=…&zone_id=…`. The buyer's Mes zones, with any added for this visit; nothing is saved (T17). One that isn't open, or doesn't exist, has no shop.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "description": "An opaque id."
+              },
+              "minItems": 1,
+              "maxItems": 100,
+              "uniqueItems": true
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the shops of these zones",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorefrontCardPage"
+                },
+                "examples": {
+                  "four": {
+                    "summary": "The shops of Gounghin and Pissy: three with something to see today, then the other",
+                    "value": {
+                      "items": [
+                        {
+                          "public_id": "bq_3Wd8Pq1Hs6",
+                          "name": "Alimentation Wend",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            }
+                          ]
+                        },
+                        {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_electromenager",
+                              "name": "Électroménager"
+                            }
+                          ]
+                        },
+                        {
+                          "public_id": "bq_7Rk2Lm9Xa4",
+                          "name": "Maison Awa",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          },
+                          "standing": "verified",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            },
+                            {
+                              "id": "cat_vetements",
+                              "name": "Vêtements"
+                            }
+                          ],
+                          "photo": {
+                            "url": "https://media.example.invalid/public/shops/maison-awa/1200.jpg",
+                            "small_url": "https://media.example.invalid/public/shops/maison-awa/640.jpg",
+                            "width": 1200,
+                            "height": 900
+                          }
+                        },
+                        {
+                          "public_id": "bq_6Cr2Zn5Lf8",
+                          "name": "Comptoir du riz",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          },
+                          "standing": "restricted",
+                          "categories": [
+                            {
+                              "id": "cat_alimentation",
+                              "name": "Alimentation"
+                            }
+                          ]
+                        }
+                      ],
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "No shop in these zones: the page offers other zones",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/storefronts/{public_id}": {
       "get": {
         "operationId": "getPublicStorefront",
         "summary": "Read a public storefront",
-        "description": "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), the shop's prices that count now (Stage 3; spec §6), and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
+        "description": "A branch's storefront as anyone reads it (W03, B31; spec §18): the same `PublicStorefront` projection as M20's preview (T9), the shop's prices that count now (spec §6), the products it has now (ADR-099), its Plans d'offre that take buyers now or will, and the merchant's other published branches. A restricted or closed branch reads so (FQ42), and a link to it still explains it. An unknown or unpublished `public_id` answers NOT_FOUND alike (T7, T16). Public.",
         "security": [],
         "parameters": [
           {
@@ -62948,6 +64001,203 @@
                       ],
                       "server_time": "2026-12-03T10:00:00Z"
                     }
+                  },
+                  "with_products": {
+                    "summary": "Maison Awa · Gounghin the same morning, with what it has: two products at a price of the day, one without",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_7Rk2Lm9Xa4",
+                        "business_name": "Maison Awa",
+                        "name": "Maison Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        "address": "Adresse fictive, Gounghin",
+                        "landmark": "Repère fictif",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified",
+                        "categories": [
+                          {
+                            "id": "cat_alimentation",
+                            "name": "Alimentation"
+                          },
+                          {
+                            "id": "cat_vetements",
+                            "name": "Vêtements"
+                          }
+                        ]
+                      },
+                      "other_branches": [
+                        {
+                          "public_id": "bq_5Tn4Vd2Ye8",
+                          "name": "Boutique Awa",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          },
+                          "standing": "closed"
+                        }
+                      ],
+                      "prices": [
+                        {
+                          "id": "prq_maison_awa_huile_5l",
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 5750,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        }
+                      ],
+                      "price_count": 2,
+                      "counted_until": "2026-12-03T09:05:00Z",
+                      "products": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_huile_5l",
+                            "amount_xof": 5750,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z"
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_riz_25kg",
+                            "amount_xof": 14500,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z"
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_farine_ble_50kg",
+                            "title": "Farine de blé · sac de 50 kg",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 50,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          }
+                        }
+                      ],
+                      "product_count": 3,
+                      "campaigns": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
                   }
                 }
               }
@@ -63142,6 +64392,108 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/storefronts/{public_id}/visits": {
+      "post": {
+        "operationId": "recordStorefrontVisit",
+        "summary": "Count a visit to a shop",
+        "description": "Once each time someone opens the shop's page, or one of its products from there or from its news: one more in the day's total its shop reads (`getShopAudience`), and nothing else (ADR-099; T16). Nothing of who, of where from or of which product is kept, a guest's or a buyer's alike; the shop's own staff, signed in, aren't counted. Nobody waits for it, and it's never sent again. An unknown or unpublished `public_id` answers NOT_FOUND (T7). Public.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorefrontVisit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Count a visit to a shop",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
               }
             }
           },
@@ -111251,6 +112603,53 @@
           "unavailable"
         ]
       },
+      "BackInStockNews": {
+        "description": "The shop has a product again that it had been without for six hours or more (FQ163).",
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "shop",
+          "at",
+          "variant",
+          "available"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "back_in_stock"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The news' id, to keep a list in place. It opens nothing."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop did it, by the server's clock (T1)."
+          },
+          "more": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "On the last listed of a shop's news of one kind that day, how many others it had: three at most are listed (FQ163). Its page has them all."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the shop still has it. False, it's shown so, with nothing to do on it."
+          },
+          "price": {
+            "$ref": "#/components/schemas/ShopPrice"
+          }
+        }
+      },
       "BooleanAttribute": {
         "description": "A yes-or-no attribute.",
         "type": "object",
@@ -113250,7 +114649,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the branch last confirmed it sells it."
+            "description": "When the branch last confirmed it sells it, or said it has it again."
           },
           "version": {
             "type": "integer",
@@ -114278,7 +115677,7 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When the branch last confirmed it sells it."
+            "description": "When the branch last confirmed it sells it, or said it has it again."
           },
           "version": {
             "type": "integer",
@@ -119727,6 +121126,24 @@
           }
         }
       },
+      "CategoryRef": {
+        "description": "A category by its name, beside what it describes.",
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "An opaque id."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CategorySchema": {
         "description": "A category's published attribute schema, in its current version (cat §3.1): what a variant states and a request may require. A published version never changes.",
         "type": "object",
@@ -121808,7 +123225,7 @@
         }
       },
       "FavouriteShop": {
-        "description": "A shop kept, as its public page names it.",
+        "description": "A shop kept, which is a shop followed (ADR-099), as its public page names it. One that takes no buyers now stays, `closed`: the buyer alone takes it off.",
         "type": "object",
         "required": [
           "type",
@@ -121844,11 +123261,21 @@
               "closed"
             ],
             "description": "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16)."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryRef"
+            },
+            "description": "What it sells, by name. Always sent; optional until the app reads it."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/StorefrontPhoto"
           }
         }
       },
       "FavouriteShopCreate": {
-        "description": "Keep a shop.",
+        "description": "Keep a shop: that's following it (ADR-099).",
         "type": "object",
         "required": [
           "type",
@@ -124991,6 +126418,92 @@
         },
         "additionalProperties": false
       },
+      "NewPlanNews": {
+        "description": "The shop published a Plan d'offre, as « Bons plans » lists it: `campaign.state` says where it is now, ended or cancelled included.",
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "shop",
+          "at",
+          "campaign"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "new_plan"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The news' id, to keep a list in place. It opens nothing."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop did it, by the server's clock (T1)."
+          },
+          "more": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "On the last listed of a shop's news of one kind that day, how many others it had: three at most are listed (FQ163). Its page has them all."
+          },
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignSummary"
+          }
+        }
+      },
+      "NewProductNews": {
+        "description": "The shop has a product it never had before, new and in stock.",
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "shop",
+          "at",
+          "variant",
+          "available"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "new_product"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The news' id, to keep a list in place. It opens nothing."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop did it, by the server's clock (T1)."
+          },
+          "more": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "On the last listed of a shop's news of one kind that day, how many others it had: three at most are listed (FQ163). Its page has them all."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether the shop still has it. False, it's shown so, with nothing to do on it."
+          },
+          "price": {
+            "$ref": "#/components/schemas/ShopPrice"
+          }
+        }
+      },
       "NextSending": {
         "description": "Whether a refund or a payout sent leaves again, while the partner's last word is that it has nothing of it (T41). again: an hour after it left, the server asks once more, and if it's still so sends the very same one, by itself. kept: not while something here keeps it, a payout's `kept_by`, or the refund's payment, its `difference` or its shop's money (`awaiting_recovery`); then as `again`. none: it doesn't, since it left twice, or its shop is paid on another account now, or the partner had told us of it before (`mismatch`). Once the partner has said so for two days without a break, and its statements too, it's closed (`refused`), but for a refund that waits for its shop's money. A payout closed already that the partner has told us of since, and has nothing of again, is `none` too.",
         "type": "string",
@@ -127284,6 +128797,56 @@
         },
         "additionalProperties": false
       },
+      "PriceDropNews": {
+        "description": "The shop lowered its price of the day. Listed only while that price counts (T2), so neither amount is ever an old one's word for now: a price that ended, or that the shop changed since, isn't news.",
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "shop",
+          "at",
+          "variant",
+          "before_xof",
+          "price"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "price_drop"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The news' id, to keep a list in place. It opens nothing."
+          },
+          "shop": {
+            "$ref": "#/components/schemas/DailyPriceShop"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop did it, by the server's clock (T1)."
+          },
+          "more": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "On the last listed of a shop's news of one kind that day, how many others it had: three at most are listed (FQ163). Its page has them all."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "before_xof": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 1000000000,
+            "description": "The lowest price the shop itself said for it over the thirty days before, among those that stood six hours: never one raised to be cut (FQ163). In whole F CFA."
+          },
+          "price": {
+            "$ref": "#/components/schemas/ShopPrice"
+          }
+        }
+      },
       "PriceInquiry": {
         "description": "A price the buyer asked for, for that buyer alone (B12).",
         "type": "object",
@@ -128244,6 +129807,13 @@
             },
             "description": "The categories the merchant sells, named by `GET /v1/categories`."
           },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryRef"
+            },
+            "description": "The same, by name, in the same order. Always sent; optional until both apps read it."
+          },
           "standing": {
             "type": "string",
             "enum": [
@@ -128256,7 +129826,7 @@
         }
       },
       "PublicStorefrontView": {
-        "description": "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11), and its Plans d'offre are those it published. Its reviews are `listStorefrontReviews`'.",
+        "description": "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices (T11), its products those it has now, never how many (ADR-099; T10), and its Plans d'offre those it published. Its reviews are `listStorefrontReviews`'.",
         "type": "object",
         "required": [
           "storefront",
@@ -128292,6 +129862,19 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "The soonest `expires_at` among the prices `price_count` counts, those past the hundredth included: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: the shop may confirm a price, or take one down, at any moment. Absent when it counts none."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontProduct"
+            },
+            "maxItems": 100,
+            "description": "What it has now (ADR-099): those with a price that counts first, then the others, each by title, then id: the first hundred. Empty with none, and for a branch that takes no buyers. Always sent; optional until both apps read it."
+          },
+          "product_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many products it has now, those past the hundredth included. Sent with `products`."
           },
           "campaigns": {
             "type": "array",
@@ -129886,6 +131469,52 @@
           "none"
         ]
       },
+      "ShopAudience": {
+        "description": "What a branch reads of its audience (« Mon audience »): four totals. Never who, from where, or a list.",
+        "type": "object",
+        "required": [
+          "followers",
+          "new_followers",
+          "visits",
+          "product_views",
+          "since",
+          "server_time"
+        ],
+        "properties": {
+          "followers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many follow the branch now."
+          },
+          "new_followers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Of those, how many started since `since`."
+          },
+          "visits": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many times its page was opened since `since`, in the app and on the web."
+          },
+          "product_views": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many times one of its products was opened from its page or its news since `since`."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the present month started, in branch time (T4)."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "ShopDetails": {
         "description": "What a shop says of a product it sells, in its own words (ADR-092): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, or where Studio took it off.",
         "type": "object",
@@ -129906,6 +131535,101 @@
           },
           "voice": {
             "$ref": "#/components/schemas/ShopRecording"
+          }
+        }
+      },
+      "ShopNews": {
+        "description": "Something a followed shop did.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PriceDropNews"
+          },
+          {
+            "$ref": "#/components/schemas/NewProductNews"
+          },
+          {
+            "$ref": "#/components/schemas/BackInStockNews"
+          },
+          {
+            "$ref": "#/components/schemas/NewPlanNews"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "price_drop": "#/components/schemas/PriceDropNews",
+            "new_product": "#/components/schemas/NewProductNews",
+            "back_in_stock": "#/components/schemas/BackInStockNews",
+            "new_plan": "#/components/schemas/NewPlanNews"
+          }
+        }
+      },
+      "ShopNewsPage": {
+        "description": "What the shops the buyer follows did in the last fourteen days, the latest first, then id. Nothing of a shop that takes no buyers now, nor of a product it took out. Following a shop shows what it did before too.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShopNews"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "counted_until": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The soonest `expires_at` among the prices of these items: from then on, the count isn't known without a new read (T2). Until then, it's what it was at `server_time`: a shop may confirm a price, or take one down, at any moment. Absent when it counts none."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
+      "ShopPrice": {
+        "description": "A shop's current price beside its product: the same price, with the same id, as in the comparison (FQ51; T2).",
+        "type": "object",
+        "required": [
+          "id",
+          "amount_xof",
+          "confirmed_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The price's id."
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "The shop's ordinary retail price for one pack. In whole F CFA."
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop confirmed it, by the server's clock (T1)."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
           }
         }
       },
@@ -131088,6 +132812,78 @@
         },
         "additionalProperties": false
       },
+      "StorefrontCard": {
+        "description": "A shop on a line of « Les boutiques »: what its own page says of it, and nothing else (T9, T16). Never how many follow it.",
+        "type": "object",
+        "required": [
+          "public_id",
+          "name",
+          "zone",
+          "standing",
+          "categories"
+        ],
+        "properties": {
+          "public_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Its page's id (`getPublicStorefront`), and what following it names (`saveFavourite`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The branch's name, shown with its zone: \"Maison Awa · Gounghin\"."
+          },
+          "zone": {
+            "$ref": "#/components/schemas/ZoneRef"
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "restricted",
+              "closed"
+            ],
+            "description": "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16)."
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryRef"
+            },
+            "description": "What it sells, by name."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/StorefrontPhoto"
+          }
+        }
+      },
+      "StorefrontCardPage": {
+        "description": "A page of the shops of the zones asked: those with a price of the day or an open Plan d'offre, then the others, each by name, then id (T73: the same order for everyone). A shop that moves between the two while its pages are read may show twice or be missed. One that takes no buyers isn't listed.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontCard"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
+          }
+        }
+      },
       "StorefrontLink": {
         "description": "Another published branch of the same merchant, for B31's toggle between branches: its storefront's public id, name, zone and standing, as its own storefront shows them, and nothing else (T9, T16).",
         "type": "object",
@@ -131215,6 +133011,39 @@
             "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
           }
         }
+      },
+      "StorefrontProduct": {
+        "description": "A product the shop has now, new and in stock: with its price while one counts, and without any when the shop hasn't said it in the last 24 hours (T2), never an old one. How many it has is never said (T10). Its page is the comparison's (`compareDailyPrices`).",
+        "type": "object",
+        "required": [
+          "variant"
+        ],
+        "properties": {
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "price": {
+            "$ref": "#/components/schemas/ShopPrice"
+          }
+        }
+      },
+      "StorefrontVisit": {
+        "description": "What was opened. Never which product: the shop reads totals, so the server has no need to be told (T9, T16).",
+        "type": "object",
+        "required": [
+          "opened"
+        ],
+        "properties": {
+          "opened": {
+            "type": "string",
+            "enum": [
+              "page",
+              "product"
+            ],
+            "description": "`page`, the shop's page; `product`, one of its products, from there or from its news."
+          }
+        },
+        "additionalProperties": false
       },
       "StudioAccount": {
         "description": "An opened account, still masked (S04 / Compte): its reference, the number's last two digits, its state, its zones, its active sessions and its cases. Never a budget, a private note, a pickup code or the whole number (T8, T13).",

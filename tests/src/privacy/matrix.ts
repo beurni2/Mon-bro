@@ -9893,6 +9893,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       },
       {
+        name: "the shops they follow alone (ADR-099)",
+        database: "answers",
+        request: queried({ type: "shop" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "whether they keep one whose page isn't published",
         database: "answers",
         request: ({ world }) => Promise.resolve({ query: { public_id: planted(world).shops.publicIds.branch } }),
@@ -18196,6 +18202,33 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ public_id: unknownId("bq") }),
         cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // Les boutiques (ADR-099; T7, T9, T16, T17, T73): the zones' shops whose page guests can open and that take buyers, for
+    // anyone alike, each by its page's id, name, zone, categories and first photo. Never an unpublished or suspended one,
+    // the business's name, a branch's own id, or how many follow it.
+    operationId: "listStorefronts",
+    states: [
+      {
+        name: "the requests place's zone, with its shops, its suspended branch and one that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [planted(world).requests.zone, unknownId("zon")] } }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "the world's zone, whose shops are approved, sent, asked for more or not sent yet",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, limit: "100" } }),
+        cells: everyRole(ofStorefront(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: "bq_a" } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
       },
     ],
   },

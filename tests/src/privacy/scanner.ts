@@ -568,7 +568,9 @@ const AUDIENCES: Readonly<
     FavouritePage: ["items", "next_cursor", "server_time"],
     FavouriteResult: ["favourite", "server_time"],
     FavouritePack: ["type", "id", "saved_at", "variant", "followed", "shops", "lowest", "counted_until"],
-    FavouriteShop: ["type", "id", "saved_at", "shop", "standing"],
+    FavouriteShop: ["type", "id", "saved_at", "shop", "standing", "categories", "photo"],
+    CategoryRef: ["id", "name"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     // What a buyer's purchases saved (B27; T45): never the budget they had, nor the reference shop's price by its own id.
     Savings: ["total_xof", "items", "next_cursor", "server_time"],
     Saving: [
@@ -1743,23 +1745,34 @@ const AUDIENCES: Readonly<
       "hours",
       "photos",
       "category_ids",
+      "categories",
       "standing",
     ],
+    // A zone's shops (ADR-099): what each one's page says of it. Never its business's name, how many follow it, or one
+    // whose page isn't public.
+    StorefrontCardPage: ["items", "next_cursor", "server_time"],
+    StorefrontCard: ["public_id", "name", "zone", "standing", "categories", "photo"],
+    CategoryRef: ["id", "name"],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "small_url", "width", "height"],
     // The public page and its reviews (W03, B31; spec §20; FQ44): never the buyer, the purchase, its
-    // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51).
+    // price, a day, or whether the branch reported a review. Its prices are those that count now (FQ51), alone or beside
+    // what it has now (ADR-099): never how many it has, nor a price that ended.
     PublicStorefrontView: [
       "storefront",
       "other_branches",
       "prices",
       "price_count",
+      "products",
+      "product_count",
       "counted_until",
       "campaigns",
       "server_time",
     ],
+    StorefrontProduct: ["variant", "price"],
+    ShopPrice: ["id", "amount_xof", "confirmed_at", "expires_at"],
     ...SCANNED_PLAN_LINE,
     DailyPriceShop: ["public_id", "name", "zone"],
     StorefrontLink: ["public_id", "name", "zone", "standing"],
@@ -3097,6 +3110,11 @@ const squares = (audience: ScannerAudience, ...at: string[]): SignedPlace => ({
   kind: "square",
   object: { holder: "id" },
 });
+/** A public copy of a shop's photo at `at`, and its small one (ADR-056): the sentinels hold its key to its shop. */
+const publicCopy = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
+  { audience, path: [...at, "url"], kind: "copy", object: null },
+  { audience, path: [...at, "small_url"], kind: "copy", object: null },
+];
 /** A public card's squares: its own, and those of the variants a family lists. */
 const cardSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
   squares(audience, ...at, "image"),
@@ -3161,8 +3179,11 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
     { audience: "storefront", path: ["storefront", "photos", "[]", "url"], kind: "copy", object: null },
     { audience: "storefront", path: ["storefront", "photos", "[]", "small_url"], kind: "copy", object: null },
     squares("storefront", "prices", "[]", "variant", "image"),
+    squares("storefront", "products", "[]", "variant", "image"),
     squares("storefront", "campaigns", "[]", "product", "variant", "image"),
   ],
+  // The first public copy of a shop's photos, in the list and to a buyer who follows it (ADR-099).
+  listStorefronts: publicCopy("storefront", "items", "[]", "photo"),
   // The plans, for everyone, and for someone signed in.
   listCampaigns: [squares("everyone", "items", "[]", "product", "variant", "image")],
   getCampaign: [squares("everyone", "product", "variant", "image"), squares("everyone", "images", "[]")],
@@ -3252,8 +3273,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listMyPriceAlerts: [squares("self", "items", "[]", "variant", "image")],
   createPriceAlert: [squares("self", "alert", "variant", "image")],
   updatePriceAlert: [squares("self", "alert", "variant", "image")],
-  listMyFavourites: [squares("self", "items", "[]", "variant", "image")],
-  saveFavourite: [squares("self", "favourite", "variant", "image")],
+  listMyFavourites: [squares("self", "items", "[]", "variant", "image"), ...publicCopy("self", "items", "[]", "photo")],
+  saveFavourite: [squares("self", "favourite", "variant", "image"), ...publicCopy("self", "favourite", "photo")],
   getMySavings: [squares("self", "items", "[]", "product", "variant", "image")],
   listStudioPriceChecks: [squares("studio", "items", "[]", "variant", "image")],
   getStudioPriceCheck: [squares("studio", "variant", "image")],

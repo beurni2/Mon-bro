@@ -26,7 +26,7 @@ import { named, opt, tagged } from "../registry.ts";
 import { CampaignSummary } from "./campaigns.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
 import { piecesOfASale, simulated } from "./payments.ts";
-import { countUntil, StorefrontPrice } from "./prices.ts";
+import { countUntil, StorefrontPrice, StorefrontProduct } from "./prices.ts";
 import { PickupPlace, PublicStorefront } from "./pro.ts";
 
 const PICKUP_DIGITS = "^[0-9]{6}$";
@@ -594,7 +594,7 @@ export const StorefrontLink = named(
 
 export const PublicStorefrontView = named(
   "PublicStorefrontView",
-  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices, never its registered products or its stock (ai §1.2; T11), and its Plans d'offre are those it published. Its reviews are `listStorefrontReviews`'.",
+  "A branch's public storefront (W03, B31): the same `PublicStorefront` projection as M20's preview (T9), the merchant's other published branches, and `server_time` for \"closed today\". Its prices are the shop's own confirmed retail prices (T11), its products those it has now, never how many (ADR-099; T10), and its Plans d'offre those it published. Its reviews are `listStorefrontReviews`'.",
   Type.Object({
     storefront: PublicStorefront,
     other_branches: Type.Array(StorefrontLink, { description: "Empty when the merchant has one published branch." }),
@@ -610,6 +610,14 @@ export const PublicStorefrontView = named(
       "the prices `price_count` counts, those past the hundredth included",
       "the shop may confirm a price, or take one down,",
     ),
+    products: opt(
+      Type.Array(StorefrontProduct, {
+        maxItems: 100,
+        description:
+          "What it has now (ADR-099): those with a price that counts first, then the others, each by title, then id: the first hundred. Empty with none, and for a branch that takes no buyers. Always sent; optional until both apps read it.",
+      }),
+    ),
+    product_count: opt(count("How many products it has now, those past the hundredth included. Sent with `products`.")),
     campaigns: opt(
       Type.Array(CampaignSummary, {
         maxItems: 100,

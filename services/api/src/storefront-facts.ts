@@ -26,6 +26,7 @@ export const standingOf = (open: boolean, status: string): Standing =>
  */
 export interface BranchLine extends StorefrontPhotoFacts {
   readonly id: string;
+  readonly merchant_id: string;
   readonly public_id: string;
   readonly name: string;
   readonly zone_id: string;
@@ -37,7 +38,7 @@ export interface BranchLine extends StorefrontPhotoFacts {
 /** The branches `where` selects (a fragment after `WHERE`, on the branch `b`, with any order), as lines. */
 export function branchLines(tx: postgres.TransactionSql, where: postgres.PendingQuery<postgres.Row[]>) {
   return tx<BranchLine[]>`
-    SELECT b.id, b.public_id, b.name, z.id AS zone_id, z.name AS zone_name, s.suspended,
+    SELECT b.id, b.merchant_id, b.public_id, b.name, z.id AS zone_id, z.name AS zone_name, s.suspended,
            (z.active AND l.active AND NOT s.suspended) AS open, v.status,
            app.branch_published(b.id) AS published
     FROM app.branch b

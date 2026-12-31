@@ -17,7 +17,7 @@ import { quoteExpiresAt } from "@monbro/domain/time";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
-import { atOneTime, packCompared, pricesAhead, pricesCounted, type Lines } from "./authz/prices.ts";
+import { atOneTime, packCompared, packsThere, pricesAhead, pricesCounted, type Lines } from "./authz/prices.ts";
 import { imagesField, mergedInto, variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { matching, queryOf } from "./catalog-search.ts";
 import type { Deps } from "./deps.ts";
@@ -391,17 +391,83 @@ export async function storefrontPrices(
   return {
     shown: {
       prices: answer.rows
-        .filter((row) => row.id !== null)
-        .map((row) => ({
-          id: row.id,
-          variant: variantCard(row.variant_id, row.published, deps.storage),
-          amount_xof: row.amount_xof,
-          confirmed_at: startOf(row.confirmed_us),
-          expires_at: endOf(row.confirmed_us),
-        })),
+        .filter((row): row is StorefrontRow & { id: string } => row.id !== null)
+        .map((row) => ({ variant: variantCard(row.variant_id, row.published, deps.storage), ...shopPrice(row) })),
       price_count: first.price_count,
       ...countedUntil(first.oldest),
     },
     now,
   };
 }
+
+/** A row of what a shop has: how many products, and one of those listed, if any, with its price if one counts. */
+interface ProductRow {
+  readonly ahead: boolean;
+  readonly product_count: number;
+  readonly variant_id: string | null;
+  readonly published: VersionJson;
+  readonly price_id: string | null;
+  readonly amount_xof: number;
+  readonly confirmed_us: string;
+}
+
+/**
+ * What a branch has now, on its public page (the contract's PublicStorefrontView `products` and `product_count`;
+ * ADR-099): the packs of `packsThere`, each with its price if that counts at `now`; those with a price first, then by
+ * title in French order, then id; the first hundred, though the count is of all of them. Never how many it has (T10).
+ * `ahead`: the shop said something after `now`, so the page reads again.
+ */
+export async function storefrontProducts(
+  deps: Deps,
+  tx: Tx,
+  branchId: string,
+  now: ServerNow,
+): Promise<{ readonly shown: Record<string, unknown>; readonly ahead: boolean }> {
+  const lines: Lines = { branches: tx`ARRAY[${branchId}]`, variants: null };
+  const rows = await tx<ProductRow[]>`
+    WITH price AS MATERIALIZED (SELECT * FROM ${pricesCounted(tx, lines, now)}),
+    product AS MATERIALIZED (
+      SELECT p.variant_id, published.version AS published,
+             published.version OPERATOR(pg_catalog.->>) 'title' AS title,
+             q.id AS price_id, q.amount_xof, q.confirmed_at
+      FROM ${packsThere(tx, lines, now)} p
+      CROSS JOIN LATERAL (${versionOf(tx, tx`p.variant_id`, "published")}) published
+      LEFT JOIN price q ON q.variant_id = p.variant_id
+    )
+    SELECT ${pricesAhead(tx, lines, now)} AS ahead, t.product_count, p.variant_id, p.published, p.price_id,
+           p.amount_xof::int4 AS amount_xof, ${micros(tx, tx`p.confirmed_at`)} AS confirmed_us
+    FROM (SELECT pg_catalog.count(*)::int4 AS product_count FROM product) t
+    LEFT JOIN LATERAL (
+      SELECT * FROM product
+      ORDER BY product.price_id IS NULL, title COLLATE app.fr, variant_id COLLATE "C"
+      LIMIT ${LISTED}
+    ) p ON true
+    ORDER BY p.price_id IS NULL, p.title COLLATE app.fr, p.variant_id COLLATE "C"
+  `;
+  const [first] = rows;
+  if (first === undefined) throw new Error("daily-prices: what a shop has returned no row");
+  return {
+    shown: {
+      products: rows
+        .filter((row): row is ProductRow & { variant_id: string } => row.variant_id !== null)
+        .map((row) => ({
+          variant: variantCard(row.variant_id, row.published, deps.storage),
+          ...(row.price_id === null ? {} : { price: shopPrice({ ...row, id: row.price_id }) }),
+        })),
+      product_count: first.product_count,
+    },
+    ahead: first.ahead,
+  };
+}
+
+/** The contract's ShopPrice: a price that counts, beside its product where the shop is known already. */
+const shopPrice = (row: {
+  readonly id: string;
+  readonly amount_xof: number;
+  readonly confirmed_us: string;
+}): Record<string, unknown> => ({
+  id: row.id,
+  amount_xof: row.amount_xof,
+  confirmed_at: startOf(row.confirmed_us),
+  expires_at: endOf(row.confirmed_us),
+});

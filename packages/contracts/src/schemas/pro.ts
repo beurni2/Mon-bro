@@ -156,6 +156,12 @@ export const StorefrontPhoto = named(
   }),
 );
 
+export const CategoryRef = named(
+  "CategoryRef",
+  "A category by its name, beside what it describes.",
+  Type.Object({ id: id(), name: Type.String() }),
+);
+
 /** What a branch's public page says of it, for guests and for Studio. */
 export const branchStanding = () =>
   Type.Enum(["verified", "restricted", "closed"], {
@@ -191,6 +197,11 @@ export const PublicStorefront = named(
     category_ids: Type.Array(id(), {
       description: "The categories the merchant sells, named by `GET /v1/categories`.",
     }),
+    categories: opt(
+      Type.Array(CategoryRef, {
+        description: "The same, by name, in the same order. Always sent; optional until both apps read it.",
+      }),
+    ),
     standing: branchStanding(),
   }),
 );

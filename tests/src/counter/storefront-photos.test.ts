@@ -33,7 +33,7 @@ import { call, operator, Places } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { addBranch, patchBranch, verify } from "../pro/shops.ts";
 import { randomId } from "../random.ts";
-import { Counter, type Seller, type Who } from "./counter.ts";
+import { Counter, keyed, made, type Seller, type Who } from "./counter.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -198,6 +198,19 @@ async function shownTo(who: Who, branchId: string): Promise<Json[]> {
   return (answer.json<Json>()["storefront"] as Json)["photos"] as Json[];
 }
 
+/** The shop's image as « Les boutiques » lists it in its zone, and as a buyer who follows it reads it (ADR-099). */
+async function imageIn(zoneId: string, branchId: string): Promise<unknown> {
+  const publicId = await publicIdOf(branchId);
+  const listed = await call(kit, "GET", `/v1/storefronts?zone_id=${zoneId}`, undefined);
+  const shop = (listed.json<Json>()["items"] as Json[]).find((one) => one["public_id"] === publicId);
+  const kept = await call(kit, "POST", "/v1/me/favourites", (await counter.shopper([])).access, {
+    payload: { type: "shop", public_id: publicId },
+    headers: keyed(randomUUID()),
+  });
+  expect((made(kept)["favourite"] as Json)["photo"]).toEqual(shop?.["photo"]);
+  return shop?.["photo"];
+}
+
 describe("the branch_photo.derive job (ADR-056)", () => {
   it("copies a published storefront's photo once, stripped of its metadata, at 1 200 pixels a side and at 640, and the public page names both with no id, the same for anyone", async () => {
     const zone = await counter.area();
@@ -241,6 +254,7 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     expect((guest.json<Json>()["storefront"] as Json)["photos"]).toEqual([named(copy.key, 1)]);
     // Never the photo's own id, which the shop's forms use (T9).
     expect(guest.body).not.toContain(photo);
+    expect(await imageIn(zone.id, at.branchId)).toEqual(named(copy.key, 1));
     for (const who of [at.owner, await counter.shopper([zone.id])]) {
       expect(await shownTo(who, at.branchId)).toEqual([named(copy.key, 1)]);
     }
@@ -267,6 +281,8 @@ describe("the branch_photo.derive job (ADR-056)", () => {
       [400, FITTED_SIDE],
       [400, 300],
     ]);
+    // Among the shops, the first of them alone.
+    expect(await imageIn(zone.id, at.branchId)).toEqual(shown[0]);
   });
 
   it("copies nothing of an unpublished merchant's photo, or of a branch added since that Studio hasn't approved (FQ88, FQ146)", async () => {
