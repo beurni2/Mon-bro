@@ -36,6 +36,8 @@ test("M14 / En cours: three figures apart, the price under its first one, the ne
   expect(viewOf(sold).start).toBeNull();
   const first = viewOf({ ...running, price: running.maximum });
   expect([first.start, first.price?.label]).toEqual([null, "Prix de départ"]);
+  const tiers = [{ from: 1, price: running.maximum }];
+  expect(viewOf({ ...running, price: running.maximum, tiers }).price?.label).toBe("Le même prix pour tous");
   expect(figures(view)).toEqual(["24/30 pièces réservées", "3 pièces en cours de paiement · 3 pièces libres"]);
   expect(view.progress?.spoken).toBe("24 pièces réservées sur 30");
   expect(view.progress?.share).toBeCloseTo(0.8);

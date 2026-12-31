@@ -91,12 +91,15 @@ const exactOf = ({ card, condition, maxEach }: ShopPlanCard, warranty: string | 
 /** `now`: the price reached, below its first one; `first`: that one, « Prix de départ » (ADR-106). */
 type ShopPrice = { kind: "now" | "first" | "final"; label: string; amount: Said };
 
-/** What its first price is: in an older plan with a minimum, until it's reached, from the fewest pieces it needs, by its own steps. Offres'
- * line has none, and one published before ADR-085 may have a higher maximum: no number is said there. */
-const firstLabel = ({ confirmed, minimum, price, tiers }: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>) =>
-  confirmed < minimum && minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price
-    ? tp("plans.own.price.from", { count: grouped(minimum) })
-    : tp("plans.own.start");
+/** What its first price is. An older plan may need several pieces: until they're reserved, it's named by them, by its own
+ * steps; or have one price alone. Offres' line has no steps, and one published before ADR-085 may have a higher maximum:
+ * neither is said there. */
+function firstLabel(plan: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>): string {
+  const { confirmed, minimum, price, maximum, tiers } = plan;
+  if (confirmed < minimum && minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price)
+    return tp("plans.own.price.from", { count: grouped(minimum) });
+  return tp(tiers?.at(-1)?.price === maximum ? "plans.own.price.only" : "plans.own.start");
+}
 
 /** The price it has at that stage: none once its end has passed without a word from the server. */
 function priceOf(plan: ShopPlanCard, stage: PlanStage): ShopPrice | null {

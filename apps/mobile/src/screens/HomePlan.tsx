@@ -13,6 +13,9 @@ import { Room, Txt } from "../ui/Txt.tsx";
 import { EntryPhoto, entryPhotoSpoken } from "./Find.tsx";
 import { Lower, PriceNow, Progress } from "./PlanParts.tsx";
 
+/** « 14 000 F »: a longer price is written smaller, or it would break inside its figure beside the product (T51). */
+const LONGEST = 8;
+
 export function HomePlan({ plan, onOpen }: { plan: HomePlanView; onOpen: (id: string) => void }) {
   // At large text the product stands over its words, across the card.
   const stacked = useStacked();
@@ -49,7 +52,7 @@ export function HomePlan({ plan, onOpen }: { plan: HomePlanView; onOpen: (id: st
           </View>
           {price ? (
             <View>
-              <PriceNow price={price} large={!stacked} />
+              <PriceNow price={price} large={!stacked && price.amount.text.length <= LONGEST} />
             </View>
           ) : null}
           {plan.over ? <Txt variant="strong">{plan.over}</Txt> : null}

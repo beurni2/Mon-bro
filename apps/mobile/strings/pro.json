@@ -1598,6 +1598,7 @@
       "price": {
         "provisional": "Prix provisoire",
         "from": "Prix dès {count} pièces réservées",
+        "only": "Le même prix pour tous",
         "final": "Prix final"
       },
       "several": {

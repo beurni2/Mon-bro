@@ -668,13 +668,19 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
     "Pour participer, tu paies le prix de départ, 12 500 F CFA. Si le prix est plus bas à la fin, la différence te revient.",
   ]);
   expect(rice[3]).toEqual(["Au retrait", "Rien à payer. Du lundi 7 décembre à 8 h au samedi 12 décembre à 18 h."]);
-  expect(says(teleLower, TELE)[4]?.[1]).toContain("10 500 F CFA à payer au prix provisoire, 11 500 F CFA au maximum.");
+  // What's left at the counter: at the price now once it has dropped, at the first until then, and one sum when it can't.
+  const left = (plan: TheirPlan) => says(plan, TELE)[3]?.[1];
+  expect(left(teleLower)).toContain(
+    "Il te reste 10 500 F CFA à payer au prix provisoire, et jamais plus de 11 500 F CFA. Du",
+  );
+  expect(left(teleReached)).toContain("Il te reste 11 500 F CFA à payer, ou moins si le prix baisse. Du");
+  expect(left({ ...teleReached, lowest: 14_000 })).toContain("Il te reste 11 500 F CFA à payer. Du");
   // Before enough have paid there's no price « provisoire » yet: the one from the fewest buyers is said.
-  expect(says(tele, TELE)[2]).toEqual([
+  expect(says(tele, TELE)[1]).toEqual([
     "Le prix",
     "14 000 F CFA, dès 3 pièces réservées. Il baisse quand d’autres paient.",
   ]);
-  expect(says(teleReached, TELE)[2]?.[0]).toBe("Le prix provisoire");
+  expect([teleReached, teleLower].map((one) => says(one, TELE)[1]?.[0])).toEqual(["Le prix", "Le prix provisoire"]);
   const late = { ...labPlans.fan, cancelBefore: "2026-12-02T08:00:00.000Z" };
   expect(says(late)[5]).toEqual(["Annuler", "On ne peut plus annuler depuis le mercredi 2 décembre à 8 h."]);
 });

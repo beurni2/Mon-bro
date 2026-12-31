@@ -401,6 +401,8 @@
       "balance": {
         "title": "Au retrait",
         "body": "Il te reste {most} à payer, ou moins si le prix baisse.",
+        "lower": "Il te reste {now} à payer au prix provisoire, et jamais plus de {most}.",
+        "only": "Il te reste {most} à payer.",
         "none": "Rien à payer.",
         "when": "Du {from} au {until}."
       },

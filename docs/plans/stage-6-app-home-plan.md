@@ -19,4 +19,6 @@ Branch `app/st6-home-plan`, from `main` at `d61dde6cc`. ADR-106. B04.
 
 **Tests:** `tests/plan-words.test.ts`, `tests/shop-plan-words.test.ts`, `tests/plan-editor.test.tsx`, `tests/plan-drafts.test.ts`, `tests/plan-said.test.ts`, `tests/plan-guide.test.tsx`, `tests/around.test.tsx`.
 
-**Reviews:** one fresh review of the first version, `4f77c2e`: none must fix, seven points. Corrected: the pill's words broken at 320 points; the partner's fees seen and heard once (T38); a next price under the lowest refused; the count tested from the answer to the page, and a Lab plan without it; stale words (T49, `theme.ts`, two comments); the pill's test name. Answered: « Prix maximum » doesn't add « par pièce », the words of the plan's own page.
+**Reviews:** one fresh review of the first version, `4f77c2e`: none must fix, seven points. Corrected: the pill's words broken at 320 points; the partner's fees seen and heard once (T38); a next price under the lowest refused; the count tested from the answer to the page, and a Lab plan without it; stale words (T49, `theme.ts`, two comments); the pill's test name. Most of it left with the bar.
+
+The whole branch at `faa2807`: three to fix, two smaller. Corrected: the sum left at the counter once the price has dropped; a price of six figures and more broke inside its number beside the product, and is written smaller; a test left stale; the shop's « Le même prix pour tous »; stale words. Kept: Offres' line of an older plan below its minimum says « Prix de départ », since it doesn't have the plan's steps.

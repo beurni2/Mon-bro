@@ -5,8 +5,8 @@
 // - Every amount is the server's; nothing is added up here (T38, T39), but what a buyer of several still has to pay, or
 //   pays in all, which is the plan's own amount for one piece, that many times (`forAll`). The one count made here is how
 //   many pieces a plan published with a minimum still needs. Without one, it says nothing of it.
-// - One price is large: the one from the fewest pieces a plan needs, until they're reserved; then the price now, with the
-//   most it can be once it's below it (T28). How low it can still go is said as that: « Peut encore baisser à … ».
+// - One price is large: the first one, then the price now, over which the first is crossed out once it's below it (T28,
+//   ADR-106). How low it can still go is said as that: « Peut encore baisser à … ».
 // - « Provisoire » before the result, « Prix final » after a plan that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody, whatever the copy on the phone says (T1). What
 //   became of it is the server's to say: until it does, the page says that it has ended and gives no price.
@@ -999,7 +999,14 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
       const left =
         upfront.kind === "full"
           ? tb("plan.terms.balance.none")
-          : tb("plan.terms.balance.body", { most: eachSaid(plan, amount(balance.most)) });
+          : balance.now < balance.most
+            ? tb("plan.terms.balance.lower", {
+                now: eachSaid(plan, amount(balance.now)),
+                most: amount(balance.most),
+              })
+            : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
+                most: eachSaid(plan, amount(balance.most)),
+              });
       return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
     }),
     term(
