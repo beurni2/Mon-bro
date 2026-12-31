@@ -1,11 +1,14 @@
-// The site's server-side reads of the v1 API (packages/contracts): W03's two public operations,
-// `getPublicStorefront` and `listStorefrontReviews`, and W01's `getCampaign`. Each sends nothing but
-// `Accept`: no cookie, no token, no visitor's header. A read answers `ok`, `missing` (the contract's
-// NOT_FOUND, and its INVALID_REQUEST naming the address's id, so an unknown, an unpublished and a malformed
-// link read alike: T7, T16) or `unavailable` (any other answer, a 404 or 422 without that code, a broken
-// answer, or none in time), so an outage never reads as a missing page.
+// The site's server-side calls to the v1 API (packages/contracts): W03's two public operations,
+// `getPublicStorefront` and `listStorefrontReviews`, the recording a shop made of itself (`getShopRecording`), and W01's
+// `getCampaign`. Each sends nothing but `Accept`: no cookie, no token, no visitor's header. A read answers `ok`,
+// `missing` (the contract's NOT_FOUND, and its INVALID_REQUEST naming the address's id, so an unknown, an unpublished
+// and a malformed link read alike: T7, T16) or `unavailable` (any other answer, a 404 or 422 without that code, a
+// broken answer, or none in time), so an outage never reads as a missing page. And its one write, a visit counted.
+import type { StorefrontVisit } from "@monbro/contracts";
+import type { Static } from "typebox";
+
 import { apiUrl, storagePrefix } from "./config.ts";
-import { isPublicId } from "./answer.ts";
+import { field, isPublicId, record, storedUrl } from "./answer.ts";
 import { pickedPlan, type Plan } from "./plan.ts";
 import { pickedReviews, pickedStorefront, type Reviews, type Storefront } from "./storefront.ts";
 
@@ -26,7 +29,7 @@ const MISSING: Read<never> = { kind: "missing" };
 const UNAVAILABLE: Read<never> = { kind: "unavailable" };
 
 async function read<T>(
-  kind: Kind,
+  kind: Pick<Kind, "path" | "param">,
   id: string,
   more: string,
   pick: (answer: unknown) => T | null,
@@ -94,6 +97,12 @@ export const KINDS = {
 } as const satisfies Record<string, Kind>;
 export type PageKind = keyof typeof KINDS;
 
+/** The sound behind W03's button, by its details' id: no page of its own. */
+const RECORDING = {
+  path: (id: string) => `/v1/product-details/${encodeURIComponent(id)}/recording`,
+  param: "details_id",
+};
+
 /** What an address opens. An id outside the contract's pattern is missing without a call, here as below. */
 async function open<T>(kind: Kind<T>, id: string, options: ReadOptions): Promise<Read<T>> {
   if (!isPublicId(id)) return MISSING;
@@ -113,6 +122,40 @@ export const readPlan = (publicId: string, options: ReadOptions = {}): Promise<R
 export async function readReviews(publicId: string, options: ReadOptions = {}): Promise<Read<Reviews>> {
   if (!isPublicId(publicId)) return MISSING;
   return read(KINDS.storefront, publicId, "/reviews", pickedReviews, options);
+}
+
+/** `getShopRecording`: where a shop's recording is heard, for ten minutes. An address elsewhere than Storage is a broken
+ * answer: the site never sends a visitor anywhere else. */
+export async function readRecording(detailsId: string, options: ReadOptions = {}): Promise<Read<string>> {
+  if (!isPublicId(detailsId)) return MISSING;
+  const storage = storagePrefix(options.env);
+  const pick = (answer: unknown) => {
+    const link = record(answer);
+    return link === null ? null : storedUrl(field(link, "url"), storage);
+  };
+  return read(RECORDING, detailsId, "", pick, options);
+}
+
+/** `recordStorefrontVisit`: one more visit to a shop's page. Whatever becomes of it, nobody is told: a visit that isn't
+ * counted changes nothing for the visitor. */
+export async function recordVisit(publicId: string, options: ReadOptions = {}): Promise<void> {
+  const base = apiUrl(options.env);
+  if (base === null || !isPublicId(publicId)) return;
+  const visit: Static<typeof StorefrontVisit> = { opened: "page" };
+  try {
+    const response = await (options.fetch ?? fetch)(`${base}${KINDS.storefront.path(publicId)}/visits`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(visit),
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+  } catch {
+    // Not counted.
+  }
 }
 
 /** The request header through which proxy.ts tells the page that its own read got no usable answer, so the

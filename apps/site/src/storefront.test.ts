@@ -105,6 +105,7 @@ describe("pickedStorefront", () => {
       hours: WEEK,
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, smallUrl: null, width: 1200, height: 900 }],
       standing: "verified",
+      presentation: null,
       products: { items: [], more: false },
       plans: "unsaid",
       serverTime: "2026-12-02T10:00:00Z",
@@ -177,6 +178,26 @@ describe("pickedStorefront", () => {
     ]) {
       expect(pickedStorefront(view({ hours: [monday, broken] }), STORAGE)?.hours, JSON.stringify(broken)).toEqual([]);
     }
+  });
+
+  it("reads what the shop says of itself: its words, its recording, or both, and nothing of a closed shop", () => {
+    const said = (presentation: unknown, standing = "verified") =>
+      pickedStorefront(view({ presentation, standing }), STORAGE)?.presentation;
+    const both = { id: "sdt_1", note: " Ouverts depuis 2015.\nParking devant. ", voice: { seconds: 14 } };
+    const voice = { id: "sdt_1", seconds: 14 };
+    expect(said({ ...both, phone: SENTINEL })).toEqual({ note: "Ouverts depuis 2015.\nParking devant.", voice });
+    expect(said({ id: "sdt_1", note: "Ouverts depuis 2015." })).toEqual({ note: "Ouverts depuis 2015.", voice: null });
+    expect(said({ id: "sdt_1", voice: { seconds: 14 } })).toEqual({ note: null, voice });
+    expect(said(both, "restricted")).not.toBeNull();
+    expect(said(both, "closed")).toBeNull();
+    // Nothing said, or nothing the page can show: no section.
+    for (const none of [undefined, null, "Bonjour", {}, { id: "sdt_1" }, { id: "sdt_1", note: "  " }]) {
+      expect(said(none), JSON.stringify(none)).toBeNull();
+    }
+    for (const broken of [{}, { seconds: 0 }, { seconds: 31 }, { seconds: 1.5 }, { seconds: "14" }, 14]) {
+      expect(said({ ...both, voice: broken })?.voice, JSON.stringify(broken)).toBeNull();
+    }
+    expect(said({ ...both, id: "../x" })?.voice).toBeNull();
   });
 
   it("shows only photos at the Storage prefix the CSP allows, over HTTPS, with their size", () => {

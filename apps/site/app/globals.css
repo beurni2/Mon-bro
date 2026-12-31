@@ -336,13 +336,16 @@ a {
   gap: var(--mon_bro-space-4);
 }
 
+/* Beside its letter while a name's words fit there; under it at 200% text, where they'd break in the middle. */
 .who {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--mon_bro-space-4);
 }
 
 .who .major {
+  flex: 1 1 9rem;
   min-width: 0;
   gap: var(--mon_bro-space-1);
 }
@@ -388,6 +391,32 @@ a {
 
 .practical .icon {
   color: var(--mon_bro-forest);
+}
+
+/* What the shop says of itself: its words as it wrote them, then its recording's button, or the player it becomes. */
+.presented {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-3);
+}
+
+.presented blockquote {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* Heard with the page's script alone: without one, the words stand without a button that does nothing. */
+@media (scripting: none) {
+  .presented button {
+    display: none;
+  }
+}
+
+.presented audio {
+  display: block;
+  width: 100%;
+  min-height: var(--mon_bro-touch-target);
 }
 
 .section {
@@ -612,9 +641,11 @@ a {
   white-space: nowrap;
 }
 
-/* "Réessayer" (F49): a plain link drawn as the outlined button. */
+/* The outlined button: "Réessayer" (F49), a plain link, and the shop's recording. */
 .secondary-button {
   display: flex;
+  color: var(--mon_bro-forest);
+  font: inherit;
   align-items: center;
   justify-content: center;
   min-height: var(--mon_bro-touch-target);
@@ -625,6 +656,12 @@ a {
   font-weight: 700;
   text-align: center;
   text-decoration: none;
+}
+
+/* Until the page's script is there to play it. */
+.secondary-button:disabled {
+  border-color: currentColor;
+  color: var(--mon_bro-secondary);
 }
 
 /* The shop's name on its plan's page: a whole target (48 points). */

@@ -3,11 +3,12 @@
 // test double of the API (e2e/fake-api.ts) that answers W01's and W03's operations (e2e/plan-fixtures.ts,
 // e2e/fixtures.ts).
 // SUPABASE_URL is a synthetic project's: its Storage prefix enters the CSP's img-src, and a test
-// answers its photo requests itself (page.route), so nothing leaves the machine.
+// answers its photo requests itself (page.route); the browser knows no address but this machine's, so nothing leaves it.
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 const API_PORT = 4120; // e2e/storefront.spec.ts API
+const ALONE = ["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"];
 
 export default defineConfig({
   testDir: "e2e",
@@ -23,7 +24,7 @@ export default defineConfig({
     locale: "fr-FR",
     timezoneId: "Africa/Ouagadougou",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], launchOptions: { args: ALONE } } }],
   webServer: [
     {
       command: `node e2e/fake-api.ts ${String(API_PORT)}`,

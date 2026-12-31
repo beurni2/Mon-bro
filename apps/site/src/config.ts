@@ -1,6 +1,7 @@
 // Where the site's server finds the API and the photos (docs/TECH-DESIGN.md section 5). Only the
-// server calls the API, for the public pages, with no cookie and no token: the site holds no session
-// and writes nothing. Both settings are public (T57). And where this server finds itself (proxy.ts).
+// server calls the API, for the public pages, with no cookie and no token: the site holds no session,
+// and writes nothing but one more visit to a shop's page. Both settings are public (T57). And where this
+// server finds itself (proxy.ts).
 
 /** The contract's Prism mock (`pnpm --filter @monbro/contracts mock`), the default outside production. */
 export const MOCK_API_URL = "http://127.0.0.1:4010";
@@ -14,9 +15,9 @@ export function apiUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return env["NODE_ENV"] === "production" ? null : MOCK_API_URL;
 }
 
-/** The one place photos load from (spec §21; T14): the project's Storage objects,
+/** The one place photos and a shop's recording load from (spec §21; T14): the project's Storage objects,
  * `https://<ref>.supabase.co/storage/v1/object/`, from SUPABASE_URL. Null when it isn't an HTTPS
- * address of its own: then the CSP allows no photo, and each reads as missing. */
+ * address of its own: then the CSP allows no photo, each reads as missing, and no recording is heard. */
 export function storagePrefix(env: NodeJS.ProcessEnv = process.env): string | null {
   const configured = env["SUPABASE_URL"];
   if (!configured) return null;

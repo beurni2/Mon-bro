@@ -1,6 +1,6 @@
 // The public site's proxy (Next 16's `proxy`): the headers of src/headers.ts on every page, with a
 // fresh nonce Next puts on its own scripts, and the Storage prefix the photos load from. The site
-// writes nothing and holds no session.
+// holds no session, and writes nothing but one more visit to a shop's page (src/config.ts).
 //
 // A shop's or a plan's link that doesn't exist for the public (unknown, unpublished or malformed: T7, T16)
 // is rewritten here to the site's one missing page, so it answers 404 with that page rendered on the
