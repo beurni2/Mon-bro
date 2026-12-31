@@ -932,6 +932,18 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - the plan's page says pieces, and never how many buyers have them; the shop's says both.
     - The other readings: a choice on the plan's own page; the number of buyers shown beside the pieces; a first number above one.
     - Needed by: Stage 6.
+- **FQ164. How « Mes boutiques » reads in the app.**
+    - The founder's specification of 31 December 2026 (05:16 UTC) says what it is. On its drawing they chose « Without the four shortcuts » at 05:32 UTC, and « No number for now » for a shop's phone at 05:36 UTC.
+    - Defaults for the rest (ADR-100, `docs/plans/stage-6-app-mes-boutiques.md`):
+        - shops with a price or a plan now come first, then by name, and never by how many people follow them;
+        - Favoris shows products only, and a shop kept there before is in « Mes boutiques »;
+        - a buyer never sees how many people follow a shop, and a shop sees how many follow it but never who;
+        - « Boutique suivie » asks before it stops;
+        - the news go back 14 days, and three of a kind from one shop on one day show, with how many more there are;
+        - « Mon audience » is for the owner and a manager of that branch;
+        - there's no page for notifications before a phone can receive them (Stage 5); then price drops and new plans are on, and the rest is off, as the specification proposes.
+    - The other readings: the nearest shops first; followers shown to buyers; « Mon audience » for the whole team.
+    - Needed by: Stage 6; the notifications, Stage 5.
 - **FQ163. What counts as news of a followed shop, and what its page lists.**
     - The founder asked for « Mes boutiques » on 31 December 2026 at 05:16 UTC, with a specification that names the events and leaves their thresholds open. It also asks for « Contact » on each shop's page; asked « Show a shop's phone number on its public page? », they chose « No number for now » (05:36 UTC): no shop's number shows, in the app or on the web (T13).
     - Defaults (ADR-099, `docs/plans/stage-6-boutiques.md`):

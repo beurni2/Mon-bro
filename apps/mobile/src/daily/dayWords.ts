@@ -15,7 +15,7 @@ import {
 
 import type { DayComparison, DayPack, DayPrice } from "../api/daily.ts";
 import type { BuyerEntry } from "../api/requests.ts";
-import type { FrontPrice } from "../api/storefront.ts";
+import type { FrontProduct } from "../api/storefront.ts";
 import { tb } from "../copy/index.ts";
 import { folded } from "../prefs/search.ts";
 import { grouped } from "../pro/catalogWords.ts";
@@ -99,12 +99,10 @@ export const confirmedWhen = (at: string, now: number): Said => ({
 });
 
 /** `confirmed`: when its lowest price was; `tile`: the same on its card, a price alone on its line (`shops` null when
- * their count is no longer known). Both null once that price has passed its last instant. `press`: what a press does,
- * on a shop's own page (B31), where the card shows that shop's price and opens every shop's. */
+ * their count is no longer known). Both null once that price has passed its last instant. */
 export type HomePackView = DayPackView & {
   confirmed: string | null;
   tile: { price: string; confirmed: string; shops: string | null } | null;
-  press?: string;
 };
 
 /** A pack on its card (B04, B10): its line, and when its lowest price was confirmed, since no shop is named beside
@@ -234,32 +232,27 @@ export function pricesViewOf(comparison: DayComparison, now: number): DayPricesV
   };
 }
 
-/** The shop's own prices that still count, on its page (B31), in the server's order: a pack's card as Le Prix du Jour
- * draws it, with this shop's price alone and when it was confirmed (T4). `id` is the pack's, whose prices it opens. */
-export const frontPricesOf = (prices: readonly FrontPrice[], now: number): HomePackView[] =>
-  prices
-    .filter((one) => counts(one, now))
-    .map((one) => {
-      const detail = entryLine(one.entry);
-      const when = confirmedWhen(one.confirmedAt, now);
-      const line = formatAmount(one.amount);
-      const confirmed = tb("daily.tileConfirmed", { when: when.text });
-      return {
-        id: one.entry.id,
-        entry: one.entry,
-        detail,
-        line,
-        confirmed,
-        tile: { price: formatAmountShort(one.amount), confirmed, shops: null },
-        press: tb("daily.compare"),
-        spoken: [
-          tb("daily.compare"),
-          one.entry.title,
-          detail,
-          spokenAmount(one.amount),
-          tb("daily.confirmed", { when: when.spoken }),
-        ]
-          .filter(Boolean)
-          .join(". "),
-      };
-    });
+/** What a shop sells, on its page (B31), in the server's order: a pack's card as Le Prix du Jour draws it, with this shop's
+ * price alone and when it was confirmed (T4), those with a price that still counts first (T2); the others say « Prix à
+ * voir en boutique ». `id` is the pack's. */
+export function shopProductsOf(products: readonly FrontProduct[], now: number): HomePackView[] {
+  const views = products.map(({ entry, price }): HomePackView => {
+    const detail = entryLine(entry);
+    const card = { id: entry.id, entry, detail };
+    const spoken = (words: string[]) => [entry.title, detail, ...words].filter(Boolean).join(". ");
+    if (price === null || !counts(price, now)) {
+      const none = tb("shop.noPrice");
+      return { ...card, line: none, confirmed: null, tile: null, spoken: spoken([none]) };
+    }
+    const when = confirmedWhen(price.confirmedAt, now);
+    const confirmed = tb("daily.tileConfirmed", { when: when.text });
+    return {
+      ...card,
+      line: formatAmount(price.amount),
+      confirmed,
+      tile: { price: formatAmountShort(price.amount), confirmed, shops: null },
+      spoken: spoken([spokenAmount(price.amount), tb("daily.confirmed", { when: when.spoken })]),
+    };
+  });
+  return [...views.filter((one) => one.tile), ...views.filter((one) => !one.tile)];
+}

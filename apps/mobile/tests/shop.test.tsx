@@ -1,29 +1,34 @@
 // Slice 9 (docs/plans/stage-2-app-storefront.md): B31 · La boutique, over Expo Router's testing library
 // and the fake API in tests/fake-api.ts:
-// - reached from an offer (B09), the review before reserving, and a reservation (B22),
-//   by the public id the answer names, never from a list of shops (FQ52; ai §1.2); a guest reads it too;
+// - reached from an offer (B09), the review before reserving, and a reservation (B22), by the public id the answer
+//   names, and from « Les boutiques » and « Mes boutiques » (tests/shops.test.tsx; ADR-100); a guest reads it too;
 // - the public projection alone (T9), the reviews apart, nothing of it on the phone's storage;
 // - « Changer de succursale », and Back to the branch it came from (F57);
-// - closed today by the server's clock, until midnight in branch time (F58; T1, T4); a branch that
+// - open until when, by the server's clock in branch time (F58; T1, T4); a branch that
 //   welcomes no buyer for now, or restricted (F59; FQ42);
 // - unknown or not published alike (T7); offline before and after a read (T49), a failed read, the
 //   reviews failing alone.
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Share } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
+import { SITE_URL } from "../src/session/site.ts";
 import {
   app,
   ben,
   cardOfEntry,
   type Entry,
   follow,
+  gounghin,
   installFakeApi,
-  ouaga2000,
+  offered,
+  pissy,
+  planCardBody,
   published,
   refusal,
   removeFakeApi,
@@ -103,7 +108,11 @@ function shops(more: { front?: Front; page?: Record<string, unknown> } = {}) {
     standing: "verified",
   });
   world.shops.set(PISSY, {
-    storefront: { ...front(PISSY, "Pissy"), ...more.front },
+    storefront: {
+      ...front(PISSY, "Pissy"),
+      categories: [{ id: "cat_electronique", name: "Électronique" }],
+      ...more.front,
+    },
     other_branches: [other(GOUNGHIN, "Gounghin")],
     ...more.page,
   });
@@ -137,13 +146,15 @@ test("an offer's « Voir la boutique » opens its branch's page, and Back return
   expect(pages(PISSY)).toHaveLength(1);
   expect(reviewsRead(PISSY)).toHaveLength(1);
   expect(text("shop-name")).toBe("Wend Électronique");
-  expect(text("shop-place")).toBe("Pissy · Ouagadougou");
-  expect(screen.getByText(tb("shop.standing.verified.line"))).toBeTruthy();
+  expect(text("shop-place")).toBe("Électronique · Pissy");
+  // « Boutique vérifiée », and what was verified for a screen reader.
+  expect(screen.getByTestId("shop-standing").props.accessibilityLabel).toBe(
+    `${tb("shop.standing.verified.title")}. ${tb("shop.standing.verified.line")}`,
+  );
   expect(text("shop-address-0")).toBe("Rue fictive 12, Pissy");
   expect(text("shop-address-1")).toBe("Repère · Face à la pharmacie fictive");
-  expect(text("shop-hours-0")).toBe("Lundi–vendredi · 8\u00A0h–18\u00A0h");
-  // The categories by the catalog's names; one it doesn't name is left out.
-  expect(text("shop-categories")).toBe("Électronique");
+  expect(text("shop-hours-0")).toBe("Ouverte jusqu’à 18\u00A0h");
+  expect(text("shop-hours-1")).toBe("Lundi–vendredi · 8\u00A0h–18\u00A0h");
   expect(screen.getByText(tb("shop.reviews"))).toBeTruthy();
   expect(screen.getByLabelText("Retrait, 3 / 5")).toBeTruthy();
   expect(screen.getByText(/Novembre 2026/u)).toBeTruthy();
@@ -186,8 +197,11 @@ test("a guest reads it without signing in", async () => {
   shops();
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByTestId("shop")).toBeTruthy();
-  expect(text("shop-place")).toBe("Pissy · Ouagadougou");
-  expect(screen.getByTestId("shop-reviews-none")).toBeTruthy();
+  expect(text("shop-place")).toBe("Électronique · Pissy");
+  // Nothing is said of what it doesn't have.
+  expect(screen.queryByText(tb("shop.reviews"))).toBeNull();
+  expect(screen.queryByTestId("shop-products")).toBeNull();
+  expect(screen.queryByTestId("shop-plans")).toBeNull();
   // Opened alone, its Back leads to the app's first screen rather than nowhere.
   await fireEvent.press(screen.getByLabelText(tb("shop.pageTitle")));
   await settle();
@@ -196,6 +210,7 @@ test("a guest reads it without signing in", async () => {
 
 test("« Changer de succursale » lists the other branches and opens one over this one; Back, or choosing it again, returns (F57)", async () => {
   shops();
+  world.shopReviews.set(GOUNGHIN, { summary: { reviews: 1 }, items: [review(1)] });
   await open(`/boutique/${PISSY}`);
   expect(screen.queryByTestId(`shop-branch-${GOUNGHIN}`)).toBeNull();
   const expanded = () =>
@@ -206,7 +221,7 @@ test("« Changer de succursale » lists the other branches and opens one over th
   expect(screen.getByLabelText("Wend Électronique. Gounghin")).toBeTruthy();
   await press(`shop-branch-${GOUNGHIN}`);
   expect(screen).toHavePathname(`/boutique/${GOUNGHIN}`);
-  expect(text("shop-place")).toBe("Gounghin · Ouagadougou");
+  expect(text("shop-place")).toBe("Gounghin");
   // Another branch's page: its own reviews, and a pickup is that branch's to confirm.
   expect(screen.getByTestId("shop-confirm-pickup")).toBeTruthy();
   expect(screen.getByText(tb("shop.reviewsHere"))).toBeTruthy();
@@ -243,8 +258,9 @@ test("a link that names a branch it never came from opens the branch chosen, not
 
 test("a branch changed to that welcomes no buyer for now speaks of no pickup (F57, F59)", async () => {
   shops({ front: { standing: "closed" } });
+  world.shopReviews.set(PISSY, { summary: { reviews: 1 }, items: [review(1)] });
   await open(`/boutique/${PISSY}?de=${GOUNGHIN}`);
-  expect(await screen.findByTestId("shop-no-reservations")).toBeTruthy();
+  expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
   expect(screen.queryByTestId("shop-confirm-pickup")).toBeNull();
   expect(screen.getByText(tb("shop.reviewsHere"))).toBeTruthy();
 });
@@ -267,80 +283,128 @@ test("a merchant with one published branch offers no change; a branch that welco
   expect(screen.getByLabelText(`Wend. ${tb("shop.standing.closed.title")}. Gounghin`)).toBeTruthy();
 });
 
-test("closed today by the server's clock, until midnight in branch time (F58; T1, T4)", async () => {
-  shops({ page: { server_time: "2026-12-13T23:59:20Z" } });
+test("open or not by the server's clock, the page open as the day changes (F58; T1, T4)", async () => {
+  shops({ page: { server_time: "2026-12-14T07:59:20Z" } });
   await open(`/boutique/${PISSY}`);
-  expect(await screen.findByTestId("shop-closed-today")).toBeTruthy();
-  expect(screen.getByText("Prochaine ouverture le 14\u00A0décembre à 8\u00A0h.")).toBeTruthy();
-  expect(screen.getByText("Dimanche 13\u00A0décembre")).toBeTruthy();
+  expect(await screen.findByText("Fermée · ouvre à 8\u00A0h")).toBeTruthy();
   // The page moves the server's time on every half minute.
   await settle(30_000);
   await settle(30_000);
-  expect(screen.queryByTestId("shop-closed-today")).toBeNull();
+  expect(screen.getByText("Ouverte jusqu’à 18\u00A0h")).toBeTruthy();
 });
 
-/** One of the shop's prices of the day, as the contract's `StorefrontPrice` has it. */
+/** One of the shop's products, with its price of the day, or without one. */
 const RIZ: Entry = { ...TCL, id: "var_riz_25", title: "Riz parfumé · sac de 25\u00A0kg", attributes: [] };
-const frontPrice = (n: number, amount: number, confirmedAt = "2026-12-09T07:40:00Z") => ({
-  id: `prq_${String(n)}`,
+const product = (n: number, amount: number | null, confirmedAt = "2026-12-09T07:40:00Z") => ({
   variant: cardOfEntry({ ...RIZ, id: `var_riz_${String(n)}` }),
-  amount_xof: amount,
-  confirmed_at: confirmedAt,
-  expires_at: `2026-12-${confirmedAt.startsWith("2026-12-08") ? "09" : "10"}${confirmedAt.slice(10)}`,
+  ...(amount === null
+    ? {}
+    : {
+        price: {
+          id: `prq_${String(n)}`,
+          amount_xof: amount,
+          confirmed_at: confirmedAt,
+          expires_at: `2026-12-${confirmedAt.startsWith("2026-12-08") ? "09" : "10"}${confirmedAt.slice(10)}`,
+        },
+      }),
 });
-const pricesShown = () =>
+const sells = (products: unknown[], count = products.length) => ({ products, product_count: count });
+const productsShown = () =>
   screen.queryAllByTestId(/^day-pack-var_riz_\d+$/u).map((one) => String(one.props.testID).slice("day-pack-".length));
 
-test("the shop's prices of the day: the four latest, then all, each on its card, which opens that exact pack's prices (Stage 3, slice 4b; T4, T64)", async () => {
-  const prices = [14_500, 5_700, 16_500, 32_000, 9_000].map((amount, index) => frontPrice(index + 1, amount));
-  shops({ page: { prices, price_count: prices.length } });
+test("what the shop sells: four, then all; each opens that product at this shop alone (ADR-100; T4, T64)", async () => {
+  const prices = [14_500, 5_700, 16_500, 32_000, 9_000].map((amount, index) => product(index + 1, amount));
+  shops({ page: sells(prices, 6) });
+  follow({ ...RIZ, id: "var_riz_2" }, [
+    { shop: "Alimentation Sana", zone: pissy, amount: 5_000, confirmedAt: "2026-12-09T07:40:00.000Z" },
+    { shop: PISSY, zone: pissy, amount: 5_700, confirmedAt: "2026-12-09T07:40:00.000Z", units: 5 },
+  ]);
   signIn();
   await open(`/boutique/${PISSY}`);
-  const section = screen.getByTestId("shop-prices");
+  const section = screen.getByTestId("shop-products");
   expect(section).toHaveTextContent(/14 500 F/u);
   expect(section).toHaveTextContent(/Confirmé aujourd’hui à 07:40/u);
-  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4"]);
-  await press("shop-prices-all");
-  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4", "var_riz_5"]);
-  expect(screen.queryByTestId("shop-prices-all")).toBeNull();
-  // The price's kind, and what a press on a card does, are on the page (T49).
-  expect(screen.getByText(tb("daily.retail"))).toBeTruthy();
-  expect(screen.getAllByText(tb("daily.compare")).length).toBeGreaterThan(0);
+  expect(productsShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4"]);
+  await press("shop-products-all");
+  expect(productsShown()).toEqual(["var_riz_1", "var_riz_2", "var_riz_3", "var_riz_4", "var_riz_5"]);
+  expect(screen.queryByTestId("shop-products-all")).toBeNull();
+  // It sells one more than the page reads, and says so.
+  expect(section).toHaveTextContent(/Les 5 premiers produits sont affichés\./u);
   await press("day-pack-var_riz_2");
-  expect(sent("GET", "/v1/daily-prices/var_riz_2")).toHaveLength(1);
+  expect(screen).toHavePathname(`/boutique/${PISSY}/produit/var_riz_2`);
+  // This shop's price, not the lower one next door; read in the shop's zone, wherever the buyer's are.
+  const read = sent("GET", "/v1/daily-prices/var_riz_2")[0];
+  expect(new URLSearchParams(read?.query).getAll("zone_id")).toEqual([pissy.id]);
+  expect(screen.getByLabelText("5700 francs CFA")).toBeTruthy();
+  // Its shop is the page under this one: back to it, not over it.
+  await press("listed-see-shop");
+  expect(screen).toHavePathname(`/boutique/${PISSY}`);
+  expect(pages(PISSY).length).toBeGreaterThan(0);
 });
 
-test("a price of the day goes back to that pack's comparison when the page was opened from it, with the zones added there (T17)", async () => {
+test("a product without a price of the day says so, and opens where it can be asked for, its shop's zone among those (B12; T17)", async () => {
+  shops({ page: sells([product(1, null)]) });
+  follow({ ...RIZ, id: "var_riz_1" }, [], { sellers: [{ shop: PISSY, zone: pissy }] });
   signIn();
-  follow(RIZ, [{ shop: "Wend", zone: ouaga2000, amount: 14_000, confirmedAt: "2026-12-09T07:40:00.000Z" }]);
-  shops({ page: { prices: [{ ...frontPrice(1, 14_000), variant: cardOfEntry(RIZ) }], price_count: 1 } });
-  const found = world.shops.get(PISSY);
-  if (found) world.shops.set("wend", { ...found, storefront: { ...(found.storefront as Front), public_id: "wend" } });
-  await open(`/prix-du-jour/${RIZ.id}`);
-  await press("day-widen");
-  await press(`publish-zone-${ouaga2000.id}`);
-  await press("zones-done");
-  await press(`day-shop-qte_wend_var_riz_25`);
-  await press(`day-pack-${RIZ.id}`);
-  expect(testRouter.canGoBack()).toBe(false);
-  expect(screen.getByTestId("day-zones")).toHaveTextContent(/Ouaga 2000/u);
-  expect(screen.getByTestId("day-summary")).toHaveTextContent(/14 000 F CFA/u);
+  // The shop is in a zone that isn't one of theirs.
+  world.profile = { ...world.profile, zones: [gounghin] };
+  await open(`/boutique/${PISSY}`);
+  expect(screen.getByTestId("shop-products")).toHaveTextContent(/Prix à voir en boutique/u);
+  expect(screen.getByTestId("shop-products")).not.toHaveTextContent(/Demander/u);
+  await press("day-pack-var_riz_1");
+  expect(screen).toHavePathname("/prix-du-jour/var_riz_1");
+  const [read] = sent("GET", "/v1/daily-prices/var_riz_1");
+  expect(new URLSearchParams(read?.query).getAll("zone_id")).toEqual([gounghin.id, pissy.id]);
+  await press("ask-price");
+  expect(sent("POST", "/v1/price-inquiries").map(({ body }) => body)).toEqual([
+    { variant_id: "var_riz_1", zone_ids: [gounghin.id, pissy.id] },
+  ]);
+  // For that visit alone.
+  expect(world.profile.zones).toEqual([gounghin]);
 });
 
-test("a price past its last instant leaves the shop's page, which is read again; with none, nothing is said of them (T2)", async () => {
-  shops({ page: { prices: [frontPrice(1, 14_500), frontPrice(2, 5_700, "2026-12-08T08:00:20Z")], price_count: 2 } });
+test("a price past its last instant is said no more, and the shop's page is read again (T2)", async () => {
+  shops({ page: sells([product(1, 14_500), product(2, 5_700, "2026-12-08T08:00:20Z")]) });
   await open(`/boutique/${PISSY}`);
-  expect(pricesShown()).toEqual(["var_riz_1", "var_riz_2"]);
-  shops({ page: { prices: [], price_count: 0, server_time: "2026-12-09T08:00:21Z" } });
+  expect(screen.getByTestId("shop-products")).toHaveTextContent(/5 700 F/u);
+  shops({ page: { ...sells([]), server_time: "2026-12-09T08:00:21Z" } });
   const before = pages(PISSY).length;
   await settle(10_000);
   await settle(10_000);
-  expect(pricesShown()).toEqual([]);
-  expect(screen.queryByTestId("shop-prices")).toBeNull();
+  expect(productsShown()).toEqual([]);
+  expect(screen.queryByTestId("shop-products")).toBeNull();
   expect(pages(PISSY)).toHaveLength(before + 1);
 });
 
-test("the shop's photos lead its page, each opened large; none, « Pas de photo »; none of a closed shop's (F59; T9)", async () => {
+test("an opening is counted once for the shop, a product's too, naming nobody; one that isn't there, never (ADR-100)", async () => {
+  const visits = () => sent("POST", `/v1/storefronts/${PISSY}/visits`).map(({ body }) => body);
+  shops({ page: sells([product(2, 5_700)]) });
+  follow({ ...RIZ, id: "var_riz_2" }, [
+    { shop: PISSY, zone: pissy, amount: 5_700, confirmedAt: "2026-12-09T07:40:00.000Z", units: 5 },
+  ]);
+  await open(`/boutique/${PISSY}`);
+  expect(visits()).toEqual([{ opened: "page" }]);
+  await press("day-pack-var_riz_2");
+  expect(visits()).toEqual([{ opened: "page" }, { opened: "product" }]);
+  // Back on the page still open, and read again: the same visit.
+  await press("listed-see-shop");
+  await settle(31_000);
+  expect(visits()).toHaveLength(2);
+  await open("/boutique/bq_nowhere");
+  expect(sent("POST", "/v1/storefronts/bq_nowhere/visits")).toHaveLength(0);
+});
+
+test("« Partager » sends the shop's name and its public page's address, nothing else (T9)", async () => {
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "dismissedAction", activityType: undefined });
+  shops();
+  await open(`/boutique/${PISSY}`);
+  await press("shop-share");
+  expect(share.mock.calls).toEqual([
+    [{ message: `Découvre Wend Électronique sur Mon Bro\u00A0:\n${String(SITE_URL)}/boutique/${PISSY}` }],
+  ]);
+});
+
+test("the shop's photos lead its page, each opened large; none, its first letter; none of a closed shop's (F59; T9)", async () => {
   const photo = (name: string) => ({
     url: `https://photos.example/${name}.webp`,
     small_url: `https://photos.example/${name}-640.webp`,
@@ -372,7 +436,9 @@ test("the shop's photos lead its page, each opened large; none, « Pas de photo 
   shops();
   queryClient.clear();
   await open(`/boutique/${PISSY}`);
-  expect(await screen.findByText(tb("find.photoNone"), { includeHiddenElements: true })).toBeTruthy();
+  // None: its first letter, which says nothing a screen reader needs.
+  expect(await screen.findByTestId("shop-face", { includeHiddenElements: true })).toHaveTextContent("W");
+  expect(screen.queryByTestId("shop-face")).toBeNull();
 
   shops({ front: { standing: "closed", photos: [photo("facade")] } });
   queryClient.clear();
@@ -381,15 +447,18 @@ test("the shop's photos lead its page, each opened large; none, « Pas de photo 
   expect(screen.queryByTestId("shop-photo")).toBeNull();
 });
 
-test("a branch that welcomes no buyer for now keeps its details and its reviews; a restricted one says so (F59; FQ42)", async () => {
-  shops({ front: { standing: "closed" } });
+test("a branch that welcomes no buyer for now keeps its details and its reviews, and offers nothing; a restricted one says so (F59; FQ42)", async () => {
+  const plan = planCardBody(offered({ shop: PISSY }));
+  shops({ front: { standing: "closed" }, page: { ...sells([product(1, 14_500)]), campaigns: [plan] } });
   world.shopReviews.set(PISSY, {
     summary: { reviews: 1 },
     items: [review(1, { text: undefined, response: undefined })],
   });
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
-  expect(screen.getByTestId("shop-no-reservations")).toBeTruthy();
+  expect(screen.queryByTestId("shop-products")).toBeNull();
+  expect(screen.queryByTestId("shop-plans")).toBeNull();
+  expect(screen.queryByTestId("shop-follow")).toBeNull();
   expect(screen.getByTestId("shop-address-0")).toBeTruthy();
   expect(screen.getByTestId("shop-review-rev_1")).toBeTruthy();
   expect(screen.queryByText(tb("shop.response"))).toBeNull();
@@ -479,7 +548,6 @@ test("the reviews failing leave the page, and are tried again alone; the newest 
   reply(path, ...[1, 2, 3].map(() => refusal(503, "UNAVAILABLE")));
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByTestId("shop")).toBeTruthy();
-  expect(screen.getByTestId("shop-reviews-loading")).toBeTruthy();
   await settle(10_000);
   expect(screen.getByTestId("shop-reviews-failed")).toBeTruthy();
   expect(screen.getByTestId("shop-details")).toBeTruthy();
@@ -490,7 +558,7 @@ test("the reviews failing leave the page, and are tried again alone; the newest 
   expect(text("shop-reviews-newest")).toBe("Les 2 avis les plus récents sont affichés.");
 });
 
-test("no screen lists shops or opens a shop's page but an offer, a reservation, a shop's price of the day, its private answer (ux §08), a listed product at the buyer's price (ADR-097), their review (B22), a shop the buyer keeps (B26) and the page itself (FQ52; ai §1.2)", () => {
+test("a shop's page opens from « Les boutiques », « Mes boutiques » (ADR-100), an offer, a reservation, a shop's price of the day, its private answer (ux §08), a listed product at the buyer's price (ADR-097), their review (B22) and the page itself; and shops are listed nowhere else (T62)", () => {
   const sources = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((one) =>
       one.isDirectory() ? sources(join(folder, one.name)) : [join(folder, one.name)],
@@ -501,21 +569,27 @@ test("no screen lists shops or opens a shop's page but an offer, a reservation, 
       .filter((file) => /\.tsx?$/.test(file) && words.test(readFileSync(file, "utf8")))
       .map((file) => file.slice(root.length + 1))
       .sort();
-  // The page to its other branches, the way every other screen goes, and a guest's way back to the page they
-  // were on when they signed in to keep it (src/nav/destination.ts, T19).
+  // The page to its other branches, the shops listed, the way every other screen goes, and a guest's way back to the page
+  // of the shop they pressed « Suivre » for (src/nav/destination.ts, src/shops/following.ts; T19).
   expect(using(/["'`]\/boutique\//)).toEqual([
+    "src/daily/ReservePriceFlow.tsx",
     "src/nav/destination.ts",
     "src/requests/ShopPageFlow.tsx",
     "src/requests/open.ts",
+    "src/shops/MyShopsFlow.tsx",
+    "src/shops/ShopsFlow.tsx",
+    "src/shops/following.ts",
   ]);
+  expect(using(/\/v1\/storefronts["'`]/)).toEqual(["src/api/shapes.ts", "src/api/shops.ts"]);
+  expect(using(/\bshopsQuery\(/)).toEqual(["src/shops/ShopsFlow.tsx"]);
   expect(using(/toShop\(/)).toEqual([
     "src/daily/AskFlow.tsx",
     "src/daily/DayFlow.tsx",
     "src/daily/ReservePriceFlow.tsx",
     "src/requests/CompareFlow.tsx",
-    "src/requests/ListedFlow.tsx",
+    "src/requests/OneAtShop.tsx",
     "src/requests/ReservationFlow.tsx",
     "src/requests/ReserveFlow.tsx",
-    "src/saved/SavedFlow.tsx",
+    "src/shops/ShopProductFlow.tsx",
   ]);
 });

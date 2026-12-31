@@ -14,9 +14,9 @@ import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { NoticeLine } from "./Ask.tsx";
 
-/** Why a press changed nothing; `of`: which one's, by its name (`nameOf`); `wait`: being counted down; `turn`: which
- * press it was, each bringing its words into view. */
-export type HeartNotice = { of: string; text: string; wait: boolean; turn: number };
+/** Why a press changed nothing; `of`: which one's, by its name (`nameOf`); `gone`: it has left Mon Bro, and so the lists;
+ * `wait`: being counted down; `turn`: which press it was, each bringing its words into view. */
+export type HeartNotice = { of: string; text: string; gone: boolean; wait: boolean; turn: number };
 
 /** The heart of a page about one pack or one shop. */
 export type HeartProps = {
@@ -66,7 +66,8 @@ export const HeartTrouble = ({ notice }: { notice: HeartNotice | null }) => (
   <NoticeLine notice={notice && { ...notice, onZones: null }} />
 );
 
-export function KeptLine({ heart }: { heart: HeartProps | null }) {
+/** `added`: what a press that kept it says, « Ajouté à tes favoris, dans Moi. » without them. */
+export function KeptLine({ heart, added: kept }: { heart: HeartProps | null; added?: string }) {
   const words = useRef<ComponentRef<typeof View>>(null);
   const added = heart?.added && heart.kept;
   useBroughtUp(heart?.notice?.turn ?? null, words);
@@ -75,7 +76,7 @@ export function KeptLine({ heart }: { heart: HeartProps | null }) {
       <HeartTrouble notice={heart.notice} />
       {added ? (
         <Txt variant="sub" testID="heart-added">
-          {tb("favourites.added")}
+          {kept ?? tb("favourites.added")}
         </Txt>
       ) : null}
     </View>

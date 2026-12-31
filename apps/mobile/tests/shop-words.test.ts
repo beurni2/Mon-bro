@@ -1,5 +1,5 @@
 // B31's words and its whitelists (slice 9; docs/plans/stage-2-app-storefront.md): what the page takes
-// of the public answers (T9; FQ44), what reads closed today by the server's clock (T1, T4), and the
+// of the public answers (T9; FQ44), whether it's open by the server's clock (T1, T4), and the
 // lines handoff 3's part 1 draws (F56 to F59).
 import openapi from "@monbro/contracts/openapi.json";
 import { BRANCH_TIME_ZONE } from "@monbro/domain/format";
@@ -8,7 +8,8 @@ import type { Period } from "../src/api/pro.ts";
 import { isPublicStorefront, type StorefrontBody, type StorefrontReviewsBody } from "../src/api/shapes.ts";
 import { reviewsOf, shopOf } from "../src/api/storefront.ts";
 import { tb, tp } from "../src/copy/index.ts";
-import { categoryLine, closedTodayOf, newestLine, reviewViewOf, shopViewOf } from "../src/requests/shopWords.ts";
+import { WEEK } from "../src/pro/words.ts";
+import { newestLine, openLineOf, reviewViewOf, shopViewOf } from "../src/requests/shopWords.ts";
 
 type Examples = Record<string, { value: unknown }>;
 const answers = (path: string) =>
@@ -22,7 +23,7 @@ const example = (path: string, name: string) => {
 };
 const PAGE = "/v1/storefronts/{public_id}";
 const awa = example(PAGE, "maison_awa") as StorefrontBody;
-const priced = example(PAGE, "with_prices") as StorefrontBody;
+const sells = example(PAGE, "with_products") as StorefrontBody;
 const [theirPlan] = (example(PAGE, "with_a_plan") as StorefrontBody).campaigns ?? [];
 if (!theirPlan) throw new Error("no plan in the example");
 const plan = { ...theirPlan, shop: { ...theirPlan.shop, public_id: awa.storefront.public_id } };
@@ -41,6 +42,7 @@ test("only the public projection's fields get past shopOf, and never a field the
     storefront: {
       ...awa.storefront,
       legal_name: "SENTINEL",
+      categories: [{ id: "cat_a", name: "Électronique", shops: "SENTINEL" }],
       phone_suffix: "27",
       photos: [
         {
@@ -58,12 +60,26 @@ test("only the public projection's fields get past shopOf, and never a field the
       ],
     },
     other_branches: awa.other_branches.map((one) => ({ ...one, address: "SENTINEL" })),
-    prices: priced.prices?.map((one) => ({ ...one, stock: "SENTINEL", private_answer: 9_000, phone: "27" })),
-    price_count: 99,
+    products: (sells.products ?? []).map(({ variant, price }) => ({
+      variant,
+      ...(price ? { price: { ...price, private_answer: 9_000, phone: "27" } } : {}),
+      stock: "SENTINEL",
+      details: "SENTINEL",
+    })),
+    product_count: 3,
     campaigns: [{ ...plan, buyers: ["SENTINEL"], shop: { ...plan.shop, phone: "SENTINEL" }, floor_xof: 9_000 }],
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
-  expect(Object.keys(shop).sort()).toEqual(["front", "others", "photos", "plans", "prices", "serverTime"]);
+  expect(Object.keys(shop).sort()).toEqual([
+    "categories",
+    "front",
+    "others",
+    "photos",
+    "plans",
+    "productCount",
+    "products",
+    "serverTime",
+  ]);
   // Its public photos (`StorefrontPhoto`, B31): their addresses alone, the small copy for the page when there's one
   // (T52), and none this version can't draw.
   expect(shop.photos).toEqual([
@@ -71,10 +87,12 @@ test("only the public projection's fields get past shopOf, and never a field the
     { small: "https://photos.example/rayon.webp", large: "https://photos.example/rayon.webp" },
     { small: "https://photos.example/caisse.webp", large: "https://photos.example/caisse.webp" },
   ]);
-  // Its prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed and its end.
-  expect(shop.prices).toHaveLength(2);
-  for (const one of shop.prices)
-    expect(Object.keys(one).sort()).toEqual(["amount", "confirmedAt", "entry", "expiresAt", "id"]);
+  expect(shop.categories).toEqual([{ id: "cat_a", name: "Électronique" }]);
+  // Its products (ADR-100): the pack, and its price of the day with when it was confirmed and its end, or none.
+  expect(shop.products).toHaveLength(3);
+  for (const one of shop.products) expect(Object.keys(one).sort()).toEqual(["entry", "price"]);
+  expect(shop.products[2]?.price).toBeNull();
+  expect(Object.keys(shop.products[0]?.price ?? {}).sort()).toEqual(["amount", "confirmedAt", "expiresAt", "id"]);
   // Its Plans d'offre (Stage 6, slice 11): what B15's line reads of them.
   expect(shop.plans).toHaveLength(1);
   expect(shop.plans[0]?.shop).toEqual({
@@ -99,8 +117,6 @@ test("only the public projection's fields get past shopOf, and never a field the
   );
   expect(shop.others.map((one) => Object.keys(one).sort())).toEqual([["name", "publicId", "standing", "zone"]]);
   expect(JSON.stringify(shop)).not.toMatch(/sentinel|226|phone|private/i);
-  // A server that gives none yet leaves the page as it is.
-  expect(shopOf(awa)).toMatchObject({ prices: [], plans: [] });
   // Another shop's plan isn't its own, and one this version can't read doesn't take the page away.
   const others = [
     { ...plan, shop: { ...plan.shop, public_id: "bq_autre" } },
@@ -146,39 +162,44 @@ test("a review keeps its ratings, text, month and response: never its buyer, a d
   });
 });
 
-test("closed today: the next opening and today's date, by the server's clock in branch time (F58; T1, T4)", () => {
-  // The words below count days in UTC: the one zone branches are in, without daylight saving time.
+test("open until when, or when it opens next, by the server's clock in branch time (F58; T1, T4)", () => {
+  // The days are counted in UTC: the one zone branches are in, without daylight saving time.
   expect(BRANCH_TIME_ZONE).toBe("Africa/Ouagadougou");
-  const sunday = closedTodayOf(SIX, at("2026-12-06T14:00:00Z"));
-  expect(sunday?.next.text).toBe("Prochaine ouverture le 7\u00A0décembre à 8\u00A0h.");
-  expect(sunday?.next.spoken).toBe("Prochaine ouverture le lundi 7\u00A0décembre\u00A02026 à 8\u00A0h.");
-  expect(sunday?.today).toBe("Dimanche 6\u00A0décembre");
-  // From midnight to midnight, and no other day.
-  expect(closedTodayOf(SIX, at("2026-12-05T23:59:59Z"))).toBeNull();
-  expect(closedTodayOf(SIX, at("2026-12-06T00:00:00Z"))).not.toBeNull();
-  expect(closedTodayOf(SIX, at("2026-12-06T23:59:59Z"))).not.toBeNull();
-  expect(closedTodayOf(SIX, at("2026-12-07T00:00:00Z"))).toBeNull();
-  // The next day it opens, whatever is between, at the first of its two periods, and over a year's end.
+  const says = (hours: Period[], iso: string) => openLineOf(hours, at(iso))?.replace(/\s/gu, " ");
+  // Saturday 5 December 2026: from its first minute to its last.
+  expect(says(SIX, "2026-12-05T07:59:59Z")).toBe("Fermée · ouvre à 8 h");
+  expect(says(SIX, "2026-12-05T08:00:00Z")).toBe("Ouverte jusqu’à 18 h");
+  expect(says(SIX, "2026-12-05T17:59:59Z")).toBe("Ouverte jusqu’à 18 h");
+  expect(says(SIX, "2026-12-05T18:00:00Z")).toBe("Fermée · ouvre lundi à 8 h");
+  expect(says(SIX, "2026-12-06T14:00:00Z")).toBe("Fermée · ouvre demain à 8 h");
+  // Two periods in a day: closed between them; the next day it opens, whatever is between, over a year's end.
   const friday = [...week(["friday"], "15:00", "19:00"), ...week(["friday"], "08:30", "12:30")];
-  expect(closedTodayOf(friday, at("2026-12-05T09:00:00Z"))?.next.text).toBe(
-    "Prochaine ouverture le 11\u00A0décembre à 08:30.",
-  );
-  expect(closedTodayOf(friday, at("2026-12-31T09:00:00Z"))?.next.text).toBe(
-    "Prochaine ouverture le 1er\u00A0janvier\u00A02027 à 08:30.",
-  );
-  // Open later today is not closed today; no hours at all say nothing.
-  expect(closedTodayOf(friday, at("2026-12-11T20:00:00Z"))).toBeNull();
-  expect(closedTodayOf([], NOW)).toBeNull();
+  expect(says(friday, "2026-12-11T13:00:00Z")).toBe("Fermée · ouvre à 15 h");
+  expect(says(friday, "2026-12-11T19:00:00Z")).toBe("Fermée · ouvre vendredi prochain à 08:30");
+  expect(says(friday, "2026-12-31T09:00:00Z")).toBe("Fermée · ouvre demain à 08:30");
+  // Until midnight, which its last minute is before.
+  expect(says(week(["friday"], "20:00", "23:59"), "2026-12-11T23:59:30Z")).toBe("Ouverte jusqu’à minuit");
+  // A night's periods end on the day they start: 18 h to 2 h is two that touch, Sunday's going on into Monday's.
+  const nights = WEEK.flatMap((day) => [...week([day], "18:00", "23:59"), ...week([day], "00:00", "02:00")]);
+  expect(says(nights, "2026-12-11T22:00:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-13T22:00:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-14T01:59:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-14T02:00:00Z")).toBe("Fermée · ouvre à 18 h");
+  expect(says(week([...WEEK], "00:00", "23:59"), "2026-12-13T22:00:00Z")).toBe("Ouverte jour et nuit");
+  // Open one day a week: the same day of the next one.
+  expect(says(friday, "2026-12-11T19:30:00Z")).toBe("Fermée · ouvre vendredi prochain à 08:30");
+  // No hours at all say nothing.
+  expect(openLineOf([], NOW)).toBeNull();
 });
 
 test("the page's view: the place, the landmark or its absence, the week, and the other branches (F56, F57, F59)", () => {
   const view = shopViewOf(shopOf(awa), NOW);
   expect(view).toMatchObject({
     name: "Maison Awa",
-    place: "Gounghin · Ouagadougou",
+    line: "Gounghin",
     address: "Adresse fictive, Gounghin",
     landmark: "Repère · Repère fictif",
-    closed: null,
+    open: "Ouverte jusqu’à 19\u00A0h",
     others: [{ publicId: "bq_5Tn4Vd2Ye8", name: "Boutique Awa", zone: "Pissy", closed: true }],
   });
   expect(view.hours.at(-1)).toBe("Dimanche · fermé");
@@ -190,20 +211,14 @@ test("the page's view: the place, the landmark or its absence, the week, and the
     address: null,
     landmark: null,
     hours: [],
-    closed: null,
+    open: null,
   });
   // A shop that welcomes no buyer for now never also says it opens on Monday.
   const closed = shopOf({ ...awa, storefront: { ...awa.storefront, standing: "closed", hours: SIX } });
-  expect(shopViewOf(closed, at("2026-12-06T14:00:00Z")).closed).toBeNull();
+  expect(shopViewOf(closed, at("2026-12-06T14:00:00Z")).open).toBeNull();
 });
 
-test("the categories by the catalog's names, one it doesn't name left out; how many of the newest reviews are shown", () => {
-  const names = new Map([
-    ["cat_a", "Électronique"],
-    ["cat_b", "Maison"],
-  ]);
-  expect(categoryLine(["cat_a", "cat_gone", "cat_b"], names)).toBe("Électronique · Maison");
-  expect(categoryLine(["cat_gone"], names)).toBe("");
+test("how many of the newest reviews are shown", () => {
   const reviews = reviewsOf(several);
   const [one] = reviews.items;
   if (!one) throw new Error("no review");

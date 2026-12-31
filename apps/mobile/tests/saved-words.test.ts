@@ -1,19 +1,18 @@
 // What Favoris and « Mes économies » say (src/saved/savedWords.ts; Stage 3, slice 9): each favourite as it is
 // at the server's time (T2), and a saving only where it's proved (T45).
 import { labSaved } from "../fixtures/lab.ts";
-import type { Favourite, Saving } from "../src/api/saved.ts";
+import type { Saving } from "../src/api/saved.ts";
 import { tb } from "../src/copy/index.ts";
 import { favouriteViewOf, savingViewOf, totalOf } from "../src/saved/savedWords.ts";
 
 const now = Date.parse(labSaved.now);
 const plain = (text: string | null | undefined) => text?.replace(/\s/gu, " ");
-const [rice, , shop] = labSaved.favourites as Favourite[];
+const [rice] = labSaved.favourites;
 const [proved, bare] = labSaved.savings as Saving[];
 
-if (!rice || !shop || !proved || !bare) throw new Error("the Lab's favourites and purchases");
+if (!rice || !proved || !bare) throw new Error("the Lab's favourites and purchases");
 
 test("a pack's line is its prices until the first of them ends; then the lowest's own, or none (T2)", () => {
-  if (rice.type !== "pack") throw new Error("a pack");
   const line = (at: string) => plain(favouriteViewOf(rice, Date.parse(at), true).line);
   expect(line(labSaved.now)).toBe("3 boutiques · dès 14 000 F");
   // One of the three has ended: how many are left isn't known, the lowest still counts.
@@ -28,17 +27,7 @@ test("a pack's line is its prices until the first of them ends; then the lowest'
 });
 
 test("a pack no longer followed shows no price, whatever was read with it (CAT-07)", () => {
-  if (rice.type !== "pack") throw new Error("a pack");
   expect(favouriteViewOf({ ...rice, followed: false }, now, true).line).toBe(tb("ask.notFollowed"));
-});
-
-test("a shop names its zone, and says so once it welcomes nobody (T4, FQ42)", () => {
-  if (shop.type !== "shop") throw new Error("a shop");
-  const open = favouriteViewOf(shop, now, true);
-  expect([open.title, open.line, open.kept]).toEqual(["Maison Awa · Gounghin", null, true]);
-  const closed = favouriteViewOf({ ...shop, closed: true, keptAs: null }, now, true);
-  expect([closed.line, closed.kept]).toEqual(["Boutique indisponible", false]);
-  expect(closed.spoken).toBe("Maison Awa · Gounghin. Boutique indisponible");
 });
 
 test("a saving names its reference; without one it claims nothing; the year is said once it's another (T45, D11)", () => {

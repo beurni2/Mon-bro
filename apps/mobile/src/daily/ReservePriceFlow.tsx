@@ -9,7 +9,7 @@
 //   this comparison, is said under its address and accepted with a tick, for this reservation alone (T18).
 // - A private answer is read as the buyer who asked: anyone else's reads like none (T7, T11).
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useIsFocused, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
@@ -542,21 +542,28 @@ export function ReservePriceScreen() {
   );
 }
 
-/** B22 at a price Trouve-moi ça found (B05; ADR-097): read again in its shop's own zone, which the address names. */
-export function ReserveListedScreen() {
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** B22 at one shop's price, read again in its shop's own zone, which the address names: `from` is where it was found, and
+ * what « Retour » says of it. */
+function ReserveAt({ from, onward }: { from: Href; onward: string }) {
   usePreferencesGate();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; prix?: string; zone?: string; nombre?: string }>();
+  const params = useLocalSearchParams<{
+    id?: string;
+    produit?: string;
+    prix?: string;
+    zone?: string;
+    nombre?: string;
+  }>();
   const { session } = useSession();
   const mine = useMyZones();
-  const results = "/trouve-moi-ca/resultats";
-  const text = (value: unknown) => (typeof value === "string" ? value : "");
-  const variantId = text(params.id);
+  const variantId = text(params.produit ?? params.id);
   const priceId = text(params.prix);
   const zoneId = text(params.zone);
   // An address that names no price at a shop reserves nothing.
   if (session.status === "guest" || variantId === "" || priceId === "" || zoneId === "")
-    return <Redirect href={results} />;
+    return <Redirect href={from} />;
   return (
     <PriceAt
       variantId={variantId}
@@ -567,11 +574,22 @@ export function ReserveListedScreen() {
       mine={mine.kind === "ready" ? mine.defaults : mine.kind === "none" ? [] : null}
       waiting={zonesWait(mine)}
       onPrices={() => {
-        router.dismissTo(results);
+        router.dismissTo(from);
       }}
-      onward={tb("listed.backResults")}
+      onward={onward}
     />
   );
+}
+
+/** B22 at a price Trouve-moi ça found (B05; ADR-097). */
+export const ReserveListedScreen = () => (
+  <ReserveAt from="/trouve-moi-ca/resultats" onward={tb("listed.backResults")} />
+);
+
+/** B22 at a price of a shop's own page or news (ADR-100). */
+export function ReserveShopProductScreen() {
+  const publicId = text(useLocalSearchParams<{ id?: string }>().id);
+  return <ReserveAt from={{ pathname: "/boutique/[id]", params: { id: publicId } }} onward={tb("shop.backShop")} />;
 }
 
 /** B22 at a shop's private answer (B12): read as the buyer who asked. */

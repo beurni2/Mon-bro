@@ -286,7 +286,7 @@ describe("a shop's page has its own plans (B31, T66)", () => {
     for (const n of [1, 2, 3, 4]) offered({ closesAt: day(10 + n) });
     offered({ shop: "Boutique C" });
     await open(`/boutique/${SHOP}`);
-    expect(screen.getByTestId("shop-plans")).toHaveTextContent(/^Plans d’offre/u);
+    expect(screen.getByTestId("shop-plans")).toHaveTextContent(/^Les bons plans/u);
     expect(shown()).toEqual(["plan-pl_1", "plan-pl_2", "plan-pl_3"]);
     // The page names its shop: no line says it again.
     expect(String(screen.getByTestId("plan-pl_1").props.accessibilityLabel)).not.toContain("Boutique A");

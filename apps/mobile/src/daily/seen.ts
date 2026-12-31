@@ -9,7 +9,8 @@ export function sawPrice(id: string, amount: number) {
   seen = { id, amount };
 }
 
-/** That amount, once, for the review it opened; null when the review was opened any other way. */
+/** That amount, once, for the page it opened: the review, or a shop's product (ADR-100; src/requests/open.ts `atShop`);
+ * null when that page was opened any other way. */
 export function useSeenPrice(id: string): number | null {
   const [amount] = useState(() => (seen?.id === id ? seen.amount : null));
   useEffect(() => {

@@ -8,6 +8,7 @@ import { dayPack, type DayPack } from "./daily.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
+import { photoUrl } from "./shops.ts";
 import {
   isFavouritePage,
   isFavouriteResult,
@@ -26,11 +27,22 @@ export type Favourite = Keepable & {
   /** The favourite's own id, to remove it; null once removed here, until the list is read again. */
   keptAs: string | null;
 } & (
-    { type: "pack"; pack: DayPack; followed: boolean } | { type: "shop"; name: string; zone: string; closed: boolean }
+    | { type: "pack"; pack: DayPack; followed: boolean }
+    /** A shop followed (ADR-100): `photo`, the first its page shows, in its smallest copy. */
+    | {
+        type: "shop";
+        name: string;
+        zone: string;
+        closed: boolean;
+        photo: string | null;
+        categories: { id: string; name: string }[];
+      }
   );
+/** One as the server has just said it's kept. */
+export type Kept = Favourite & { keptAs: string };
 export type Favourites = { items: Favourite[]; serverTime: string };
 
-const favourite = (body: FavouritePageBody["items"][number]): Favourite =>
+const favourite = (body: FavouritePageBody["items"][number]): Kept =>
   body.type === "pack"
     ? {
         type: "pack",
@@ -46,6 +58,8 @@ const favourite = (body: FavouritePageBody["items"][number]): Favourite =>
         name: body.shop.name,
         zone: body.shop.zone.name,
         closed: body.standing === "closed",
+        photo: photoUrl(body.photo),
+        categories: (body.categories ?? []).map(({ id, name }) => ({ id, name })),
       };
 
 const page = (send: Send, query: Record<string, string | number>): Promise<Fetched<FavouritePageBody>> =>
@@ -69,23 +83,23 @@ export const favouritesQuery = (send: Send) => async (): Promise<Fetched<Favouri
   return { data: { items: [...items.values()], serverTime: last.data.server_time }, at: last.at };
 };
 
-/** Whether the buyer keeps anything (Moi's line). */
+/** Whether the buyer keeps a product (Moi's « Favoris »): the shops they follow are in « Mes boutiques ». */
 export const anyFavouriteQuery = (send: Send) => async (): Promise<Fetched<boolean>> => {
-  const { data, at } = await page(send, { limit: 1 });
-  return { data: data.items.length > 0, at };
+  const { data, at } = await page(send, { type: "pack", limit: 1 });
+  return { data: data.items.some(({ type }) => type === "pack"), at };
 };
 
 /** The favourite a pack or a shop is kept as; null when it isn't (B11, B31). */
 export const keptQuery =
   (send: Send, { type, id }: Keepable) =>
-  async (): Promise<Fetched<string | null>> => {
+  async (): Promise<Fetched<Kept | null>> => {
     const { data, at } = await page(send, { [type === "pack" ? "variant_id" : "public_id"]: id, limit: 1 });
     const one = data.items.map(favourite).find((item) => item.type === type && item.id === id);
-    return { data: one?.keptAs ?? null, at };
+    return { data: one ?? null, at };
   };
 
-/** `POST /v1/me/favourites`: once, under one key for every retry (T54); its id. */
-export async function saveFavourite(send: Send, key: string, { type, id }: Keepable): Promise<string> {
+/** `POST /v1/me/favourites`: once, under one key for every retry (T54); as it's kept. */
+export async function saveFavourite(send: Send, key: string, { type, id }: Keepable): Promise<Kept> {
   const { data }: Fetched<FavouriteResultBody> = await fetched(
     send,
     {
@@ -98,7 +112,7 @@ export async function saveFavourite(send: Send, key: string, { type, id }: Keepa
   );
   const kept = favourite(data.favourite);
   if (kept.type !== type || kept.id !== id) throw new FailureError({ kind: "unavailable" });
-  return data.favourite.id;
+  return kept;
 }
 
 /** `DELETE /v1/me/favourites/{favourite_id}`; false when that one is there no more: taken off on another phone,

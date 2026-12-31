@@ -119,12 +119,16 @@ import type {
   StockMovement,
   StockMovementPage,
   StockPage,
+  StorefrontCardPage,
   StorefrontPreview,
   ReportReceipt,
   Reservation,
   ReservationCreate,
   ReservationPage,
   ReservationPreview,
+  ShopAudience,
+  ShopNewsPage,
+  ShopPrice,
   ShopRecordingLink,
   ShopRecordingUpload,
   Thread,
@@ -186,6 +190,12 @@ export type MovementBody = Omit<Static<typeof StockMovement>, "reason"> & {
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
 export type StorefrontBody = Static<typeof PublicStorefrontView>;
+/** The shops of some zones, what changed at those a buyer follows, and a shop's own audience (ADR-100). */
+export type StorefrontPageBody = Static<typeof StorefrontCardPage>;
+export type ShopNewsPageBody = Static<typeof ShopNewsPage>;
+export type ShopAudienceBody = Static<typeof ShopAudience>;
+/** A shop's price of the day, as its page and its news say it. */
+export type ShopPriceBody = Static<typeof ShopPrice>;
 export type StorefrontReviewsBody = Static<typeof PublicReviewPage>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
@@ -812,6 +822,7 @@ const isPublicFront = (front: unknown) =>
   isListOf(front.hours, isPeriod) &&
   Array.isArray(front.photos) &&
   isListOf(front.category_ids, isText) &&
+  isOptional(front.categories, (list) => isListOf(list, isRef)) &&
   typeof front.standing === "string" &&
   STANDINGS.includes(front.standing);
 
@@ -824,22 +835,37 @@ export const isStorefrontPreview = (value: unknown): value is PreviewBody =>
   isInstant(value.server_time) &&
   isPublicFront(value.storefront);
 
-/** One of the shop's own prices of the day (Stage 3, slice 4b): the pack, the amount, when it was confirmed
- * and its last instant. */
-const isFrontPrice = (value: unknown) =>
+/** A shop's price of the day: the amount, when it was confirmed and its last instant (T2, T4). */
+const isShopPrice = (value: unknown): value is ShopPriceBody =>
   isObject(value) &&
   isText(value.id) &&
-  isVariantSummary(value.variant) &&
   isWhole(value.amount_xof, 1) &&
   isInstant(value.confirmed_at) &&
   isInstant(value.expires_at);
 
-/** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection, the merchant's other
- * published branches and, once the server gives them, its prices of the day, and its plans (`shopOf` reads each). */
+/** A shop's photo beside its name: whatever isn't an address to draw is no photo (src/api/shops.ts `photoUrl`), and never
+ * takes the shop away. */
+const isPhotoOrNot = (value: unknown) => value === undefined || isObject(value);
+
+/** `GET /v1/branches/{id}/audience` (M24): counts only. */
+export const isShopAudience = (value: unknown): value is ShopAudienceBody =>
+  isObject(value) &&
+  isWhole(value.followers, 0) &&
+  isWhole(value.new_followers, 0) &&
+  isWhole(value.visits, 0) &&
+  isWhole(value.product_views, 0) &&
+  isInstant(value.since) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection, what it sells, its plans (`shopOf` reads
+ * each) and the merchant's other published branches. */
 export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
   isObject(value) &&
   isPublicFront(value.storefront) &&
-  (value.prices === undefined || isListOf(value.prices, isFrontPrice)) &&
+  isOptional(value.products, (list) =>
+    isListOf(list, (one) => isObject(one) && isVariantSummary(one.variant) && isOptional(one.price, isShopPrice)),
+  ) &&
+  isOptional(value.product_count, (count) => isWhole(count, 0)) &&
   (value.campaigns === undefined || Array.isArray(value.campaigns)) &&
   isListOf(
     value.other_branches,
@@ -852,6 +878,47 @@ export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
       STANDINGS.includes(one.standing),
   ) &&
   isInstant(value.server_time);
+
+/** A shop in « Les boutiques » (ADR-100): its public card. */
+export const isShopCard = (value: unknown): value is StorefrontPageBody["items"][number] =>
+  isObject(value) &&
+  isText(value.public_id) &&
+  isText(value.name) &&
+  isRef(value.zone) &&
+  typeof value.standing === "string" &&
+  STANDINGS.includes(value.standing) &&
+  isListOf(value.categories, isRef) &&
+  isPhotoOrNot(value.photo);
+
+/** `GET /v1/storefronts`: each shop is read on its own (`isShopCard`), so that one this version can't read is left out and
+ * the others stay. */
+export const isStorefrontPage = (value: unknown): value is StorefrontPageBody =>
+  isPageOf(value, isObject) && isObject(value) && isInstant(value.server_time);
+
+/** What changed at a shop followed: a price put down, below what it was; a product added or back, with its price if it has
+ * one; or a Plan d'offre. */
+export const isShopNews = (value: unknown): value is ShopNewsPageBody["items"][number] =>
+  isObject(value) &&
+  isText(value.id) &&
+  isInstant(value.at) &&
+  isOptional(value.more, (more) => isWhole(more, 1)) &&
+  isObject(value.shop) &&
+  isText(value.shop.public_id) &&
+  isText(value.shop.name) &&
+  isRef(value.shop.zone) &&
+  (value.type === "new_plan"
+    ? isCampaignCard(value.campaign)
+    : isVariantSummary(value.variant) &&
+      (value.type === "price_drop"
+        ? isShopPrice(value.price) && isWhole(value.before_xof, value.price.amount_xof + 1)
+        : oneOf("new_product", "back_in_stock")(value.type) &&
+          typeof value.available === "boolean" &&
+          isOptional(value.price, isShopPrice)));
+
+/** `GET /v1/me/shop-news`: each is read on its own (`isShopNews`), so that a kind of news a later server tells takes none of
+ * the others away. */
+export const isShopNewsPage = (value: unknown): value is ShopNewsPageBody =>
+  isPageOf(value, isObject) && isObject(value) && isInstant(value.server_time);
 
 const GRANT_STATUSES = ["invited", "active", "revoked", "expired"];
 const isMember = (value: unknown) =>
@@ -2311,7 +2378,9 @@ const isFavourite = (value: unknown) =>
     : value.type === "shop" &&
       isPublicShop(value.shop) &&
       typeof value.standing === "string" &&
-      STANDINGS.includes(value.standing));
+      STANDINGS.includes(value.standing) &&
+      isOptional(value.categories, (list) => isListOf(list, isRef)) &&
+      isPhotoOrNot(value.photo));
 
 /** `GET /v1/me/favourites` (B26). */
 export const isFavouritePage = (value: unknown): value is FavouritePageBody =>

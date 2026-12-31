@@ -55,6 +55,17 @@ export const listedReview = (variantId: string, priceId: string, zoneId: string,
 const SHOP = /^\/boutique\/[A-Za-z0-9_-]{1,80}$/u;
 const isShop = (value: unknown): value is `/boutique/${string}` => typeof value === "string" && SHOP.test(value);
 
+/** A product at a shop, from the shop's own page or its news (ADR-100), or the review of its price there: read in the shop's
+ * zone, wherever the buyer's are. */
+const SHOP_PRODUCT =
+  /^\/boutique\/[A-Za-z0-9_-]{1,80}\/produit\/[A-Za-z0-9_-]{1,80}(\/reserver\?prix=[A-Za-z0-9_-]{1,120}&|\?)zone=[A-Za-z0-9_-]{1,80}$/u;
+const isShopProduct = (value: unknown): value is `/boutique/${string}` =>
+  typeof value === "string" && SHOP_PRODUCT.test(value);
+export const shopProduct = (publicId: string, variantId: string, zoneId: string) =>
+  `/boutique/${publicId}/produit/${variantId}?zone=${zoneId}` as const;
+export const shopProductReview = (publicId: string, variantId: string, priceId: string, zoneId: string) =>
+  `/boutique/${publicId}/produit/${variantId}/reserver?prix=${priceId}&zone=${zoneId}` as const;
+
 /** A Plan d'offre, by its id. */
 const PLAN = /^\/plans-d-offre\/[A-Za-z0-9_-]{1,80}$/u;
 const isPlan = (value: unknown): value is `/plans-d-offre/${string}` => typeof value === "string" && PLAN.test(value);
@@ -73,6 +84,6 @@ export const HOME: Destination = "/accueil";
 /** The place a `next` parameter names, if it's one of the app's; Accueil otherwise. */
 export function destinationOf(next: unknown): Destination {
   const value = Array.isArray(next) ? (next as unknown[])[0] : next;
-  if (isPack(value) || isListed(value) || isShop(value) || isPlan(value)) return value;
+  if (isPack(value) || isListed(value) || isShop(value) || isShopProduct(value) || isPlan(value)) return value;
   return (DESTINATIONS as readonly unknown[]).includes(value) ? (value as Destination) : HOME;
 }

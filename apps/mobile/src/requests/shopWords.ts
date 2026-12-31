@@ -1,24 +1,22 @@
 // B31's words (slice 9; docs/plans/stage-2-app-storefront.md), in the buyer's words (tu), as handoff
-// 3's part 1 draws them: F56 Fiche, F57 Autre succursale, F58 Fermée aujourd'hui, F59 Inactive ou
-// restreinte. What the page says comes from the public projection alone (T9), and what is open today
+// 3's part 1 draws them (F56 Fiche, F57 Autre succursale, F58 Fermée aujourd'hui, F59 Inactive ou
+// restreinte) and the founder's drawing of 31 December 2026 lightens them (ADR-100). What the page says comes from the public projection alone (T9), and what is open today
 // from its hours and the server's clock (T1, T4). The screen only draws what these give.
-import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-
 import type { Period } from "../api/pro.ts";
 import { ASPECTS } from "../api/receipt.ts";
 import type { FrontPhoto, PublicReview, Shop, ShopReviews, Standing } from "../api/storefront.ts";
-import { tb } from "../copy/index.ts";
-import { frontPricesOf, type HomePackView } from "../daily/dayWords.ts";
+import { tb, tp } from "../copy/index.ts";
+import { shopProductsOf, type HomePackView } from "../daily/dayWords.ts";
 import { planLineOf, type PlanLineView } from "../plans/planWords.ts";
 import { hoursLines } from "../pro/hours.ts";
-import { WEEK } from "../pro/words.ts";
-import type { Said } from "./matchWords.ts";
+import { shopLine } from "../shops/shopsWords.ts";
+import { timeWord, WEEK } from "../pro/words.ts";
 import { aspectLabel, monthWord } from "./receiptWords.ts";
 
 export type ShopView = {
   name: string;
-  /** « Gounghin · Ouagadougou ». */
-  place: string;
+  /** « Alimentation · Gounghin ». */
+  line: string;
   standing: Standing;
   /** Its photos, public; empty: « Pas de photo ». None of a shop that welcomes no buyer for now, as on W03 (F59). */
   photos: readonly FrontPhoto[];
@@ -27,10 +25,12 @@ export type ShopView = {
   landmark: string | null;
   /** « Lundi–samedi · 8 h–18 h », « Dimanche · fermé »; empty when the shop gave no hours. */
   hours: readonly string[];
-  /** F58: closed today, when it opens next, and which day today is. */
-  closed: { next: Said; today: string } | null;
-  /** Its prices of the day that still count (T2), the latest confirmed first; empty: nothing said of them. */
-  prices: readonly HomePackView[];
+  /** « Ouverte jusqu'à 19 h », « Fermée · ouvre demain à 8 h »; null when the shop gave no hours. */
+  open: string | null;
+  /** What it sells, those with a price of the day that still counts first (T2); empty: nothing said of them. */
+  products: readonly HomePackView[];
+  /** How many in all, when it sells more than the page reads. */
+  productCount: number;
   /** Its Plans d'offre that run, the soonest to close first; empty: nothing said of them. */
   plans: readonly PlanLineView[];
   /** One of them at least is the simulated partner's (T44). */
@@ -49,56 +49,84 @@ export type ShopReviewView = {
 };
 
 const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+const DAY = 24 * 60;
+const WEEK_LONG = 7 * DAY;
+/** How a period that closes at midnight ends (src/pro/words.ts). */
+const LAST = "23:59";
 
-/** The day of the week of an instant, in branch time: every branch keeps UTC+0 (T4; the domain's
- * `BRANCH_TIME_ZONE`). `WEEK` starts on Monday, `getUTCDay` on Sunday. */
-const dayAt = (at: number) => WEEK[(new Date(at).getUTCDay() + 6) % 7];
+const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const clockAt = (minute: number) => new Date((minute % DAY) * MINUTE_MS).toISOString().slice(11, 16);
 
-/** « Dimanche 6 décembre »: the full date without its year and its hour. */
-function dayLine(at: number): string {
-  const [day = ""] = formatFullDateTime(new Date(at).toISOString()).split(" à ");
-  return (day.charAt(0).toUpperCase() + day.slice(1)).replace(/\s\d{4}$/u, "");
+/** The week as the times the shop stays open without closing, in minutes from Monday 0 h: its periods end on the day they
+ * start, so a night of 18 h to 2 h is two of them that touch, and Sunday's goes on into Monday's. */
+function openTimes(hours: readonly Period[]): { opens: number; closes: number }[] {
+  const joined: { opens: number; closes: number }[] = [];
+  const periods = hours.map((one) => {
+    const start = WEEK.indexOf(one.day) * DAY;
+    // Midnight is written 23:59, and that last minute is before it.
+    return { opens: start + minuteOf(one.opens), closes: start + (one.closes === LAST ? DAY : minuteOf(one.closes)) };
+  });
+  for (const one of periods.sort((a, b) => a.opens - b.opens)) {
+    const last = joined.at(-1);
+    if (last && one.opens <= last.closes) last.closes = Math.max(last.closes, one.closes);
+    else joined.push(one);
+  }
+  const first = joined[0];
+  const last = joined.at(-1);
+  if (first?.opens === 0 && last?.closes === WEEK_LONG) {
+    if (first === last) last.closes = Infinity;
+    else {
+      last.closes += first.closes;
+      joined.shift();
+    }
+  }
+  return joined;
 }
 
-/** F58's card when the shop's week has no period today: the next day with one, at its first hour.
- * Null when it opens at some time today, or gave no hours at all. */
-export function closedTodayOf(hours: readonly Period[], now: number): ShopView["closed"] {
-  if (hours.length === 0 || hours.some((one) => one.day === dayAt(now))) return null;
-  for (let ahead = 1; ahead < 7; ahead += 1) {
-    const at = now + ahead * DAY_MS;
-    const [first] = hours
-      .filter((one) => one.day === dayAt(at))
-      .map((one) => one.opens)
-      .sort();
-    if (first === undefined) continue;
-    const opens = `${new Date(at).toISOString().slice(0, 10)}T${first}:00Z`;
-    return {
-      next: {
-        text: tb("shop.nextOpening", { date: formatDateTime(opens, { now: new Date(now).toISOString() }) }),
-        spoken: tb("shop.nextOpening", { date: formatFullDateTime(opens) }),
-      },
-      today: dayLine(now),
-    };
+/** Whether it's open now, and until when, or when it opens next (F58): the shop's week against the server's clock (T1,
+ * T4), as its public page says it (apps/site/src/storefront.ts). Null when it gave no hours at all. */
+export function openLineOf(hours: readonly Period[], now: number): string | null {
+  const today = (new Date(now).getUTCDay() + 6) % 7;
+  // Every branch keeps UTC+0 (T4; the domain's `BRANCH_TIME_ZONE`). `WEEK` starts on Monday, `getUTCDay` on Sunday.
+  const minute = today * DAY + Math.floor((now % DAY_MS) / MINUTE_MS);
+  const week = openTimes(hours);
+  // This week's, then the next one's, which is also where Sunday's night goes on.
+  for (const at of [minute, minute + WEEK_LONG]) {
+    const open = week.find(({ opens, closes }) => opens <= at && at < closes);
+    if (!open) continue;
+    if (open.closes - at > DAY) return tb("shop.openAllDay");
+    const time = open.closes % DAY === 0 ? tb("shop.midnight") : timeWord(clockAt(open.closes));
+    return tb("shop.openUntil", { time });
   }
-  return null;
+  const next = week.find(({ opens }) => opens > minute)?.opens ?? (week[0] ? week[0].opens + WEEK_LONG : null);
+  if (next === null) return null;
+  const ahead = Math.floor(next / DAY) - today;
+  const time = timeWord(clockAt(next));
+  if (ahead === 0) return tb("shop.opensToday", { time });
+  if (ahead === 1) return tb("shop.opensTomorrow", { time });
+  const day = tp(`days.${WEEK[(today + ahead) % 7] ?? "monday"}`);
+  return tb(ahead === 7 ? "shop.opensNext" : "shop.opensOn", { day, time });
 }
 
 /** The page as of now by the server's clock (`now`, milliseconds). */
 export function shopViewOf(shop: Shop, now: number): ShopView {
   const { front } = shop;
   const place = tb("shop.place", { zone: front.zone.name, city: front.locality.name });
-  const plans = shop.plans.flatMap((one) => planLineOf(one, now, shop.serverTime, false) ?? []);
+  // A shop that welcomes no buyer for now shows nothing to buy (F59).
+  const closed = front.standing === "closed";
+  const plans = closed ? [] : shop.plans.flatMap((one) => planLineOf(one, now, shop.serverTime, false) ?? []);
   return {
     name: front.name,
-    place,
+    line: shopLine({ ...shop, zone: front.zone.name, closed: false }),
     standing: front.standing,
-    photos: front.standing === "closed" ? [] : shop.photos,
+    photos: closed ? [] : shop.photos,
     address: front.address === "" || front.address === place ? null : front.address,
     landmark: front.landmark ? tb("reserve.landmark", { landmark: front.landmark }) : null,
     hours: hoursLines(front.hours),
-    // A shop that welcomes no buyer for now says that alone (F59).
-    closed: front.standing === "closed" ? null : closedTodayOf(front.hours, now),
-    prices: frontPricesOf(shop.prices, now),
+    open: closed ? null : openLineOf(front.hours, now),
+    products: closed ? [] : shopProductsOf(shop.products, now),
+    productCount: closed ? 0 : shop.productCount,
     plans,
     simulated: shop.plans.some((one) => one.simulated && plans.some(({ id }) => id === one.id)),
     others: shop.others.map(({ publicId, name, zone, standing }) => ({
@@ -109,10 +137,6 @@ export function shopViewOf(shop: Shop, now: number): ShopView {
     })),
   };
 }
-
-/** The categories' names in the catalog's words, one the phone can't name left out. */
-export const categoryLine = (ids: readonly string[], names: ReadonlyMap<string, string>): string =>
-  ids.flatMap((id) => names.get(id) ?? []).join(" · ");
 
 export const reviewViewOf = (review: PublicReview): ShopReviewView => ({
   id: review.id,

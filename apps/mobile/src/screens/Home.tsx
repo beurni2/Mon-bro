@@ -14,6 +14,8 @@
 //   that matters.
 // - « Qu'est-ce que tu cherches ? », Home's one search (T66, FQ52), starts Trouve-moi ça: B05, whose field is ready to
 //   type in, or B06's kept draft (src/requests/open.ts).
+// - « Les boutiques », then « Mes boutiques » once a shop is followed (ADR-100; src/screens/HomeShops.tsx): one entry at a
+//   time.
 // - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): three packs with their prices in Mes zones, and
 //   « Comparer » (src/screens/HomePrices.tsx).
 // - Les bons plans: the running plans the buyer takes part in, then others of their zones, two in all, and « Voir
@@ -24,16 +26,17 @@ import { tb } from "../copy/index.ts";
 import { allSimulated } from "../payments/paymentWords.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, font, hairline, radius, touch } from "../ui/theme.ts";
-import { HANG, Room, Txt } from "../ui/Txt.tsx";
+import { color, radius } from "../ui/theme.ts";
+import { Room, Txt } from "../ui/Txt.tsx";
 import { Wordmark } from "../ui/Wordmark.tsx";
-import { zonesText } from "../daily/dayWords.ts";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
 import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
+import { HomeShops, type HomeShopsProps } from "./HomeShops.tsx";
 import { HomePlans, type HomePlansProps } from "./MyPlans.tsx";
 import { ReservationCard } from "./MyReservations.tsx";
 import { PaymentCard, Simulated, type PaymentCardProps } from "./Payments.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
+import { ZonesPill } from "./ZonesPill.tsx";
 
 export type HomeProps = {
   name?: string | undefined;
@@ -41,6 +44,8 @@ export type HomeProps = {
   /** « Gounghin + 2 zones »: where the buyer changes them. */
   onZones: () => void;
   stale?: Stale | null | undefined;
+  /** The way to the shops: those of their zones, or those they follow (ADR-100); null until it's known which. */
+  shops?: HomeShopsProps | null | undefined;
   /** « Qu'est-ce que tu cherches ? », Trouve-moi ça: B05, or the draft kept (B06). */
   onFind: () => void;
   /** The payment being checked. */
@@ -51,14 +56,7 @@ export type HomeProps = {
   prices: HomePricesProps;
 };
 
-/** « Gounghin », « Gounghin + 1 zone », « Gounghin + 2 zones »: the first by its name, the others by their number. */
-const scopeWords = (zones: readonly string[]) => {
-  const zone = zones[0] ?? "";
-  if (zones.length < 2) return zone;
-  return zones.length === 2 ? tb("home.zonesTwo", { zone }) : tb("home.zones", { zone, count: zones.length - 1 });
-};
-
-export function Home({ name, zones, onZones, stale, onFind, payment, pickups, plans, prices }: HomeProps) {
+export function Home({ name, zones, onZones, stale, onFind, payment, pickups, shops, plans, prices }: HomeProps) {
   // « Simulation » is said once, by the first that has it: the payment, the pickups, then the plans (T44).
   const paying = payment?.card.simulated ?? false;
   const collecting = pickups?.cards.some((card) => card.simulated) ?? false;
@@ -67,25 +65,7 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pl
     <Screen testID="home" tabbed>
       <View style={styles.spread}>
         <Wordmark width={WORDMARK} />
-        {zones && zones.length > 0 ? (
-          <Pressable
-            onPress={onZones}
-            accessibilityRole="link"
-            accessibilityLabel={tb("home.zonesSpoken", { zones: zonesText(zones) })}
-            testID="home-zones"
-            style={({ pressed }) => [styles.scope, pressed && styles.pressed]}
-          >
-            <Icon name="pin" color={color.forest} size={20} />
-            <Txt style={styles.scopeWords}>
-              {scopeWords(zones)}
-              <Room />
-              {HANG}
-            </Txt>
-            <View style={styles.down}>
-              <Icon name="forward" color={color.forest} size={16} />
-            </View>
-          </Pressable>
-        ) : null}
+        {zones && zones.length > 0 ? <ZonesPill zones={zones} onPress={onZones} testID="home-zones" /> : null}
       </View>
       <Txt variant="title" accessibilityRole="header">
         {name ? tb("home.greeting", { name }) : tb("home.greetingGuest")}
@@ -114,6 +94,7 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, pl
         <Icon name="search" color={color.ink} />
         <Txt style={styles.searchWords}>{tb("home.find")}</Txt>
       </Pressable>
+      {shops ? <HomeShops {...shops} /> : null}
       {plans ? <HomePlans {...plans} simulated={plans.simulated && !paying && !collecting} /> : null}
       <HomePrices {...prices} />
     </Screen>
@@ -125,20 +106,6 @@ const WORDMARK = 104;
 
 const styles = StyleSheet.create({
   spread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
-  scope: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: touch,
-    maxWidth: "100%",
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: hairline.card,
-    borderRadius: 999,
-    backgroundColor: color.surface,
-  },
-  scopeWords: { fontFamily: font.semibold, flexShrink: 1 },
-  down: { transform: [{ rotate: "90deg" }] },
   // A field to look at, a button to press: the words are typed on the page it opens.
   search: {
     flexDirection: "row",

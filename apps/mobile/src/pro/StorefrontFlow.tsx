@@ -76,7 +76,11 @@ export function useLost(error: unknown) {
 }
 
 /** The waits and refusals before a storefront screen: the context read, a branch, the right. */
-function useGate(context: ProContextState, testID: string): ReactNode | null {
+export function useGate(
+  context: ProContextState,
+  testID: string,
+  what: "storefront" | "audience" = "storefront",
+): ReactNode | null {
   const header = useProHeader(context);
   const active = context.active;
   if (context.pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
@@ -88,7 +92,7 @@ function useGate(context: ProContextState, testID: string): ReactNode | null {
         stopped={context.failed ? { kind: stopKind(context.failed), retry: context.retry } : null}
       />
     );
-  if (!mayManage(active)) return <Denied context={context} what="storefront" />;
+  if (!mayManage(active)) return <Denied context={context} what={what} />;
   return null;
 }
 

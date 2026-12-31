@@ -411,12 +411,14 @@ test("Home's search opens Que cherches-tu ?, its field ready to type in; a draft
   // Home reads only the account, the buyer's own reservations, for a pickup due today (ux §05), and, since
   // Stage 3's slice 4b, the first prices of the day in Mes zones (T53), whether a shop answered a price asked
   // for (slice 5), since Stage 4 the buyer's own payments still being checked (T53), and since Stage 6 the
-  // running plans they take part in, then the others of Mes zones (B04 / Plan en cours).
+  // running plans they take part in, then the others of Mes zones (B04 / Plan en cours), and the shops they
+  // follow (B04 / Mes boutiques, ADR-100).
   const said = (calls: typeof world.calls) => calls.map((call) => `${call.method} ${call.path}`);
   expect(said(world.calls).sort()).toEqual([
     "GET /v1/campaigns",
     "GET /v1/daily-prices",
     "GET /v1/me",
+    "GET /v1/me/favourites",
     "GET /v1/me/participations",
     "GET /v1/me/payments",
     "GET /v1/me/price-inquiries",

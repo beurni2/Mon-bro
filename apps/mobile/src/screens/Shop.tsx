@@ -1,28 +1,33 @@
 // B31 · La boutique (ux §27; spec §18, §20; FQ42, FQ44, FQ52; docs/plans/stage-2-app-storefront.md), under the founder's
-// design rules of 29 December 2026 (ADR-088; docs/plans/stage-6-app-reservations.md): the shop's photo, its name and
-// place and what it sells, what Mon Bro checked, where it is and when it opens, its other branches, its prices of the
-// day and its Plans d'offre, each on the card its own page draws, then the reviews of completed purchases. It draws only
-// what the projection says (T9); « Signaler cet avis » is left out (the contract's report is the shop's). Every word
-// comes from src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
+// design rules of 29 December 2026 (ADR-088) and their drawing of the 31st (ADR-100; docs/plans/
+// stage-6-app-mes-boutiques.md): its photo, or its first letter; its name, what it sells and its zone; « Suivre la
+// boutique », the page's one filled button; where it is and whether it's open; its Plans
+// d'offre and what it sells, each on the card its own page draws; then the reviews of completed purchases. Nothing is said
+// of what it doesn't have. It draws only what the projection says (T9); « Signaler cet avis » is left out (the contract's
+// report is the shop's). Every word comes from src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
+import { useRef, type ComponentRef, type Ref } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
 import type { ShopReviewView, ShopView } from "../requests/shopWords.ts";
+import { Button } from "../ui/Button.tsx";
 import { ActionCard, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { CatalogPhoto } from "../ui/CatalogPhoto.tsx";
 import { ProductPhotos } from "../ui/CatalogPhotos.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen, useLabAnchor } from "../ui/Screen.tsx";
+import { ShopFace } from "../ui/ShopFace.tsx";
 import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { photosWords } from "./Find.tsx";
-import { KeptLine, PageHeart, type HeartProps } from "./Heart.tsx";
+import { KeptLine, type HeartProps } from "./Heart.tsx";
 import { Packs } from "./PackTile.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Panel } from "./PlanParts.tsx";
 import { PlanTile } from "./PlanTile.tsx";
+import { ShareButton } from "./Share.tsx";
+import { StopFollowing, type StopFollowingProps } from "./ShopRows.tsx";
 import { Whereabouts } from "./Whereabouts.tsx";
 
 export type ShopReviewsProps =
@@ -43,15 +48,17 @@ export type ShopPageProps = {
     | null;
   /** The page as last read, offline or after a failed read, or an old copy being read again: when it was read (T49). */
   stale: { reason: "offline" | "failed" | "reading"; refreshedAt: Said | null; onRetry: () => void } | null;
-  /** Keeps the shop in Favoris (Stage 3, slice 9; B26); null until it's known whether it's kept. */
-  heart: HeartProps | null;
+  /** Follows the shop (ADR-100); null until it's known whether it's followed. */
+  follow: HeartProps | null;
+  /** « Ne plus suivre … ? », once « Boutique suivie » is pressed. */
+  stop: StopFollowingProps;
+  /** « Partager »: its public page's address; null without one. */
+  onShare: (() => void) | null;
   /** Reached from another branch of the same shop (F57). */
   changed: boolean;
-  /** « Électronique · Maison », once the catalog's names are read. */
-  categories: string;
   reviews: ShopReviewsProps;
-  /** Its prices of the day: whether all are shown or the first four, and one pack's comparison. */
-  prices: { all: boolean; onAll: () => void; onCompare: (variantId: string) => void };
+  /** What it sells: whether all are shown or the first four, and one product's page at this shop. */
+  products: { all: boolean; onAll: () => void; onOpen: (variantId: string) => void };
   /** Its Plans d'offre: whether all are shown or the first three, and one plan's page. */
   plans: { all: boolean; onAll: () => void; onOpen: (id: string) => void };
   /** « Changer de succursale »: whether the other branches are listed, and the one chosen. */
@@ -88,21 +95,12 @@ function Branches({ others, branches }: Pick<ShopPageProps, "branches"> & { othe
   );
 }
 
-/** The shop's photos at the top, each opening large; « Pas de photo » in their place without one (FQ19). */
+/** The shop's photos at the top, each opening large. A shop that welcomes no buyer for now shows none, as on its public
+ * page (F59). */
 function Photos({ view }: { view: ShopView }) {
   const { photos } = view;
-  // A shop that welcomes no buyer for now shows none, as on its public page (F59).
-  if (view.standing === "closed") return null;
+  if (photos.length === 0) return null;
   const words = photosWords();
-  if (photos.length === 0)
-    return (
-      <CatalogPhoto
-        photo={null}
-        words={{ kind: null, none: tb("find.photoNone"), failed: words.failed }}
-        size="shop"
-        testID="shop-photo"
-      />
-    );
   return (
     <ProductPhotos
       photos={photos.map((photo) => ({
@@ -140,13 +138,9 @@ function Review({ review }: { review: ShopReviewView }) {
   );
 }
 
-function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
-  if (reviews.kind === "loading")
-    return (
-      <Txt variant="sub" testID="shop-reviews-loading">
-        {tb("shop.reviewsLoading")}
-      </Txt>
-    );
+/** Nothing before they're read, and nothing for a shop without any. */
+function Reviews({ reviews, here }: { reviews: ShopReviewsProps; here: boolean }) {
+  if (reviews.kind === "loading") return null;
   if (reviews.kind === "failed")
     return (
       <FailurePanel
@@ -158,14 +152,10 @@ function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
         testID="shop-reviews-failed"
       />
     );
-  if (reviews.items.length === 0)
-    return (
-      <StatusCard icon="receipt" title={tb("shop.noReviews")} testID="shop-reviews-none">
-        <Txt>{tb("shop.noReviewsBody")}</Txt>
-      </StatusCard>
-    );
+  if (reviews.items.length === 0) return null;
   return (
     <>
+      <Txt variant="section">{tb(here ? "shop.reviewsHere" : "shop.reviews")}</Txt>
       {reviews.newest ? (
         <Txt variant="sub" testID="shop-reviews-newest">
           {reviews.newest}
@@ -178,28 +168,34 @@ function Reviews({ reviews }: { reviews: ShopReviewsProps }) {
   );
 }
 
-/** The latest prices shown before « Voir tous les prix », two rows of them; and the plans soonest to close, before
- * « Voir tout ». */
-const FIRST_PRICES = 4;
+/** What is shown of its products before « Voir tout », two rows of them; and the plans soonest to close. */
+const FIRST_PRODUCTS = 4;
 const FIRST_PLANS = 3;
 
-/** The shop's prices of the day (Stage 3, slice 4b; spec §18), drawn as Le Prix du Jour draws a pack (ADR-088): its
- * photo, its name, the shop's price and when it was confirmed; a press compares it. One with none says nothing of
- * them. */
-function Prices({ list, prices }: { list: ShopView["prices"]; prices: ShopPageProps["prices"] }) {
+/** What the shop sells (spec §18; ADR-100): each product's photo, its name, this shop's price and when it was confirmed
+ * (T4), the whole card opening it at this shop. */
+function Products({ view, products }: { view: ShopView; products: ShopPageProps["products"] }) {
+  const { products: list, productCount } = view;
   // The Lab's « Plusieurs prix » state opens at the list (src/ui/Screen.tsx `OpensAtAnchor`).
   const anchor = useLabAnchor();
   if (list.length === 0) return null;
-  const shown = prices.all ? list : list.slice(0, FIRST_PRICES);
+  const shown = products.all ? list : list.slice(0, FIRST_PRODUCTS);
   return (
-    <View ref={anchor} style={styles.group} testID="shop-prices">
+    <View ref={anchor} style={styles.group} testID="shop-products">
       <Txt variant="section" accessibilityRole="header">
-        {tb("daily.title")}
+        {tb("shop.products")}
       </Txt>
-      <Txt variant="sub">{tb("daily.retail")}</Txt>
-      <Packs packs={shown} onOpen={prices.onCompare} />
+      <Packs packs={shown} onOpen={products.onOpen} />
       {shown.length < list.length ? (
-        <Link label={tb("daily.all")} role="button" onPress={prices.onAll} testID="shop-prices-all" />
+        <Link
+          label={tb("shop.productsAll")}
+          accessibilityLabel={tb("shop.productsAllSpoken")}
+          role="button"
+          onPress={products.onAll}
+          testID="shop-products-all"
+        />
+      ) : list.length < productCount ? (
+        <Txt variant="sub">{tb("shop.productsFirst", { count: list.length })}</Txt>
       ) : null}
     </View>
   );
@@ -213,7 +209,7 @@ function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] 
   return (
     <View ref={anchor} style={styles.group} testID="shop-plans">
       <Txt variant="section" accessibilityRole="header">
-        {tb("plans.offers")}
+        {tb("plans.title")}
       </Txt>
       {view.simulated ? <Simulated /> : null}
       {shown.map((one) => (
@@ -232,34 +228,21 @@ function Plans({ view, plans }: { view: ShopView; plans: ShopPageProps["plans"] 
   );
 }
 
-/** Where it is and when it opens, closed today said with them (F58). */
+/** Where it is, whether it's open now, and its week (F58). Its phone is on no page (T13; the founder, 31 December 2026:
+ * « No number for now »). */
 function Details({ view }: { view: ShopView }) {
-  if (view.address === null && view.landmark === null && view.hours.length === 0) return null;
+  const hours = view.open === null ? view.hours : [view.open, ...view.hours];
+  if (view.address === null && view.landmark === null && hours.length === 0) return null;
   return (
     <Card testID="shop-details">
-      <Whereabouts address={view.address} landmark={view.landmark} hours={view.hours} id="shop" />
-      {view.closed ? (
-        <StatusCard inside icon="clock" title={tb("shop.closedToday")} testID="shop-closed-today">
-          <Txt accessibilityLabel={view.closed.next.spoken}>{view.closed.next.text}</Txt>
-          <Txt variant="sub">{view.closed.today}</Txt>
-        </StatusCard>
-      ) : null}
+      <Whereabouts address={view.address} landmark={view.landmark} hours={hours} id="shop" />
     </Card>
   );
 }
 
-/** « Boutique vérifiée · Adresse et façade examinées. » in one line; what limits a shop, on a card of its own. */
+/** What limits a shop, on a card of its own; « Boutique vérifiée » is under its name. */
 function Standing({ standing }: { standing: ShopView["standing"] }) {
-  if (standing === "verified")
-    return (
-      <View style={styles.line} accessible testID="shop-standing">
-        <Icon name="check" color={color.forest} />
-        <View style={styles.words}>
-          <Txt variant="strong">{tb("shop.standing.verified.title")}</Txt>
-          <Txt variant="sub">{tb("shop.standing.verified.line")}</Txt>
-        </View>
-      </View>
-    );
+  if (standing === "verified") return null;
   return (
     <StatusCard
       icon={standing === "closed" ? "shop" : "check"}
@@ -272,106 +255,152 @@ function Standing({ standing }: { standing: ShopView["standing"] }) {
   );
 }
 
+/** Its name, what it sells and its zone, « Boutique vérifiée »; beside its first letter when it has no photo. */
+function Head({ view }: { view: ShopView }) {
+  return (
+    <View style={styles.head}>
+      {view.photos.length === 0 ? <ShopFace name={view.name} photo={null} size={72} /> : null}
+      <View style={styles.names}>
+        <Txt variant="title" testID="shop-name">
+          {view.name}
+          <Room />
+        </Txt>
+        <Txt variant="sub" testID="shop-place">
+          {view.line}
+          <Room />
+        </Txt>
+        {view.standing === "verified" ? (
+          <View
+            style={styles.line}
+            accessible
+            accessibilityLabel={`${tb("shop.standing.verified.title")}. ${tb("shop.standing.verified.line")}`}
+            testID="shop-standing"
+          >
+            <Icon name="check" color={color.forest} size={18} />
+            <Txt variant="fine" tone="forest" style={styles.words}>
+              {tb("shop.standing.verified.title")}
+              <Room />
+            </Txt>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** « Suivre la boutique », the page's one filled button; once it's followed, « Boutique suivie », outlined and checked. */
+const Follow = ({ follow, ref }: { follow: HeartProps; ref: Ref<ComponentRef<typeof View> | null> }) =>
+  follow.kept ? (
+    <Button
+      ref={ref}
+      kind="secondary"
+      icon="check"
+      label={tb("follow.pageFollowed")}
+      spoken={tb("follow.pageFollowedSpoken")}
+      onPress={follow.onPress}
+      testID="shop-follow"
+    />
+  ) : (
+    <Button ref={ref} icon="plus" label={tb("follow.page")} onPress={follow.onPress} testID="shop-follow" />
+  );
+
 /** B31 · La boutique. */
 export function ShopPage(props: ShopPageProps) {
   const { view, stopped, stale } = props;
+  const followRef = useRef<ComponentRef<typeof View>>(null);
   return (
-    <Screen
-      title={tb("shop.pageTitle")}
-      onBack={props.onBack}
-      backLabel={tb("shop.pageTitle")}
-      action={view && props.heart ? <PageHeart heart={props.heart} /> : undefined}
-      testID={view ? "shop" : "shop-waiting"}
-    >
-      {stale?.reason === "reading" ? (
-        <Txt variant="sub" accessibilityLabel={stale.refreshedAt?.spoken} testID="shop-read-at">
-          {stale.refreshedAt?.text}
-        </Txt>
-      ) : stale ? (
-        <FailurePanel
-          look="notice"
-          tone="wait"
-          icon={stale.reason === "offline" ? "offline" : "warning"}
-          title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("shop.failed")}
-          when={stale.refreshedAt ?? undefined}
-          retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "shop-stale-retry" }}
-          testID="shop-stale"
-        >
-          {tb("receipt.staleBody")}
-        </FailurePanel>
-      ) : null}
-      <KeptLine heart={props.heart} />
-      {stopped?.kind === "loading" ? (
-        <Txt variant="sub" accessibilityLiveRegion="polite" testID="shop-loading">
-          {tb("shop.loading")}
-        </Txt>
-      ) : null}
-      {stopped?.kind === "gone" ? <Notice testID="shop-gone">{tb("shop.gone")}</Notice> : null}
-      {stopped?.kind === "offline" ? (
-        <FailurePanel
-          look="notice"
-          tone="stopped"
-          icon="offline"
-          title={tb("shop.failed")}
-          retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "shop-offline-retry" }}
-          testID="shop-offline"
-        >
-          {tb("receipt.failedBody")}
-        </FailurePanel>
-      ) : null}
-      {stopped?.kind === "failed" ? (
-        <FailurePanel
-          look="notice"
-          tone="stopped"
-          icon="warning"
-          title={tb("shop.failed")}
-          retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "shop-failed-retry" }}
-          testID="shop-failed"
-        />
-      ) : null}
-      {view ? (
-        <>
-          <Photos view={view} />
-          <View style={styles.head}>
-            <Txt variant="title" testID="shop-name">
-              {view.name}
-              <Room />
-            </Txt>
-            <Txt variant="sub" testID="shop-place">
-              {view.place}
-            </Txt>
-            {props.categories ? (
-              <Txt variant="sub" testID="shop-categories">
-                {props.categories}
+    <>
+      <Screen
+        title={tb("shop.pageTitle")}
+        onBack={props.onBack}
+        backLabel={tb("shop.pageTitle")}
+        action={
+          view && props.onShare ? (
+            <ShareButton label={tb("shop.share")} onPress={props.onShare} testID="shop-share" />
+          ) : undefined
+        }
+        testID={view ? "shop" : "shop-waiting"}
+      >
+        {stale?.reason === "reading" ? (
+          <Txt variant="sub" accessibilityLabel={stale.refreshedAt?.spoken} testID="shop-read-at">
+            {stale.refreshedAt?.text}
+          </Txt>
+        ) : stale ? (
+          <FailurePanel
+            look="notice"
+            tone="wait"
+            icon={stale.reason === "offline" ? "offline" : "warning"}
+            title={stale.reason === "offline" ? tb("home.offlineTitle") : tb("shop.failed")}
+            when={stale.refreshedAt ?? undefined}
+            retry={{ label: tb("receipt.retry"), onPress: stale.onRetry, testID: "shop-stale-retry" }}
+            testID="shop-stale"
+          >
+            {tb("receipt.staleBody")}
+          </FailurePanel>
+        ) : null}
+        {stopped?.kind === "loading" ? (
+          <Txt variant="sub" accessibilityLiveRegion="polite" testID="shop-loading">
+            {tb("shop.loading")}
+          </Txt>
+        ) : null}
+        {stopped?.kind === "gone" ? <Notice testID="shop-gone">{tb("shop.gone")}</Notice> : null}
+        {stopped?.kind === "offline" ? (
+          <FailurePanel
+            look="notice"
+            tone="stopped"
+            icon="offline"
+            title={tb("shop.failed")}
+            retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "shop-offline-retry" }}
+            testID="shop-offline"
+          >
+            {tb("receipt.failedBody")}
+          </FailurePanel>
+        ) : null}
+        {stopped?.kind === "failed" ? (
+          <FailurePanel
+            look="notice"
+            tone="stopped"
+            icon="warning"
+            title={tb("shop.failed")}
+            retry={{ label: tb("receipt.retry"), onPress: stopped.onRetry, testID: "shop-failed-retry" }}
+            testID="shop-failed"
+          />
+        ) : null}
+        {view ? (
+          <>
+            <Photos view={view} />
+            <Head view={view} />
+            {/* A shop that welcomes no buyer for now isn't followed from here; who follows it may stop. */}
+            {props.follow && (view.standing !== "closed" || props.follow.kept) ? (
+              <View style={styles.follow}>
+                <Follow ref={followRef} follow={props.follow} />
+                <KeptLine heart={props.follow} added={tb("follow.added")} />
+              </View>
+            ) : null}
+            <Standing standing={view.standing} />
+            <Details view={view} />
+            {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
+            <Plans view={view} plans={props.plans} />
+            <Products view={view} products={props.products} />
+            {props.changed && view.standing !== "closed" ? (
+              <Txt variant="sub" testID="shop-confirm-pickup">
+                {tb("shop.confirmPickup")}
               </Txt>
             ) : null}
-          </View>
-          <Standing standing={view.standing} />
-          <Details view={view} />
-          {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
-          <Prices list={view.prices} prices={props.prices} />
-          <Plans view={view} plans={props.plans} />
-          {view.standing === "closed" ? (
-            <StatusCard icon="shop" title={tb("shop.noReservations")} testID="shop-no-reservations">
-              <Txt>{tb("shop.noReservationsBody")}</Txt>
-            </StatusCard>
-          ) : null}
-          {props.changed && view.standing !== "closed" ? (
-            <Txt variant="sub" testID="shop-confirm-pickup">
-              {tb("shop.confirmPickup")}
-            </Txt>
-          ) : null}
-          <Txt variant="section">{tb(props.changed ? "shop.reviewsHere" : "shop.reviews")}</Txt>
-          <Reviews reviews={props.reviews} />
-        </>
-      ) : null}
-    </Screen>
+            <Reviews reviews={props.reviews} here={props.changed} />
+          </>
+        ) : null}
+      </Screen>
+      <StopFollowing {...props.stop} openerRef={followRef} />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   group: { gap: 12 },
-  head: { gap: 2 },
-  line: { flexDirection: "row", alignItems: "center", gap: 8 },
+  head: { flexDirection: "row", alignItems: "center", gap: 14 },
+  names: { flex: 1, gap: 2 },
+  follow: { gap: 8 },
+  line: { flexDirection: "row", alignItems: "center", gap: 6 },
   words: { flex: 1 },
 });

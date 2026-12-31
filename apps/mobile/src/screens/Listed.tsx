@@ -25,6 +25,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, ground, hairline, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
+import { Stopped as PriceStopped, type DayStopped } from "./Daily.tsx";
 import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
 import { ShopSays, type ShopSaysView } from "./ShopSays.tsx";
 import { WordsField, type VoiceSlot } from "./Voice.tsx";
@@ -517,6 +518,8 @@ export function SentPage({
 }
 
 export type ListedOneProps = {
+  /** The page it belongs to: Trouve-moi ça, or its shop's. */
+  header: { title: string; back: string };
   onBack: () => void;
   /** Null while it's read, or once it's gone. */
   one: {
@@ -533,23 +536,27 @@ export type ListedOneProps = {
     /** « Réserver »; the shop's page instead, when none can be reserved. */
     reservable: boolean;
   } | null;
-  stopped: ListedStopped | { kind: "gone"; onBack: () => void } | null;
+  stopped: DayStopped | { kind: "gone" } | null;
+  /** Its price is no longer there: where to go. */
+  gone: { label: string; onPress: () => void };
   onShop: () => void;
   /** Null offline, where it's held (T52). */
   onReserve: (() => void) | null;
+  /** « Comparer avec d'autres boutiques », under it all; none without it. */
+  onCompare?: (() => void) | undefined;
 };
 
-/** B05 · Un produit trouvé: this product at this shop. */
-export function ListedOne({ onBack, one, stopped, onShop, onReserve }: ListedOneProps) {
+/** B05 · Un produit trouvé: this product at this shop; and a shop's own product (ADR-100). */
+export function ListedOne({ header, onBack, one, stopped, gone, onShop, onReserve, onCompare }: ListedOneProps) {
   if (!one || stopped)
     return (
       <Screen
-        title={tb("find.title")}
+        title={header.title}
         onBack={onBack}
-        backLabel={tb("find.back")}
+        backLabel={header.back}
         dock={
           stopped?.kind === "gone" ? (
-            <Button label={tb("listed.backResults")} onPress={stopped.onBack} testID="listed-back-results" />
+            <Button label={gone.label} onPress={gone.onPress} testID="listed-back-results" />
           ) : undefined
         }
         testID="listed-one-waiting"
@@ -557,15 +564,15 @@ export function ListedOne({ onBack, one, stopped, onShop, onReserve }: ListedOne
         {stopped?.kind === "gone" ? (
           <StatusCard icon="info" title={tb("reserve.priceGone")} testID="listed-gone" />
         ) : (
-          <Stopped stopped={stopped ?? { kind: "loading" }} />
+          <PriceStopped stopped={stopped ?? { kind: "loading" }} />
         )}
       </Screen>
     );
   return (
     <Screen
-      title={tb("find.title")}
+      title={header.title}
       onBack={onBack}
-      backLabel={tb("find.back")}
+      backLabel={header.back}
       dock={
         one.reservable ? (
           <Button
@@ -624,6 +631,7 @@ export function ListedOne({ onBack, one, stopped, onShop, onReserve }: ListedOne
           {tb("reserve.offlineBody")}
         </Txt>
       )}
+      {onCompare ? <Link label={tb("shop.compare")} chevron onPress={onCompare} testID="listed-compare" /> : null}
     </Screen>
   );
 }
