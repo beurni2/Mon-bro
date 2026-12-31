@@ -113,14 +113,15 @@ export function shopCardOf(reservation: ShopReservation, now: number): ShopCardV
   const live = state === "reserved";
   const line = lineOf(reservation);
   const reference = referenceOf(reservation.reference);
-  const amount = live ? dueSaid(reservation.amountDue) : null;
+  // Nothing is collected for what isn't to be handed over.
+  const amount = live && !reservation.onHold ? dueSaid(reservation.amountDue) : null;
   const time = timeOf(reservation, state, now);
   const held = live && reservation.onHold ? tp("sales.held") : null;
   const problem = live && reservation.stockException ? tp("reservations.stockException") : null;
   const status = live ? null : shopBadgeOf(state);
   return {
     id: reservation.id,
-    simulated: amount !== null && (reservation.plan?.simulated ?? false),
+    simulated: live && (reservation.plan?.simulated ?? false),
     photo: reservation.image ?? null,
     title: reservation.title,
     line,

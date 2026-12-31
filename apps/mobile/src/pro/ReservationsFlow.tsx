@@ -3,17 +3,17 @@
 // M03 / Accès refusé and reads nothing; the server refuses them anyway, T20):
 // - `SalesHome`: the branch's reservations, every page, kept for reading offline by their cards' fields and replaced by
 //   each answer (src/api/reservations.ts `shopReservation`), read again when Ventes shows anew and the copy is older than
-//   the cache's half minute; M16 / Aucune vente when there are none. Each reads its state by the server's time, moved on
+//   the cache's half minute; M16 / Aucune vente, under the search, when there are none. Each reads its state by the server's time, moved on
 //   by the phone's clock between reads (`useServerNow`, T1): one reserved past its deadline moves to « Terminées » at that
 //   instant, unless a case holds it. One to hand over opens the counter's M17, one released its own page.
-// - The number a buyer shows, typed there: the list kept is searched as it's typed; a whole number it doesn't hold is
-//   asked of the server (spec §14: looked up without the code), in memory only. It goes when Ventes is left.
+// - The number a buyer shows, typed there: the list kept is searched as it's typed; a whole number is
+//   asked of the server too, whose answer stands (spec §14: looked up without the code), in memory only. It goes when Ventes is left.
 // - `ReleasedPage`: M12 / Libérée, one expired or cancelled, from the same list: its units back in free stock once (T23),
 //   and M11's line for a role that may manage stock. One the list no longer holds says so.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends a command.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
@@ -23,7 +23,7 @@ import { branchReservationsQuery } from "../api/reservations.ts";
 import { tp } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
-import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
+import { ProWaiting } from "../screens/Pro.tsx";
 import type { SaleCardView } from "../screens/SaleCard.tsx";
 import { ReleasedReservation, Sales, type SalesFound } from "../screens/ShopReservations.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
@@ -35,6 +35,7 @@ import { useProHeader } from "./header.tsx";
 import { MONEY, readsMoney } from "./MoneyFlow.tsx";
 import { staleOf, stopOf, useGate, useLost } from "./ProductsFlow.tsx";
 import { opensOf, releasedOf, salesFound, salesOf, SALES_VIEWS, type SalesView } from "./reservationWords.ts";
+import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
 /** Ventes' pages: the list, M17 (src/pro/CounterFlow.tsx), then M12 / Libérée. */
@@ -73,27 +74,31 @@ export function useShopReservations(context: ProContextState) {
     (kept?.data.items ?? []).filter((one) => one.state === "reserved").map((one) => one.deadline),
   );
   // « Réessayer »: now, whatever the phone says of its connection; a failure keeps the copy shown.
-  const retry = () => {
-    void (async () => {
-      await client.cancelQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
-      await client
-        .query({
-          queryKey: keys.branch(branchId, "reservations"),
-          queryFn: branchReservationsQuery(send, branchId),
-          networkMode: "always",
-          retry: false,
-          staleTime: 0,
-        })
-        .catch(() => undefined);
-    })();
+  const readNow = async () => {
+    await client.cancelQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
+    await client
+      .query({
+        queryKey: keys.branch(branchId, "reservations"),
+        queryFn: branchReservationsQuery(send, branchId),
+        networkMode: "always",
+        retry: false,
+        staleTime: 0,
+      })
+      .catch(() => undefined);
   };
-  return { active, allowed, list, kept, now, retry };
+  const retry = () => void readNow();
+  return { active, allowed, list, kept, now, retry, readNow };
 }
 
 const viewOf = (named: string | undefined): SalesView => SALES_VIEWS.find((view) => view === named) ?? "ready";
 
-/** What the number typed finds. A whole one the list kept doesn't hold may be of a reservation made since, or older than
- * the pages kept: the server says (another branch's lists nothing, T7). */
+/** The server's card and the list's say the same of what the counter does: then the list's stays, which knows more (the
+ * shelf short, a case's end). */
+const agree = (a: SaleCardView, b: SaleCardView) =>
+  a.amount?.text === b.amount?.text && a.held === b.held && (a.status === null) === (b.status === null);
+
+/** What the number typed finds: in the list kept, at once; then, for a whole one, what the server says of it now, since
+ * it may have ended, or be of a reservation made since (another branch's lists nothing, T7). */
 function useFound(
   branchId: string,
   allowed: boolean,
@@ -104,7 +109,7 @@ function useFound(
   const online = useOnline();
   const focused = useIsFocused();
   const whole = referenceOf(typed);
-  const asks = allowed && branchId !== "" && whole !== null && local.length === 0;
+  const asks = allowed && branchId !== "" && whole !== null;
   const answer = useQuery({
     queryKey: keys.branch(branchId, "purchase-reference", whole ?? ""),
     queryFn: purchaseByReferenceQuery(send, branchId, whole ?? ""),
@@ -122,8 +127,10 @@ function useFound(
     answer.dataUpdatedAt,
     one && boardStateAt(one, 0) === "ready" ? [one.deadline] : [],
   );
-  const cards = one ? [purchaseCardOf(one, now)] : local;
+  const read = one ? purchaseCardOf(one, now) : null;
+  const kept = local[0];
   const nobody = asks && answer.data !== undefined && one === null;
+  const cards = read ? [kept && agree(kept, read) ? kept : read] : nobody ? [] : local;
   const none =
     typed.trim() === "" || cards.length > 0
       ? null
@@ -135,7 +142,8 @@ function useFound(
   // The answer comes under the field: said once for each whole number (ux §22).
   const said = whole === null ? null : (none ?? cards[0]?.spoken ?? null);
   useAnnounce(said === null ? null : `${whole ?? ""}:${said}`, said ?? undefined, focused);
-  const stopped = asks && (!online || offline(answer));
+  // A request that couldn't leave a phone that thinks it's connected can be asked again.
+  const stopped = asks && !online;
   return {
     found:
       typed.trim() === ""
@@ -143,10 +151,10 @@ function useFound(
         : {
             cards,
             none,
-            searching: asks && !stopped && answer.isFetching,
+            searching: asks && !stopped && answer.isFetching && cards.length === 0,
             failed:
               asks && !stopped && answer.error && !answer.isFetching ? { onRetry: () => void answer.refetch() } : null,
-            offline: stopped,
+            offline: stopped && cards.length === 0,
           },
     purchaseId: one?.id ?? null,
   };
@@ -187,16 +195,6 @@ function SalesList({ context }: { context: ProContextState }) {
   if (!allowed)
     return readsMoney(context) ? <Redirect href={MONEY} withAnchor /> : <Denied context={context} what="sales" />;
   const stopped = !online || offline(list);
-  if (kept && items.length === 0 && !stopped && !list.isError)
-    return (
-      <ProEmpty
-        tab="sales"
-        header={header}
-        onBack={() => {
-          router.dismissTo("/moi");
-        }}
-      />
-    );
   const shown = salesOf(items, now, view);
   return (
     <Sales
@@ -208,6 +206,7 @@ function SalesList({ context }: { context: ProContextState }) {
       }}
       cards={kept ? shown.cards : null}
       none={shown.none}
+      never={kept !== undefined && items.length === 0}
       typed={typed}
       onType={setTyped}
       found={found}
@@ -237,19 +236,38 @@ export function ReleasedPage() {
   const header = useProHeader(context);
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { active, allowed, list, kept, now, retry } = useShopReservations(context);
+  const { active, allowed, list, kept, now, retry, readNow } = useShopReservations(context);
+  const one = kept?.data.items.find((each) => each.id === id) ?? null;
+  const released = one ? releasedOf(one, now) : null;
+  // The counter found it over, and the list kept is from before: it's read again before anything is said of it.
+  const [read, setRead] = useState(false);
+  const unsure = kept !== undefined && released === null && !read;
+  useEffect(() => {
+    if (!unsure) return;
+    void readNow().then(() => {
+      setRead(true);
+    });
+    // Once: `unsure` alone says when.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsure]);
   const gate = useGate(context, "reservation-waiting");
   if (gate || !active) return gate;
   const back = () => {
     router.dismissTo(SALES);
   };
   if (!allowed) return <Denied context={context} what="sales" />;
-  if (!kept) return <ProWaiting header={header} testID="reservation-waiting" stopped={stopOf(list, retry)} />;
-  const one = kept.data.items.find((each) => each.id === id) ?? null;
-  const released = one ? releasedOf(one, now) : null;
+  if (!kept || unsure || (released === null && list.isError))
+    return (
+      <ProWaiting
+        header={header}
+        testID="reservation-waiting"
+        stopped={unsure ? null : stopOf(list, retry)}
+        onBack={back}
+      />
+    );
   // One the list holds but not released (still reserved, handed over or closed by a case) has no page
   // here: the list, where its card says where it stands (a reserved one opens the counter's M17).
-  if (one && !released) return <Redirect href={SALES} />;
+  if (one && !released) return <ToHome home={SALES} />;
   const mayMoveStock = hasCapability(active.capabilities, "adjust_stock");
   return (
     <ReleasedReservation

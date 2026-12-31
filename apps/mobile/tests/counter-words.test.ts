@@ -91,7 +91,7 @@ test("a held card says not to hand it over, once, and no deadline (F32)", () => 
 
 test("one that ended says it's over, with nothing to collect", () => {
   const card = purchaseCardOf({ ...ready, state: "cancelled" }, now);
-  expect([card.status, card.amount, card.time]).toEqual([tp("counter.over.title"), null, null]);
+  expect([card.status, card.amount, card.time]).toEqual([tp("reservations.badges.cancelled"), null, null]);
 });
 
 test("the code is the six digits typed or pasted, whatever else comes with them", () => {

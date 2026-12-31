@@ -1866,10 +1866,18 @@ export const labShopReservations = {
       deadline: "2026-12-04T10:00:00.000Z",
     },
   ],
-  /** Two a Plan d'offre made, one with nothing left to pay. */
+  /** Three a Plan d'offre made: one with nothing left to pay, one whose last day has passed. */
   plan: [
     { ...shopPolo, id: "res_fan_1", reference: "V2HM-5RDA", amountDue: 7_000, plan: { late: false, simulated: true } },
     { ...shopPolo, id: "res_fan_2", reference: "T4WB-8CNK", amountDue: 0, plan: { late: false, simulated: true } },
+    {
+      ...shopPolo,
+      id: "res_fan_3",
+      reference: "N6QC-2JXP",
+      amountDue: 7_000,
+      deadline: "2026-12-01T18:00:00.000Z",
+      plan: { late: true, simulated: true },
+    },
   ],
   /** Kept offline: the list read at 10 h 30, shown at 11 h with no connection. */
   keptAt: "2026-12-02T10:30:00.000Z",

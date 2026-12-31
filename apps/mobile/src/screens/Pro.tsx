@@ -26,14 +26,13 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
 
-export type ProTab = "requests" | "offers" | "sales";
+export type ProTab = "requests" | "offers";
 
 type Key = Parameters<typeof tp>[0];
 
 const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading: Key }> = {
   requests: { icon: "search", title: "empty.requestsTitle", body: "empty.requestsBody", heading: "tabs.requests" },
   offers: { icon: "tag", title: "empty.offersTitle", body: "empty.offersBody", heading: "tabs.offers" },
-  sales: { icon: "receipt", title: "empty.salesTitle", body: "empty.salesBody", heading: "tabs.sales" },
 };
 
 export type ProHeaderProps = {

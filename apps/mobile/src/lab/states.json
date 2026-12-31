@@ -2706,6 +2706,15 @@
     "id": "M12-ventes-numero-inconnu"
   },
   {
+    "id": "M12-ventes-numero-en-cours"
+  },
+  {
+    "id": "M12-ventes-numero-hors-ligne"
+  },
+  {
+    "id": "M12-ventes-numero-echec"
+  },
+  {
     "id": "M12-ventes-hors-ligne"
   },
   {

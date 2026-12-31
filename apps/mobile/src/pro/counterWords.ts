@@ -1,7 +1,7 @@
 // The counter's words (slice 8b; docs/plans/stage-2-app-counter.md), for the branch's staff (vous):
 // a purchase's card (a plan's own list, and the one Ventes' search finds) and M17's handover (F21, F33 to F36). Times are the
 // branch's, from the server's clock (T1, T4): a purchase ready past its deadline has ended and leaves
-// the board at that instant, unless a case holds it. The code the buyer presents is never in these
+// the list at that instant, unless a case holds it. The code the buyer presents is never in these
 // words (T13), and a refused code reads the same whatever the cause (T25). The screens only draw what
 // these give.
 // One a Plan d'offre made (Stage 6, slice 9; ux §16; docs/plans/stage-6-app-counter.md) has its buyer's money in it
@@ -102,7 +102,7 @@ export function purchaseCardOf(purchase: ShopPurchase, now: number): SaleCardVie
   const reference = referenceLine(purchase.reference);
   const line = productLine(purchase);
   const open = state === "ready" || state === "held";
-  const amount = open ? dueSaid(purchase.amountDue) : null;
+  const amount = state === "ready" ? dueSaid(purchase.amountDue) : null;
   const time: Said | null =
     state === "ready"
       ? deadlineSaid(purchase, now)
@@ -113,10 +113,10 @@ export function purchaseCardOf(purchase: ShopPurchase, now: number): SaleCardVie
           }
         : null;
   const held = state === "held" ? tp("sales.held") : null;
-  const status = open ? null : state === "collected" ? tp("reservations.badges.collected") : tp("counter.over.title");
+  const status = open ? null : tp(`reservations.badges.${purchase.state === "ready" ? "expired" : purchase.state}`);
   return {
     id: purchase.id,
-    simulated: amount !== null && (purchase.plan?.simulated ?? false),
+    simulated: open && (purchase.plan?.simulated ?? false),
     photo: purchase.image ?? null,
     title: purchase.title,
     line,

@@ -48,7 +48,7 @@ import {
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
 import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
-import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop, type ProTab } from "../screens/Pro.tsx";
+import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
@@ -597,13 +597,6 @@ const overview = (props: Partial<OverviewProps>) => (
       voice={consentCard()}
       {...props}
     />
-  </WithTabs>
-);
-
-/** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it. */
-const pro = (tab: ProTab, route: string) => (
-  <WithTabs active={route} pro>
-    <ProEmpty tab={tab} header={awaHeader} onBack={noop} onRequests={noop} onPlan={noop} />
   </WithTabs>
 );
 
@@ -2414,7 +2407,7 @@ const shopReleased = () =>
  * and handoff 0's F21 draw it, seen by a cashier, inside Ventes. */
 const counterNow = Date.parse(labCounter.now);
 /** M18 · the shop's money (Stage 4, slice 4) for Boutique A · Gounghin's owner, as handoff 7's F08 and F09 draw it,
- * inside Ventes. */
+ * inside Boutique. */
 const moneyHeader = <ProHeader {...labMoney.shop} role={ownerRole} />;
 const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof MoneyPage>> = {}) =>
   shop(
@@ -5302,7 +5295,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M15-minimum-non-atteint": () => shopPlan(labShopPlans.missed),
   "M15-annule": () => shopPlan(labShopPlans.cancelled),
-  "M16-aucune-vente": () => pro("sales", "ventes"),
+  "M16-aucune-vente": () => salesPage([]),
   "M12-ventes": () => salesPage(labShopReservations.list),
   "M12-ventes-plan": () => salesPage(labShopReservations.plan, "ready", { header: moneyHeader }),
   "M18-vue-d-ensemble": () => money(labMoney.drawn),
@@ -5507,6 +5500,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M12-ventes-numero": () => salesFinds("R3K8"),
   "M12-ventes-numero-incomplet": () => salesFinds("W4M", { none: tp("counter.search.invalid") }),
   "M12-ventes-numero-inconnu": () => salesFinds(labCounter.missing, { none: tp("counter.search.none") }),
+  "M12-ventes-numero-en-cours": () => salesFinds(labCounter.missing, { searching: true }),
+  "M12-ventes-numero-hors-ligne": () => salesFinds(labCounter.missing, { offline: true }),
+  "M12-ventes-numero-echec": () => salesFinds(labCounter.missing, { failed: { onRetry: noop } }),
   "M12-ventes-hors-ligne": () =>
     salesPage(labShopReservations.list, "ready", {
       stale: { refreshedAt: labShopReservations.keptAt, onRetry: noop },

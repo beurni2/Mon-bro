@@ -60,7 +60,7 @@ export function useMoney<T extends { serverTime: string }>(
   };
 }
 
-/** M18 / Vue d'ensemble, at its own address, and in place of Ventes for whoever only follows the money there. */
+/** M18 / Vue d'ensemble, at its own address; Ventes leads here whoever only follows the money. */
 export function MoneyScreen() {
   const context = useProContext();
   const header = useProHeader(context);

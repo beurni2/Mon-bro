@@ -201,7 +201,7 @@ function Handover({
   // Without the counter, only what a plan sold is theirs to read: any other is as if it weren't there (T7, T20).
   if (!confirms && !plan) return <HandoverMissing header={header} onBack={back} backLabel={backLabel} />;
 
-  /** Reads the purchase again, now, whatever the phone says of its connection: the board moves on too. */
+  /** Reads the purchase again, now, whatever the phone says of its connection: Ventes' list moves on too. */
   async function readNow(): Promise<CounterPurchase | null> {
     await client.cancelQueries({ queryKey: key, exact: true });
     const fresh = await client

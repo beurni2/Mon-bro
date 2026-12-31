@@ -56,6 +56,8 @@ export type SalesProps = {
   /** The cards the view keeps; null until the first answer. */
   cards: readonly SaleCardView[] | null;
   none: string;
+  /** The branch has none at all yet. */
+  never?: boolean | undefined;
   typed: string;
   onType: (typed: string) => void;
   /** Null while nothing is typed. */
@@ -104,6 +106,7 @@ export function Sales(props: SalesProps) {
         value={props.typed}
         onChange={props.onType}
         maxLength={12}
+        code
         testID="sales-search"
       />
       {props.found ? (
@@ -127,7 +130,11 @@ export function Sales(props: SalesProps) {
               {tp("loading")}
             </Txt>
           ) : null}
-          {props.cards ? (
+          {props.never ? (
+            <StatusCard icon="receipt" title={tp("empty.salesTitle")} testID="sales-never">
+              <Txt>{tp("empty.salesBody")}</Txt>
+            </StatusCard>
+          ) : props.cards ? (
             <>
               <Segment options={props.views} chosen={props.view} onChoose={props.onView} testID="sales-view" />
               {props.cards.length === 0 ? (

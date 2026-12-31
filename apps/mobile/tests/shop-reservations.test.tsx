@@ -14,6 +14,7 @@ import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { AccessibilityInfo } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -87,6 +88,9 @@ function at(branchId: string, more: Partial<FakeReservation> = {}) {
   const image = { id: "img_sentinel", kind: "exact", alt_text: ALT, sizes: [{ width: 480, url: PHOTO }] };
   return reservation(offer, { product: { ...product, variant: { ...product.variant, image } }, ...more });
 }
+
+/** A request that never reaches the server. */
+const noAnswer = () => Promise.reject(new TypeError("Network request failed"));
 
 const settle = () =>
   act(async () => {
@@ -240,17 +244,20 @@ test("one held by a case says not to hand it over, without a deadline, and never
 describe("the number a buyer shows", () => {
   const PURCHASES = `/v1/branches/${BRANCH}/purchases`;
 
-  test("finds its reservation as it's typed, whichever view it's in, and nothing is asked of the server", async () => {
+  test("finds its reservation as it's typed, whichever view it's in; only a whole number is asked of the server", async () => {
     awa();
     const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
     const done = at(BRANCH, { state: "collected", amount_due_xof: 0 });
     await open();
+    await type(due.reference.slice(0, 6).toLowerCase());
+    expect(cardOrder()).toEqual(ids(due));
+    expect(sent("GET", PURCHASES)).toHaveLength(0);
     await type(due.reference.toLowerCase().replace("-", " "));
     expect(cardOrder()).toEqual(ids(due));
+    expect(sent("GET", PURCHASES)).toHaveLength(1);
     expect(screen.queryByTestId("sales-view-ready")).toBeNull();
     await type(done.reference);
     expect(cardOrder()).toEqual(ids(done));
-    expect(sent("GET", PURCHASES)).toHaveLength(0);
     await type("");
     expect(screen.getByTestId("sales-view-ready")).toBeTruthy();
     await type(due.reference);
@@ -319,6 +326,59 @@ describe("the number a buyer shows", () => {
       onlineManager.setOnline(true);
     });
   });
+
+  test("a request that can't leave a phone that thinks it's connected can be tried again (T52)", async () => {
+    awa();
+    at(BRANCH);
+    await open();
+    reply(`GET ${PURCHASES}`, noAnswer);
+    await type("ZZZZ-ZZZZ");
+    await press("sales-found-retry");
+    expect(text("sales-found-none")).toBe(tp("counter.search.none"));
+  });
+
+  test("cancelled since the list was read: the whole number says so, with nothing to collect, and opens M12 / Libérée", async () => {
+    awa();
+    const one = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+    await open();
+    Object.assign(one, { state: "cancelled", amount_due_xof: 0 });
+    await type(one.reference.slice(0, 5));
+    expect(screen.getByTestId(`sale-${one.id}-amount`)).toBeTruthy();
+    await type(one.reference);
+    const card = `sale-${one.purchase_id}`;
+    expect(screen.getByTestId(`${card}-status`)).toHaveTextContent(tp("reservations.badges.cancelled"));
+    expect(screen.queryByTestId(`${card}-amount`)).toBeNull();
+    await press(`${card}-open`);
+    await settle();
+    expect(screen).toHavePathname("/pro/ventes/reservation");
+    expect(screen.getByTestId("shop-reservation-cancelled")).toBeTruthy();
+  });
+
+  test("what it finds, or that there's none, is said to a screen reader", async () => {
+    const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
+    awa();
+    const one = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+    await open();
+    await type("ZZZZ-ZZZZ");
+    expect(said.mock.calls.flat()).toContain(tp("counter.search.none"));
+    await type(one.reference);
+    expect(said.mock.calls.flat().filter((words) => String(words).includes("à encaisser"))).toHaveLength(1);
+    said.mockRestore();
+  });
+});
+
+test("one cancelled since the list was read, opened from its card: the counter leads to M12 / Libérée, read again", async () => {
+  awa();
+  const one = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+  await open();
+  Object.assign(one, { state: "cancelled", amount_due_xof: 0 });
+  await press(`sale-${one.id}-open`);
+  await settle();
+  expect(screen).toHavePathname("/pro/ventes/reservation");
+  expect(screen.getByTestId("shop-reservation-cancelled")).toBeTruthy();
+  await press("shop-reservation-back");
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen.queryByTestId(`sale-${one.id}`)).toBeNull();
 });
 
 test("an expired one opens M12 / Libérée: its units back once, when, and M11's line for a role that manages stock", async () => {
@@ -507,8 +567,12 @@ test("offline before the first read, the list says to check the connection, and 
 test("none at all reads M16 / Aucune vente", async () => {
   awa();
   await open();
-  expect(await screen.findByTestId("pro-sales")).toBeTruthy();
+  expect(await screen.findByTestId("sales-never")).toHaveTextContent(tp("empty.salesTitle"), { exact: false });
   expect(sent("GET", LIST)).toHaveLength(1);
+  // A buyer reserves and comes at once: the number they show still finds it.
+  const fresh = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z", purchase_id: "pur_fresh" });
+  await type(fresh.reference);
+  expect(screen.getByTestId("sale-pur_fresh-amount")).toBeTruthy();
 });
 
 test("a role that can't confirm pickups reads M03 / Accès refusé (ventes) and asks the server nothing (T20)", async () => {
@@ -612,12 +676,12 @@ test("Ventes shown again reads the list again once its copy is older than half a
 test("an empty list kept offline says the branch has none", async () => {
   awa();
   await open();
-  expect(await screen.findByTestId("pro-sales")).toBeTruthy();
+  expect(await screen.findByTestId("sales-never")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
   expect(await screen.findByTestId("sales-stale")).toBeTruthy();
-  expect(text("sales-none")).toBe(tp("sales.none.ready"));
+  expect(screen.getByTestId("sales-never")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(true);
   });

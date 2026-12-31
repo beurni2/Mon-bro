@@ -275,6 +275,7 @@ export function SearchField({
   onSubmit,
   maxLength,
   autoFocus = false,
+  code = false,
   after,
   testID,
 }: {
@@ -286,6 +287,8 @@ export function SearchField({
   maxLength?: number;
   /** The keyboard comes with the page: searching is what it's for. */
   autoFocus?: boolean | undefined;
+  /** A number read off a phone: capitals, and nothing the keyboard remembers. */
+  code?: boolean | undefined;
   /** A control at the field's end, on its first line: the microphone (B10). */
   after?: ReactNode;
   testID?: string;
@@ -313,6 +316,8 @@ export function SearchField({
           autoFocus={autoFocus}
           accessibilityLabel={label}
           autoCorrect={false}
+          autoCapitalize={code ? "characters" : "sentences"}
+          autoComplete={code ? "off" : undefined}
           returnKeyType="search"
           multiline
           submitBehavior="blurAndSubmit"

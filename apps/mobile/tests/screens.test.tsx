@@ -914,7 +914,7 @@ describe("empty states", () => {
   });
 
   test("with no branch, the header names none and says none is active", async () => {
-    await render(<ProEmpty tab="sales" header={<ProHeader />} />);
+    await render(<ProEmpty tab="offers" header={<ProHeader />} />);
     expect(screen.getByText(tp("header.noBranch"))).toBeTruthy();
     expect(screen.queryByText(/ · /)).toBeNull();
   });
