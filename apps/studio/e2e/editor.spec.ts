@@ -251,8 +251,8 @@ test("a draft's reference is only for goods that have one, and one saved isn't t
   const reference = fields(page).getByRole("textbox", { name: "Référence fabricant" });
   const size = fields(page).getByRole("textbox", { name: "Poids ou volume" });
   await expect(reference).toHaveValue("32TS");
-  await expect(reference).toHaveAccessibleDescription(/Facultative\./u);
-  await expect(size).toHaveAccessibleDescription(/^Facultatif, avec son unité/u);
+  await expect(reference).toHaveAccessibleDescription(/Optionnelle\./u);
+  await expect(size).toHaveAccessibleDescription(/^Optionnel, avec son unité/u);
   await reference.fill("");
   await expect(size).toHaveAccessibleDescription(/c’est ce qui permet de comparer ses prix dans Le Prix du Jour\./u);
   await save(page);

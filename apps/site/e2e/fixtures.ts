@@ -10,6 +10,8 @@ import { messageOf, statusOf, type ErrorCodeName } from "@monbro/contracts";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 
 export const SENTINEL = "SENTINEL-W03-must-not-show";
+/** A shop's price without its plan: in the answers until the contract drops it, and on no page (ADR-106). */
+export const UNSAID_XOF = 99_000;
 /** The Storage prefix the site's CSP allows (playwright.config.ts SUPABASE_URL). */
 export const STORAGE = "https://abcdefghijklmnopqrstu.supabase.co/storage/v1/object/";
 export const SERVER_TIME = "2026-12-02T10:00:00Z";
@@ -109,8 +111,7 @@ const HUILE = product("Huile végétale Marque du Marché · bidon de 5 L", [5_7
 });
 const allOf = (products: readonly unknown[], count = products.length): Products => ({ products, product_count: count });
 
-/** One of the shop's plans, from the contract's own example of a storefront that has one. Without a starting price,
- * whatever the example says: a plan that has one says it (ADR-087). */
+/** One of the shop's plans, from the contract's own example of a storefront that has one. */
 const [FAN] =
   openapi.paths["/v1/storefronts/{public_id}"].get.responses["200"].content["application/json"].examples.with_a_plan
     .value.campaigns;
@@ -123,7 +124,7 @@ const plan = (id: string, title: string, fields: Record<string, unknown> = {}, i
   },
   shop: { ...FAN?.shop, name: SENTINEL },
   buyers: [{ name: SENTINEL, phone: SENTINEL }],
-  starting_xof: undefined,
+  starting_xof: UNSAID_XOF,
   ...fields,
 });
 
@@ -307,7 +308,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
       plan(
         "pl_ventilateur",
         "Ventilateur sur pied 16 pouces",
-        { starting_xof: 15_000 },
+        {},
         {
           id: SENTINEL,
           kind: "exact",

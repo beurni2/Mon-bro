@@ -584,7 +584,7 @@ test("S04 / Suppression: the request recorded; finalising stays unavailable unti
   const request = page.getByRole("region", { name: "La demande" });
   await expect(fact(request, "Demande")).toHaveText("Aucune demande enregistrée");
   await expect(fact(request, "À retirer")).toHaveText(
-    "Accès, sessions, nouvelles activités et données facultatives du profil.",
+    "Accès, sessions, nouvelles activités et données optionnelles du profil.",
   );
   await expect(fact(request, "À conserver")).toHaveText(
     "Pièces nécessaires aux obligations financières et aux litiges ouverts, sous accès restreint.",

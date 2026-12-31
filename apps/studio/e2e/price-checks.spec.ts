@@ -56,7 +56,7 @@ async function pressAndWait(page: Page, name: string): Promise<void> {
 /** Chooses what was found and asks to check it: nothing is sent yet. */
 async function check(page: Page, found: string, note?: string): Promise<void> {
   await outcome(page, found).check();
-  if (note !== undefined) await page.getByRole("textbox", { name: "Note (facultative)" }).fill(note);
+  if (note !== undefined) await page.getByRole("textbox", { name: "Note (optionnelle)" }).fill(note);
   await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
   await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeFocused();
 }
@@ -220,7 +220,7 @@ test("S05 / Contrôle de prix: where to go and until when, then another price as
   await shoot(page, "S05-controle-de-prix-retrait");
   await page.getByRole("button", { name: "Modifier" }).click();
   await expect(outcome(page, "Prix différent")).toBeChecked();
-  await expect(page.getByRole("textbox", { name: "Note (facultative)" })).toHaveValue(NOTE);
+  await expect(page.getByRole("textbox", { name: "Note (optionnelle)" })).toHaveValue(NOTE);
   await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
   expect(await sent(`${RIZ}/result`, "POST")).toHaveLength(0);
 

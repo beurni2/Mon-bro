@@ -10,12 +10,7 @@ type Body = Record<string, unknown>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
 
-/** Without a starting price, whatever the example says: the tests that want one give it (ADR-087). */
-const answer = (name = "deposit", more: Body = {}): Body => ({
-  ...EXAMPLES[name]?.value,
-  starting_xof: undefined,
-  ...more,
-});
+const answer = (name = "deposit", more: Body = {}): Body => ({ ...EXAMPLES[name]?.value, ...more });
 const pick = (body: unknown) => pickedPlan(body, STORAGE);
 function plan(name = "deposit", more: Body = {}): Plan {
   const picked = pick(answer(name, more));
@@ -49,7 +44,6 @@ describe("pickedPlan", () => {
       ],
       maximumXof: 13_500,
       lowestXof: 10_000,
-      startingXof: null,
       priceXof: 13_500,
       next: { missing: 3, priceXof: 12_000 },
       payment: { kind: "deposit", nowXof: 3_000, feesXof: 0, totalXof: 3_000, leftAtMostXof: 10_500 },
@@ -101,7 +95,7 @@ describe("pickedPlan", () => {
       payment: { nowXof: 3_000, leftAtMostXof: 10_500 },
     });
     // No minimum: the first piece brings the price, which is then said without a number (FQ160).
-    expect(planPrice(plan("several_each"))).toMatchObject({ xof: 13_500, from: null, provisional: true });
+    expect(planPrice(plan("several_each"))).toMatchObject({ xof: 13_500, from: null, startingXof: null });
     expect(plan("deposit", { max_each: 1 }).maxEach).toBeNull();
     // An API that says nothing of it sells one each.
     expect(plan("deposit", { max_each: undefined }).maxEach).toBeNull();
@@ -149,8 +143,6 @@ describe("pickedPlan", () => {
     for (const [why, more] of [
       ["another maximum", { maximum_xof: 14_000 }],
       ["another lowest price", { lowest_xof: 9_000 }],
-      ["a starting price that isn't above the maximum", { starting_xof: 13_500 }],
-      ["a starting price that isn't whole", { starting_xof: 15_000.5 }],
       ["another price than the ladder's", { provisional_xof: 12_000 }],
       ["no current price", { tiers: step(0, { current: false }) }],
       ["two current prices", { tiers: step(1, { current: true }) }],
@@ -345,21 +337,6 @@ describe("pickedPlan", () => {
   });
 });
 
-describe("startingXof", () => {
-  it("is the shop's price without the plan, beside each price that can still move, and in no sum", () => {
-    const starting = plan("deposit", { starting_xof: 15_000 });
-    expect(starting).toEqual({ ...plan("deposit"), startingXof: 15_000 });
-    for (const name of ["deposit", "first_buyers", "full_for_now", "suspended", "verifying"]) {
-      const { startingXof, ...without } = planPrice(plan(name, { starting_xof: 15_000 })) ?? {};
-      expect(startingXof, name).toBe(15_000);
-      expect({ ...without, startingXof: null }, name).toEqual(planPrice(plan(name)));
-    }
-    for (const name of ["successful", "unsuccessful", "cancelled"])
-      expect(planPrice(plan(name, { starting_xof: 15_000 })), name).toBeNull();
-    expect(plan("deposit", { starting_xof: null }).startingXof).toBeNull();
-  });
-});
-
 describe("priceSaid", () => {
   const FAN_NOW = {
     state: "open" as const,
@@ -369,64 +346,63 @@ describe("priceSaid", () => {
     priceXof: 15_000,
     maximumXof: 15_000,
     lowestXof: 10_000,
-    startingXof: null,
-    feesXof: 0,
     successXof: 15_000,
   };
-  const AT_MOST = {
-    xof: 15_000,
-    from: 10,
-    provisional: true,
-    mostXof: null,
-    lowestXof: 10_000,
-    startingXof: null,
-    fees: false,
-  };
+  const FIRST = { xof: 15_000, startingXof: null, single: false, from: null, lowestXof: 10_000 };
 
-  it("says the price at the minimum until enough have paid, then the one of the moment, and the most it can be (T28, T37)", () => {
-    expect(priceSaid(FAN_NOW)).toEqual(AT_MOST);
-    expect(priceSaid({ ...FAN_NOW, priceXof: 13_500 })).toEqual({ ...AT_MOST, xof: 13_500, mostXof: 15_000 });
+  it("says the plan's first price beside the one of the moment, once that one is below it (T28; ADR-106)", () => {
+    expect(priceSaid(FAN_NOW)).toEqual(FIRST);
+    expect(priceSaid({ ...FAN_NOW, priceXof: 13_500 })).toEqual({ ...FIRST, xof: 13_500, startingXof: 15_000 });
+    expect(priceSaid({ ...FAN_NOW, confirmed: 10 })).toEqual(FIRST);
+    // A plan with a minimum: until it's reached, and before the opening, the price that many bring.
     for (const before of [{ confirmed: 9 }, { confirmed: 0 }, { state: "scheduled" as const }])
-      expect(priceSaid({ ...FAN_NOW, ...before })).toEqual({ ...AT_MOST, provisional: false });
-    expect(priceSaid({ ...FAN_NOW, confirmed: 10 }).provisional).toBe(true);
+      expect(priceSaid({ ...FAN_NOW, ...before })).toEqual({ ...FIRST, from: 10 });
+  });
+
+  it("asks for no number of pieces when one is enough", () => {
+    for (const state of ["scheduled", "open"] as const)
+      expect(priceSaid({ ...FAN_NOW, state, minimum: 1, confirmed: 0 })).toEqual(FIRST);
   });
 
   it("never says that a success brings a price above the one at the minimum (ADR-085)", () => {
     const before = { ...FAN_NOW, confirmed: 3 };
-    expect(priceSaid({ ...before, successXof: 13_500 })).toMatchObject({
-      xof: 13_500,
-      provisional: false,
-      mostXof: 15_000,
-    });
+    const below = { xof: 13_500, startingXof: 15_000 };
+    expect(priceSaid({ ...before, successXof: 13_500 })).toMatchObject({ ...below, from: 10 });
     expect(priceSaid({ ...before, confirmed: 17, priceXof: 13_500, successXof: 13_500 })).toMatchObject({
-      xof: 13_500,
-      provisional: true,
-      mostXof: 15_000,
+      ...below,
+      from: null,
     });
-    expect(priceSaid({ ...before, successXof: 15_000 })).toMatchObject({
-      xof: 15_000,
-      provisional: false,
-      mostXof: null,
-    });
-    // Where the API doesn't say it, nor from how many pieces the maximum holds.
-    expect(priceSaid({ ...before, successXof: null })).toMatchObject({ xof: 15_000, from: null, mostXof: null });
-    expect(priceSaid({ ...before, minimum: 1, confirmed: 0 }).from).toBeNull();
+    // Where the API doesn't say it, nor from how many pieces the first price holds.
+    expect(priceSaid({ ...before, successXof: null })).toMatchObject({ xof: 15_000, from: null, startingXof: null });
     // Nor promises something lower when the price at the minimum is the last one.
     expect(priceSaid({ ...before, successXof: 10_000 }).lowestXof).toBeNull();
   });
 
-  it("knows when fees are paid beside the price: « Maximum » alone would be false", () => {
-    expect(priceSaid({ ...FAN_NOW, feesXof: 150 }).fees).toBe(true);
-    expect(planPrice(plan("deposit"))?.fees).toBe(false);
+  it("knows a plan of one price, and doesn't take for one a plan whose lowest price isn't said", () => {
+    expect(priceSaid({ ...FAN_NOW, lowestXof: 15_000 })).toEqual({ ...FIRST, single: true, lowestXof: null });
+    expect(priceSaid({ ...FAN_NOW, lowestXof: null })).toEqual({ ...FIRST, lowestXof: null });
   });
 
-  it("promises nothing lower once the price is the lowest, once nobody can join, or where the API doesn't say it", () => {
-    expect(priceSaid({ ...FAN_NOW, confirmed: 30, priceXof: 10_000 }).lowestXof).toBeNull();
-    // Once nobody can join, whether it falls again isn't known.
+  it("promises nothing lower once the price is the lowest, or once nobody can join", () => {
+    const lowest = priceSaid({ ...FAN_NOW, confirmed: 30, priceXof: 10_000 });
+    expect(lowest).toMatchObject({ xof: 10_000, startingXof: 15_000, single: false, lowestXof: null });
+    // Whether it falls again isn't known then.
     expect(priceSaid({ ...FAN_NOW, state: "verifying" }).lowestXof).toBeNull();
     expect(priceSaid({ ...FAN_NOW, closedToNew: "stopped" }).lowestXof).toBeNull();
     expect(priceSaid({ ...FAN_NOW, closedToNew: "full" }).lowestXof).toBe(10_000);
-    expect(priceSaid({ ...FAN_NOW, lowestXof: null }).lowestXof).toBeNull();
-    expect(priceSaid({ ...FAN_NOW, confirmed: 0, lowestXof: 15_000 }).lowestXof).toBeNull();
+  });
+});
+
+describe("planPrice", () => {
+  it("says no price for a plan that is over", () => {
+    for (const name of ["successful", "unsuccessful", "cancelled"]) expect(planPrice(plan(name)), name).toBeNull();
+  });
+
+  it("takes the first price from the plan's own prices: a shop's price without the plan is said nowhere (ADR-106)", () => {
+    for (const name of Object.keys(EXAMPLES)) {
+      const said = pick(answer(name, { starting_xof: 99_000 }));
+      expect(said, name).not.toBeNull();
+      expect(said, name).toEqual(pick(answer(name, { starting_xof: undefined })));
+    }
   });
 });

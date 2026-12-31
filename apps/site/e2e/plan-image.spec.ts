@@ -43,6 +43,7 @@ test("the image of each state: 1 200 by 630, light, made for this request and ke
     ["scheduled", "pas-encore-ouvert"],
     ["nobody", "aucun-acheteur"],
     ["deposit", "campagne"],
+    ["dropped", "prix-de-depart"],
     ["several_each", "plusieurs-pieces"],
     ["fees", "frais"],
     ["real", "argent-reel"],
@@ -53,6 +54,7 @@ test("the image of each state: 1 200 by 630, light, made for this request and ke
     ["suspended", "sans-nouvelles-places"],
     ["verifying", "verification"],
     ["long_names", "noms-longs"],
+    ["long_dropped", "noms-longs-prix-baisse"],
     ["long_opening", "ouverture-lointaine"],
     ["capitals", "majuscules"],
   ] as const) {
@@ -76,7 +78,7 @@ test("the image of each state: 1 200 by 630, light, made for this request and ke
     headers: string[];
     values: string;
   }[];
-  expect(seen).toHaveLength(15);
+  expect(seen).toHaveLength(17);
   for (const { path, headers, values } of seen) {
     expect(path).toMatch(/^\/v1\/campaigns\/[a-z_]+$/u);
     expect(values).not.toContain(PLANTED);

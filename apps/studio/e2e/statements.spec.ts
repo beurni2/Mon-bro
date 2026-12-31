@@ -726,7 +726,7 @@ test("S12 / Suivi: who follows a difference and when they look again, once, what
   await follow(page)
     .getByRole("radio", { name: /^Demain/u })
     .check();
-  await follow(page).getByRole("textbox", { name: "Note (facultative)" }).fill("Vu avec Awa.");
+  await follow(page).getByRole("textbox", { name: "Note (optionnelle)" }).fill("Vu avec Awa.");
   await button(page, "Enregistrer le suivi").click();
   await expect(panel(page)).toHaveText("Suivi enregistré");
   await expect(panel(page)).toBeFocused();

@@ -324,9 +324,9 @@ export function ProductsSection({ products, now }: { readonly products: Products
   );
 }
 
-/** A plan's line, as the app's cards say it (the founder's redesign of 29 December 2026): the most it can cost or
- * its price of the moment with its maximum (T28), how low it can still go, how many have paid, until when. What is paid
- * now and every condition are on its own page (W01). */
+/** A plan's line, as the app's cards say it (the founder's redesign of 29 December 2026): its price as its own
+ * page says it (T28; ADR-106), how many pieces are reserved, until when. What is paid now, its fees and every condition
+ * are on its own page (W01): here, that there are fees. */
 function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simulated: boolean }) {
   const { price, photo, opensAt, confirmed: count, places } = plan;
   const words = (when: string) => t(opensAt === null ? "plan.ends" : "plan.opens", { when });
@@ -344,6 +344,7 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
         {plan.condition === "new" ? null : <p className="sub">{t(`plan.condition.${plan.condition}`)}</p>}
         <div className="pale">
           <PlanPrice price={price} card />
+          {plan.fees ? <p className="sub">{t("plan.feesApart")}</p> : null}
         </div>
         {opensAt === null ? (
           <>

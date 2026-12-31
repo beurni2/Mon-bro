@@ -350,7 +350,7 @@ test("a new switch at a merchant or one of its branches: the merchant found by n
     previewFeatureSwitch: "example=web-awa-branch-off",
   });
   const search = page.getByRole("search");
-  const words = search.getByRole("searchbox", { name: "Commerce ou boutique (facultatif)" });
+  const words = search.getByRole("searchbox", { name: "Commerce ou boutique (optionnel)" });
   await expect(words).toHaveAccessibleDescription(/^Pour un seul commerce ou une seule boutique, cherchez son nom/u);
   await words.fill("  awa ");
   await expect(page).toHaveURL(/\/reglages\/fonctions\/nouveau\?commerce=awa$/u);

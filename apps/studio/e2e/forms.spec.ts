@@ -335,7 +335,7 @@ test.describe("before the page's scripts run", () => {
     await expect(title(page)).toHaveText("Riz parfumé Marque du Marché · sac de 25 kg");
     expect(refused).toBeGreaterThan(0);
     await page.getByRole("radio", { name: /^Prix différent/u }).check();
-    await page.getByRole("textbox", { name: "Note (facultative)" }).fill("14 800 F demandés à la caisse.");
+    await page.getByRole("textbox", { name: "Note (optionnelle)" }).fill("14 800 F demandés à la caisse.");
     // Checked first, by the server too: nothing is recorded until it's confirmed.
     const checked = page.waitForResponse(pressedTo(here));
     await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
@@ -375,7 +375,7 @@ test.describe("before the page's scripts run", () => {
     const here = "/assistance/marche/prix-du-jour/chk_wend_riz_25kg";
     await page.goto(here);
     await page.getByRole("radio", { name: /^Prix différent/u }).check();
-    await page.getByRole("textbox", { name: "Note (facultative)" }).fill("Rayon vide.");
+    await page.getByRole("textbox", { name: "Note (optionnelle)" }).fill("Rayon vide.");
     const checked = page.waitForResponse(pressedTo(here));
     await page.getByRole("button", { name: "Vérifier avant d’enregistrer" }).click();
     await checked;
