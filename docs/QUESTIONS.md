@@ -935,9 +935,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ163. What counts as news of a followed shop, and what its page lists.**
     - The founder asked for « Mes boutiques » on 31 December 2026 at 05:16 UTC, with a specification that names the events and leaves their thresholds open. It also asks for « Contact » on each shop's page; asked « Show a shop's phone number on its public page? », they chose « No number for now » (05:36 UTC): no shop's number shows, in the app or on the web (T13).
     - Defaults (ADR-099, `docs/plans/stage-6-boutiques.md`):
-        - the news of the last fourteen days, at most three of a kind for one shop on one day, the last saying how many more;
-        - a price drop is under the lowest price the shop said in the thirty days before, among those that stood six hours; one of more than half waits for Studio, who shows it or leaves it;
-        - a product is back in stock after six hours or more without it;
+        - the news of the last fourteen days, one line for a product, its latest news, and at most three of a kind for one shop on one day, the last saying how many more;
+        - a price drop is an amount under the one just before it, and under the lowest amount at which, or under which, the shop's price of that product counted for six hours in the thirty days before; it's shown as lowered from that one, if it also counted six hours there or above. The hours add up, so a price asked a few hours each day is soon one the shop asks. Nothing is said when a check found another amount than that one at the counter. One of more than half waits for Studio, who shows it or leaves it;
+        - a product is new from the day the shop first has it, by its list, its price or its units, and back in stock after six hours or more without it, while it still has it;
         - a shop's page lists new goods alone, those Le Prix du Jour compares (a shop's first price or Studio opened them), whether or not the shop's own price counts now, and never how many pieces. It believes what the shop said last: a product said there months ago stays until the shop says otherwise or its count ends. « Indisponible » among its prices takes it off, and its next price brings it back, or its list once it confirms the product there after that day;
         - a shop's image is its first photo: no logo of its own to add;
         - a closed shop stays among those followed, and says it, until the buyer takes it off.

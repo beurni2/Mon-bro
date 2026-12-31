@@ -461,7 +461,7 @@ export async function storefrontProducts(
 }
 
 /** The contract's ShopPrice: a price that counts, beside its product where the shop is known already. */
-const shopPrice = (row: {
+export const shopPrice = (row: {
   readonly id: string;
   readonly amount_xof: number;
   readonly confirmed_us: string;

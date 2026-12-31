@@ -70,7 +70,7 @@ export const PriceDropNews = named(
     ...newsFields,
     variant: CatalogVariantSummary,
     before_xof: amountXof(
-      "The lowest price the shop itself said for it over the thirty days before, among those that stood six hours: never one raised to be cut (FQ163).",
+      "The lowest amount at which, or under which, its price of it counted for six hours, added up, in the thirty days before: never one raised to be cut, typed wrong for a while, or that a check of Studio's found untrue at the counter (FQ163). The amount just before the new one was higher too.",
       2,
     ),
     price: ShopPrice,
@@ -87,12 +87,12 @@ const productNews = {
 };
 export const NewProductNews = named(
   "NewProductNews",
-  "The shop has a product it never had before, new and in stock.",
+  "The shop has a product it never had before, new; `at` is when its list, its price or its units first said so. One that ran out since stays, `available` false.",
   Type.Object({ type: Type.Literal("new_product"), ...productNews }),
 );
 export const BackInStockNews = named(
   "BackInStockNews",
-  "The shop has a product again that it had been without for six hours or more (FQ163).",
+  "The shop has a product again that it had been without for six hours or more (FQ163). Listed only while it has it, so `available` is true.",
   Type.Object({ type: Type.Literal("back_in_stock"), ...productNews }),
 );
 
@@ -111,7 +111,7 @@ export const ShopNews = tagged("ShopNews", "Something a followed shop did.", "ty
 
 export const ShopNewsPage = named(
   "ShopNewsPage",
-  "What the shops the buyer follows did in the last fourteen days, the latest first, then id. Nothing of a shop that takes no buyers now, nor of a product it took out. Following a shop shows what it did before too.",
+  "What the shops the buyer follows did in the last fourteen days, the latest first, then id; one line for each product of a shop, its latest news. Nothing of a shop that takes no buyers now, nor of a product it took out. Following a shop shows what it did before too.",
   Type.Object({
     items: Type.Array(ShopNews),
     next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),

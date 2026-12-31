@@ -118,6 +118,7 @@ import {
 import { getStudioMoneyHealth } from "./studio-money-health.ts";
 import { getStudioServiceHealth } from "./studio-service.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
+import { listMyShopNews } from "./shop-news.ts";
 import { listStorefronts } from "./storefront-list.ts";
 import { getPublicStorefront, getStorefrontPreview, listStorefrontReviews } from "./storefront.ts";
 import {
@@ -456,6 +457,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   updatePriceAlert,
   deletePriceAlert,
   listMyFavourites,
+  listMyShopNews,
   listStorefronts,
   saveFavourite,
   removeFavourite,
@@ -665,7 +667,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  */
 export const PLANNED: Readonly<Record<string, string>> = {
   recordStorefrontVisit: "api/st6-boutiques-audience",
-  listMyShopNews: "api/st6-boutiques-news",
   getShopAudience: "api/st6-boutiques-audience",
 };
 

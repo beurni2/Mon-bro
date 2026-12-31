@@ -9919,6 +9919,26 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Actualités (ADR-099; T7, T16): what the shops each account follows did, never another's follows; a shop whose page
+    // isn't published, or that takes no buyers, left out.
+    operationId: "listMyShopNews",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "those before one",
+        database: "answers",
+        request: queried({ cursor: `1:snw_${"0".repeat(32)}` }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that is a favourite's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).favourites.cursor } }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // Mes économies (B27; T7, T45): each account's own purchases and total, never another's.
     operationId: "getMySavings",
     states: [

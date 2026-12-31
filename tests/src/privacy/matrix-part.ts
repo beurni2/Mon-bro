@@ -265,6 +265,17 @@ export function matrixPart(
         }
         await app.close();
       }
+      // What a followed shop did is in the page of who follows it: the scanner had both amounts to read, and found neither in
+      // another's, read before the rows above had everyone keep that shop too.
+      if (rows.some((row) => row.operationId === "listMyShopNews")) {
+        const { before, amount } = planted().lowered;
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: "/v1/me/shop-news", headers });
+        for (const field of [`"before_xof":${String(before)}`, `"amount_xof":${String(amount)}`])
+          expect(body).toContain(field);
+        await app.close();
+      }
       // What the owning buyer saved, and the shop it was measured against, are in their page: the scanner had them to read.
       if (rows.some((row) => row.operationId === "getMySavings")) {
         const { savings } = planted();

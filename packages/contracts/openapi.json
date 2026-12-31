@@ -112604,7 +112604,7 @@
         ]
       },
       "BackInStockNews": {
-        "description": "The shop has a product again that it had been without for six hours or more (FQ163).",
+        "description": "The shop has a product again that it had been without for six hours or more (FQ163). Listed only while it has it, so `available` is true.",
         "type": "object",
         "required": [
           "type",
@@ -126458,7 +126458,7 @@
         }
       },
       "NewProductNews": {
-        "description": "The shop has a product it never had before, new and in stock.",
+        "description": "The shop has a product it never had before, new; `at` is when its list, its price or its units first said so. One that ran out since stays, `available` false.",
         "type": "object",
         "required": [
           "type",
@@ -128840,7 +128840,7 @@
             "type": "integer",
             "minimum": 2,
             "maximum": 1000000000,
-            "description": "The lowest price the shop itself said for it over the thirty days before, among those that stood six hours: never one raised to be cut (FQ163). In whole F CFA."
+            "description": "The lowest amount at which, or under which, its price of it counted for six hours, added up, in the thirty days before: never one raised to be cut, typed wrong for a while, or that a check of Studio's found untrue at the counter (FQ163). The amount just before the new one was higher too. In whole F CFA."
           },
           "price": {
             "$ref": "#/components/schemas/ShopPrice"
@@ -131565,7 +131565,7 @@
         }
       },
       "ShopNewsPage": {
-        "description": "What the shops the buyer follows did in the last fourteen days, the latest first, then id. Nothing of a shop that takes no buyers now, nor of a product it took out. Following a shop shows what it did before too.",
+        "description": "What the shops the buyer follows did in the last fourteen days, the latest first, then id; one line for each product of a shop, its latest news. Nothing of a shop that takes no buyers now, nor of a product it took out. Following a shop shows what it did before too.",
         "type": "object",
         "required": [
           "items",

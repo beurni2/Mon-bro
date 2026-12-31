@@ -1409,7 +1409,7 @@ Context: the founder asked on 31 December 2026 for « Mes boutiques »: finding 
 Decision:
 - **One system.** Following a shop is keeping it in Favoris (B26), by the same two calls and the same row. No second table, no public count, and no shop ever learns who follows it.
 - **The news is derived, never written.** It's what the history already kept says, read afresh each time (T2): each change of a price with its time, the shop's list, its stock's movements and its plans. A price lowered, a new product, one back in stock, a new Plan d'offre. A price that ended is no news, and a plan says how it ended. No row of news is written, so nothing can disagree with the shop's page, nor be kept about shops nobody follows.
-- **A price drop is honest:** under the lowest price the shop said in the thirty days before, among those that stood six hours. A price raised to be cut makes none, and one cut by more than half waits for Studio.
+- **A price drop is honest:** under the price just before it, and under the lowest one that counted for six hours in the thirty days before. A price raised to be cut makes none, nor does one under an amount a check found untrue at the counter, and one cut by more than half waits for Studio.
 - **A shop's page says what it has,** new and in stock, with its price while one counts and none otherwise. It's the registered list's public side, never how many (T10).
 - **No phone number,** in the app or on the web: the founder's choice the same day (« No number for now »). Buyers read the address and the hours (T13).
 - **A shop reads totals:** followers, visits, products opened. A visit adds one to a day's total and keeps nothing of anyone.
@@ -1418,7 +1418,7 @@ Decision:
 Alternatives:
 - **A follow apart from Favoris,** as the specification's proposed tables have it: two hearts for one shop, and the founder's own principle refuses it (« One follow system, not separate following and favorites »).
 - **News written by shops:** a feed to moderate, and the founder's specification refuses it.
-- **A table of news a worker fills:** planned first. Each line would have to be taken back when a price ends, changes or is withdrawn, a product leaves or a shop closes, and the first day needs marks for all that was there before. What it would hold is already kept, but for when a product marked unavailable came back, which the news' slice adds to the shop's list.
+- **A table of news a worker fills:** planned first. Each line would have to be taken back when a price ends, changes or is withdrawn, a product leaves or a shop closes, and the first day needs marks for all that was there before. What it would hold is already kept, but for when the shop's list first had a product, was without it, and had it again, which the news' slice adds to that list.
 - **Counting each read of the page:** the robots that fetch a link's picture would be the shop's best visitors.
 Consequences: T16, T62 and T66 change by the founder's words. What T62 still leaves out stays out. The push and its choices wait for the app from a store (T61). The visits' totals take their place in T24's order with their slice. To undo: take the four calls out; what's kept in Favoris stays as it was.
 Links: B26, B31, W03, M02; spec §6, §18, §20, §21; T1, T2, T6 to T10, T16 to T18, T24, T46, T61, T62, T66, T68, T73; FQ163; ADR-045, ADR-056, ADR-092; `docs/plans/stage-6-boutiques.md`.
