@@ -1,5 +1,7 @@
 # Stage 6: the shop's price without the plan
 
+**Undone on 31 December 2026 (ADR-107, `docs/plans/stage-6-first-price.md`).** What follows is how it was.
+
 Api lane. The founder, 29 December 2026, 04:37 UTC: « and i want people to [see] the 15000 F as the original starting price »; then, at 04:40, « Its normal price, up to double » (FQ154). Sources: those two; ux §11; T28, T31, T38, T59; ADR-085, ADR-087. One migration, `0105_starting_price.sql`. The screens are the app lane's, the public page and Studio the web lane's.
 
 ## What it is

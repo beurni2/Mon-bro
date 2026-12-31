@@ -15,6 +15,7 @@ import {
   drawnBeside,
   drawNumbersFrom,
   keepApartFrom,
+  movedBy,
   phoneSentinel,
   plantedCode,
   priceSentinel,
@@ -843,6 +844,16 @@ describe("a sum of two planted amounts", () => {
     const codes = Array.from({ length: 10_000 }, (_, ending) => `77${String(ending).padStart(4, "0")}`);
     keepApartFrom(codes.slice(1).map(kept));
     const drawn = Array.from({ length: 400 }, plantedCode).filter((code) => code.startsWith("77"));
+    expect(drawn.filter((code) => code !== codes[0])).toEqual([]);
+  });
+  it("nor in what a shop's sum becomes once an amount of its own has joined it or left it", () => {
+    expect(movedBy([500_000_000, 0], [188_912_345])).toEqual([688_912_345, 311_087_655, 188_912_345, 188_912_345]);
+    // Every code that starts with 88, but the first, is in its own sum only once the amount has moved.
+    const codes = Array.from({ length: 10_000 }, (_, ending) => `88${String(ending).padStart(4, "0")}`);
+    const before = codes.slice(1).map((code) => Number(`3${code}00`) - 88_000_000);
+    expect(before.filter((sum, at) => String(sum).includes(codes[at + 1] ?? ""))).toEqual([]);
+    keepApartFrom(movedBy(before, [88_000_000]));
+    const drawn = Array.from({ length: 400 }, plantedCode).filter((code) => code.startsWith("88"));
     expect(drawn.filter((code) => code !== codes[0])).toEqual([]);
   });
   it("is found at once, whatever the first of the two is, in each part's share", () => {

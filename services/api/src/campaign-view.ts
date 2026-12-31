@@ -14,7 +14,7 @@ import type postgres from "postgres";
 import { campaignStops, type Stop } from "./authz/campaigns.ts";
 import { atOneTime } from "./authz/prices.ts";
 import { cancellationIn, lastStopIn, stopIn, type DecisionRow } from "./campaign-decisions.ts";
-import { STARTING_TIMES, VERIFICATION_US } from "./campaign-terms.ts";
+import { VERIFICATION_US } from "./campaign-terms.ts";
 import { imagesField, variantCard, versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import type { Deps } from "./deps.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
@@ -48,7 +48,6 @@ export interface CampaignRow {
   readonly minimum: number;
   readonly warranty_months: number;
   readonly tiers: readonly Tier[];
-  readonly starting_xof: number | null;
   readonly upfront: "deposit" | "full";
   readonly upfront_xof: number;
   readonly published_us: string;
@@ -111,7 +110,7 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
     WHERE s.branch_id = c.branch_id AND s.variant_id = c.variant_id AND s.condition = c.condition), false)`;
   return tx<CampaignRow[]>`
     SELECT c.id, c.branch_id, c.registration_id, c.variant_id, c.catalog_version, c.condition, c.simulated, c.places, c.max_each, c.minimum,
-           c.warranty_months, c.tiers, c.starting_xof::int4 AS starting_xof, c.upfront, c.upfront_xof::int4 AS upfront_xof,
+           c.warranty_months, c.tiers, c.upfront, c.upfront_xof::int4 AS upfront_xof,
            ${us(tx, tx`c.published_at`)} AS published_us, ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
            ${us(tx, tx`c.cancel_before`)} AS cancel_before_us, ${us(tx, tx`c.pickup_from`)} AS pickup_from_us,
            ${us(tx, tx`c.pickup_until`)} AS pickup_until_us, c.pickup_address, c.pickup_landmark, c.pickup_hours,
@@ -209,16 +208,6 @@ function scheduleOf(row: CampaignRow): Schedule {
 /** The most anyone pays (T28; ADR-085). */
 export const maximumOf = (row: CampaignRow): number => maximumPrice(scheduleOf(row));
 
-/**
- * The shop's price without the plan, above every price of it (ADR-087): the one it gave; or, for a plan published before
- * it could give one, its price for fewer pieces than its minimum, which nobody ever pays, when a shop could give that
- * one today (FQ154). Null when it has neither.
- */
-export function startingOf(row: CampaignRow): number | null {
-  const [first, highest] = [row.tiers[0]?.price ?? 0, maximumOf(row)];
-  return row.starting_xof ?? (first > highest && first <= STARTING_TIMES * highest ? first : null);
-}
-
 /** The price as things stand (T28, T37), of a plan that runs. */
 export const provisionalOf = (row: CampaignRow): number => provisionalPrice(scheduleOf(row), row.confirmed);
 
@@ -251,7 +240,6 @@ export const pickupTermsOf = (row: CampaignRow) => ({
 
 /** What a plan's line says to its shop and to everyone alike. */
 function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
-  const starting = startingOf(row);
   return {
     id: row.id,
     state: row.state,
@@ -269,7 +257,6 @@ function lineOf(row: CampaignRow, deps: Pick<Deps, "storage">): Record<string, u
     ...(RUNNING.includes(row.state) ? { provisional_xof: provisionalOf(row) } : {}),
     ...(row.final_xof === null ? {} : { final_xof: row.final_xof }),
     maximum_xof: maximumOf(row),
-    ...(starting === null ? {} : { starting_xof: starting }),
     opens_at: instant(row.opens_us),
     closes_at: instant(row.closes_us),
   };

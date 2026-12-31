@@ -1871,6 +1871,15 @@ export function keepApartFrom(amounts: Iterable<number>): void {
 const inSums = (digits: string): boolean => DRAWN_SUMS.some((sum) => sum.includes(digits));
 
 /**
+ * What a shop's `sums` become once a cell has moved one of its sales: each of them with one of its `amounts` more, or less.
+ * What a difference with the partner gives back, or a correction that has Mon Bro bear a payment taken back, changes them
+ * while the matrix runs, after its codes began to be drawn (`ci` run 53034156497).
+ */
+export function movedBy(sums: readonly number[], amounts: readonly number[]): number[] {
+  return sums.flatMap((sum) => amounts.flatMap((amount) => [sum + amount, Math.abs(sum - amount)]));
+}
+
+/**
  * A number in the synthetic range the project's test data uses (+226 00 …, which no Burkina Faso
  * operator assigns; T60, the contract's fixtures), in its three written forms, never one taken
  * before. The scanner also finds it written with spaces, dots or dashes between its digits.
@@ -2050,7 +2059,10 @@ export function plantedCode(): string {
   return code;
 }
 
-/** The amounts the database keeps in a column of their own, now, and those « Argent de la boutique » adds up for each branch. */
+/**
+ * The amounts the database keeps in a column of their own, now, and those « Argent de la boutique » adds up for each branch:
+ * as they are, and as one more move of one of its sales would leave them (`movedBy`).
+ */
 async function amountsKept(sql: Sql, clock: Clock): Promise<number[]> {
   return sql.begin(async (tx) => {
     const now = await clock.sample(tx);
@@ -2070,10 +2082,25 @@ async function amountsKept(sql: Sql, clock: Clock): Promise<number[]> {
     const branches = await tx<{ id: string; merchant_id: string }[]>`
       SELECT DISTINCT b.id, b.merchant_id FROM app.branch b JOIN app.paid_order o ON o.branch_id = b.id`;
     if (branches.length === 0) throw new Error("privacy: no branch has any money");
+    let moved = 0;
     for (const { id, merchant_id: merchantId } of branches) {
       const finances = await financesOf(tx, { id, merchantId }, undefined, now);
-      amounts.push(...Object.values(finances).filter((value) => typeof value === "number"));
+      const sums = Object.values(finances).filter((value) => typeof value === "number");
+      const moves = await tx<{ amount: number }[]>`
+        WITH its AS (SELECT d.id FROM app.paid_order o JOIN app.debit d ON d.order_id = o.id WHERE o.branch_id = ${id})
+        SELECT l.amount_xof::float8 AS amount
+        FROM its JOIN app.journal_entry j ON j.debit_id = its.id JOIN app.journal_line l ON l.entry_id = j.id
+        UNION SELECT r.amount_xof::float8 FROM its JOIN app.refund r ON r.debit_id = its.id`;
+      moved += moves.length;
+      amounts.push(
+        ...sums,
+        ...movedBy(
+          sums,
+          moves.map(({ amount }) => amount),
+        ),
+      );
     }
+    if (moved === 0) throw new Error("privacy: no branch's money ever moved");
     return amounts;
   });
 }
@@ -2146,12 +2173,6 @@ export const ONE_PLAN_IN_S06: Reading = { roles: STUDIO, onlyIn: ["getStudioCamp
 const PLANS_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
   onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront", "createCampaignQuote"],
-} as const satisfies Sentinel["alsoTo"];
-
-/** Everyone, on such a plan's line and page: its shop's price without the plan, which no checkout has (ADR-087). */
-const PLAN_STARTING = {
-  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront"],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, on such a plan's page alone: how to find where it's collected (B16, W01). */
@@ -5588,10 +5609,8 @@ export async function plantWorld(
           (amount) => amount,
         );
         const [high, low] = prices as [Sentinel & { amount: number }, Sentinel & { amount: number }];
-        const starting = {
-          ...priceSentinel(`${label}'s starting price`, readers, true),
-          alsoTo: shown ? [PLAN_STARTING, PLANS_IN_S06] : PLANS_IN_S06,
-        };
+        // One a shop typed before the 31st of December, kept in its row and said to nobody (ADR-107).
+        const starting = priceSentinel(`${label}'s starting price`, [], true);
         const upfront = Math.min(deposit.amount, low.amount);
         const hash = randomBytes(32).toString("hex");
         // Its branch's whole staff reads the stock's history, which says which plan moved a unit: a plan's id is public.

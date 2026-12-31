@@ -29,7 +29,7 @@ export function pricesAgree(where: string, value: JsonObject): void {
   });
   expect(tiers.at(-1)?.to, where).toBe(value.places);
   expect(tiers[0]?.unit_xof, where).toBe(value.maximum_xof);
-  // Nobody pays it, so it's above every price (ADR-087; FQ154).
+  // No longer said by the server (ADR-107); while an example has one, it's above every price, for the pages that read it.
   if (value.starting_xof !== undefined) {
     expect(xof(value, "starting_xof"), where).toBeGreaterThan(xof(value, "maximum_xof"));
     expect(xof(value, "starting_xof"), where).toBeLessThanOrEqual(2 * xof(value, "maximum_xof"));

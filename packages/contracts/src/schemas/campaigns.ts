@@ -76,7 +76,7 @@ export const CampaignProduct = named(
 );
 
 export const STARTING =
-  "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither.";
+  "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it.";
 
 const LOWEST = "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
 

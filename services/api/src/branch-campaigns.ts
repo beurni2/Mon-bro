@@ -176,7 +176,6 @@ export async function publishBranchCampaign(
         minimum: terms.minimum,
         warranty_months: terms.warrantyMonths,
         tiers: tx.json(terms.tiers.map(({ threshold, price }) => ({ threshold, price }))),
-        starting_xof: terms.startingXof,
         upfront: terms.model.kind === "deposit" ? "deposit" : "full",
         upfront_xof: terms.upfrontXof,
         opens_at: pgInstant(terms.opens ?? now.epochMicroseconds),

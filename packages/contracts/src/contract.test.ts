@@ -3649,7 +3649,7 @@ describe("Stage 2A's guidance, voice and Studio's AI pages (ai §3, §11, §13, 
     const terms = own("CampaignTerms");
     const heard = own("CampaignTermsHeard");
     // The page's end is an hour of a day, each heard by itself; the opening and the end of cancellations never are, nor is
-    // the shop's price without the plan, which it types itself (ADR-087), or how many pieces one buyer may take (ADR-095).
+    // the starting price an older app may still send (ADR-107), or how many pieces one buyer may take (ADR-095).
     expect(heard.filter((field) => !terms.includes(field))).toEqual(["closes_on", "closes_time"]);
     expect(terms.filter((field) => !heard.includes(field))).toEqual([
       ...["cancel_before", "closes_at", "max_each", "opens_at", "starting_xof"],
