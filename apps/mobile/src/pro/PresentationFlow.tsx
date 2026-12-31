@@ -235,6 +235,8 @@ function Presentation({ context, active }: { context: ProContextState; active: B
         }
         if (failure.kind === "invalid" && at === "presentation.note") {
           setError(tp("storefront.errors.noNumber"));
+          // The field takes the focus, as at a press that refuses it (ux §03).
+          setAttempt(turn + 1);
           return true;
         }
         if (failure.kind === "missing" && at === "presentation.recording_id") {

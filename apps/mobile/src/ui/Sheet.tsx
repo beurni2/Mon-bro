@@ -14,7 +14,7 @@ import { useContext, useRef, type ReactNode } from "react";
 import { AccessibilityInfo, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useFocusOnClose } from "./a11y.ts";
+import { InView, useFocusOnClose } from "./a11y.ts";
 import { InLab, LabMark } from "./Screen.tsx";
 import { color } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
@@ -71,7 +71,8 @@ export function Sheet({
               <Txt variant="section" accessibilityRole="header">
                 {title}
               </Txt>
-              {children}
+              {/* A field refused here never moves the page under the sheet. */}
+              <InView.Provider value={null}>{children}</InView.Provider>
             </ScrollView>
           </View>
         </View>

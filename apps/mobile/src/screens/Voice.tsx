@@ -13,7 +13,7 @@
 //   and the way on, with no zones (F16 to F18).
 // The flow (src/requests/dictation.ts) holds every piece of state; these screens only draw it.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
-import type { ReactNode } from "react";
+import { useRef, type ComponentRef, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { MOST_MESSAGE } from "../api/guidance.ts";
@@ -144,11 +144,12 @@ export function WordsField({
   attempt?: number | undefined;
   testID?: string | undefined;
 }) {
+  const block = useRef<ComponentRef<typeof View>>(null);
   const mic = voice?.mic ?? null;
   // At large text « Rechercher » goes under the field, across it: beside it, it left the words no room.
   const stacked = useStacked() && !mic && Boolean(search);
   return (
-    <View style={styles.stack}>
+    <View ref={block} collapsable={false} style={styles.stack}>
       <Txt variant="strong">{label}</Txt>
       <View style={stacked ? styles.stack : styles.row}>
         <View style={styles.grow}>
@@ -162,6 +163,7 @@ export function WordsField({
             example={example}
             error={error}
             attempt={attempt}
+            block={block}
             testID={testID}
           />
         </View>

@@ -37,6 +37,7 @@ import {
   theirOffer,
   world,
 } from "./fake-api.ts";
+import { focus, focused } from "./focused.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 type Player = { source: { uri: string }; plays: boolean; removed: boolean; tell: (said: object) => void };
@@ -638,8 +639,11 @@ test("the server's own refusals: each under what it's about, the rest as typed",
   expect(screen.getByTestId("products-voice-trouble")).toHaveTextContent(tp("products.page.details.checking"));
   expect(recordings()).toHaveLength(1);
   reply(`POST ${SAVES}`, refusal(422, "INVALID_REQUEST", { param: "details.note" }));
+  focus.mockClear();
   await press("products-save", 3_000);
   expect(screen.getByText(tp("products.page.details.address"))).toBeOnTheScreen();
+  // The words refused take the focus, as when the page refuses them itself (ux §03).
+  expect(focused()).toEqual(["products-note"]);
   // Gone since: only another recording can go.
   await fireEvent.changeText(screen.getByTestId("products-note"), "Garantie d’un an.");
   reply(`POST ${SAVES}`, refusal(404, "NOT_FOUND", { param: "details.recording_id" }));

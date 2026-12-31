@@ -51,10 +51,11 @@ export function PhoneField({
   const [focused, setFocused] = useState(Boolean(autoFocus));
   const own = useRef<ComponentRef<typeof TextInput>>(null);
   const input = inputRef ?? own;
+  const block = useRef<ComponentRef<typeof View>>(null);
   const labelId = useId();
-  useFocusOnError(error, input, focusOnError !== false, attempt);
+  useFocusOnError(error, input, focusOnError !== false, attempt, block);
   return (
-    <View style={styles.stack}>
+    <View ref={block} collapsable={false} style={styles.stack}>
       <Txt variant="strong" nativeID={labelId}>
         {label}
       </Txt>

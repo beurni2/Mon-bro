@@ -47,10 +47,11 @@ export function CodeField({
 }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(Boolean(autoFocus));
-  useFocusOnError(error, input);
+  const block = useRef<ComponentRef<typeof View>>(null);
+  useFocusOnError(error, input, true, undefined, block);
   const cells = Array.from({ length: 6 }, (_, i) => value[i] ?? "");
   return (
-    <View style={styles.stack}>
+    <View ref={block} collapsable={false} style={styles.stack}>
       <Txt variant="strong">{label}</Txt>
       <Pressable
         onPress={() => input.current?.focus()}
