@@ -1,9 +1,7 @@
-// M05 · Demandes, Espace Pro's second tab (spec §5, §18; cat §7, §8.1; ai §7.2; ux §16, M05;
+// M05 · a client's request, from Espace Pro's Accueil (spec §5, §18; cat §7, §8.1; ai §7.2; ux §16, M05;
 // docs/plans/stage-2-app-pro-demandes.md), simplified on the founder's word (ADR-067,
 // docs/plans/simple-answer.md) from handoff 3's part 2 and handoff 4's part 6:
-// - the list: one touchable card a lead, saying the product, what's required beyond its name, how many,
-//   in what condition and until when; what isn't a plain open lead (the branch's offer, a pause, a lead
-//   that ended, FQ69) on its badge. No budget, buyer name or phone exists here (T8);
+// - Accueil lists the requests (src/screens/ProHome.tsx `RequestCard`, ADR-108);
 // - `AskCard`: what the buyer wants, each thing once, at the head of a request's pages; an open
 //   request's own page is M06's form under it (src/screens/Offers.tsx `OfferCompose`);
 // - `Lead`: a request that takes no new answer from the branch: À reconfirmer (F18), Expirée (F19), Déjà
@@ -11,7 +9,7 @@
 //   state the flow gives (src/pro/leadWords.ts `leadPageOf`).
 // Every word and state comes from the flow (src/pro/LeadsFlow.tsx); these screens only draw it.
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import type { PrivatePhoto as Photo } from "../api/photos.ts";
 import { tp } from "../copy/index.ts";
@@ -22,8 +20,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { PrivatePhoto, type PhotoWords } from "../ui/PrivatePhoto.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { AskedSection, type AskedSectionProps } from "./AskedPrices.tsx";
-import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
+import { Dock } from "./Pro.tsx";
 import { PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import { useReportParts, type ReportItemView } from "./Report.tsx";
@@ -116,91 +113,6 @@ export function TimeLine({ when, testID, bare = false }: { when: When; testID?: 
         {when.text}
       </Txt>
     </View>
-  );
-}
-
-/** One of the list's cards: the whole card opens the lead, and is heard as one. */
-function LeadCard({ lead, onOpen }: { lead: LeadCardView; onOpen: () => void }) {
-  return (
-    <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={[lead.title, lead.badge, lead.needs, lead.terms, lead.note, lead.expires.spoken]
-        .filter(Boolean)
-        .join(". ")}
-      testID={`leads-item-${lead.id}`}
-      style={({ pressed }) => [styles.lead, pressed && styles.pressed]}
-    >
-      <View style={[styles.grow, styles.lines]}>
-        <Txt variant="section">{lead.title}</Txt>
-        {lead.badge ? (
-          <View style={styles.badges}>
-            <Badge label={lead.badge} testID={`leads-badge-${lead.id}`} />
-          </View>
-        ) : null}
-        {lead.needs ? <Txt testID={`leads-needs-${lead.id}`}>{lead.needs}</Txt> : null}
-        <Txt testID={`leads-terms-${lead.id}`}>{lead.terms}</Txt>
-        {lead.note ? <Txt testID={`leads-note-${lead.id}`}>{lead.note}</Txt> : null}
-        <Txt variant="sub" testID={`leads-expires-${lead.id}`}>
-          {lead.expires.text}
-        </Txt>
-      </View>
-      <Icon name="forward" color={color.ink} />
-    </Pressable>
-  );
-}
-
-export type LeadsProps = {
-  header: ReactNode;
-  /** The leads; null while they're read. */
-  items: readonly LeadCardView[] | null;
-  /** Something is still being read, and the page would say nothing of it: the requests, or with none the prices
-   * asked for. */
-  loading: boolean;
-  stopped?: Stopped | null | undefined;
-  stale?: ProStale | null | undefined;
-  onOpen: (id: string) => void;
-  /** M09: the prices asked for, above the requests (FQ114); none for a role that may not answer them. */
-  asked?: AskedSectionProps | null | undefined;
-  offline: boolean;
-};
-
-/** What stands over the requests: the title, and over a list, what to do with it. The role, the branch
- * and its zone are in the header (T20). */
-export function LeadsHead({ children }: { children?: ReactNode }) {
-  return (
-    <>
-      <Txt variant="title" accessibilityRole="header">
-        {tp("leads.title")}
-      </Txt>
-      {children}
-    </>
-  );
-}
-
-/** F16 · Liste. */
-export function Leads(props: LeadsProps) {
-  // Beside the prices asked for, it says what the cards under it are.
-  const line = props.items?.some((lead) => lead.badge === null) ? <Txt variant="sub">{tp("leads.line")}</Txt> : null;
-  return (
-    <Screen testID="leads" tabbed header={props.header}>
-      <LeadsHead>{props.asked ? null : line}</LeadsHead>
-      {props.stale ? <ProStalePanel stale={props.stale} id="leads" /> : null}
-      {props.stopped ? <Problems stopped={props.stopped} id="leads" /> : null}
-      {props.loading ? <Txt variant="sub">{tp("loading")}</Txt> : null}
-      {props.asked ? <AskedSection {...props.asked} /> : null}
-      {props.asked ? line : null}
-      {props.items?.map((lead) => (
-        <LeadCard
-          key={lead.id}
-          lead={lead}
-          onOpen={() => {
-            props.onOpen(lead.id);
-          }}
-        />
-      ))}
-      <Offline offline={props.offline && !props.stale} />
-    </Screen>
   );
 }
 

@@ -21,6 +21,7 @@ import {
   addMerchant,
   addOffer,
   app,
+  askedOf,
   ben,
   gounghin,
   held,
@@ -35,6 +36,7 @@ import {
   session,
   stockAt,
   theirOffer,
+  TCL,
   TV,
   world,
   type FakeReservation,
@@ -136,13 +138,15 @@ test("the owner's Accueil is one list: what waits and how many, the reservations
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-todos")).toBeTruthy();
-  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("home.title")]);
-  const lines = screen.getAllByTestId(/^pro-home-(?:pickups|held|stock|leads|offers)$/u);
+  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([
+    tp("home.title"),
+    tp("home.requests.title"),
+  ]);
+  const lines = screen.getAllByTestId(/^pro-home-(?:pickups|held|stock|offers)$/u);
   expect(lines.map((one) => said(one))).toEqual([
     "2 réservations à remettre",
-    "1 réservation contestée, à ne pas remettre",
+    "1 réservation à ne pas remettre, problème signalé",
     "1 problème de stock à régler",
-    "2 demandes sans réponse",
     "1 offre à reconfirmer",
   ]);
   expect(lines.every((one) => one.props.accessibilityRole === "link")).toBe(true);
@@ -150,12 +154,17 @@ test("the owner's Accueil is one list: what waits and how many, the reservations
   // Read now: the time of the last refresh goes with a copy kept (T52).
   expect(screen.queryByTestId("pro-home-stale")).toBeNull();
   expect(screen.queryByTestId("pro-home-refreshing")).toBeNull();
-  // The owner reads the counts alone: no purchase, no request.
+  // Under them, the requests that wait for an answer: the one to reconfirm is the last line's.
+  expect(screen.getAllByTestId(/^request-lead-[^-]+$/u).map((one) => String(one.props.testID))).toEqual([
+    "request-lead-int_a",
+    "request-lead-int_b",
+  ]);
+  // The owner reads the counts and the requests: no purchase, offer or stock line.
   expect(sent("GET", PURCHASES)).toHaveLength(0);
-  expect(world.calls.filter((call) => /\/(leads|offers|stock)$/u.test(call.path))).toHaveLength(0);
+  expect(world.calls.filter((call) => /\/(offers|stock)$/u.test(call.path))).toHaveLength(0);
 });
 
-test("each line opens where it's handled: Ventes at « À remettre », the stock, Demandes, Offres", async () => {
+test("each line opens where it's handled: Ventes at « À remettre », the stock, « Mes réponses »; a request on its own page", async () => {
   awa();
   busy();
   await open();
@@ -175,11 +184,13 @@ test("each line opens where it's handled: Ventes at « À remettre », the stock
   await press("pro-home-stock");
   expect(screen).toHavePathname("/pro/boutique/stock");
   await go("/pro/accueil");
-  await press("pro-home-leads");
-  expect(screen).toHavePathname("/pro/demandes");
-  await go("/pro/accueil");
   await press("pro-home-offers");
-  expect(screen).toHavePathname("/pro/offres");
+  expect(screen).toHavePathname("/pro/accueil/reponses");
+  expect(screen.getByTestId("offers-item-off_int_c")).toBeTruthy();
+  await press("answers-back");
+  expect(screen).toHavePathname("/pro/accueil");
+  await press("request-lead-int_a");
+  expect(screen).toHavePathname("/pro/accueil/demande");
 });
 
 test("a purchase left open in Ventes doesn't stand in for the list a line asks for, and Back returns to it", async () => {
@@ -219,42 +230,53 @@ test("« Revenir aux ventes » finds Ventes at the view it was left at", async (
   expect(screen.getByTestId(cardOf("pur_done"))).toBeTruthy();
 });
 
-test("a line opens its list as it is now, not as an earlier visit left it: Demandes, Offres and the stock", async () => {
+test("a line opens its list as it is now, not as an earlier visit left it: « Mes réponses » and the stock", async () => {
   awa();
-  await open("/pro/demandes");
-  expect(screen.getByText(tp("empty.requestsTitle"))).toBeTruthy();
-  await go("/pro/offres");
-  expect(screen.getByText(tp("empty.offersTitle"))).toBeTruthy();
+  await open("/pro/accueil/reponses");
+  expect(screen.getByText(tp("offers.answers.noneTitle"))).toBeTruthy();
   await go("/pro/boutique/stock");
   expect(screen.getByTestId("stock-settled")).toBeTruthy();
   // Within the lists' stale time: only the line pressed reads them again.
   busy();
   await go("/pro/accueil");
-  await press("pro-home-leads");
-  expect(screen.queryByText(tp("empty.requestsTitle"))).toBeNull();
-  expect(screen.getByTestId("leads-item-int_a")).toBeTruthy();
-  await go("/pro/accueil");
   await press("pro-home-offers");
-  expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
-  await go("/pro/accueil");
+  expect(screen.queryByText(tp("offers.answers.noneTitle"))).toBeNull();
+  await press("answers-back");
   await press("pro-home-stock");
   expect(screen.queryByTestId("stock-settled")).toBeNull();
   expect(screen.getByTestId("stock-list")).toBeTruthy();
 });
 
-test("a list left open an earlier visit ago is read again when its tab shows, once", async () => {
+test("the requests are read again when Accueil shows, once, an earlier visit's kept until then", async () => {
   awa();
-  await open("/pro/demandes");
-  expect(screen.getByText(tp("empty.requestsTitle"))).toBeTruthy();
+  await open();
+  expect(screen.getByTestId("pro-home-none")).toBeTruthy();
   const leads = `/v1/branches/${BRANCH}/leads`;
   const reads = sent("GET", leads).length;
-  await go("/pro/accueil");
+  await go("/pro/ventes");
   addLead(BRANCH, { id: "int_a" });
   await settle(60 * 60 * 1000);
   expect(sent("GET", leads)).toHaveLength(reads);
-  await go("/pro/demandes");
+  await go("/pro/accueil");
   expect(sent("GET", leads)).toHaveLength(reads + 1);
-  expect(screen.getByTestId("leads-item-int_a")).toBeTruthy();
+  expect(screen.getByTestId("request-lead-int_a")).toBeTruthy();
+});
+
+test("one kind of request can't be read: said under its own words, the counts and the other kind still there (T52)", async () => {
+  awa();
+  busy();
+  askedOf(BRANCH, TCL, ["2026-12-09T07:00:00.000Z"]);
+  const down = refusal(503, "UNAVAILABLE");
+  reply(`GET /v1/branches/${BRANCH}/leads`, down, down, down);
+  await open();
+  await settle(10_000);
+  expect(line("pickups")).toBeTruthy();
+  expect(screen.getByTestId("requests-failed")).toHaveTextContent(tp("home.requests.unread"), { exact: false });
+  expect(screen.getByTestId(`request-asked-${TCL.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("requests-none")).toBeNull();
+  await press("requests-retry");
+  expect(screen.getByTestId("request-lead-int_a")).toBeTruthy();
+  expect(screen.queryByTestId("requests-failed")).toBeNull();
 });
 
 test("nothing waiting: F12 says so, and what will appear there", async () => {
@@ -299,11 +321,46 @@ test("a copy kept says when it was read while it's read again, and no longer onc
   expect(screen.queryByTestId("pro-home-refreshing")).toBeNull();
 });
 
+test("the requests of an earlier visit say when they were read until they're read again, even with the counts back first (T52)", async () => {
+  awa();
+  addLead(BRANCH, { id: "int_a" });
+  await open();
+  await go("/pro/boutique");
+  const readAt = lastRead();
+  world.intentTime = new Date(Date.parse(world.intentTime) + 60 * 60 * 1000).toISOString();
+  await settle(60_000);
+  const slow = held();
+  reply(`GET /v1/branches/${BRANCH}/leads`, slow.reply);
+  await go("/pro/accueil");
+  expect(screen.getByTestId("request-lead-int_a")).toBeTruthy();
+  expect(said(screen.getByTestId("pro-home-refreshing"))).toBe(readAt);
+  await slow.release();
+  await settle();
+  expect(screen.queryByTestId("pro-home-refreshing")).toBeNull();
+});
+
+test("everything unread, then the server back: one press reads it all", async () => {
+  awa();
+  busy();
+  askedOf(BRANCH, TCL, ["2026-12-09T07:00:00.000Z"]);
+  const down = refusal(503, "UNAVAILABLE");
+  for (const what of ["dashboard", "leads", "price-inquiries"])
+    reply(`GET /v1/branches/${BRANCH}/${what}`, down, down, down);
+  await open();
+  await settle(10_000);
+  expect(screen.getByTestId("pro-home-failed")).toBeTruthy();
+  await press("pro-home-retry");
+  expect(line("pickups")).toBeTruthy();
+  expect(screen.getByTestId("request-lead-int_a")).toBeTruthy();
+  expect(screen.getByTestId(`request-asked-${TCL.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("requests-failed")).toBeNull();
+});
+
 test("a role reads only its own counts (T20)", async () => {
   awa(CLERK);
   busy();
   await open();
-  expect(line("leads")).toBeTruthy();
+  expect(screen.getByTestId("request-lead-int_a")).toBeTruthy();
   expect(line("offers")).toBeTruthy();
   for (const kind of ["pickups", "held", "stock"]) expect([kind, line(kind)]).toEqual([kind, null]);
 });
@@ -438,7 +495,7 @@ test("a right lost meanwhile takes its counts with it, and the cashier's view fo
   await act(() => queryClient.invalidateQueries({ queryKey: keys.pro() }));
   await settle();
   expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
-  expect(line("leads")).toBeNull();
+  expect(screen.queryByTestId("request-lead-int_a")).toBeNull();
 });
 
 test("a right given meanwhile: its count is read at once, and nothing says that nothing waits before it", async () => {

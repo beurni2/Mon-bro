@@ -657,8 +657,8 @@ describe("tab bar", () => {
     expect(tabColumns(5, 352, [52, 76, 46, 47, 63])).toBe(3);
   });
 
-  test("at 130 % on a 360-point phone, Espace Pro's bar keeps one row and its labels shrink a little, together", async () => {
-    const items = proTabs();
+  test("at 130 % on a 360-point phone, a bar of five keeps one row and its labels shrink a little, together", async () => {
+    const items = fiveTabs();
     // 352 points inside: 70 − 6 = 64 per label; "Demandes" reports 68 at 130 %.
     await laidOut(items, 360, (label) => Math.ceil(((big[label] ?? 0) * 13) / 20));
     expect(rows()).toEqual([]);
@@ -711,6 +711,12 @@ describe("tab bar", () => {
     Ventes: 72,
     Boutique: 96,
   };
+  /** Five tabs, one of them long: what a bar of four never needs. */
+  const fiveTabs = () => {
+    const [home, ...rest] = proTabs();
+    if (!home) throw new Error("no tab");
+    return [home, { ...home, name: "demandes", label: "Demandes" }, ...rest];
+  };
 
   test("at 200 % on 390 points, the buyer's bar wraps into two rows of two, each item 80 points high", async () => {
     const items = buyerTabs();
@@ -735,21 +741,14 @@ describe("tab bar", () => {
     ]);
   });
 
-  test("at 200 % on 390 points, Espace Pro's bar wraps into three then two, in its order", async () => {
+  test("at 200 % on 390 points, Espace Pro's bar of four keeps one row, its labels a little smaller together, in its order", async () => {
     const items = proTabs();
     await laidOut(items, 390, (label) => big[label] ?? 0);
-    expect(rows()).toEqual([
-      ["Accueil", "Demandes", "Offres"],
-      ["Ventes", "Boutique"],
-    ]);
-    for (const item of items) {
-      const style = flat(screen.getByTestId(`tab-${item.name}`));
-      expect(style.flex).toBe(1);
-      expect(style.minHeight).toBe(80);
-    }
+    expect(rows()).toEqual([]);
+    expect(new Set(sizes(items)).size).toBe(1);
+    expect(sizes(items)[0]).toBeGreaterThanOrEqual(12 * 0.85);
     expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel as string)).toEqual([
       "Accueil",
-      "Demandes",
       "Offres",
       "Ventes",
       "Boutique",
@@ -774,7 +773,7 @@ describe("tab bar", () => {
   );
 
   test("wrapped at 320 points, a label wider than its column shrinks every label alike, and the bar stays wrapped", async () => {
-    const items = proTabs();
+    const items = fiveTabs();
     // Three columns of 312 points: 104 − 8 = 96 per label; "Demandes" needs 104.
     await laidOut(items, 320, (label) => big[label] ?? 0);
     expect(new Set(sizes(items)).size).toBe(1);
@@ -803,7 +802,7 @@ describe("tab bar", () => {
   });
 
   test("a wider bar measures again from the phone's size, so a shrunk bar can grow back", async () => {
-    const items = proTabs();
+    const items = fiveTabs();
     await laidOut(items, 320, (label) => big[label] ?? 0);
     expect(sizes(items)[0]).toBeCloseTo(12 * 0.92);
     await fireEvent(screen.getByTestId("tab-bar"), "layout", layout(390));
@@ -889,7 +888,7 @@ describe("empty states", () => {
       expect(screen.getByText(fixtures.zones.join(" · "))).toBeTruthy();
       await unmount();
     }
-    for (const id of ["M05-aucune-demande", "M06-aucune-offre", "M16-aucune-vente"]) {
+    for (const id of ["M04-rien-a-traiter", "M06-aucun-plan", "M16-aucune-vente"]) {
       const { unmount } = await show(id);
       expect(screen.getByTestId("pro-branch")).toHaveTextContent(fixtures.pro.branch);
       expect(screen.getAllByText(fixtures.pro.branch, { exact: false })).toHaveLength(1);
@@ -906,15 +905,8 @@ describe("empty states", () => {
     expect(screen.getAllByRole("button").map((one) => String(one.props.testID))).toEqual(["pro-back"]);
   });
 
-  test("M06's Voir les demandes opens Demandes", async () => {
-    const onRequests = jest.fn();
-    await render(<ProEmpty tab="offers" header={null} onRequests={onRequests} />);
-    await fireEvent.press(screen.getByTestId("pro-see-requests"));
-    expect(onRequests).toHaveBeenCalledTimes(1);
-  });
-
   test("with no branch, the header names none and says none is active", async () => {
-    await render(<ProEmpty tab="offers" header={<ProHeader />} />);
+    await render(<ProEmpty onBack={jest.fn()} header={<ProHeader />} />);
     expect(screen.getByText(tp("header.noBranch"))).toBeTruthy();
     expect(screen.queryByText(/ · /)).toBeNull();
   });
@@ -1194,9 +1186,6 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Accès au stock refusé")).toBeTruthy();
     expect(proMode()).toBe("Espace Pro · Caisse");
     expect(screen.getByText(tp("branches.denied.howBody"))).toBeTruthy();
-    await show("M03-acces-refuse-demandes");
-    expect(screen.getByText("Accès aux demandes refusé")).toBeTruthy();
-    expect(proMode()).toBe("Espace Pro · Finance");
   });
 });
 
@@ -1334,7 +1323,6 @@ describe("Espace Pro's setup and refusals as handoff 4's part 6 draws them (F01 
 
   test.each([
     ["M03-acces-refuse", "stock", "Caisse"],
-    ["M03-acces-refuse-demandes", "requests", "Finance"],
     ["M03-acces-refuse-equipe", "staff", "Responsable"],
     ["M03-acces-refuse-ventes", "sales", "Vente"],
   ])(
@@ -1655,20 +1643,6 @@ describe("M07 and M11 (slice 6)", () => {
     expect(open.props.accessibilityRole).toBe("button");
     for (const said of [tp("reservations.open"), tp("sales.held"), spokenReference("H6PD-2QNC")])
       expect(open.props.accessibilityLabel).toContain(said);
-  });
-
-  test("no request yet: Mes produits is a button under the panel (R03)", async () => {
-    await show("M05-aucune-demande");
-    const products = screen.getByTestId("leads-to-products");
-    expect(products.props.accessibilityRole).toBe("button");
-    expect(
-      texts(screen.getByTestId("pro-requests"))
-        .slice(-2)
-        .map((one) => one.trim()),
-    ).toEqual([tp("leads.toProducts"), tp("back")]);
-    // As over the list: the title (R03); the panel names no place, the header does.
-    expect(screen.getByRole("header", { name: tp("leads.title") })).toBeTruthy();
-    expect(screen.queryByText(awaPlace)).toBeNull();
   });
 
   test("offline, the count and the discrepancy are disabled with the reason beside them (T52)", async () => {
@@ -3252,34 +3226,41 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
   const primary = { backgroundColor: color.forest };
   const bare = { borderColor: "transparent", backgroundColor: "transparent" };
 
-  test("F09, simplified (ADR-067): each lead's badge under its product, its terms and its expiry, the whole card its way in", async () => {
-    await show("M05-liste-etats");
-    const cards = screen.getAllByTestId(/^leads-item-/u);
-    expect(cards.map((card) => plain(within(card).getByTestId(/^leads-badge-/u)))).toEqual([
-      ["Offre envoyée"],
-      ["À reconfirmer"],
-      ["En pause"],
-      ["Demande indisponible"],
-    ]);
-    const [first, second] = cards;
-    if (!first || !second) throw new Error("two leads");
-    expect(plain(first)).toEqual([
+  test("ADR-108: Accueil's requests, the first to answer first, each card its way in, heard as one", async () => {
+    await show("M04-tableau-de-bord-complet");
+    const cards = screen.getAllByTestId(/^request-(?:lead|asked)-[^-]+$/u);
+    // The one answered or ended isn't there; a paused one, then a price every buyer has, come after.
+    expect(cards.map((card) => plain(card)[1])).toEqual([
+      "Riz parfumé · Marque du Marché · sac de 25 kg",
       "Téléviseur 43 pouces",
-      "Offre envoyée",
-      "Smart TV · Wi-Fi",
-      "1 article · Neuf",
-      "Expire le 9 décembre à 10 h",
+      "Moulin à maïs électrique",
+      "Téléviseur 55 pouces",
+      "Huile végétale · Marque du Marché · bidon de 5 L",
     ]);
-    expect(plain(second)).toContain("2 articles · Neuf");
+    const [asked, first, , paused] = cards;
+    if (!asked || !first || !paused) throw new Error("the requests");
+    expect(plain(asked)).toContain("2 clients demandent votre prix");
+    expect(plain(first).slice(1).filter(Boolean)).toEqual([
+      "Téléviseur 43 pouces",
+      "1 article · Neuf · Smart TV · Wi-Fi",
+      tp("leads.cheaperShort"),
+      "Répondre avant le 9 décembre à 10 h",
+    ]);
+    expect(plain(paused)).toContain("En pause");
     for (const card of cards) expect(card.props.accessibilityRole).toBe("button");
+    expect(first.props.accessibilityLabel).toContain("Téléviseur 43 pouces. 1 article");
+    expect(screen.getByTestId("pro-home-answers").props.accessibilityRole).toBe("link");
   });
 
-  test("F10: the list kept on the phone, on the panel's own edge with the last refresh in plain words", async () => {
-    await show("M05-liste-hors-ligne");
-    expect(style("leads-stale").borderLeftColor).toBe(color.control);
-    expect(style("leads-retry")).toMatchObject(outlined);
-    expect(screen.getByTestId("leads-stale").props.accessibilityRole).toBe("alert");
-    expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
+  test("nothing waits at all: said once, « Mes réponses » still there", async () => {
+    await show("M04-rien-a-traiter");
+    expect(screen.getByTestId("pro-home-none")).toBeTruthy();
+    expect(screen.queryByText(tp("home.requests.title"))).toBeNull();
+    expect(screen.getByTestId("pro-home-answers")).toBeTruthy();
+    // With something else to do, the requests' part says it has none.
+    await show("M04-aucune-demande");
+    expect(screen.getByTestId("requests-none")).toBeTruthy();
+    expect(screen.queryByTestId("pro-home-none")).toBeNull();
   });
 
   test("F11: a paused lead says what the buyer wants and why no offer is taken, with no form", async () => {
@@ -3288,7 +3269,7 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     expect(plain(screen.getByTestId("lead-paused-panel"))).toEqual([tp("leads.pausedBody")]);
   });
 
-  test("F12: the way back to Demandes in the dock", async () => {
+  test("F12: the way back to Accueil in the dock", async () => {
     await show("M05-demande-introuvable");
     expect(style("lead-back-list")).toMatchObject(primary);
   });
@@ -3418,19 +3399,13 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     expect(screen.getByTestId("offer-leads").props.accessibilityRole).toBe("link");
   });
 
-  test("F18: each offer's card holds when it was sent and its own way in", async () => {
-    await show("M06-offres");
+  test("« Mes réponses » (ADR-108): each card one way in, its amount and one time: until when it holds, or when it was sent", async () => {
+    await show("M06-mes-reponses");
     const opens = screen.getAllByTestId(/^offers-open-/u);
     expect(opens).toHaveLength(5);
-    for (const open of opens) {
-      const id = String(open.props.testID).replace("offers-open-", "");
-      expect(inside(open, `offers-item-${id}`)).toBe(true);
-      expect(inside(screen.getByTestId(`offers-sent-${id}`), `offers-item-${id}`)).toBe(true);
-      expect(flat(open)).toMatchObject(outlined);
-    }
-    expect(screen.getByTestId("offers-sent-off_tv43").props.accessibilityLabel).toBe(
-      tp("offers.page.sentAt", { date: formatFullDateTime("2026-12-02T09:20:00.000Z") }),
-    );
+    for (const open of opens) expect(open.props.accessibilityRole).toBe("button");
+    expect(plain(screen.getByTestId("offers-when-off_tv43"))).toEqual(["Valable jusqu’au 4 décembre à 18 h"]);
+    expect(screen.getByTestId("offers-open-off_tv43").props.accessibilityLabel).toContain("135000 francs CFA");
   });
 
   test("F19: a closed conversation keeps its messages and says why it takes no more, with nothing docked", async () => {

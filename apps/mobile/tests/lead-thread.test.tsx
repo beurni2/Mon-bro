@@ -116,11 +116,11 @@ const expectNonePlanted = () => {
 
 test("an open lead offers the conversation; the first message opens its thread, then goes with the branch the header names (T20)", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   expect(screen.getByTestId("offer-preview")).toBeTruthy();
   const before = leadReads(lead.id);
   await press("lead-thread");
-  expect(screen).toHavePathname("/pro/demandes/conversation");
+  expect(screen).toHavePathname("/pro/accueil/conversation");
   // The lead is read again as the conversation opens (a colleague may have opened its thread).
   expect(leadReads(lead.id)).toBe(before + 1);
   expect(screen.getByTestId("thread-request")).toHaveTextContent(/Téléviseur 43 pouces/u);
@@ -147,7 +147,7 @@ test("an open lead offers the conversation; the first message opens its thread, 
     navigation.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(screen).toHavePathname("/pro/accueil/demande");
   await press("lead-thread");
   expect(screen.getByText(FIRST)).toBeTruthy();
   expect(sent("POST", `/v1/intents/${lead.id}/threads`)).toHaveLength(1);
@@ -161,7 +161,7 @@ test("the first message sent makes neither the lead nor the offer younger: what'
   };
   const lead = awaWithLead();
   const offer = addOffer(lead);
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   await press("offer-thread");
   const leadKey = keys.branch(BRANCH, "lead", lead.id);
   const offerKey = keys.branch(BRANCH, "offer", offer.id);
@@ -181,7 +181,7 @@ test("the first message sent makes neither the lead nor the offer younger: what'
 
 test("an opening whose answer was lost opens again under the same key: one thread, one message (T10)", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   await write(FIRST);
   const route = `POST /v1/intents/${lead.id}/threads`;
   reply(route, (next) => {
@@ -208,7 +208,7 @@ test("a lead whose thread exists: its messages, the buyer by the request's refer
     { author: "branch", body: FIRST },
     { author: "buyer", body: ANSWER },
   ]);
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   await press("lead-thread");
   expect(screen.getByText(FIRST)).toBeTruthy();
   expect(screen.getByText(ANSWER)).toBeTruthy();
@@ -235,7 +235,7 @@ test.each([
     kind === "expired" ? { expires_at: "2026-12-09T07:00:00.000Z" } : kind === "paused" ? { state: "paused" } : {},
   );
   if (kind === "answered") addOffer(lead);
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   expect(screen.getByTestId(`lead-${kind}`)).toBeTruthy();
   expect(screen.queryByTestId("lead-thread")).toBeNull();
 });
@@ -244,10 +244,10 @@ test("an answered lead with its thread opens the offer's conversation, the offer
   const lead = awaWithLead();
   const offer = addOffer(lead);
   thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   expect(screen.getByTestId("lead-offer-open")).toBeTruthy();
   await press("lead-thread");
-  expect(screen).toHavePathname("/pro/demandes/conversation");
+  expect(screen).toHavePathname("/pro/accueil/conversation");
   expect(screen.getByTestId("thread-rows")).toBeTruthy();
   expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
   expect(screen.getByText(FIRST)).toBeTruthy();
@@ -257,7 +257,7 @@ test("an answered lead with its thread opens the offer's conversation, the offer
 
 test("the request no longer open to the branch, which never offered: the opening is NOT_FOUND, and so is the lead (T7)", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   await write(FIRST);
   // Closed, expired or reserved meanwhile: the server no longer finds it for this branch.
   world.leads.set(BRANCH, []);
@@ -274,7 +274,7 @@ test("the request no longer open to the branch, which never offered: the opening
 
 test("a colleague's offer meanwhile, then the request ended: the opening is STATE_CONFLICT and the conversation closes", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   await write(FIRST);
   addOffer(lead);
   lead.state = "ended";
@@ -288,7 +288,7 @@ test("a colleague's offer meanwhile, then the request ended: the opening is STAT
 test("its thread gone while it shows (NOT_FOUND on its half-minute read): the screen says it isn't there, and keeps nothing of it (T7)", async () => {
   const lead = awaWithLead();
   thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   expect(screen.getByText(FIRST)).toBeTruthy();
   world.leads.set(BRANCH, []);
   world.threads.splice(0);
@@ -310,7 +310,7 @@ test.each([
 ])("by the lead, a lead %s is read, never written", async (_name, more) => {
   const lead = awaWithLead(more);
   thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   expect(screen.getByText(FIRST)).toBeTruthy();
   expect(screen.getByTestId("thread-closed")).toBeTruthy();
   expect(screen.queryByTestId("thread-field")).toBeNull();
@@ -318,7 +318,7 @@ test.each([
 
 test("opened again from M05, the conversation shows its thread at once, before the lead is read again", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   await press("lead-thread");
   await write(FIRST);
   await press("thread-send");
@@ -339,7 +339,7 @@ test("opened again from M05, the conversation shows its thread at once, before t
 
 test("a thread a colleague opened since M05 read the lead: nothing shows until the lead is read again, then its messages", async () => {
   const lead = awaWithLead();
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
   const gate = held();
   reply(`GET /v1/branches/${BRANCH}/leads/${lead.id}`, gate.reply);
@@ -362,7 +362,7 @@ test("the reply in the dock: what's said of it, at the messages' foot, comes int
       { author: "branch", body: FIRST },
       { author: "buyer", body: ANSWER },
     ]);
-    await open(`/pro/demandes/conversation?demande=${lead.id}`);
+    await open(`/pro/accueil/conversation?demande=${lead.id}`);
     const scrollToEnd = (ScrollView.prototype as unknown as { scrollToEnd: jest.Mock }).scrollToEnd;
     const grown = (height: number) => fireEvent(screen.getByTestId("thread-card"), "contentSizeChange", 390, height);
     await grown(1200);
@@ -393,7 +393,7 @@ test("the reply in the dock: what's said of it, at the messages' foot, comes int
 test("a send refused because the thread is read-only closes it (STATE_CONFLICT)", async () => {
   const lead = awaWithLead();
   const thr = thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   await write(ANSWER);
   thr.state = "read_only";
   await press("thread-send");
@@ -404,7 +404,7 @@ test("a send refused because the thread is read-only closes it (STATE_CONFLICT)"
 
 test("a lead the branch can't read: « Cette conversation n’est pas disponible », nothing else read (T7)", async () => {
   awaWithLead();
-  await open("/pro/demandes/conversation?demande=int_elsewhere");
+  await open("/pro/accueil/conversation?demande=int_elsewhere");
   expect(screen.getByTestId("thread-gone")).toBeTruthy();
   expect(screen.getByText(tp("thread.gone"))).toBeTruthy();
   expect(screen.queryByTestId("thread-field")).toBeNull();
@@ -419,7 +419,7 @@ test("a lead's thread answered for another request or branch is no answer: none 
     return json(200, { ...page, thread: { ...page.thread, intent_id: "int_other" } });
   };
   reply(`GET /v1/threads/${thr.id}/messages`, other, other, other);
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5000);
   });
@@ -431,7 +431,7 @@ test("a lead's thread answered for another request or branch is no answer: none 
 test("another branch chosen closes the conversation; nothing of it is read for that branch (T20)", async () => {
   const lead = awaWithLead({}, [gounghin, pissy]);
   thread(lead.id, lead.branch, [{ author: "branch", body: FIRST }]);
-  await open(`/pro/demandes/conversation?demande=${lead.id}`);
+  await open(`/pro/accueil/conversation?demande=${lead.id}`);
   expect(screen.getByText(FIRST)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
@@ -461,14 +461,14 @@ test("part 6c: the offer's conversation, its offer unreadable, « Réessayer » 
     act(async () => {
       await jest.advanceTimersByTimeAsync(5000);
     });
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await waitOut();
   expect(screen.getByTestId("thread-failed")).toBeTruthy();
   await press("thread-stopped-retry");
   await waitOut();
   expect(screen.getByTestId("thread-failed")).toBeTruthy();
   // No lead is asked for, not even one the app's own address check would refuse (src/api/http.ts).
-  expect(world.calls.filter((call) => call.path.includes("/leads"))).toEqual([]);
+  expect(world.calls.filter((call) => /\/leads\/?./u.test(call.path))).toEqual([]);
   const unnamed = queryClient.getQueryState(keys.branch(BRANCH, "lead", ""));
   expect([unnamed?.status, unnamed?.errorUpdateCount ?? 0]).not.toContain("error");
   expect(unnamed?.errorUpdateCount ?? 0).toBe(0);
@@ -491,14 +491,14 @@ describe("what the branch wrote and hasn't sent", () => {
     const offer = addOffer(lead);
     const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
     const other = addLead(BRANCH);
-    const byLead = `/pro/demandes/conversation?demande=${lead.id}`;
+    const byLead = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(byLead);
     await write(FIRST);
     expect(persisted()).not.toContain(FIRST);
-    await again(`/pro/offres/conversation?id=${offer.id}`);
+    await again(`/pro/accueil/conversation?id=${offer.id}`);
     expect(field().value).toBe(FIRST);
     expect(screen.queryByTestId("thread-command-stopped")).toBeNull();
-    await again(`/pro/demandes/conversation?demande=${other.id}`);
+    await again(`/pro/accueil/conversation?demande=${other.id}`);
     expect(field().value).toBe("");
     await again(byLead);
     await press("thread-send");
@@ -512,7 +512,7 @@ describe("what the branch wrote and hasn't sent", () => {
   test("a send whose answer was lost is still said on return, and « Réessayer » sends the same one, once (T10, T54)", async () => {
     const lead = awaWithLead();
     const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     reply(`POST /v1/threads/${thr.id}/messages`, (next) => {
@@ -536,7 +536,7 @@ describe("what the branch wrote and hasn't sent", () => {
     const lead = awaWithLead();
     addOffer(lead);
     const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
@@ -554,7 +554,7 @@ describe("what the branch wrote and hasn't sent", () => {
 
   test("an opening whose answer was lost, the page left: the words are there, and one thread holds one message (T10)", async () => {
     const lead = awaWithLead();
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     reply(`POST /v1/intents/${lead.id}/threads`, (next) => {
@@ -573,7 +573,7 @@ describe("what the branch wrote and hasn't sent", () => {
 
   test("left while its conversation opens: on return the message is on its way, and it's sent once, as it was (T10)", async () => {
     const lead = awaWithLead();
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     const slow = held("answer");
@@ -602,13 +602,13 @@ describe("what the branch wrote and hasn't sent", () => {
     const lead = awaWithLead();
     const other = addLead(BRANCH);
     const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
     await press("thread-send");
     const gone = thread(other.id, other.branch, [{ author: "buyer", body: ANSWER }]);
-    await again(`/pro/demandes/conversation?demande=${other.id}`);
+    await again(`/pro/accueil/conversation?demande=${other.id}`);
     await write("Bonsoir.");
     world.leads.set(
       BRANCH,
@@ -628,7 +628,7 @@ describe("what the branch wrote and hasn't sent", () => {
   test("a request that opened again after it read as gone: its words and its send in doubt are still there (T7, T10)", async () => {
     const lead = awaWithLead();
     const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: ANSWER }]);
-    const url = `/pro/demandes/conversation?demande=${lead.id}`;
+    const url = `/pro/accueil/conversation?demande=${lead.id}`;
     await open(url);
     await write(FIRST);
     reply(`POST /v1/threads/${thr.id}/messages`, new TypeError("Network request failed"));
@@ -642,7 +642,7 @@ describe("what the branch wrote and hasn't sent", () => {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(5 * 60_000);
     });
-    await open(`/pro/demandes/demande?id=${lead.id}`);
+    await open(`/pro/accueil/demande?id=${lead.id}`);
     expect(queryClient.getQueryData(keys.branch(BRANCH, "lead", lead.id))).toMatchObject({ data: null });
     world.leads.set(BRANCH, leads);
     await again(url);
@@ -657,7 +657,7 @@ describe("what the branch wrote and hasn't sent", () => {
     registered(BRANCH, TCL, { condition: "new", availability: "available" });
     registered("brn_mer_1_2", TCL, { condition: "new", availability: "available" });
     const lead = addLead(BRANCH);
-    await open(`/pro/demandes/conversation?demande=${lead.id}`);
+    await open(`/pro/accueil/conversation?demande=${lead.id}`);
     await write(FIRST);
     expect(queryClient.getQueryData(keys.branch(BRANCH, "thread-draft", lead.id))).toMatchObject({ text: FIRST });
     expect(queryClient.getQueryData(keys.branch("brn_mer_1_2", "thread-draft", lead.id))).toBeUndefined();

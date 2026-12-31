@@ -1,8 +1,8 @@
-// M09 · Prix demandés, in Espace Pro's Demandes tab (ux §16: « default to “Répondre à ce client”. Explicit
+// M09 · Prix demandés, from Espace Pro's Accueil (ux §16: « default to “Répondre à ce client”. Explicit
 // “Publier aussi comme prix en boutique” starts a separate public confirmation. »; spec §6; T10, T11;
 // ADR-067; docs/plans/stage-3-answer-price.md), as handoff 6 draws it, its differences in
 // docs/design/handoff-6/check.md:
-// - `AskedSection` (F16): above the buyers' requests, one line a product however many ask for it (A07);
+// - Accueil lists the products asked for, among the requests (src/screens/ProHome.tsx, ADR-108);
 // - `AskedPrice` (F17, F18): one buyer at a time, the price for them alone, then « Réponse envoyée à ce
 //   client »; the shop's other answers that hold at the foot, each with its way back;
 // - `PublishPrice` (F19): a page of its own, so nobody publishes by habit.
@@ -12,13 +12,11 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import type { AskedRow, MineRow } from "../pro/askedWords.ts";
+import type { MineRow } from "../pro/askedWords.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { FailurePanel } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { News } from "../ui/News.tsx";
-import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { hairline } from "../ui/theme.ts";
@@ -27,51 +25,7 @@ import type { Said } from "./Leads.tsx";
 import { CURRENCY } from "./Offers.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { PlainHead, type CardView } from "./Products.tsx";
-import { Offline, type Stopped } from "./Register.tsx";
-
-export type AskedSectionProps = {
-  rows: readonly AskedRow[];
-  /** They can't be read; nothing says so while the phone is offline, which the page says once. */
-  stopped: Stopped | null;
-  onOpen: (variantId: string) => void;
-};
-
-/** F16's « Prix demandés »: nothing at all while nobody asks. */
-export function AskedSection({ rows, stopped, onOpen }: AskedSectionProps) {
-  if (stopped)
-    return (
-      <FailurePanel
-        tone="stopped"
-        look="outlined"
-        icon="warning"
-        title={tp("asked.unread")}
-        retry={{ label: tp("stopped.retry"), onPress: stopped.retry, testID: "asked-retry" }}
-        testID="asked-stopped"
-      />
-    );
-  if (rows.length === 0) return null;
-  return (
-    <View testID="asked-section">
-      <Txt variant="section" accessibilityRole="header">
-        {tp("asked.section")}
-      </Txt>
-      {rows.map((row) => (
-        <RowLink
-          key={row.id}
-          title={row.title}
-          detail={row.detail}
-          line={row.line}
-          more={row.until}
-          spoken={row.spoken}
-          onPress={() => {
-            onOpen(row.id);
-          }}
-          testID={`asked-${row.id}`}
-        />
-      ))}
-    </View>
-  );
-}
+import { Offline } from "./Register.tsx";
 
 /** A price being typed. */
 export type AmountField = {
@@ -133,7 +87,7 @@ export type AskedPriceProps = {
   /** Takes the shown answer back, or by its row the buyer's of « Vos réponses ». */
   onTakeBack: (id?: string) => void;
   onPublish: () => void;
-  /** Back to Demandes, when nobody asks any more. */
+  /** Back to Accueil, when nobody asks any more. */
   onList: () => void;
   stale: ProStale | null;
   offline: boolean;

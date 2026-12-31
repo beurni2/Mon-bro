@@ -105,8 +105,8 @@ const panel = (id: string) => screen.getByTestId(`${id}-stale`);
 const PAGES: [name: string, id: string, url: string, role: Role | null][] = [
   ["Accueil", "pro-home", "/pro/accueil", null],
   ["Accueil, a cashier's", "pro-home", "/pro/accueil", CASHIER],
-  ["Demandes", "leads", "/pro/demandes", null],
-  ["Prix demandés", "asked", `/pro/demandes/prix?id=${TCL.id}`, null],
+  ["Mes réponses", "answers", "/pro/accueil/reponses", null],
+  ["Prix demandés", "asked", `/pro/accueil/prix?id=${TCL.id}`, null],
   ["Offres", "offers", "/pro/offres", null],
   ["Ventes", "sales", "/pro/ventes", null],
   ["Argent de la boutique", "money", "/pro/boutique/argent", null],
@@ -121,7 +121,7 @@ const PAGES: [name: string, id: string, url: string, role: Role | null][] = [
   ["Mon dossier", "file", "/pro/boutique/dossier", null],
   ["Une proposition", "proposal", "/pro/boutique/produits/proposition?id=cpr_tv", null],
   ["L'équipe", "staff", "/pro/boutique/equipe", null],
-  ["Une conversation", "thread", "/pro/demandes/conversation?demande=int_1_brn_mer_1_1", null],
+  ["Une conversation", "thread", "/pro/accueil/conversation?demande=int_1_brn_mer_1_1", null],
   ["Aperçu de la boutique", "preview", "/pro/boutique/apercu", null],
 ];
 
@@ -171,7 +171,9 @@ function failing(...ways: [address: RegExp, how: () => Promise<Response>][]) {
 }
 
 test.each([
-  ["Demandes, its prices asked for", "leads", "/pro/demandes", /price-inquiries/u],
+  ["Accueil, its prices asked for", "pro-home", "/pro/accueil", /price-inquiries/u],
+  ["Accueil, its requests", "pro-home", "/pro/accueil", /\/leads/u],
+  ["Accueil, its counts", "pro-home", "/pro/accueil", /\/dashboard/u],
   ["Un article, its history", "stock-history", `/pro/boutique/article?variant=${TV.id}`, /\/stock-movements/u],
   ["Mon dossier, its branch", "file", "/pro/boutique/dossier", new RegExp(`/branches/${BRANCH}$`, "u")],
 ])("%s alone not answered: the page says so all the same (T52)", async (_, id, url, address) => {
@@ -193,10 +195,10 @@ test.each([
 });
 
 test("one read not answered and one that never left: the phone has no connection (T52)", async () => {
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   failing([/price-inquiries/u, cut], [/\/leads/u, down]);
   await readAgain();
-  expect(panel("leads")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
+  expect(panel("pro-home")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
 });
 
 test("an article whose history never came: said once, with one « Réessayer », and never « Rien d’enregistré » (T53)", async () => {
@@ -214,7 +216,7 @@ test("an article whose history never came: said once, with one « Réessayer »,
   expect(screen.getAllByText(tp("stopped.retry"))).toHaveLength(1);
 });
 
-const openShopThread = () => open("/pro/demandes/conversation?demande=int_1_brn_mer_1_1");
+const openShopThread = () => open("/pro/accueil/conversation?demande=int_1_brn_mer_1_1");
 
 /** Ben's, with one of each: a request with an offer and its conversation, a reservation, a suggestion. */
 async function openBuyer(url: string) {

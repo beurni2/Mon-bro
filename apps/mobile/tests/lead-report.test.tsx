@@ -75,7 +75,7 @@ function awa(more: Parameters<typeof addLead>[1] = {}, zones = [gounghin]) {
 }
 
 async function open(id: string) {
-  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${id}` });
   await settle();
 }
 
@@ -265,7 +265,7 @@ test("Android's Back closes the panel and keeps what was filled; « Annuler » l
   await note(NOTE);
   expect(await pressBack()).toBe(true);
   await settle();
-  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(screen).toHavePathname("/pro/accueil/demande");
   expect(screen.getByTestId("offer-preview")).toBeTruthy();
   await press("lead-report");
   expect(screen.getByTestId("lead-report-note").props.value).toBe(NOTE);
@@ -287,7 +287,7 @@ test("Android's Back on another tab leaves the panel of the tab behind as it is"
   await pressBack();
   await settle();
   await act(() => {
-    void testRouter.navigate(`/pro/demandes/demande?id=${lead.id}`);
+    void testRouter.navigate(`/pro/accueil/demande?id=${lead.id}`);
   });
   await settle();
   expect(screen.getByTestId("lead-report-panel")).toBeTruthy();
@@ -305,10 +305,10 @@ test("another branch chosen closes the request and its panel, nothing sent (T20)
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
   await press("switch-open");
   await act(() => {
-    void testRouter.navigate("/pro/demandes");
+    void testRouter.navigate("/pro/accueil");
   });
   await settle();
-  expect(screen).toHavePathname("/pro/demandes");
+  expect(screen).toHavePathname("/pro/accueil");
   expect(screen.queryByTestId("lead-report-panel")).toBeNull();
   expect(sent("POST", path)).toHaveLength(0);
   expect(world.intentReports).toHaveLength(0);

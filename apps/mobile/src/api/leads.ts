@@ -1,4 +1,4 @@
-// Espace Pro's Demandes (M05; spec §5, §18; cat §7, §8.1; ai §7.2; T7, T8, T14, T20, T65;
+// Espace Pro's requests (M05; spec §5, §18; cat §7, §8.1; ai §7.2; T7, T8, T14, T20, T65;
 // docs/plans/stage-2-app-pro-demandes.md): the active branch's leads, one lead, and the branch's own
 // offer on it. Every read names the branch in its path (T20), and an answer naming another branch is
 // taken as no answer.
@@ -55,7 +55,7 @@ export type OwnMatch = {
   alternative: boolean;
 };
 
-/** A lead as Demandes keeps it on the phone. */
+/** A lead as Accueil keeps it on the phone. */
 export type OwnLead = {
   id: string;
   /** The request's short reference (FQ48): a label the shop and the buyer both say, never a way in

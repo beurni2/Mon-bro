@@ -1,6 +1,6 @@
-// M09 · Prix demandés as a person uses it, in the Demandes tab (Stage 3, slice 6; spec §6; T1, T2, T11, T20,
+// M09 · Prix demandés as a person uses it, from Accueil (Stage 3, slice 6; spec §6; T1, T2, T11, T20,
 // T54, T65, A07; docs/plans/stage-3-answer-price.md), for a role holding `confirm_prices`:
-// - `useAskedRows`: Demandes' section, one row a pack, read again each time the tab shows;
+// - `useAskedPacks`: what Accueil's requests are made of, read again each time it shows;
 // - `AskedFlow`: one pack's page, its buyers answered one at a time, the first who asked first. The page
 //   holds on to its buyer: whatever a new read says, a typed price never goes to somebody else. The answer
 //   is for them alone and publishes nothing (T11);
@@ -36,7 +36,6 @@ import { ProWaiting } from "../screens/Pro.tsx";
 import { priceOf } from "./amounts.ts";
 import {
   answeredOf,
-  askedRowsOf,
   askerLineOf,
   changedPriceOf,
   endsOf,
@@ -46,7 +45,6 @@ import {
   sentLineOf,
   turnsOf,
   without,
-  type AskedRow,
 } from "./askedWords.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { useReadOnReturn } from "./fresh.ts";
@@ -60,8 +58,8 @@ import { mayConfirmPrices } from "./words.ts";
 
 type OnePack = { pack: AskedPack | null; serverTime: string };
 
-/** Demandes' section; `rows` null until they're read. */
-export function useAskedRows(branchId: string, allowed: boolean) {
+/** The packs whose price is asked for, for Accueil. */
+export function useAskedPacks(branchId: string, allowed: boolean) {
   const send = useApi();
   const query = useQuery({
     queryKey: keys.branch(branchId, "asked"),
@@ -70,14 +68,11 @@ export function useAskedRows(branchId: string, allowed: boolean) {
   });
   useLost(query.error);
   useReadOnReturn(branchId, "asked", allowed);
-  const packs = query.data?.data.items ?? [];
-  const now = useServerNow(query.data?.data.serverTime, query.dataUpdatedAt, endsOf(packs));
-  const rows: AskedRow[] | null = !allowed ? [] : query.data ? askedRowsOf(packs, now) : null;
-  return { query, rows };
+  return query;
 }
 
 /** One pack's page or its publishing: for someone who may confirm this branch's prices (T20), at the branch it
- * was opened at; anyone else goes back to Demandes, which says why. */
+ * was opened at; anyone else goes back to Accueil. */
 function useOpened(testID: string) {
   const context = useProContext();
   const gate = useGate(context, testID);

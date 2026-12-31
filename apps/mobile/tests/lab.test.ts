@@ -72,8 +72,6 @@ test("the states rebuilt from handoff 2's frames each sit beside their own frame
     "B15-aucun-plan-dans-tes-zones",
     "B15-aucun-plan-d-achat",
     "M04-rien-a-traiter",
-    "M05-aucune-demande",
-    "M06-aucune-offre",
     "M16-aucune-vente",
   ];
   for (const id of rebuilt) {
@@ -261,7 +259,6 @@ test("M01's photo refused and documents, M02 while it's sent and M03's drafts an
     "M01-dossier-incomplet-pieces",
     "M02-informations-demandees-envoi",
     "M03-garder-les-brouillons",
-    "M03-acces-refuse-demandes",
     "M03-acces-refuse-equipe",
     "M03-acces-refuse-ventes",
   ]) {
@@ -467,11 +464,8 @@ test("B22's reservation, history and list kept offline and B23's new code are re
   }
 });
 
-test("M05's list states and M06's form, offer and conversation states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-requests)", () => {
+test("M05's pause and M06's form, offer and conversation states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-requests)", () => {
   for (const id of [
-    "M05-liste-etats",
-    "M05-liste-etats-bas",
-    "M05-liste-hors-ligne",
     "M05-en-pause",
     "M05-demande-introuvable",
     "M06-redaction-erreurs",
@@ -480,7 +474,6 @@ test("M05's list states and M06's form, offer and conversation states are rebuil
     "M06-retrait-a-confirmer",
     "M06-offre-retiree",
     "M06-offre-expiree",
-    "M06-offres",
     "M06-conversation-fermee",
     "M06-conversation-sans-offre",
     "M06-conversation-signaler",

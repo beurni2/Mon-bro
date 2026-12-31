@@ -1,10 +1,5 @@
-// M05 · Demandes as a person uses it, in Espace Pro's second tab (spec §5, §18; cat §7, §8.1; T1,
-// T7, T8, T14, T20, T52, T65; docs/plans/stage-2-app-pro-demandes.md):
-// - `LeadsHome`: the active branch's leads for a role holding `answer_requests` (anyone else gets
-//   M03 / Accès refusé and reads nothing; the server refuses them anyway, T20), every page, kept for
-//   reading offline and replaced by each answer (src/api/leads.ts); above them, for a role holding
-//   `confirm_prices`, the prices asked for (M09, FQ114; src/pro/AskedFlow.tsx); M05 / Aucune demande with
-//   its way to Mes produits when there are neither.
+// M05 · one client's request as a person uses it, from Espace Pro's Accueil (spec §5, §18; cat §7, §8.1; T1,
+// T7, T8, T14, T20, T52, T65; docs/plans/stage-2-app-pro-demandes.md; ADR-108: Accueil lists them, src/pro/HomeFlow.tsx):
 // - `LeadPage`: one lead, read for the branch it was opened at (another branch chosen closes it,
 //   back to the list), in memory only with the buyer's reference photos (T14). While the branch may
 //   answer it, the page is M06's form under what the buyer wants (`AnswerForm`; ADR-067,
@@ -19,22 +14,19 @@ import { useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
-import { branchOfferQuery, leadQuery, leadsQuery, reportIntent, type IntentReportReason } from "../api/leads.ts";
+import { branchOfferQuery, leadQuery, reportIntent, type IntentReportReason } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { requestReportView, useReport } from "../requests/reportFlow.ts";
-import { Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
-import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
-import { useAskedRows } from "./AskedFlow.tsx";
+import { Lead } from "../screens/Leads.tsx";
+import { ProWaiting } from "../screens/Pro.tsx";
 import { useProContext } from "./context.tsx";
-import { Denied } from "./DeniedFlow.tsx";
-import { useReadAgainOnReturn, useReadOnReturn } from "./fresh.ts";
+import { useReadAgainOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { ASKED, LEAD, LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
+import { LEADS, OFFER_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
 import {
   answerable,
   conversable,
   currentOffer,
-  leadCardOf,
   leadPageOf,
   leadReportWords,
   reportable,
@@ -42,97 +34,9 @@ import {
   unlisted,
 } from "./leadWords.ts";
 import { AnswerForm, type HeldLead } from "./OffersFlow.tsx";
-import {
-  FIND,
-  HOME as PRODUCTS,
-  mayRegister,
-  staleOf,
-  stopOf,
-  useGate,
-  useLost,
-  useOpenedFor,
-} from "./ProductsFlow.tsx";
+import { FIND, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { useReportSend } from "./reporting.ts";
-import { hasCapability, mayConfirmPrices } from "./words.ts";
-
-/** F16 · Liste, M05 / Aucune demande, or M03 / Accès refusé. */
-export function LeadsHome() {
-  const context = useProContext();
-  const header = useProHeader(context);
-  const router = useRouter();
-  const send = useApi();
-  const online = useOnline();
-  const active = context.active;
-  const branchId = active?.branch.id ?? "";
-  const answers = active !== null && hasCapability(active.capabilities, "answer_requests");
-  const leads = useQuery({
-    queryKey: keys.branch(branchId, "leads"),
-    queryFn: leadsQuery(send, branchId),
-    enabled: branchId !== "" && answers,
-  });
-  useLost(leads.error);
-  useReadOnReturn(branchId, "leads", answers);
-  const confirms = mayConfirmPrices(active);
-  const asked = useAskedRows(branchId, confirms);
-
-  const gate = useGate(context, "leads-waiting");
-  if (gate || !active) return gate;
-  if (!answers && !confirms) return <Denied context={context} what="requests" />;
-  const read = leads.data;
-  // Each list shows as soon as it's read: a slow one never holds the other (T52).
-  const items = !answers ? [] : read ? read.data.items : null;
-  const failing = leads.isError || asked.query.isError;
-  if (items?.length === 0 && asked.rows?.length === 0 && !failing && online)
-    return (
-      <ProEmpty
-        tab="requests"
-        header={header}
-        head={<LeadsHead />}
-        onBack={() => {
-          router.dismissTo("/moi");
-        }}
-        onProducts={
-          mayRegister(active)
-            ? () => {
-                router.navigate(PRODUCTS);
-              }
-            : undefined
-        }
-      />
-    );
-  const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
-  const seen = answers ? read : asked.query.data;
-  const askedStop = asked.rows === null && online ? stopOf(asked.query, () => void asked.query.refetch()) : null;
-  const stopped = !answers || read ? null : stopOf(leads, () => void leads.refetch());
-  const retry = () => {
-    if (answers) void leads.refetch();
-    if (confirms) void asked.query.refetch();
-  };
-  return (
-    <Leads
-      header={header}
-      items={items ? items.map((lead) => leadCardOf(lead, now)) : null}
-      loading={(items === null && !stopped) || (items?.length === 0 && asked.rows === null && !askedStop && online)}
-      stopped={stopped}
-      stale={seen ? staleOf(seen.at, online, asked.rows === null ? [leads] : [leads, asked.query], retry) : null}
-      onOpen={(id) => {
-        router.push({ pathname: LEAD, params: { id } });
-      }}
-      asked={
-        (asked.rows !== null && asked.rows.length > 0) || askedStop
-          ? {
-              rows: asked.rows ?? [],
-              stopped: askedStop,
-              onOpen: (id) => {
-                router.push({ pathname: ASKED, params: { id } });
-              },
-            }
-          : null
-      }
-      offline={!online}
-    />
-  );
-}
+import { hasCapability } from "./words.ts";
 
 /** One lead: its answer page while the branch may answer, else F18 to F21 or "Demande en pause". */
 export function LeadPage() {

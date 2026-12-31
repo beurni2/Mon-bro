@@ -846,9 +846,9 @@ function awaWithOffer() {
 
 test("M06's conversation: the branch opens its lead's thread, and sends with the id of the one the header names (T20)", async () => {
   const { lead, offer } = awaWithOffer();
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   await press("offer-thread");
-  expect(screen).toHavePathname("/pro/offres/conversation");
+  expect(screen).toHavePathname("/pro/accueil/conversation");
   expect(screen.getByTestId("thread-request")).toHaveTextContent(/Téléviseur 43 pouces/u);
   expect(screen.getByText(tp("thread.yourOffer", { product: TCL.title }))).toBeTruthy();
   expect(screen.getByText(tp("leads.months", { count: 12 }))).toBeTruthy();
@@ -870,7 +870,7 @@ test("M06's conversation names the buyer by the request's reference alone (FQ48)
   const { lead, offer } = awaWithOffer();
   const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
   offer.thread_id = thr.id;
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   expect(screen.getByText(QUESTION)).toBeTruthy();
   expect(screen.getByText(tp("thread.buyer", { reference: shownReference(lead.reference) }))).toBeTruthy();
   // The branch's side is kept under the branch: it goes when the branch's access does (T20).
@@ -891,7 +891,7 @@ test("M06's conversation gone while it shows leaves the shop's own lists on the 
   const { lead, offer } = awaWithOffer();
   const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
   offer.thread_id = thr.id;
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   const lists = () =>
     queryClient
       .getQueryCache()
@@ -901,7 +901,7 @@ test("M06's conversation gone while it shows leaves the shop's own lists on the 
   const kept = lists();
   expect(kept).toContain("leads");
   await act(() => {
-    navigation.push(`/pro/offres/conversation?id=${offer.id}`);
+    navigation.push(`/pro/accueil/conversation?id=${offer.id}`);
   });
   await settle();
   expect(screen.getByText(QUESTION)).toBeTruthy();
@@ -926,7 +926,7 @@ test("M06's conversation on an ended lead is read, never written", async () => {
   const { lead, offer } = awaWithOffer();
   thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }], { state: "read_only" });
   lead.state = "ended";
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   expect(screen.getByText(QUESTION)).toBeTruthy();
   expect(screen.getByTestId("thread-closed")).toBeTruthy();
   expect(screen.queryByTestId("thread-field")).toBeNull();
@@ -936,7 +936,7 @@ test("M06: a send whose answer was lost is tried again under the same delivery i
   const { lead, offer } = awaWithOffer();
   const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
   offer.thread_id = thr.id;
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await write(ANSWER);
   const route = `POST /v1/threads/${thr.id}/messages`;
   reply(route, (next) => {
@@ -964,7 +964,7 @@ test("M06: a send refused because the request ended for the branch closes the co
   const { lead, offer } = awaWithOffer();
   const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
   offer.thread_id = thr.id;
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await write(ANSWER);
   thr.state = "read_only";
   await press("thread-send");
@@ -983,7 +983,7 @@ test("M06: another branch chosen closes the conversation; nothing of it is read 
   const offer = addOffer(lead);
   const thr = thread(lead.id, lead.branch, [{ author: "buyer", body: QUESTION }]);
   offer.thread_id = thr.id;
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   expect(screen.getByText(QUESTION)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));

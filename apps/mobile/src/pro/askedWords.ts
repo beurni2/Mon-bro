@@ -15,6 +15,7 @@ import {
 import type { AskedPack, Asker, GivenAnswer } from "../api/branch-inquiries.ts";
 import type { OwnPrice } from "../api/prices.ts";
 import { tp } from "../copy/index.ts";
+import type { PhotoView } from "../screens/Products.tsx";
 import { grouped } from "./catalogWords.ts";
 import { priceStateOf, untilWords } from "./priceWords.ts";
 import { cardLine } from "./productWords.ts";
@@ -76,6 +77,10 @@ export type AskedRow = {
   line: string;
   /** « Jusqu’au 4 décembre à 10 h », while somebody waits. */
   until: string | null;
+  /** The last instant the first of those who wait can be answered; null once none waits. */
+  endsAt: string | null;
+  /** The catalog's photo of the product. */
+  photo: PhotoView;
   spoken: string;
 };
 
@@ -101,6 +106,8 @@ export function askedRowsOf(packs: readonly AskedPack[], now: number): AskedRow[
         detail: detail === "" ? null : detail,
         line,
         until,
+        endsAt: first?.expiresAt ?? null,
+        photo: pack.variant.image ?? null,
         spoken: [title, detail, line, ends].filter(Boolean).join(". "),
       },
     ];

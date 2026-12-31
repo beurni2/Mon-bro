@@ -1,5 +1,4 @@
-// M04's words (slice 8d, docs/plans/stage-2-app-dashboard.md; docs/plans/simple-home.md): « À faire
-// maintenant » from the branch's counts, in the spec's order (KD11), each only above zero and only for
+// M04's words (slice 8d, docs/plans/stage-2-app-dashboard.md; docs/plans/simple-home.md): « À faire » from the branch's counts, in the spec's order (KD11), each only above zero and only for
 // a right held now (T20); which view a role reads.
 import { labDashboard } from "../fixtures/lab.ts";
 import { shopCounts } from "../src/api/dashboard.ts";
@@ -16,28 +15,17 @@ const OWNER = [
 ];
 const MANAGER = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
 
-test("« À faire maintenant » says how many of each wait: what to hand over, to put right, then the requests (KD11)", () => {
+test("« À faire » says how many of each wait: what to hand over, to put right, then the offers and prices to confirm again (KD11)", () => {
   const todos = todosOf(labDashboard.some, OWNER);
-  expect(todos.map((one) => one.kind)).toEqual([
-    "pickups",
-    "questions",
-    "held",
-    "stock",
-    "leads",
-    "offers",
-    "prices",
-    "asked",
-  ]);
+  expect(todos.map((one) => one.kind)).toEqual(["pickups", "questions", "held", "stock", "offers", "prices"]);
   // A no-break space: at 200 % text the number never stands alone at the end of a line.
   expect(todos.map((one) => one.label)).toEqual([
     "2\u00a0réservations à remettre",
     "1\u00a0question de Mon Bro",
-    "1\u00a0réservation contestée, à ne pas remettre",
+    "1\u00a0réservation à ne pas remettre, problème signalé",
     "1\u00a0problème de stock à régler",
-    "3\u00a0demandes sans réponse",
     "1\u00a0offre à reconfirmer",
     "2\u00a0prix à confirmer",
-    "1\u00a0prix demandé",
   ]);
   const others = {
     ...labDashboard.some,
@@ -53,14 +41,12 @@ test("« À faire maintenant » says how many of each wait: what to hand over, t
   expect(todosOf(others, OWNER).map((one) => one.label)).toEqual([
     "1\u00a0réservation à remettre",
     "4\u00a0questions de Mon Bro",
-    "2\u00a0réservations contestées, à ne pas remettre",
+    "2\u00a0réservations à ne pas remettre, problème signalé",
     "4\u00a0problèmes de stock à régler",
-    "1\u00a0demande sans réponse",
     "3\u00a0offres à reconfirmer",
     "1\u00a0prix à confirmer",
-    "2\u00a0prix demandés",
   ]);
-  expect(todosOf({ ...labDashboard.some, leads: 1200 }, OWNER)[4]?.label).toBe("1\u202f200\u00a0demandes sans réponse");
+  expect(todosOf({ ...labDashboard.some, offers: 1200 }, OWNER)[4]?.label).toBe("1\u202f200\u00a0offres à reconfirmer");
 });
 
 test("nothing is listed at zero, for a count the server left out, or for a right not held now (T20)", () => {
@@ -68,21 +54,17 @@ test("nothing is listed at zero, for a count the server left out, or for a right
   expect(todosOf({ ...labDashboard.some, pickups: null, held: null }, OWNER).map((one) => one.kind)).toEqual([
     "questions",
     "stock",
-    "leads",
     "offers",
     "prices",
-    "asked",
   ]);
   // Counts kept from before the role changed: only what the role may act on now.
   expect(todosOf(labDashboard.some, MANAGER).map((one) => one.kind)).toEqual([
     "questions",
     "stock",
-    "leads",
     "offers",
     "prices",
-    "asked",
   ]);
-  expect(todosOf(labDashboard.some, ["answer_requests"]).map((one) => one.kind)).toEqual(["leads", "offers"]);
+  expect(todosOf(labDashboard.some, ["answer_requests"]).map((one) => one.kind)).toEqual(["offers"]);
   // Mon Bro's question reaches whoever may read a case there: who follows the money too, and never the counter alone.
   expect(todosOf(labDashboard.some, ["view_settlements"]).map((one) => one.kind)).toEqual(["questions"]);
   expect(todosOf(labDashboard.some, ["confirm_pickups"]).map((one) => one.kind)).toEqual(["pickups", "held"]);

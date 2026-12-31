@@ -102,7 +102,7 @@ const expectNonePlanted = (text: string) => {
 
 /** The answer page of a new lead: M06's form under what the buyer wants. */
 async function compose(lead: { id: string }) {
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   expect(await screen.findByTestId("offer-compose")).toBeTruthy();
 }
 
@@ -226,8 +226,8 @@ test("an offer goes from the lead's own page: what the buyer wants, the matched 
 
   await fireEvent.press(screen.getByTestId("offer-send"));
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
-  // The page takes the composer's place, inside Demandes.
-  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  // The page takes the composer's place, inside Accueil.
+  expect(screen).toHavePathname("/pro/accueil/mon-offre");
   expect(screen.queryByTestId("offer-compose")).toBeNull();
   expect(onPage().getByText(tp("offers.page.sentNow"))).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
@@ -348,19 +348,19 @@ test("Back from the check page is the form with what was typed; while the offer 
   reply(`POST /v1/intents/${lead.id}/offers`, hold.reply);
   await fireEvent.press(await screen.findByTestId("offer-send"));
   await pressBack();
-  expect(screen).toHavePathname("/pro/demandes");
+  expect(screen).toHavePathname("/pro/accueil");
   await hold.release();
   await rest();
-  expect(screen).toHavePathname("/pro/demandes");
+  expect(screen).toHavePathname("/pro/accueil");
   expect(world.offers.size).toBe(1);
 });
 
 test("an address with no offer to revise is the lead's own page", async () => {
   awa();
   const lead = addLead(BRANCH);
-  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  await open(`/pro/accueil/offre?demande=${lead.id}`);
   expect(await screen.findByTestId("offer-compose")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(screen).toHavePathname("/pro/accueil/demande");
 });
 
 test("an offer above the buyer's budget reads exactly like one within it, sent and afterwards (T8)", async () => {
@@ -615,7 +615,7 @@ test("'Réviser mon offre' opens the composer with its terms; the revision sends
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.titles.sent"))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("offer-revise"));
@@ -637,25 +637,25 @@ test("'Réviser mon offre' opens the composer with its terms; the revision sends
   });
 });
 
-test("from a lead, its offer opens inside Demandes; each revision comes back to it and is said; Back returns to the lead", async () => {
+test("from a lead, its offer opens inside Accueil; each revision comes back to it and is said; Back returns to the lead", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   await fireEvent.press(await screen.findByTestId("lead-offer-open"));
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  expect(screen).toHavePathname("/pro/accueil/mon-offre");
   for (const price of ["130000", "128000"]) {
     await fireEvent.press(screen.getByTestId("offer-revise"));
     expect(await screen.findByTestId("offer-compose")).toBeTruthy();
-    expect(screen).toHavePathname("/pro/demandes/offre");
+    expect(screen).toHavePathname("/pro/accueil/offre");
     await fireEvent.press(screen.getByTestId("offer-confirm"));
     await fireEvent.changeText(screen.getByTestId("offer-unit-price"), price);
     await fireEvent.press(screen.getByTestId("offer-preview"));
     await fireEvent.press(await screen.findByTestId("offer-send"));
     expect(await screen.findByTestId("offer-done")).toBeTruthy();
     expect(onPage().getByText(tp("offers.page.revisedNow"))).toBeTruthy();
-    expect(screen).toHavePathname("/pro/demandes/mon-offre");
+    expect(screen).toHavePathname("/pro/accueil/mon-offre");
     // One page for the offer: the composer gave its place back.
     expect(screen.getAllByTestId("offer-page")).toHaveLength(1);
     expect(screen.queryByTestId("offer-compose")).toBeNull();
@@ -668,14 +668,14 @@ test("from a lead, its offer opens inside Demandes; each revision comes back to 
     navigation.back();
   });
   expect(await screen.findByTestId("lead-answered")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(screen).toHavePathname("/pro/accueil/demande");
 });
 
 test("F26: an offer to reconfirm shows the current request and the draft kept; reconfirming sends the same terms on the new revision", async () => {
   awa();
   const lead = addLead(BRANCH, { revision: 2 });
   const offer = addOffer(lead, { state: "to_reconfirm" });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-current")).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.titles.to_reconfirm"))).toBeTruthy();
   expect(screen.getByText(tp("offers.page.kept", { revision: 1 }))).toBeTruthy();
@@ -695,7 +695,7 @@ test("an offer to reconfirm for another quantity can only be revised: 'Reconfirm
   awa();
   const lead = addLead(BRANCH, { revision: 2, quantity: 2 });
   const offer = addOffer(lead, { state: "to_reconfirm", quantity: 1, total_xof: 135_000 });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-current")).toBeTruthy();
   expect(screen.getByText(tp("offers.page.reconfirmBody", { revision: 2, count: 2 }))).toBeTruthy();
   expect(screen.getByTestId("offer-reconfirm").props.accessibilityState).toMatchObject({ disabled: true });
@@ -708,7 +708,7 @@ test("the withdrawal is asked first, then sent with the version read", async () 
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   await fireEvent.press(await screen.findByTestId("offer-withdraw"));
   expect(screen.getByText(tp("offers.page.withdrawBody"))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("offer-withdraw-cancel"));
@@ -729,7 +729,7 @@ test("F15: a withdrawal nobody knows the end of says so in its sheet, held but f
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
   const route = `/v1/branches/${BRANCH}/offers/${offer.id}/withdrawal`;
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   await fireEvent.press(await screen.findByTestId("offer-withdraw"));
   const isHeld = (id: string) =>
     (screen.getByTestId(id).props.accessibilityState as { disabled?: boolean } | undefined)?.disabled === true;
@@ -768,17 +768,17 @@ test("F17: an expired offer can be revised, and not withdrawn", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead, { state: "expired" });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-revise")).toBeTruthy();
   expect(screen.queryByTestId("offer-withdraw")).toBeNull();
   expect(screen.queryByTestId("offer-leads")).toBeNull();
 });
 
-test("F25: a declined offer says so neutrally, with the way back to Demandes", async () => {
+test("F25: a declined offer says so neutrally, with the way back to Accueil", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead, { state: "declined" });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.titles.declined"))).toBeTruthy();
   expect(screen.getByText(tp("offers.page.declinedLine"))).toBeTruthy();
@@ -787,7 +787,7 @@ test("F25: a declined offer says so neutrally, with the way back to Demandes", a
   // F25's way back is a link under the offer, not a dock button.
   expect(screen.getByTestId("offer-leads").props.accessibilityRole).toBe("link");
   await fireEvent.press(screen.getByTestId("offer-leads"));
-  expect(screen).toHavePathname("/pro/demandes");
+  expect(screen).toHavePathname("/pro/accueil");
 });
 
 test("F24: a revision the buyer reserved says which version is in force, and leads to the branch's reservations", async () => {
@@ -800,7 +800,7 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
     accepted_at: "2026-12-08T09:20:00Z",
     previous: { ...first, quantity: 1, unit_price_xof: 140_000, total_xof: 140_000 },
   });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   expect(onPage().getByRole("header", { name: tp("offers.page.titles.accepted") })).toBeTruthy();
   expect(onPage().getByText(tp("offers.page.acceptedLine", { version: 2 }))).toBeTruthy();
@@ -832,7 +832,7 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
     await jest.advanceTimersByTimeAsync(31_000);
   });
   await act(() => {
-    navigation.navigate(`/pro/offres/offre?id=${offer.id}`);
+    navigation.navigate(`/pro/accueil/mon-offre?id=${offer.id}`);
   });
   expect(await onPage().findByRole("header", { name: tp("offers.page.titles.expired") })).toBeTruthy();
   expect(screen.queryByTestId("offer-history")).toBeNull();
@@ -842,14 +842,14 @@ test("the way from a reserved offer to the reservations reads them again each ti
   awa();
   const offer = addOffer(addLead(BRANCH), { state: "reserved" });
   const reads = () => sent("GET", `/v1/branches/${BRANCH}/reservations`).length;
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   await fireEvent.press(await screen.findByTestId("offer-reservations"));
   await waitFor(() => {
     expect(reads()).toBe(1);
   });
   // Again within the copy's half minute: read again, since the list may be from before this reservation.
   await act(() => {
-    navigation.navigate(`/pro/offres/offre?id=${offer.id}`);
+    navigation.navigate(`/pro/accueil/mon-offre?id=${offer.id}`);
   });
   await fireEvent.press(screen.getByTestId("offer-reservations"));
   await waitFor(() => {
@@ -865,16 +865,16 @@ test("a reserved offer offers no way to the reservations to a role that can't ha
   const access = world.pro.branches[0];
   if (!access) throw new Error("no branch");
   world.pro.branches[0] = { ...access, roles: ["sales_clerk"], capabilities: ["answer_requests", "confirm_prices"] };
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   expect(await onPage().findByText(tp("offers.page.reservedLine"))).toBeTruthy();
   expect(screen.queryByTestId("offer-reservations")).toBeNull();
 });
 
-test("Offres lists the branch's offers, newest first, in memory only; none reads Aucune offre", async () => {
+test("« Mes réponses » lists the branch's offers, newest first, in memory only; each card opens its own", async () => {
   awa();
   const first = addOffer(addLead(BRANCH, { id: "int_a" }), { sent_at: "2026-12-08T09:00:00.000Z" });
   const second = addOffer(addLead(BRANCH, { id: "int_b" }), { sent_at: "2026-12-08T10:00:00.000Z" });
-  await open("/pro/offres");
+  await open("/pro/accueil/reponses");
   expect(await screen.findByTestId(`offers-item-${second.id}`)).toBeTruthy();
   expect(screen.getByTestId(`offers-item-${first.id}`)).toBeTruthy();
   const order = screen.getAllByTestId(/^offers-item-/).map((one) => String(one.props.testID));
@@ -885,10 +885,12 @@ test("Offres lists the branch's offers, newest first, in memory only; none reads
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
 });
 
-test("Offres with no offer reads M06 / Aucune offre", async () => {
+test("« Mes réponses » with no offer says so, and leads back to Accueil", async () => {
   awa();
-  await open("/pro/offres");
-  expect(await screen.findByText(tp("empty.offersTitle"))).toBeTruthy();
+  await open("/pro/accueil/reponses");
+  expect(await screen.findByText(tp("offers.answers.noneTitle"))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("answers-back"));
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
 });
 
 test("an answer naming another branch's offer is no answer (T20)", async () => {
@@ -900,10 +902,10 @@ test("an answer naming another branch's offer is no answer (T20)", async () => {
     );
   // The read's own retries too.
   reply(`GET /v1/branches/${BRANCH}/offers`, elsewhere, elsewhere, elsewhere);
-  await open("/pro/offres");
+  await open("/pro/accueil/reponses");
   await waitRetries();
   // A list holds nothing typed, so nothing is said to be kept.
-  expect(within(await screen.findByTestId("offers-stopped")).getByText(tp("stopped.unavailableBody"))).toBeTruthy();
+  expect(within(await screen.findByTestId("answers-stopped")).getByText(tp("stopped.unavailableBody"))).toBeTruthy();
   expect(screen.queryByTestId(`offers-item-${offer.id}`)).toBeNull();
 });
 
@@ -1002,7 +1004,7 @@ test("a lead a colleague answered meanwhile says so on its page, with the way to
   expect(screen.queryByTestId("offer-compose")).toBeNull();
   await fireEvent.press(screen.getByTestId("lead-offer-open"));
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/mon-offre");
+  expect(screen).toHavePathname("/pro/accueil/mon-offre");
   expect(sent("GET", `/v1/branches/${BRANCH}/offers/${theirs.id}`).length).toBeGreaterThan(0);
 });
 
@@ -1130,9 +1132,9 @@ test("a lead already answered shows its offer, never a form", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
-  await open(`/pro/demandes/offre?demande=${lead.id}`);
+  await open(`/pro/accueil/offre?demande=${lead.id}`);
   expect(await screen.findByTestId("lead-answered")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/demandes/demande");
+  expect(screen).toHavePathname("/pro/accueil/demande");
   expect(await screen.findByTestId("lead-offer")).toBeTruthy();
   expect(screen.queryByTestId("offer-compose")).toBeNull();
   expect(sent("GET", `/v1/branches/${BRANCH}/offers/${offer.id}`).length).toBeGreaterThan(0);
@@ -1142,7 +1144,7 @@ test("a revision whose offer moved on meanwhile starts again from the new versio
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
-  await open(`/pro/offres/reviser?demande=${lead.id}&offre=${offer.id}`);
+  await open(`/pro/accueil/offre?demande=${lead.id}&offre=${offer.id}`);
   expect(await screen.findByTestId("offer-compose")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("offer-confirm"));
   await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "130000");
@@ -1173,7 +1175,7 @@ test("a reconfirmation or a withdrawal whose answer was lost goes again with its
   awa();
   const lead = addLead(BRANCH, { revision: 2 });
   const offer = addOffer(lead, { state: "to_reconfirm" });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/revisions`, new TypeError("Network request failed"));
   await fireEvent.press(await screen.findByTestId("offer-reconfirm"));
   expect(await screen.findByTestId("offer-command-stopped")).toBeTruthy();
@@ -1199,7 +1201,7 @@ test("the page's refusals are its own: an offer that can't be withdrawn any more
   awa();
   const lead = addLead(BRANCH, { revision: 2 });
   const offer = addOffer(lead, { state: "to_reconfirm" });
-  await open(`/pro/offres/offre?id=${offer.id}`);
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
   reply(`POST /v1/branches/${BRANCH}/offers/${offer.id}/revisions`, refusal(409, "OFFER_STALE"));
   await fireEvent.press(await screen.findByTestId("offer-reconfirm"));
   expect(await screen.findByText(tp("offers.refusals.reconfirmStale"))).toBeTruthy();
@@ -1275,17 +1277,20 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
   expect(draftsNote()).toBeNull();
 });
 
-test("a role without answer_requests reaches neither the composer nor an offer's page", async () => {
+test("a role without answer_requests reaches neither the composer, an offer's page nor « Mes réponses »", async () => {
   awa();
   const lead = addLead(BRANCH);
   const offer = addOffer(lead);
   const access = world.pro.branches[0];
   if (!access) throw new Error("no branch");
   world.pro.branches[0] = { ...access, roles: ["cashier"], capabilities: ["confirm_pickups"] };
-  await open(`/pro/demandes/offre?demande=${lead.id}`);
-  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  await open(`/pro/accueil/offre?demande=${lead.id}`);
+  expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
   await screen.unmount();
-  await open(`/pro/offres/offre?id=${offer.id}`);
-  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
+  await open(`/pro/accueil/mon-offre?id=${offer.id}`);
+  expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
+  await screen.unmount();
+  await open("/pro/accueil/reponses");
+  expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
   expect(world.calls.filter((call) => call.path.includes("/offers") || call.path.includes("/leads"))).toEqual([]);
 });

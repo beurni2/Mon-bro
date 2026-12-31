@@ -5,7 +5,9 @@
 // - `BranchHome`: the branch's counts (`getBranchDashboard`), each only for a right held now, read
 //   again each time Accueil shows, because what was just done elsewhere in Espace Pro changes them;
 //   kept for reading offline, with the time of their last refresh until they're fresh. Each line opens where it's handled:
-//   Ventes at « À remettre », the stock, Demandes, Offres, the price list;
+//   Ventes at « À remettre », the stock, « Mes réponses », the price list. Under them the clients' requests that wait for the
+//   branch (ADR-108; docs/plans/stage-6-app-pro-home.md), private ones and prices asked for, each only for whoever may
+//   answer it, kept for reading offline as their list was;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
 // - for someone who only follows the branch's money (Finance), the way to it, under Mon Bro's question when one waits;
@@ -17,21 +19,28 @@ import { useEffect } from "react";
 import { useApi } from "../api/ApiContext.tsx";
 import { branchDashboardQuery } from "../api/dashboard.ts";
 import { keys } from "../api/keys.ts";
+import { leadsQuery } from "../api/leads.ts";
 import { useOnline } from "../api/online.ts";
 import { merchantQuery } from "../api/pro.ts";
 import { tp } from "../copy/index.ts";
+import { useServerNow } from "../requests/CompareFlow.tsx";
 import { ProWaiting } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { openCheckOf } from "./AddressCheckFlow.tsx";
+import { useAskedPacks } from "./AskedFlow.tsx";
+import { endsOf } from "./askedWords.ts";
 import { CASES } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
+import { ANSWERS, ASKED, LEAD } from "./leadRoutes.ts";
 import { MONEY } from "./MoneyFlow.tsx";
-import { stopKind, staleOf, stopOf, useLost } from "./ProductsFlow.tsx";
+import { earliest, stopKind, staleOf, stopOf, useLost } from "./ProductsFlow.tsx";
 import { HANDOVER, SALES, useShopReservations } from "./ReservationsFlow.tsx";
+import { requestEnds, requestsOf } from "./requestWords.ts";
 import { shopCardOf, toHandOver } from "./reservationWords.ts";
+import { hasCapability, mayConfirmPrices } from "./words.ts";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
  * in Ventes. */
@@ -79,7 +88,6 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   useLost(counts.error);
   useReadOnReturn(branchId, "dashboard", reads, true);
   const kept = reads ? counts.data : undefined;
-  const retry = () => void counts.refetch();
   // A right given while this page was open: its count is read now, and until it's there an empty list
   // proves nothing, so « Rien à traiter » waits for it.
   const unread = kept !== undefined && someUnread(kept.data, active.capabilities);
@@ -103,9 +111,50 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   const check =
     owner && business && business.verification.status !== "rejected" ? openCheckOf(business, branchId)?.state : null;
   const lines = kept ? todosOf(kept.data, active.capabilities) : [];
+  // The clients' requests, private and for a price, each kind for whoever may answer it (T20).
+  const answers = hasCapability(active.capabilities, "answer_requests");
+  const confirms = mayConfirmPrices(active);
+  const leads = useQuery({
+    queryKey: keys.branch(branchId, "leads"),
+    queryFn: leadsQuery(send, branchId),
+    enabled: answers,
+  });
+  useLost(leads.error);
+  useReadOnReturn(branchId, "leads", answers);
+  const asked = useAskedPacks(branchId, confirms);
+  const leadsRead = answers ? leads.data : undefined;
+  const askedRead = confirms ? asked.data : undefined;
+  // One clock for both, the server's as the later of the two gave it (T1).
+  const latest =
+    askedRead && (!leadsRead || asked.dataUpdatedAt >= leads.dataUpdatedAt)
+      ? { serverTime: askedRead.data.serverTime, readAt: asked.dataUpdatedAt }
+      : { serverTime: leadsRead?.data.serverTime, readAt: leads.dataUpdatedAt };
+  const now = useServerNow(latest.serverTime, latest.readAt, [
+    ...requestEnds(leadsRead?.data.items ?? []),
+    ...endsOf(askedRead?.data.items ?? []),
+  ]);
+  const reading = [...(answers ? [leads] : []), ...(confirms ? [asked] : [])];
+  const readAll = () => {
+    if (reads) void counts.refetch();
+    for (const one of reading) void one.refetch();
+  };
+  const unreadRequests = reading.filter((one) => one.data === undefined);
+  const stoppedRead = unreadRequests.find((one) => stopOf(one, () => undefined) !== null);
+  const found = requestsOf(leadsRead?.data.items ?? [], askedRead?.data.items ?? [], now);
+  // « Aucune demande » is said only once both kinds are read.
+  const cards = unreadRequests.length > 0 && found.length === 0 ? null : found;
   const known =
     !kept || (unread && lines.length === 0 && (counts.isError || counts.fetchStatus !== "idle")) ? null : kept;
-  const stale = known && staleOf(known.at, online, [counts], retry);
+  const shown = reading.filter((one) => one.data !== undefined);
+  // One word for the page: what's shown is as old as the oldest of its parts.
+  const oldest = earliest(known?.at, ...shown.map((one) => one.data.at));
+  // Kept from an earlier visit and being read again: its time shows until it's fresh, whichever part answers last.
+  const behind = earliest(
+    known && counts.isFetching ? known.at : undefined,
+    ...shown.map((one) => (one.isFetching ? one.data.at : undefined)),
+  );
+  const stale =
+    (known ?? shown.length > 0) ? staleOf(oldest, online, [...(known ? [counts] : []), ...shown], readAll) : null;
 
   // The list a line opens is read again with it, so it's never from before the count beside it.
   const readAgain = (what: string) => {
@@ -128,22 +177,13 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       readAgain("stock");
       router.navigate("/pro/boutique/stock", { withAnchor: true });
     },
-    leads: () => {
-      readAgain("leads");
-      router.navigate("/pro/demandes");
-    },
     offers: () => {
       readAgain("offers");
-      router.navigate("/pro/offres");
+      router.push(ANSWERS);
     },
     prices: () => {
       readAgain("prices");
       router.navigate("/pro/boutique/prix", { withAnchor: true });
-    },
-    asked: () => {
-      readAgain("asked");
-      readAgain("leads");
-      router.navigate("/pro/demandes");
     },
   };
   return (
@@ -152,8 +192,8 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       todos={reads && !known ? null : lines}
       all={readsEverything(active.capabilities)}
       stale={stale}
-      refreshing={known && !stale && counts.isFetching ? known.at : null}
-      failed={known ? null : stopOf(counts, retry)}
+      refreshing={stale ? null : behind}
+      failed={known ? null : stopOf(counts, readAll)}
       onOpen={(kind) => {
         open[kind]();
       }}
@@ -173,6 +213,28 @@ function BranchHome({ context, active, onBack }: HomeProps) {
               router.navigate(MONEY, { withAnchor: true });
             }
           : null
+      }
+      requests={
+        reading.length === 0
+          ? null
+          : {
+              cards,
+              failed: stoppedRead
+                ? {
+                    title: tp(stoppedRead === leads ? "home.requests.unread" : "asked.unread"),
+                    retry: readAll,
+                  }
+                : null,
+              onOpen: ({ of, id }) => {
+                router.push({ pathname: of === "lead" ? LEAD : ASKED, params: { id } });
+              },
+              onAnswers: answers
+                ? () => {
+                    readAgain("offers");
+                    router.push(ANSWERS);
+                  }
+                : null,
+            }
       }
       onBack={onBack}
     />

@@ -104,7 +104,7 @@ const PAGES = {
     addMerchant("Maison Awa", [gounghin], "approved");
     registered("brn_mer_1_1", TCL);
     const lead = addLead("brn_mer_1_1", { photos });
-    await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${lead.id}` });
+    await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${lead.id}` });
     await settle();
     return {
       on: lead,
