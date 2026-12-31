@@ -505,7 +505,7 @@ test("staff opening step 2 by a link go back to Boutique, with their role", asyn
   twoBusinesses();
   signIn();
   const router = await renderRouter(app, { initialUrl: "/inscription/boutique" });
-  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique");
 });
 
@@ -524,7 +524,6 @@ test("offline, F23 shows what was read with the time of its last answer", async 
 const statuses: [Decided, NonNullable<Parameters<typeof addMerchant>[3]>][] = [
   ["submitted", {}],
   ["needs_information", { reason: "Remplacez la photo de la façade.", requested_items: ["branch_photo"] }],
-  ["approved", { permitted_activities: ["answer_requests", "confirm_daily_prices"] }],
   ["restricted", { reason: "Publication suspendue.", permitted_activities: ["answer_requests"] }],
   ["rejected", { reason: "L’adresse n’a pas pu être vérifiée." }],
 ];
@@ -532,13 +531,12 @@ const statuses: [Decided, NonNullable<Parameters<typeof addMerchant>[3]>][] = [
 test.each(statuses)(
   "the owner's Boutique shows the verification %s, and the Plans d'offre in their own card",
   async (status, more) => {
-    const merchant = addMerchant("Maison Awa", [gounghin], status, more);
-    if (status === "approved") merchant.campaign_eligibility = { status: "eligible", missing: [] };
+    addMerchant("Maison Awa", [gounghin], status, more);
     await openBoutique();
     expect(await screen.findByTestId(`verification-${status}`)).toBeTruthy();
     expect(screen.getByText(tp("verification.card", { status: tp(`verification.status.${status}`) }))).toBeTruthy();
     if ("reason" in more) expect(screen.getByText(more.reason)).toBeTruthy();
-    const plans = status === "rejected" ? "ineligible" : status === "approved" ? "eligible" : "not_started";
+    const plans = status === "rejected" ? "ineligible" : "not_started";
     expect(
       screen.getByText(tp("verification.plans", { status: tp(`verification.plansStatus.${plans}`) })),
     ).toBeTruthy();
@@ -549,8 +547,7 @@ test.each(statuses)(
       expect(screen.getByTestId("verification-resend")).toBeTruthy();
       expect(screen.getByText(tp("verification.plansBody.waiting"))).toBeTruthy();
     }
-    if (status === "approved" || status === "restricted")
-      expect(screen.getByText(tp("verification.activity.answer_requests"))).toBeTruthy();
+    if (status === "restricted") expect(screen.getByText(tp("verification.activity.answer_requests"))).toBeTruthy();
     // No appeal route in Stage 1, no stock gap before slice 6, no settlement profile before Stage 5.
     expect(screen.queryByText("Demander un réexamen")).toBeNull();
     expect(screen.queryByText("Voir l’écart de stock")).toBeNull();
@@ -571,17 +568,13 @@ test("staff never read the merchant: Boutique shows their role at the branch, wi
     invitations: [],
   };
   await openBoutique();
-  expect(await screen.findByTestId("role")).toBeTruthy();
-  expect(screen.getByText(tp("roles.cashier"))).toBeTruthy();
-  // Handoff 2's D5: the cashier's one capability reads as F20's three lines of counter work.
-  for (const line of [
-    "capabilities.pickupCodes",
-    "capabilities.pickupHandover",
-    "capabilities.pickupPayments",
-  ] as const)
-    expect(screen.getByText(tp(line))).toBeTruthy();
-  expect(screen.getByText(tp("branches.branchOnly"))).toBeTruthy();
-  expect(screen.getByText(tp("branches.settlementsDenied"))).toBeTruthy();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+  expect(proMode()).toBe("Espace Pro · Caisse");
+  // The lines their role opens, and nothing of what it doesn't (ADR-103).
+  expect(screen.getByTestId("shop-way-products")).toBeTruthy();
+  for (const way of ["prices", "fiche", "audience", "team", "add-branch"])
+    expect([way, screen.queryByTestId(`shop-way-${way}`)]).toEqual([way, null]);
+  expect(screen.queryByTestId("shop-add-product")).toBeNull();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/merchants"))).toEqual([]);
 });
 
@@ -650,6 +643,43 @@ function twoBusinesses() {
   });
 }
 
+test.each([
+  ["eligible", null],
+  ["pending", "Plans d’offre · En attente"],
+] as const)(
+  "once approved, the owner's Boutique is its menu (ADR-103); Plans d'offre %s",
+  async (eligibility, said) => {
+    const merchant = addMerchant("Maison Awa", [gounghin], "approved", {
+      permitted_activities: ["answer_requests", "confirm_daily_prices"],
+    });
+    merchant.campaign_eligibility = { status: eligibility, missing: [] };
+    await openBoutique();
+    expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+    expect(screen.getAllByTestId(/^shop-way-/u).map((one) => one.props.testID as string)).toEqual(
+      ["products", "prices", "fiche", "audience", "team", "add-branch"].map((way) => `shop-way-${way}`),
+    );
+    expect(screen.queryByText(tp("verification.card", { status: tp("verification.status.approved") }))).toBeNull();
+    if (said) expect(screen.getByText(said)).toBeTruthy();
+    else expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
+  },
+);
+
+test("« Ajouter un produit » on Boutique opens the catalogue's search at once; back is Mes produits, then Boutique", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  await openBoutique();
+  await fireEvent.press(await screen.findByTestId("shop-add-product"));
+  expect(await screen.findByTestId("products-search-field")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/boutique/produits/recherche");
+  await act(() => {
+    navigation.back();
+  });
+  expect(screen).toHavePathname("/pro/boutique/produits");
+  await act(() => {
+    navigation.back();
+  });
+  expect(screen).toHavePathname("/pro/boutique");
+});
+
 test("switching branch lists each business's branches with the role there, sends nothing, and the next screen names the new branch", async () => {
   twoBusinesses();
   const router = await renderRouter(app, { initialUrl: "/pro/accueil" });
@@ -670,8 +700,7 @@ test("switching branch lists each business's branches with the role there, sends
   expect(screen.getByText(tp("branches.open", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("switch-open"));
 
-  expect(await screen.findByTestId("role")).toBeTruthy();
-  expect(screen.getByText(tp("roles.owner"))).toBeTruthy();
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   expect(proBranch()).toBe("Gounghin");
   expect(proMode()).toBe("Espace Pro · Propriétaire");
   expect(note("mb.pro.branch.v1")).toEqual({ tag: TAG, branch_id: "brn_mer_1_1" });
@@ -702,7 +731,7 @@ test("switching asks first when the active branch holds a draft: Rester keeps ev
 
   await fireEvent.press(screen.getByTestId("switch-open"));
   await fireEvent.press(await screen.findByTestId("switch-drop-draft"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   expect(discard).toHaveBeenCalledTimes(1);
   expect(writesSent()).toEqual([]);
 });
@@ -734,7 +763,7 @@ test("switching with several drafts counts them by kind (F05); Android's Back cl
 
   await fireEvent.press(screen.getByTestId("switch-open"));
   await fireEvent.press(await screen.findByTestId("switch-keep-draft"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
   for (const discard of discards) expect(discard).not.toHaveBeenCalled();
   expect(writesSent()).toEqual([]);
 });

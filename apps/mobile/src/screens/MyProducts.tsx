@@ -40,6 +40,7 @@ import {
   type PendingView,
 } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
+import { MicButton, proVoice, VoiceLine, type VoiceSlot } from "./Voice.tsx";
 import { CheckPanel } from "./Stock.tsx";
 
 /** A product as a line of Mes produits or of the search shows it. */
@@ -197,7 +198,9 @@ export type FindProductProps = {
   header: ReactNode;
   words: string;
   onWords: (words: string) => void;
-  /** The search by one's own words can't serve, so today's does (T69). */
+  /** The microphone in the field, while what's said can be guided; nothing of it otherwise. */
+  voice?: VoiceSlot | null | undefined;
+  /** What was said can't be guided, so the catalogue is searched by its words (T69). */
   guideNote?: boolean | undefined;
   /** Null while they're read. */
   results: readonly ShelfView[] | null;
@@ -210,9 +213,11 @@ export type FindProductProps = {
   onNotListed: () => void;
 };
 
-/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn). */
+/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn): the catalogue at once, its search ready to
+ * type in (ADR-103). */
 export function FindProduct(props: FindProductProps) {
   const { results } = props;
+  const voice = props.voice?.mic && props.voice.mic.kind !== "held" ? props.voice : null;
   const none = results !== null && results.length === 0;
   return (
     <Screen testID={none ? "products-search-none" : "products-search"} tabbed header={props.header}>
@@ -222,8 +227,14 @@ export function FindProduct(props: FindProductProps) {
         value={props.words}
         onChange={props.onWords}
         maxLength={100}
+        // With words there already, their products are what's looked at: the keyboard would cover them.
+        autoFocus={props.words === ""}
+        after={voice?.mic ? <MicButton mic={voice.mic} onPress={voice.onMic} w={proVoice} /> : null}
         testID="products-search-field"
       />
+      {voice?.mic ? (
+        <VoiceLine mic={voice.mic} refused={voice.refused} onSettings={voice.onSettings} w={proVoice} />
+      ) : null}
       {props.guideNote ? <Txt testID="products-guide-unavailable">{tp("products.guide.unavailable")}</Txt> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}

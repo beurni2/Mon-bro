@@ -87,18 +87,28 @@ const settle = (ms = 400) =>
   });
 
 /** Ben owns Maison Awa, approved, with one branch in Gounghin; the guidance serves unless told. */
-async function open({ on = true, zones = [gounghin] } = {}) {
+async function open({ on = true, voice = true, zones = [gounghin] } = {}) {
   addMerchant("Maison Awa", zones, "approved");
   signIn();
   world.selection.on = on;
+  world.voice.on = voice;
   const router = await renderRouter(app, { initialUrl: SEARCH });
   await settle();
   return router;
 }
 
-async function search(words: string, field = "products-guide-words") {
-  await fireEvent.changeText(await screen.findByTestId(field), words);
-  await fireEvent(screen.getByTestId(field), "submitEditing");
+/** Words to the guidance: said to the microphone on the catalogue's search (ADR-103), then typed in the guidance's field. */
+async function search(words: string) {
+  if (screen.queryByTestId("products-search")) {
+    await press("voice-mic");
+    if (screen.queryByTestId("voice-consent")) await press("voice-accept");
+    await press("voice-stop");
+    await fireEvent.changeText(screen.getByTestId("voice-text"), words);
+    await press("voice-go");
+    return;
+  }
+  await fireEvent.changeText(screen.getByTestId("products-guide-words"), words);
+  await fireEvent(screen.getByTestId("products-guide-words"), "submitEditing");
   await settle();
 }
 
@@ -126,19 +136,43 @@ function heldLost(): { reply: () => Promise<Response>; release: () => Promise<vo
 }
 const registrations = () => sent("POST", `/v1/branches/${BRANCH}/product-saves`);
 
-test("M07's search opens one session for the branch, and nothing is searched before the search key", async () => {
+test("the catalogue is there at once, its field ready to type in; what's typed is searched as it's written and sent to no session (ADR-103)", async () => {
   await open();
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.queryByTestId("products-guided")).toBeNull();
+  expect(screen.getByTestId("products-search-field").props.autoFocus).toBe(true);
+  expect(proMode()).toBe("Espace Pro · Propriétaire");
+  for (const entry of [HISENSE, TCL]) expect(screen.getByTestId(`products-item-${entry.id}`)).toBeTruthy();
+  // One session for the branch, for the microphone alone.
   expect(sent("POST", CREATE)).toHaveLength(1);
   expect(sent("POST", CREATE)[0]?.body).toEqual({});
   expect(sent("POST", CREATE)[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
-  expect(screen.getByTestId("products-guided")).toBeTruthy();
-  expect(screen.getByText(tp("products.guide.field"))).toBeTruthy();
-  expect(screen.getByTestId("products-guide-describe")).toHaveTextContent(tp("products.guide.describe"));
-  expect(proMode()).toBe("Espace Pro · Propriétaire");
-  await fireEvent.changeText(screen.getByTestId("products-guide-words"), "télé hisense");
-  await settle(2_000);
+  await fireEvent.changeText(screen.getByTestId("products-search-field"), "hisense");
+  await settle();
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual([
+    "?kind=variant&limit=10",
+    "?kind=variant&limit=10&q=hisense",
+  ]);
+  expect(screen.queryByTestId(`products-item-${TCL.id}`)).toBeNull();
   expect(sent("POST", MESSAGES)).toHaveLength(0);
-  expect(sent("GET", ENTRIES)).toHaveLength(0);
+});
+
+test("while the session opens, the catalogue is there already", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  world.selection.on = true;
+  const on = held();
+  reply(`POST ${CREATE}`, on.reply);
+  await renderRouter(app, { initialUrl: SEARCH });
+  await settle();
+  const field = screen.getByTestId("products-search-field");
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
+  await fireEvent.changeText(field, "his");
+  await on.release();
+  await settle();
+  // The same field, with what was typed: nothing takes its place under the shop's fingers.
+  expect(screen.getByTestId("products-search-field")).toBe(field);
+  expect(field.props.value).toBe("his");
 });
 
 test("a role without a catalog task never reaches the search, and opens no session (T20)", async () => {
@@ -161,14 +195,13 @@ test("a role without a catalog task never reaches the search, and opens no sessi
   expect(world.calls.filter((call) => call.path.includes("/product-guidance"))).toHaveLength(0);
 });
 
-test("the search key sends the words as one message, at the version; the products are drawn and nothing is ticked or registered (T65, T67)", async () => {
+test("what is said goes as one message, at the version; the products are drawn and nothing is ticked or registered (T65, T67)", async () => {
   await open();
   await search("  télé hisense 43 smart ");
   const messages = sent("POST", MESSAGES);
   expect(messages).toHaveLength(1);
   expect(messages[0]?.ifMatch).toBe('"1"');
-  expect(messages[0]?.body).toEqual({ text: "télé hisense 43 smart" });
-  expect(sent("GET", ENTRIES)).toHaveLength(0);
+  expect(messages[0]?.body).toEqual({ text: "télé hisense 43 smart", recording_id: "rec_1" });
   expect(screen.getByText(tp("products.find.title"))).toBeTruthy();
   for (const entry of [HISENSE, TCL]) {
     expect(screen.getByTestId(`products-item-${entry.id}`)).toBeTruthy();
@@ -220,7 +253,10 @@ test("a choice the schema doesn't have, or a question of another mode, is Guidag
   expect(screen.getByTestId("products-guide-unavailable")).toHaveTextContent(tp("products.guide.unavailable"));
   expect(screen.queryByText("uhd_8k")).toBeNull();
   // The words are searched at once, with no search of the whole catalog first.
-  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=hisense%2043"]);
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual([
+    "?kind=variant&limit=10",
+    "?kind=variant&limit=10&q=hisense%2043",
+  ]);
   expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
@@ -231,11 +267,12 @@ test("a step of Trouve-moi ça's mode is never drawn on M07 (T66)", async () => 
   expect(await screen.findByTestId("products-guide-unavailable")).toBeTruthy();
 });
 
-test("without AI, M07 searches the catalog as today with one line (T69)", async () => {
+test("without AI, M07 searches the catalog and says nothing of it (T69, ADR-103)", async () => {
   await open({ on: false });
   expect(sent("POST", CREATE)).toHaveLength(1);
   expect(screen.getByTestId("products-search")).toBeTruthy();
-  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
+  expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("products-search-field"), "hisense");
   await settle();
   expect(sent("POST", MESSAGES)).toHaveLength(0);
@@ -251,16 +288,6 @@ test("turned off after the opening, the words go to the catalog's search with th
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
   await settle();
   expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
-});
-
-test("a route the server doesn't serve yet is unavailable too, as on dev before the api's slice 5", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  signIn();
-  world.selection.on = true;
-  reply(`POST ${CREATE}`, refusal(404, "NOT_FOUND"));
-  await renderRouter(app, { initialUrl: SEARCH });
-  await settle();
-  expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
 });
 
 test("offline at the opening, M07 is today's search without the line, and opens nothing", async () => {
@@ -347,6 +374,7 @@ test("« Annuler » stops waiting, keeps the words, and drops the answer when it
 
 test("a session expired meanwhile: a new one, and the same words sent to it once", async () => {
   await open();
+  await search("télé");
   if (world.selection.session) world.selection.session.status = "expired";
   await search("télé hisense");
   expect(sent("POST", CREATE)).toHaveLength(2);
@@ -407,22 +435,18 @@ test("leaving M07's search discards the session once; nothing of it reaches the 
   expect(world.selection.session?.status).toBe("discarded");
 });
 
-test("the microphone sits beside the words with its line in vous, only while the session offers voice", async () => {
-  world.voice.on = true;
+test("the microphone sits in the field with its line in vous, only while the session offers voice", async () => {
   await open();
   expect(screen.getByTestId("voice-mic")).toBeTruthy();
   expect(screen.getByLabelText(tp("voice.mic"))).toBeTruthy();
   expect(screen.getByTestId("voice-notice")).toHaveTextContent(tp("voice.notice"));
 });
 
-test("a session without voice holds the microphone, with its line in vous", async () => {
-  await open();
-  expect(screen.getByTestId("voice-mic").props.accessibilityState).toMatchObject({ disabled: true });
-  expect(screen.getByTestId("voice-held-off")).toHaveTextContent(tp("voice.heldOff"));
-  // Even reached, the microphone asks nothing of a session without voice.
-  await press("voice-mic");
-  expect(screen.queryByTestId("voice-consent")).toBeNull();
-  expect(audio.permission.granted).toBe(true);
+test("a session without voice: no microphone and no line about it", async () => {
+  await open({ voice: false });
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
+  expect(screen.queryByTestId("voice-held-off")).toBeNull();
 });
 
 test("the consent in vous, then the recording on the branch's own paths; « Continuer » sends the transcript with its recording (T70)", async () => {
@@ -463,7 +487,10 @@ test("other words sent while a message is on its way go once it's answered, and 
   await on.release();
   await settle();
   const messages = sent("POST", MESSAGES);
-  expect(messages.map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
+  expect(messages.map((call) => call.body)).toEqual([
+    { text: "télé hisense", recording_id: "rec_1" },
+    { text: "télé tcl" },
+  ]);
   expect(messages[1]?.ifMatch).toBe('"2"');
   expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
   expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
@@ -478,7 +505,10 @@ test("« Annuler », then other words before the old answer: those words go once
   await search("télé tcl");
   await on.release();
   await settle();
-  expect(sent("POST", MESSAGES).map((call) => call.body)).toEqual([{ text: "télé hisense" }, { text: "télé tcl" }]);
+  expect(sent("POST", MESSAGES).map((call) => call.body)).toEqual([
+    { text: "télé hisense", recording_id: "rec_1" },
+    { text: "télé tcl" },
+  ]);
   expect(screen.queryByTestId("products-guide-waiting")).toBeNull();
   expect(screen.getByTestId(`products-item-${TCL.id}`)).toBeTruthy();
 });
@@ -497,14 +527,12 @@ test("« Annuler », then the same words once their answer came: that answer, wi
   expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
-test("words sent while the opening is on its way, which then can't serve: Guidage indisponible with the words, never « Réessayer »", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  signIn();
-  world.selection.on = true;
+test("a session expired whose next one can't serve: Guidage indisponible with the words, never « Réessayer »", async () => {
+  await open();
+  await search("télé");
+  if (world.selection.session) world.selection.session.status = "expired";
   const on = held();
   reply(`POST ${CREATE}`, on.reply);
-  await renderRouter(app, { initialUrl: SEARCH });
-  await settle();
   await search("hisense");
   expect(screen.getByTestId("products-guide-waiting")).toBeTruthy();
   world.selection.on = false;
@@ -513,26 +541,23 @@ test("words sent while the opening is on its way, which then can't serve: Guidag
   expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
   expect(screen.queryByTestId("products-guide-interrupted")).toBeNull();
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
-  expect(sent("POST", CREATE)).toHaveLength(1);
-  expect(sent("POST", MESSAGES)).toHaveLength(0);
+  expect(sent("POST", CREATE)).toHaveLength(2);
   expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
-test("words sent while the opening is on its way, whose answer is lost: today's search with the words, opening nothing more", async () => {
-  addMerchant("Maison Awa", [gounghin], "approved");
-  signIn();
-  world.selection.on = true;
+test("a session expired whose next one's answer is lost: the search with the words, opening nothing more", async () => {
+  await open();
+  await search("télé");
+  if (world.selection.session) world.selection.session.status = "expired";
   const on = heldLost();
   reply(`POST ${CREATE}`, on.reply);
-  await renderRouter(app, { initialUrl: SEARCH });
-  await settle();
   await search("hisense");
   await on.release();
   await settle();
   expect(screen.getByTestId("products-search")).toBeTruthy();
   expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
-  expect(sent("POST", CREATE)).toHaveLength(1);
+  expect(sent("POST", CREATE)).toHaveLength(2);
 });
 
 test("a session naming another branch is taken as no answer: Guidage indisponible (T20)", async () => {
@@ -559,7 +584,10 @@ test("a step whose products are all families is the catalog's search by the word
   expect(screen.queryByTestId("products-guide-none")).toBeNull();
   expect(screen.queryByTestId("products-guided")).toBeNull();
   expect(screen.getByTestId("products-guide-unavailable")).toBeTruthy();
-  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=smart%20tv"]);
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual([
+    "?kind=variant&limit=10",
+    "?kind=variant&limit=10&q=smart%20tv",
+  ]);
 });
 
 test("each value understood that waits for the shop is drawn « À confirmer », confirmed or removed by one tap (FQ99, T67, T70)", async () => {
@@ -629,7 +657,12 @@ test("« Chercher moi-même dans le catalogue » is today's search by the words,
   expect(screen.getByTestId("products-search")).toBeTruthy();
   expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
   expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
-  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual(["?kind=variant&limit=10&q=hisense"]);
+  // The words' products are what's looked at now, not the keyboard.
+  expect(screen.getByTestId("products-search-field").props.autoFocus).toBe(false);
+  expect(sent("GET", ENTRIES).map((call) => call.query)).toEqual([
+    "?kind=variant&limit=10",
+    "?kind=variant&limit=10&q=hisense",
+  ]);
   expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
 });
 
@@ -692,8 +725,8 @@ test("a branch switch discards the old branch's session once, and opens one for 
   await settle();
   expect(sent("POST", DISCARD)).toHaveLength(1);
   expect(sent("POST", "/v1/branches/brn_mer_1_2/product-guidance")).toHaveLength(1);
-  expect(screen.getByTestId("products-guide-describe")).toBeTruthy();
-  expect(screen.queryByTestId(`products-item-${HISENSE.id}`)).toBeNull();
+  expect(screen.queryByTestId("products-guided")).toBeNull();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("");
 });
 
 test("a transcript whose session expired goes to the new session as words alone, without its recording (T70)", async () => {
@@ -718,13 +751,13 @@ test("on an iPhone, the recording and the transcript each have a way back in the
   await press("voice-accept");
   expect(screen.getByTestId("voice-back")).toHaveTextContent(tp("voice.abandonBack"));
   await press("voice-back");
-  expect(screen.getByTestId("products-guided")).toBeTruthy();
+  expect(screen.getByTestId("products-search")).toBeTruthy();
   expect(sent("POST", `${SESSION}/recordings`)).toHaveLength(0);
   await press("voice-mic");
   if (screen.queryByTestId("voice-accept")) await press("voice-accept");
   await press("voice-stop");
   expect(screen.getByTestId("voice-back")).toHaveTextContent(tp("voice.transcriptBack"));
   await press("voice-back");
-  expect(screen.getByTestId("products-guided")).toBeTruthy();
+  expect(screen.getByTestId("products-search")).toBeTruthy();
   expect(sent("POST", MESSAGES)).toHaveLength(0);
 });

@@ -1,4 +1,4 @@
-// M03 · Mode et boutique, from handoff 1's F30 to F32 and handoff 2's F11 (spec §18: "a context
+// M03 · Mode et boutique, from handoff 1's F30 and F31 and handoff 2's F11 (spec §18: "a context
 // switch on the phone grants no new rights"; T20), in Espace Pro's Boutique tab:
 // - F30 · Changer de boutique: the branches the person works at, grouped by business, each with its
 //   zone, a radio, "Boutique active" on the current one and its role (FQ36's words); the notice;
@@ -6,9 +6,7 @@
 // - F31 · Garder le brouillon: switching asks first when the active branch holds a draft not sent
 //   (src/pro/drafts.ts); a sheet under "Destination · …", over the list kept beneath it, read alone
 //   by assistive tech. Several drafts are counted by kind (handoff 4's part 6, F05). Nothing is ever sent for the old branch.
-// - F32 · Rôle actif: the role's badge, its scope, the capabilities in
-//   words (FQ36), "Règlements · Accès non accordé" without `view_settlements`, "Continuer dans cette
-//   boutique". F32's "Voir mes droits par boutique" is M21's (slice 7): left out.
+// - The branch opened, its Boutique is the menu (src/screens/ShopMenu.tsx): F32 · Rôle actif is retired (ADR-103).
 // - F11 · Accès refusé: what the active role doesn't allow, who may, how to get the right on a panel
 //   like the refusal's (handoff 4's part 6, F06 to F08), "Revenir à Boutique", for the stock, the
 //   requests, the fiche, the team and the sales.
@@ -19,13 +17,12 @@ import { StyleSheet, View } from "react-native";
 import { tp } from "../copy/index.ts";
 import type { DraftKind } from "../pro/drafts.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
-import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
+import { Dock } from "./Pro.tsx";
 
 /** Where a branch's own check stands, for whoever works there: never what was asked, or why (T9). */
 export type Unchecked = "waiting" | "refused";
@@ -158,113 +155,6 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
           <Notice>{tp("branches.notice")}</Notice>
         </>
       )}
-    </Screen>
-  );
-}
-
-export type RoleProps = {
-  header: ReactNode;
-  /** The role's words ("Responsable"). */
-  role: string;
-  /** The owner's grant covers every branch; another's is scoped to its branch. */
-  owner: boolean;
-  /** The capabilities in words, F32's order. */
-  capabilities: readonly string[];
-  /** Without `view_settlements`, F32's card says so. */
-  settlements: boolean;
-  onContinue: () => void;
-  /** The branch was added after the business's file was sent, and Studio hasn't approved it, or refused it. */
-  unchecked?: Unchecked | undefined;
-  /** The way to its check, for the owner. */
-  onCheck?: (() => void) | undefined;
-  /** M07 · Mes produits (slice 3a), where the shop's stock is counted too (ADR-096). */
-  onProducts?: (() => void) | undefined;
-  /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
-  onPrices?: (() => void) | undefined;
-  /** M24 · Mon audience, with `manage_branches` at the active branch (ADR-100). */
-  onAudience?: (() => void) | undefined;
-  /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
-  onCases?: (() => void) | undefined;
-  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
-  onFiche?: (() => void) | undefined;
-  /** M20's further branch, for the business's owner (slice 7a). */
-  onAddBranch?: (() => void) | undefined;
-  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
-  onTeam?: (() => void) | undefined;
-  /** Invitations waiting for this person at another business (M21, F20). */
-  invitations?: readonly InvitationCard[] | undefined;
-  onInvitation?: ((id: string) => void) | undefined;
-  /** Offline, the role as last read, with the time of that answer (T52). */
-  stale?: ProStale | null | undefined;
-};
-
-/** F32 · Rôle actif. */
-export function ActiveRole({
-  header,
-  role,
-  owner,
-  capabilities,
-  settlements,
-  onContinue,
-  unchecked,
-  onCheck,
-  onProducts,
-  onPrices,
-  onAudience,
-  onCases,
-  onFiche,
-  onAddBranch,
-  onTeam,
-  invitations,
-  onInvitation,
-  stale,
-}: RoleProps) {
-  return (
-    <Screen
-      testID="role"
-      tabbed
-      header={header}
-      dock={<Button label={tp("branches.continue")} onPress={onContinue} testID="role-continue" />}
-    >
-      {stale ? <ProStalePanel stale={stale} id="role" /> : null}
-      <Txt variant="title">{tp("branches.roleTitle")}</Txt>
-      <Card testID="role-scope">
-        <Badge label={role} testID="role-badge" />
-        <Txt variant="sub">{tp(owner ? "branches.everyBranch" : "branches.branchOnly")}</Txt>
-      </Card>
-      {unchecked ? (
-        <StatusCard
-          icon={unchecked === "refused" ? "warning" : "clock"}
-          title={tp(unchecked === "refused" ? "addressCheck.title.rejected" : "addressCheck.role.title")}
-          testID="role-unchecked"
-        >
-          <Txt>{tp(unchecked === "refused" ? "addressCheck.role.refused" : "addressCheck.role.line")}</Txt>
-          {onCheck ? <Link label={tp("addressCheck.role.open")} onPress={onCheck} testID="role-check" /> : null}
-        </StatusCard>
-      ) : null}
-      {capabilities.length > 0 ? (
-        <Checks title={tp("branches.capabilities")} items={capabilities} testID="role-capabilities" />
-      ) : (
-        <Card testID="role-capabilities">
-          <Txt variant="section">{tp("branches.capabilities")}</Txt>
-          <Txt>{tp("branches.noCapability")}</Txt>
-        </Card>
-      )}
-      {settlements ? null : (
-        <StatusCard icon="lock" title={tp("branches.settlementsDenied")} testID="role-settlements">
-          <Txt>{tp("branches.settlementsDeniedBody")}</Txt>
-        </StatusCard>
-      )}
-      {onFiche ? <Link label={tp("storefront.link")} onPress={onFiche} chevron testID="role-fiche" /> : null}
-      {onTeam ? <Link label={tp("staff.entry")} onPress={onTeam} chevron testID="role-team" /> : null}
-      {onAddBranch ? (
-        <Link label={tp("storefront.addBranch")} onPress={onAddBranch} chevron testID="role-add-branch" />
-      ) : null}
-      {onProducts ? <Link label={tp("products.entry")} onPress={onProducts} chevron testID="role-products" /> : null}
-      {onPrices ? <Link label={tp("prices.entry")} onPress={onPrices} chevron testID="role-prices" /> : null}
-      {onAudience ? <Link label={tp("audience.title")} onPress={onAudience} chevron testID="role-audience" /> : null}
-      {onCases ? <Link label={tp("cases.title")} onPress={onCases} chevron testID="role-cases" /> : null}
-      <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );
 }

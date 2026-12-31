@@ -185,15 +185,12 @@
     "title": {
       "submitted": "Votre boutique est en examen",
       "needs_information": "Une précision est nécessaire",
-      "approved": "Votre boutique est approuvée",
-      "approvedPending": "Boutique approuvée. Plans d’offre en attente.",
       "restricted": "Une activité est restreinte",
       "rejected": "Votre dossier a été refusé"
     },
     "body": {
       "submitted": "Votre dossier a été transmis à l’équipe Mon Bro.",
       "needs_information": "L’équipe Mon Bro a besoin d’une précision.",
-      "approved": "La boutique peut exercer les activités indiquées dans votre dossier.",
       "restricted": "Certaines activités de la boutique sont suspendues.",
       "rejected": "Le dossier n’a pas pu être vérifié."
     },
@@ -216,14 +213,6 @@
       "suspended": "Les nouvelles publications sont bloquées. Les retraits et dossiers existants restent accessibles.",
       "ineligible": "L’activité nécessite une boutique approuvée et les vérifications propres aux Plans d’offre."
     },
-    "checks": "Vérifications pour les Plans d’offre",
-    "check": {
-      "settlement_identity": "Identité de règlement",
-      "operational_readiness": "Préparation opérationnelle",
-      "paid_feature": "Activation du service"
-    },
-    "checkWaiting": "En attente",
-    "checkDone": "Validée",
     "activities": "Vos activités autorisées",
     "activity": {
       "answer_requests": "Répondre aux recherches",
@@ -231,14 +220,13 @@
       "offer_plans": "Proposer des Plans d’offre"
     },
     "noActivity": "Aucune activité n’est autorisée pour le moment.",
-    "paidNote": "L’ouverture des participations payantes reste soumise à l’activation du service.",
     "sentCard": "Dossier transmis",
     "sentCardLine": "Adresse, horaires et éléments demandés",
     "seeFile": "Voir mon dossier",
-    "support": "Contacter l’assistance",
-    "createPlan": "Créer un Plan d’offre",
-    "createPlanHint": "Disponible quand les Plans d’offre seront ouverts à la boutique.",
-    "openPro": "Ouvrir Espace Pro"
+    "support": "Contacter l’assistance"
+  },
+  "shopMenu": {
+    "title": "Ma boutique"
   },
   "branches": {
     "switchTitle": "Changer de boutique",
@@ -269,15 +257,9 @@
     },
     "draftCountOne": "{count} brouillon",
     "draftCountMany": "{count} brouillons",
-    "roleTitle": "Votre rôle dans cette boutique",
     "scope": "{business} · {zone}",
-    "branchOnly": "Accès limité à cette boutique",
-    "everyBranch": "Accès à toutes les boutiques de l’entreprise",
     "capabilities": "Vos activités autorisées",
     "noCapability": "Aucune activité n’est accordée à ce rôle pour le moment.",
-    "settlementsDenied": "Règlements · Accès non accordé",
-    "settlementsDeniedBody": "Les données de règlement nécessitent un droit distinct.",
-    "continue": "Continuer dans cette boutique",
     "denied": {
       "stockTitle": "Accès au stock refusé",
       "requestsTitle": "Accès aux demandes refusé",
@@ -405,8 +387,7 @@
     "role": {
       "title": "Cette boutique n’est pas encore vérifiée",
       "line": "Elle ne reçoit pas de demandes pour le moment.",
-      "refused": "Elle ne reçoit pas de demandes.",
-      "open": "Voir sa vérification"
+      "refused": "Elle ne reçoit pas de demandes."
     },
     "todo": {
       "to_send": "Faire vérifier cette boutique",

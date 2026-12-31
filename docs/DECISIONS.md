@@ -1478,3 +1478,17 @@ Alternatives:
 - **Several photos at once:** the page would become the storefront builder the founder doesn't want.
 Consequences: the photo and the words are public as soon as they're saved, as a shop's photos already are (FQ89); buyers may report the words and the voice, and Studio may take them off. No new package and no new screen id: states of M20 and B31. To undo: take the link off the fiche and `says` off the shop's page; what shops wrote stays on the server.
 Links: B31, M07, M20; spec §18, §19; T9, T13, T14, T20, T47 to T54, T61, T63, T73; FQ89, FQ157, FQ163, FQ164, FQ166; ADR-092, ADR-099, ADR-100, ADR-101; `docs/plans/stage-6-app-shop-presentation.md`.
+
+## ADR-103 · An approved shop's Boutique is a short menu, and « Ajouter un produit » opens the catalogue · 2026-12-31 · the founder's words
+Context: under a picture of an approved shop's Boutique tab (M02 / Approuvée), the founder wrote on 31 December 2026 at 17:42 UTC: « This screen is is confusing and too much, and also when adding once I tap add a product open the catalog directly with the recherche ». The page told what Mon Bro had decided before what the shop can do; a member of the team had the same kind of page about their role (M03 / Rôle actif). « Ajouter un produit » was one page further and opened the guided search first, without a product (ai §4.2), then the catalogue under a line about the guidance when that is off.
+Decision:
+- **Once approved, Boutique is « Ma boutique »:** a line for each thing to do, with the right to it, and one filled button, « Ajouter un produit ». The same page for the owner and for whoever works there. M02 stays for a file being looked at, asked about, restricted or refused.
+- **A decision is said only where something is missing:** Plans d'offre not open to the shop yet; a branch not verified yet or refused.
+- **M03 / Rôle actif is retired.** The header says the role. Changing shop lands on that shop's Boutique, with no page of the other shop behind it.
+- **Adding a product starts on the catalogue,** its search ready to type in; typed words are searched as they're written, in the shop as in Trouve-moi ça (ADR-097). The guidance (ai §4.2) serves what's said to the microphone, where voice is on.
+Alternatives:
+- **The approval's page made shorter, with the links above it:** still a page about a decision that was taken once.
+- **The guided search as a second way beside the catalogue's:** one choice more before the first product, for words the catalogue finds.
+- **What a role allows, listed somewhere else:** the owner reads it in Équipe de la boutique; for the person, the lines there are say it.
+Consequences: the shop's owner no longer reads « approuvée » on Boutique after the approval: the menu and the tabs are what they get. A clerk isn't told there which rights they lack; a page they can't open says so, and who can change it (M03 / Accès refusé). No rule, no right and no contract changes. To undo: draw M02 for an approved shop again, and open the guidance with the search.
+Links: M02, M03, M07, M20; spec §18; ux §16; ai §4.2; T20, T47, T51, T53, T65, T67, T69; ADR-067, ADR-073, ADR-088, ADR-089, ADR-097; `docs/plans/stage-6-app-simple-boutique.md`.

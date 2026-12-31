@@ -1070,10 +1070,8 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   test.each([
     ["M02-en-examen", "En examen", "Non évalués"],
     ["M02-informations-demandees", "Informations demandées", "Non évalués"],
-    ["M02-approuvee", "Approuvée", "Éligibles"],
     ["M02-restreinte", "Restreinte", "Suspendus"],
     ["M02-refusee", "Refusée", "Non éligibles"],
-    ["M02-plans-d-offre-en-attente", "Approuvée", "En attente"],
   ])(
     "%s: the verification and the Plans d’offre each with its own status (spec §18, FQ34)",
     async (id, status, plans) => {
@@ -1084,7 +1082,6 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   );
 
   test.each([
-    ["M02-approuvee", color.forest],
     ["M02-restreinte", color.critical],
     ["M02-refusee", color.critical],
     ["M02-en-examen", color.control],
@@ -1138,25 +1135,30 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText(/^Envoi · /)).toBeTruthy();
     expect(screen.getByLabelText(/^Envoi · .*2026/)).toBeTruthy();
     expect(screen.getByText("Dossier transmis")).toBeTruthy();
-    expect(screen.queryByTestId("verification-open-pro")).toBeNull();
+    expect(screen.queryByTestId("verification-resend")).toBeNull();
   });
 
-  test("M02 / Approuvée: the activities allowed, the paid note, and the way to Espace Pro", async () => {
-    await show("M02-approuvee");
-    expect(screen.getByText("Répondre aux recherches")).toBeTruthy();
-    expect(screen.getByText("Confirmer les Prix du Jour")).toBeTruthy();
-    expect(screen.getByText(tp("verification.paidNote"))).toBeTruthy();
-    expect(screen.getByTestId("verification-open-pro")).toBeTruthy();
-    expect(screen.queryByTestId("verification-file")).toBeNull();
+  test("M20 / Ma boutique, verified (ADR-103): a line for each thing to do, one filled button, and nothing of what Mon Bro decided", async () => {
+    await show("M20-ma-boutique");
+    const lines = within(screen.getByTestId("shop-ways")).getAllByRole("link");
+    expect(lines.map((one) => one.props.accessibilityLabel as string)).toEqual([
+      "Mes produits",
+      "Confirmer mes prix",
+      "Fiche de la boutique",
+      "Mon audience",
+      "Équipe de la boutique",
+      "Ajouter une boutique",
+    ]);
+    for (const line of lines) expect(style(line).minHeight).toBeGreaterThanOrEqual(48);
+    expect(screen.getByText("Ajouter un produit")).toBeTruthy();
+    expect(screen.queryByText(/approuvée|autorisées|activation du service/u)).toBeNull();
+    expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
   });
 
-  test("M02 / Plans d’offre en attente: each check with its own word, and Créer un Plan d’offre disabled", async () => {
-    await show("M02-plans-d-offre-en-attente");
-    expect(screen.getByText("Boutique approuvée. Plans d’offre en attente.")).toBeTruthy();
-    expect(screen.getByLabelText("Identité de règlement, En attente")).toBeTruthy();
-    expect(screen.getByLabelText("Activation du service, En attente")).toBeTruthy();
-    const create = screen.getByTestId("verification-create-plan");
-    expect(create.props.accessibilityState).toMatchObject({ disabled: true });
+  test("M20 / Ma boutique, Plans d’offre en attente: said once under the lines", async () => {
+    await show("M20-ma-boutique-plans-en-attente");
+    expect(screen.getByText("Plans d’offre · En attente")).toBeTruthy();
+    expect(screen.getByText(tp("verification.plansBody.pending"))).toBeTruthy();
   });
 
   test("M02 / Refusée: the reason, and the Plans d’offre not eligible whatever the eligibility says", async () => {
@@ -1184,21 +1186,6 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.getByText("Supprimer et changer")).toBeTruthy();
     expect(screen.getByText("Rester à Pissy")).toBeTruthy();
     expect(screen.queryByTestId("switch-open")).toBeNull();
-  });
-
-  test("M03 / Rôle actif (F32): the role's word (FQ36), what it allows (FQ35), settlements refused apart", async () => {
-    await show("M03-role-actif");
-    expect(screen.getByText("Responsable")).toBeTruthy();
-    expect(screen.getByText(tp("branches.branchOnly"))).toBeTruthy();
-    for (const word of [
-      "capabilities.answer_requests",
-      "capabilities.confirm_prices",
-      "capabilities.adjust_stock",
-      "capabilities.publish_offers",
-      "capabilities.manage_branches",
-    ] as const)
-      expect(screen.getByText(tp(word))).toBeTruthy();
-    expect(screen.getByText(tp("branches.settlementsDenied"))).toBeTruthy();
   });
 
   test("M03 / Accès refusé (F11): what's refused, who can change it, and the way back, the role in the header", async () => {

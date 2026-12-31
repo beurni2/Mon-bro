@@ -308,7 +308,7 @@ describe("à envoyer", () => {
     await send();
     await settle(20_000);
     expect(screen.getByTestId("address-check-submitted")).toBeTruthy();
-    expect(screen.queryByText(tp("verification.title.approved"))).toBeNull();
+    expect(screen.queryByTestId("shop-menu")).toBeNull();
   });
 
   test("being looked at, a reason from before isn't shown again", async () => {
@@ -689,21 +689,21 @@ test("refusée: Studio's reason, and adding the shop again; nothing to send", as
   expect(within(screen.getByTestId("address-check-status")).getByText(REASON)).toBeTruthy();
   expect(screen.getByTestId("address-check-meanwhile")).toHaveTextContent(tp("addressCheck.again"));
   expect(screen.queryByTestId("verification-resend")).toBeNull();
-  expect(screen.queryByTestId("verification-products")).toBeNull();
-  await press("verification-add-branch");
+  expect(screen.queryByTestId("shop-way-products")).toBeNull();
+  await press("shop-way-add-branch");
   expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/ajouter");
 });
 
 describe("which page Boutique shows", () => {
   test("approved, the shop is the business's like the others", async () => {
     await atAdded({ ...asking(), state: "approved" });
-    expect(screen.getByTestId("verification-approved")).toBeTruthy();
+    expect(screen.getByTestId("shop-menu")).toBeTruthy();
   });
 
   test("a shop the business's file covers shows the business's page, whatever another one waits for", async () => {
     business(TO_SEND);
     await open();
-    expect(screen.getByTestId("verification-approved")).toBeTruthy();
+    expect(screen.getByTestId("shop-menu")).toBeTruthy();
   });
 
   test("the business's file waits for an answer too: said with the branch it's given from", async () => {
@@ -731,7 +731,7 @@ describe("which page Boutique shows", () => {
     // Nothing to fill in or send here, and its own pages stay open.
     for (const id of ["resend", "name", "photo", "address", "zone", "hours", "document-branch_document"])
       expect(screen.queryByTestId(`verification-${id}`)).toBeNull();
-    expect(screen.getByTestId("verification-products")).toBeTruthy();
+    expect(screen.getByTestId("shop-way-products")).toBeTruthy();
     await switchTo(FIRST);
     expect(await screen.findByTestId("verification-resend")).toBeTruthy();
     expect(screen.queryByTestId("verification-answered-at")).toBeNull();
@@ -776,13 +776,13 @@ describe("which page Boutique shows", () => {
     const { branches } = shop();
     shop().branches = branches.slice(0, 1);
     await open();
-    expect(screen.getByTestId("verification-approved")).toBeTruthy();
+    expect(screen.getByTestId("shop-menu")).toBeTruthy();
     const reading = held();
     reply(`GET ${BUSINESS}`, reading.reply);
     shop().branches = branches;
     place().check = TO_SEND;
     await switchTo(ADDED);
-    expect(screen.queryByTestId("verification-approved")).toBeNull();
+    expect(screen.queryByTestId("shop-menu")).toBeNull();
     await reading.release();
     expect(await screen.findByTestId("address-check-to_send")).toBeTruthy();
   });
@@ -800,7 +800,7 @@ describe("which page Boutique shows", () => {
     await switchTo(ADDED);
     await settle();
     expect(screen.getByTestId("pro-shop-waiting")).toBeTruthy();
-    expect(screen.queryByText(tp("verification.title.approved"))).toBeNull();
+    expect(screen.queryByTestId("shop-menu")).toBeNull();
     expect(screen.getByText(tp("stopped.offlineTitle"))).toBeTruthy();
     await act(() => {
       onlineManager.setOnline(true);
@@ -815,14 +815,13 @@ describe("whoever works there is told while it isn't verified", () => {
     world.pro.branches = [{ branch: place().ref, roles: [role], capabilities: ROLE_CAPABILITIES[role] ?? [] }];
   };
   test.each(["manager", "sales_clerk", "cashier", "finance"])(
-    "a %s, on their role's page, without what Studio asks",
+    "a %s, on Boutique, without what Studio asks",
     async (role) => {
       business(asking("branch_photo"));
       asStaff(role);
       await open();
-      const card = within(await screen.findByTestId("role-unchecked"));
+      const card = within(await screen.findByTestId("shop-unchecked"));
       expect(card.getByText(tp("addressCheck.role.title"))).toBeTruthy();
-      expect(screen.queryByTestId("role-check")).toBeNull();
       expect(screen.queryByText(REASON)).toBeNull();
       expect(sent("GET", BUSINESS)).toHaveLength(0);
     },
@@ -835,11 +834,11 @@ describe("whoever works there is told while it isn't verified", () => {
     business(check);
     asStaff("manager");
     await open();
-    expect(screen.getByTestId("role-scope")).toBeTruthy();
-    expect(screen.queryByTestId("role-unchecked")).toBeNull();
+    expect(screen.getByTestId("shop-menu")).toBeTruthy();
+    expect(screen.queryByTestId("shop-unchecked")).toBeNull();
   });
 
-  test("the owner, from the role's page, goes to its check", async () => {
+  test("the owner who changes to it is on its check at once", async () => {
     business(TO_SEND);
     await open();
     await act(() => {
@@ -848,7 +847,6 @@ describe("whoever works there is told while it isn't verified", () => {
     await press(`switch-branch-${ADDED}`);
     await press("switch-open");
     await settle();
-    await press("role-check");
     expect(await screen.findByTestId("address-check-to_send")).toBeTruthy();
     // Boutique itself, never a second one over it.
     expect(screen.getAllByTestId("address-check-to_send", { includeHiddenElements: true })).toHaveLength(1);
@@ -858,7 +856,7 @@ describe("whoever works there is told while it isn't verified", () => {
     business({ ...asking(), state: "rejected" });
     asStaff("cashier");
     await open();
-    const card = within(await screen.findByTestId("role-unchecked"));
+    const card = within(await screen.findByTestId("shop-unchecked"));
     expect(card.getByText(tp("addressCheck.title.rejected"))).toBeTruthy();
     expect(card.getByText(tp("addressCheck.role.refused"))).toBeTruthy();
     expect(screen.queryByText(REASON)).toBeNull();
@@ -879,7 +877,7 @@ describe("whoever works there is told while it isn't verified", () => {
         ),
     );
     await open();
-    expect(await screen.findByTestId("role-unchecked")).toBeTruthy();
+    expect(await screen.findByTestId("shop-unchecked")).toBeTruthy();
     const kept = queryClient.getQueryData<{ data: object }>(["branch", ADDED]);
     expect(Object.keys(kept?.data ?? {}).sort()).toEqual(
       ["address", "check_state", "hours", "id", "locality", "merchant_id", "name", "photos", "version", "zone"].sort(),
@@ -968,7 +966,7 @@ test("a shop just added opens on its check", async () => {
   shop().branches = shop().branches.slice(0, 1);
   world.pro.branches = world.pro.branches.slice(0, 1);
   await open();
-  await press("verification-add-branch");
+  await press("shop-way-add-branch");
   await settle();
   await act(() => fireEvent.changeText(screen.getByTestId("register-address"), "Rue 12.34"));
   await press("register-zone");
@@ -978,7 +976,7 @@ test("a shop just added opens on its check", async () => {
   expect(await screen.findByTestId("address-check-to_send")).toBeTruthy();
   expect(valueOf("verification-address")).toBe("Rue 12.34");
   await waitFor(() => {
-    expect(screen.queryByText(tp("verification.title.approved"))).toBeNull();
+    expect(screen.queryByTestId("shop-menu")).toBeNull();
   });
 });
 

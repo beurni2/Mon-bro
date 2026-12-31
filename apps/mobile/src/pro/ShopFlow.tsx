@@ -4,13 +4,13 @@
 //   `GET /v1/merchants/{id}`: M01 / Dossier incomplet while it's a draft (with the branch's address,
 //   hours and photos from `GET /v1/branches/{id}`, and what the last submission said was missing,
 //   the documents asked for among it), M02 / Informations demandées with what Studio asked for to
-//   send again (src/pro/ResendFlow.tsx), else M02 by its status; for staff, their role at the active
-//   branch (M03 / Rôle actif): the merchant's verification is the owner's alone, and staff never ask
-//   for it (spec §18).
+//   send again (src/pro/ResendFlow.tsx), the menu once it's approved (src/screens/ShopMenu.tsx, ADR-103),
+//   else M02 by its status; for staff, the menu with the lines their role opens: the merchant's
+//   verification is the owner's alone, and staff never ask for it (spec §18).
 // - `SwitchFlow`: M03 / Changer de boutique, asking first when the active branch holds a draft not
-//   sent (src/pro/drafts.ts), then Rôle actif for the branch opened. Nothing is sent for the old
+//   sent (src/pro/drafts.ts), then Boutique for the branch opened. Nothing is sent for the old
 //   branch, and choosing grants nothing (T20).
-// - `RoleFlow`, `FileView`: Rôle actif for the active branch; the application as saved, read only.
+// - `FileView`: the application as saved, read only.
 // Offline, what was read before shows with the time of its last answer (T52).
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useRouter } from "expo-router";
@@ -32,10 +32,11 @@ import { FailureError } from "../api/query.ts";
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
-import { ActiveRole, SwitchBranch, type BusinessBranches, type Unchecked } from "../screens/Branches.tsx";
+import { SwitchBranch, type BusinessBranches, type Unchecked } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
-import { Verification, type Ways } from "../screens/Verification.tsx";
+import { ShopMenu, type Ways } from "../screens/ShopMenu.tsx";
+import { Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
 import { AddressCheckFlow, openCheckOf } from "./AddressCheckFlow.tsx";
 import { useWaysToCases } from "./CasesFlow.tsx";
@@ -43,18 +44,10 @@ import { useProContext, type BranchAccess, type ProContextState } from "./contex
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
 import { shopIn, shopPlace } from "./place.ts";
-import { staleOf } from "./ProductsFlow.tsx";
+import { FIND, HOME as PRODUCTS, mayRegister, staleOf } from "./ProductsFlow.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
-import {
-  capabilityWords,
-  hasCapability,
-  hoursLine,
-  mayConfirmPrices,
-  mayManage,
-  mayManageStaff,
-  rolesLine,
-} from "./words.ts";
+import { hoursLine, mayConfirmPrices, mayManage, mayManageStaff, plansBody, plansState, rolesLine } from "./words.ts";
 
 const kindOf = (error: unknown) =>
   error instanceof FailureError && error.failure.kind === "offline" ? ("offline" as const) : ("unavailable" as const);
@@ -135,6 +128,35 @@ function useInvitations(context: ProContextState) {
     },
   };
 }
+
+type Router = ReturnType<typeof useRouter>;
+
+/** Where Boutique leads for this person, each line only with the right to it. `seen`: buyers see the shop; nothing of it
+ * shows before it's verified, so there's no audience to read until then (ADR-100). */
+function waysOf(router: Router, active: BranchAccess, onCases: Ways["onCases"], seen: boolean): Ways {
+  const to = (path: Parameters<Router["push"]>[0]) => () => {
+    router.push(path);
+  };
+  return {
+    onProducts: to(PRODUCTS),
+    onPrices: mayConfirmPrices(active) ? to("/pro/boutique/prix") : undefined,
+    onFiche: mayManage(active) ? to("/pro/boutique/fiche") : undefined,
+    onAudience: seen && mayManage(active) ? to("/pro/boutique/audience") : undefined,
+    onTeam: mayManageStaff(active) ? to("/pro/boutique/equipe") : undefined,
+    onCases,
+    onAddBranch: active.roles.includes("owner") ? to("/pro/boutique/ajouter") : undefined,
+  };
+}
+
+/** « Ajouter un produit »: the catalogue's search at once. Mes produits stands under it, where the shop goes back to and
+ * where the product shows once it's added (src/pro/ProductsFlow.tsx `useLeaving`). */
+const toAdd = (router: Router, active: BranchAccess) =>
+  mayRegister(active)
+    ? () => {
+        router.push(PRODUCTS);
+        router.push(FIND);
+      }
+    : null;
 
 export function ShopHome() {
   const context = useProContext();
@@ -230,7 +252,7 @@ export function ShopHome() {
       />
     );
   }
-  if (!owner) return <RoleView context={context} active={active} />;
+  if (!owner) return <StaffMenu context={context} active={active} />;
   const read = unlisted ? undefined : merchant.data;
   if (!read)
     return (
@@ -310,38 +332,7 @@ export function ShopHome() {
   // An address added since the file was sent has its own check, shown in place of the business's until
   // it's approved. A business refused can't send one: its own page says so.
   const check = status === "rejected" ? null : openCheckOf(read.data, active.branch.id);
-  /** Buyers see nothing of a shop before it's verified: there's no audience to read until then (ADR-100). */
-  const seen = (status === "approved" || status === "restricted") && check === null;
-  const ways: Ways = {
-    onProducts: () => {
-      router.push("/pro/boutique/produits");
-    },
-    onPrices: mayConfirmPrices(active)
-      ? () => {
-          router.push("/pro/boutique/prix");
-        }
-      : undefined,
-    onAudience:
-      seen && mayManage(active)
-        ? () => {
-            router.push("/pro/boutique/audience");
-          }
-        : undefined,
-    onCases,
-    onFiche: mayManage(active)
-      ? () => {
-          router.push("/pro/boutique/fiche");
-        }
-      : undefined,
-    onAddBranch: () => {
-      router.push("/pro/boutique/ajouter");
-    },
-    onTeam: mayManageStaff(active)
-      ? () => {
-          router.push("/pro/boutique/equipe");
-        }
-      : undefined,
-  };
+  const ways = waysOf(router, active, onCases, (status === "approved" || status === "restricted") && check === null);
   const itsCheck = check ? (
     <AddressCheckFlow
       key={active.branch.id}
@@ -379,10 +370,31 @@ export function ShopHome() {
       />
     );
   if (itsCheck) return itsCheck;
+  if (status === "approved") {
+    const plans = plansState(status, read.data.campaign_eligibility);
+    return (
+      <ShopMenu
+        header={header}
+        onAdd={toAdd(router, active)}
+        offline={!online}
+        plans={
+          plans === "eligible"
+            ? null
+            : {
+                title: tp("verification.plans", { status: tp(`verification.plansStatus.${plans}`) }),
+                body: plansBody(status, read.data.campaign_eligibility),
+              }
+        }
+        stale={stale}
+        {...ways}
+        {...waiting}
+      />
+    );
+  }
   return (
     <Verification
       header={header}
-      merchant={shown}
+      merchant={{ ...shown, verification: { ...shown.verification, status } }}
       now={nowOf(read.at, context.answer?.at)}
       stale={stale}
       onFile={() => {
@@ -392,9 +404,6 @@ export function ShopHome() {
         // A restriction is asked about in a case, answered in « Assistance »; the rest has the site's help.
         if (status === "restricted" && restriction) restriction();
         else openSite("aide");
-      }}
-      onOpenPro={() => {
-        router.navigate("/pro/accueil");
       }}
       {...ways}
       {...waiting}
@@ -407,7 +416,8 @@ export function ShopHome() {
 const uncheckedOf = (state: BranchAccess["check_state"]): Unchecked | undefined =>
   state === undefined || state === "approved" ? undefined : state === "rejected" ? "refused" : "waiting";
 
-function RoleView({ context, active }: { context: ProContextState; active: BranchAccess }) {
+/** Boutique for whoever works there without owning it: the same menu, with the lines their role opens. */
+function StaffMenu({ context, active }: { context: ProContextState; active: BranchAccess }) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
@@ -415,76 +425,19 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
   const { list: onCases } = useWaysToCases(active);
   /** Everyone who works there is told while the branch isn't verified. */
   const branch = useBranch(active.branch.id, true).data;
+  const unchecked = uncheckedOf(branch?.data.check_state);
   return (
-    <ActiveRole
-      unchecked={uncheckedOf(branch?.data.check_state)}
-      onCheck={
-        active.roles.includes("owner")
-          ? () => {
-              router.dismissTo("/pro/boutique");
-            }
-          : undefined
-      }
+    <ShopMenu
       header={header}
+      onAdd={toAdd(router, active)}
+      offline={!online}
+      plans={null}
+      unchecked={unchecked}
       stale={staleOf(context.answer?.at ?? null, online, [context], context.retry)}
-      role={rolesLine(active.roles)}
-      owner={active.roles.includes("owner")}
-      capabilities={capabilityWords(active.capabilities)}
-      settlements={hasCapability(active.capabilities, "view_settlements")}
-      onContinue={() => {
-        router.navigate("/pro/accueil");
-      }}
-      onProducts={() => {
-        router.push("/pro/boutique/produits");
-      }}
-      onPrices={
-        mayConfirmPrices(active)
-          ? () => {
-              router.push("/pro/boutique/prix");
-            }
-          : undefined
-      }
-      onAudience={
-        mayManage(active) && branch !== undefined && uncheckedOf(branch.data.check_state) === undefined
-          ? () => {
-              router.push("/pro/boutique/audience");
-            }
-          : undefined
-      }
-      onCases={onCases}
-      onFiche={
-        mayManage(active)
-          ? () => {
-              router.push("/pro/boutique/fiche");
-            }
-          : undefined
-      }
-      onAddBranch={
-        active.roles.includes("owner")
-          ? () => {
-              router.push("/pro/boutique/ajouter");
-            }
-          : undefined
-      }
-      onTeam={
-        mayManageStaff(active)
-          ? () => {
-              router.push("/pro/boutique/equipe");
-            }
-          : undefined
-      }
+      {...waysOf(router, active, onCases, branch !== undefined && unchecked === undefined)}
       {...waiting}
     />
   );
-}
-
-/** M03 / Rôle actif for the active branch (after a switch, or from Boutique for staff). */
-export function RoleFlow() {
-  const context = useProContext();
-  const header = useProHeader(context);
-  if (context.pro && !context.reading && !context.active) return <Redirect href="/pro/boutique" />;
-  if (!context.active) return <ProWaiting header={header} testID="pro-role-waiting" />;
-  return <RoleView context={context} active={context.active} />;
 }
 
 /** The branches by business, in the context's order. */
@@ -535,7 +488,7 @@ export function SwitchFlow() {
   const open = () => {
     context.choose(target.branch.id);
     setAsking(false);
-    router.replace("/pro/boutique/role");
+    router.dismissTo("/pro/boutique");
   };
 
   return (

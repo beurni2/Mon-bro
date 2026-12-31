@@ -49,11 +49,12 @@ import {
 } from "../screens/Preferences.tsx";
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
-import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
+import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop, type ProTab } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
+import { ShopMenu, type ShopMenuProps } from "../screens/ShopMenu.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches, type SearchesProps } from "../screens/Searches.tsx";
@@ -1110,9 +1111,10 @@ const offersList = () =>
     />,
   );
 /** M07 · « Quel produit vendez-vous ? » (ADR-089): the catalog's products, one the shop sells already, or none. */
-const findProduct = (none: boolean, unguided = false) =>
+const findProduct = (none: boolean, unguided = false, voice?: VoiceSlot) =>
   shop(
     <FindProduct
+      voice={voice}
       guideNote={unguided}
       header={awaHeader}
       words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
@@ -1549,9 +1551,25 @@ const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendP
       now={labServerTime}
       onFile={noop}
       onSupport={noop}
-      onOpenPro={noop}
       resend={resend}
       onCases={onCases}
+    />,
+  );
+/** Boutique once the shop is verified (ADR-103): its owner's lines unless told otherwise. */
+const shopMenu = (props: Partial<ShopMenuProps> = {}) =>
+  shop(
+    <ShopMenu
+      header={ownerHeader}
+      onAdd={noop}
+      offline={false}
+      plans={null}
+      onProducts={noop}
+      onPrices={noop}
+      onFiche={noop}
+      onAudience={noop}
+      onTeam={noop}
+      onAddBranch={noop}
+      {...props}
     />,
   );
 /** F25: Studio asks for a readable photo of the façade and the pickup address confirmed. */
@@ -3528,9 +3546,6 @@ const newProductReview = (props: Partial<EditReviewProps> = {}) =>
     ...props,
   });
 
-/** FQ35's default capabilities for a manager. */
-const managerCapabilities = ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock", "manage_branches"];
-
 export const REGISTRY: Record<string, () => ReactNode> = {
   "B01-nouvel-invite": () => welcome("new"),
   "B01-nouvel-invite-bas": () => atEnd(welcome("new")),
@@ -4645,6 +4660,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-aucun-produit": () => products({ items: [], none: true, pending: [] }),
   "M07-recherche": () => findProduct(false),
   "M07-recherche-bas": () => atEnd(findProduct(false)),
+  "M07-recherche-micro": () => findProduct(false, false, voiceSlot({ kind: "ready" })),
   "M07-recherche-guidee": () => proGuided(),
   "M07-a-confirmer": () => proGuided(true),
   "M07-consentement": () => proVoiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
@@ -5597,7 +5613,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         now={labServerTime}
         onFile={noop}
         onSupport={noop}
-        onOpenPro={noop}
         answeredAt={`${fixtures.pro.business} · Gounghin`}
         onProducts={noop}
         onPrices={noop}
@@ -5620,24 +5635,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       reason: "Aucune boutique n’a été trouvée à cette adresse.",
       decided_at: "2026-12-02T09:05:00.000Z",
     }),
-  "M02-approuvee": () =>
-    verification(
-      labMerchant("approved", {
-        permitted_activities: ["answer_requests", "confirm_daily_prices"],
-        eligibility: "eligible",
-      }),
-    ),
-  "M02-approuvee-avec-dossier": () =>
-    atEnd(
-      verification(
-        labMerchant("approved", {
-          permitted_activities: ["answer_requests", "confirm_daily_prices"],
-          eligibility: "eligible",
-        }),
-        undefined,
-        noop,
-      ),
-    ),
   "M02-restreinte": () =>
     verification(
       labMerchant("restricted", {
@@ -5648,22 +5645,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M02-refusee": () =>
     verification(labMerchant("rejected", { reason: "L’adresse de retrait et la façade n’ont pas pu être vérifiées." })),
-  "M02-plans-d-offre-en-attente": () =>
-    verification(
-      labMerchant("approved", {
-        permitted_activities: ["answer_requests", "confirm_daily_prices"],
-        eligibility: "pending",
-      }),
-    ),
-  "M02-plans-d-offre-en-attente-bas": () =>
-    atEnd(
-      verification(
-        labMerchant("approved", {
-          permitted_activities: ["answer_requests", "confirm_daily_prices"],
-          eligibility: "pending",
-        }),
-      ),
-    ),
   "M03-changer-de-boutique": () => switchBranch(null),
   "M03-garder-le-brouillon": () =>
     switchBranch({
@@ -5683,30 +5664,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onDrop: noop,
       onStay: noop,
     }),
-  "M03-role-actif": () =>
-    shop(
-      <ActiveRole
-        header={awaHeader}
-        role={rolesLine(["manager"])}
-        owner={false}
-        capabilities={capabilityWords(managerCapabilities)}
-        settlements={false}
-        onContinue={noop}
-      />,
-    ),
-  "M03-role-boutique-non-verifiee": () =>
-    shop(
-      <ActiveRole
-        header={addedHeader}
-        role={rolesLine(["owner"])}
-        owner
-        capabilities={capabilityWords(managerCapabilities)}
-        settlements
-        unchecked="waiting"
-        onCheck={noop}
-        onContinue={noop}
-      />,
-    ),
   "M03-changer-boutique-refusee": () =>
     shop(
       <SwitchBranch
@@ -5725,18 +5682,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onPick={noop}
         target={{ business: fixtures.pro.business, zone: "Pissy" }}
         onOpen={noop}
-      />,
-    ),
-  "M03-role-boutique-refusee": () =>
-    shop(
-      <ActiveRole
-        header={awaAs(rolesLine(["cashier"]))}
-        role={rolesLine(["cashier"])}
-        owner={false}
-        capabilities={capabilityWords(["confirm_pickups"])}
-        settlements={false}
-        unchecked="refused"
-        onContinue={noop}
       />,
     ),
   "M03-acces-refuse": () => shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="stock" onBack={noop} />),
@@ -5763,6 +5708,36 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { kind: "kept", business: fixtures.pro.business },
       <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
     ),
+  "M20-ma-boutique": () => shopMenu(),
+  "M20-ma-boutique-plans-en-attente": () =>
+    shopMenu({
+      onCases: noop,
+      plans: {
+        title: tp("verification.plans", { status: tp("verification.plansStatus.pending") }),
+        body: tp("verification.plansBody.pending"),
+      },
+    }),
+  "M20-ma-boutique-responsable": () => shopMenu({ header: awaHeader, onTeam: undefined, onAddBranch: undefined }),
+  "M20-ma-boutique-non-verifiee": () =>
+    shopMenu({
+      header: awaAs(rolesLine(["sales_clerk"])),
+      unchecked: "waiting",
+      onFiche: undefined,
+      onAudience: undefined,
+      onTeam: undefined,
+      onAddBranch: undefined,
+    }),
+  "M20-ma-boutique-refusee": () =>
+    shopMenu({
+      header: awaAs(rolesLine(["cashier"])),
+      onAdd: null,
+      unchecked: "refused",
+      onPrices: undefined,
+      onFiche: undefined,
+      onAudience: undefined,
+      onTeam: undefined,
+      onAddBranch: undefined,
+    }),
   "M20-fiche": () => shop(fiche()),
   "M20-fiche-photo-a-verifier": () => shop(fiche({ unsure: true })),
   "M20-fiche-hors-connexion": () =>
