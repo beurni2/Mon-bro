@@ -767,7 +767,7 @@ describe("the copy's record (db/migrations/0031, 0107)", () => {
     await refused(
       kit.sql`INSERT INTO app.branch_photo_copy (photo_id, key, made, taken_at, updated_at)
               VALUES (${randomId("upl")}, ${randomId("bpc")}, 1, now(), now())`,
-      /foreign key/u,
+      /a public copy is of a photo/u,
     );
     expect(await copyOf(photo)).toMatchObject({ made: 2, live: 1, small: 2 });
   });

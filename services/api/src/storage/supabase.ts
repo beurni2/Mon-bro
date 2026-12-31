@@ -166,6 +166,8 @@ export function asAttachment(url: string, name: string): string {
 
 /** The most of a batch of read signatures read: a few hundred bytes a URL. */
 const MAX_SIGNED_BYTES = 1_000_000;
+/** The most read signatures asked for in one call: a long list's page needs several hundred. */
+const SIGNED_AT_ONCE = 250;
 /**
  * The most of a removal's answer read, for each path: Storage answers every object it removed with its
  * row (its name, ids, version, times and metadata), several hundred bytes each.
@@ -217,6 +219,44 @@ export function supabaseStorage(
     return reply;
   };
 
+  /** One call's read signatures, of `wanted`'s objects: all of them, or a fault. */
+  async function signedAtOnce(
+    bucket: string,
+    wanted: ReadonlySet<string>,
+    seconds: number,
+  ): Promise<Map<string, string>> {
+    const reply = answered(
+      "sign_read",
+      await ask(
+        "sign_read",
+        `${config.base}/object/sign/${encodeURIComponent(bucket)}`,
+        {
+          method: "POST",
+          headers: { ...key, "content-type": "application/json" },
+          body: JSON.stringify({ expiresIn: seconds, paths: [...wanted] }),
+        },
+        () => MAX_SIGNED_BYTES,
+      ),
+    );
+    if (reply.status !== 200) throw faultOf("sign_read", reply.status, reply.json);
+    if (!Array.isArray(reply.json)) throw new StorageFault("sign_read", "unavailable", reply.status);
+    const signed = new Map<string, string>();
+    for (const item of reply.json as unknown[]) {
+      const path = field(item, "path");
+      const url = field(item, "signedURL");
+      if (typeof path !== "string" || !wanted.has(path)) continue;
+      // Storage names an object it couldn't sign (one that isn't there) with an error and no URL.
+      if (typeof url !== "string") throw new StorageFault("sign_read", "refused", reply.status);
+      const prefix = `/object/sign/${objectPath(bucket, path)}?`;
+      if (!url.startsWith(prefix) || !/[?&]token=[^&]+/u.test(url)) {
+        throw new StorageFault("sign_read", "unavailable", reply.status);
+      }
+      signed.set(path, `${config.base}${url}`);
+    }
+    if (signed.size !== wanted.size) throw new StorageFault("sign_read", "unavailable", reply.status);
+    return signed;
+  }
+
   return {
     async signUpload(bucket, path) {
       const reply = answered(
@@ -236,38 +276,11 @@ export function supabaseStorage(
     },
 
     async signReads(bucket, paths, seconds) {
-      const wanted = new Set(paths);
-      if (wanted.size === 0) return new Map();
-      const reply = answered(
-        "sign_read",
-        await ask(
-          "sign_read",
-          `${config.base}/object/sign/${encodeURIComponent(bucket)}`,
-          {
-            method: "POST",
-            headers: { ...key, "content-type": "application/json" },
-            body: JSON.stringify({ expiresIn: seconds, paths: [...wanted] }),
-          },
-          () => MAX_SIGNED_BYTES,
-        ),
-      );
-      if (reply.status !== 200) throw faultOf("sign_read", reply.status, reply.json);
-      if (!Array.isArray(reply.json)) throw new StorageFault("sign_read", "unavailable", reply.status);
-      const signed = new Map<string, string>();
-      for (const item of reply.json as unknown[]) {
-        const path = field(item, "path");
-        const url = field(item, "signedURL");
-        if (typeof path !== "string" || !wanted.has(path)) continue;
-        // Storage names an object it couldn't sign (one that isn't there) with an error and no URL.
-        if (typeof url !== "string") throw new StorageFault("sign_read", "refused", reply.status);
-        const prefix = `/object/sign/${objectPath(bucket, path)}?`;
-        if (!url.startsWith(prefix) || !/[?&]token=[^&]+/u.test(url)) {
-          throw new StorageFault("sign_read", "unavailable", reply.status);
-        }
-        signed.set(path, `${config.base}${url}`);
-      }
-      if (signed.size !== wanted.size) throw new StorageFault("sign_read", "unavailable", reply.status);
-      return signed;
+      const all = [...new Set(paths)];
+      const calls: Promise<Map<string, string>>[] = [];
+      for (let from = 0; from < all.length; from += SIGNED_AT_ONCE)
+        calls.push(signedAtOnce(bucket, new Set(all.slice(from, from + SIGNED_AT_ONCE)), seconds));
+      return new Map((await Promise.all(calls)).flatMap((signed) => [...signed]));
     },
 
     async read(bucket, path, maxBytes) {

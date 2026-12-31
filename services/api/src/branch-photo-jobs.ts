@@ -1,13 +1,15 @@
 // The worker's two jobs for a branch's photos' public copies (ADR-010, ADR-056; spec §18, §25; ux W03,
 // B31; FQ89; T1, T14, T24, T52, T55; db/migrations/0031, 0107; docs/plans/stage-2-storefront.md section 5,
-// docs/plans/stage-6-small-shop-photos.md). A photo's public copy is two files made together: the large one,
-// at 1 200 pixels, and the small one, at 640, at the next number (T52). A photo
-// is shown while it's attached and the authorization module shows its branch's photos (the storefront
+// docs/plans/stage-6-small-shop-photos.md), its page's and, by the same rules, its own photos of a product
+// (ADR-104; B11; db/migrations/0115; docs/plans/stage-6-own-photos.md). A photo's public copy is two files made
+// together: the large one, at 1 200 pixels, and the small one, at 640, at the next number (T52). A photo
+// is shown while it's attached (`shopPhotos`: on the page, or in the details its product has now, which Studio
+// left) and the authorization module shows its branch's photos (the storefront
 // published, and neither the branch nor its merchant suspended: `storefrontPhotosShown`, read through
 // ./storefront-facts.ts `photosShownOn`): only then may a public copy of it exist.
 // - `branch_photo.derive`, queued when a photo is attached (./photos.ts), after a command that may change
-//   whether a merchant's or a branch's photos are shown (`photosMoved`: Studio's verification decision, a
-//   switch at the merchant or the branch from S14) and by the worker's hourly look
+//   whether a merchant's, a branch's or a product's photos are shown (`photosMoved`: Studio's verification decision,
+//   a switch at the merchant or the branch from S14, a product's save) and by the worker's hourly look
 //   (`ensureBranchPhotoCopies`): under the copy's row lock, a photo not shown has nothing made (and any
 //   copy of it that may still be public withdrawn), one with both files live is done; otherwise, with
 //   no transaction open, it reads the checked copy and makes the two (./media/fitted.ts), so a fault takes
@@ -22,7 +24,8 @@
 //   copy; otherwise the copy stops being live, takes a number no copy is put at (so a derive in flight
 //   finds its numbers aren't the last and records nothing this removal removes), and Storage removes every
 //   number the photo took. The photo's checked copy and its record stay (F25; spec §19). ADR-056 approves
-//   this removal; any other deletion of a stored object stays on `CLAUDE.md`'s ask-first list.
+//   this removal, and ADR-104 a product's photo's; any other deletion of a stored object stays on `CLAUDE.md`'s
+//   ask-first list.
 // A number is taken before its copy is put, so a removal knows every place a copy may be, and a URL never
 // serves two pictures (ADR-046's versioned paths). A put that reaches Storage after a removal made its
 // list (a claim stalled past its lease, or a request that outlived its answer) is caught twice: the claim
@@ -35,7 +38,7 @@
 
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
-import { finishJob, jobDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
+import { finishJob, jobDue, jobsDue, type ClaimedJob, type WorkerDeps } from "./jobs.ts";
 import { newId } from "./ids.ts";
 import { fitted, SMALL_SIDE, type Fitted } from "./media/fitted.ts";
 import { branchPhotoPath, PRIVATE_BUCKET, PUBLIC_BUCKET, PUBLIC_CACHE_CONTROL } from "./storage/buckets.ts";
@@ -78,11 +81,30 @@ interface PhotoFacts {
   readonly checksum: string | null;
 }
 
+/**
+ * The photos shops show, each once, with whose they are and whether they're still attached: a branch's on its page,
+ * until it's taken off (./photos.ts); and a product's (ADR-104), while the details the product has now have it and
+ * Studio hasn't taken them off (./product-details.ts). A fragment, whose caller names the photos it wants: each
+ * column has one type in both halves, so Postgres looks only for those.
+ */
+const shopPhotos = (tx: postgres.TransactionSql) => tx`(
+  SELECT p.upload_id AS id, p.merchant_id, p.branch_id, NULL::app.id AS registration_id, p.detached_at IS NULL AS attached
+  FROM app.branch_photo p
+  UNION ALL
+  SELECT x.upload_id, b.merchant_id, r.branch_id, d.registration_id,
+         pg_catalog.bool_or(d.ended_at IS NULL AND d.hidden_at IS NULL)
+  FROM app.product_photo x
+  JOIN app.product_details d ON d.id = x.details_id
+  JOIN app.branch_product r ON r.id = d.registration_id
+  JOIN app.branch b ON b.id = r.branch_id
+  GROUP BY x.upload_id, b.merchant_id, r.branch_id, d.registration_id
+)`;
+
 /** The photo's facts, or null when there's no such photo. */
 async function photoOf(tx: postgres.TransactionSql, photoId: string): Promise<PhotoFacts | null> {
   const [photo] = await tx<{ branch_id: string; attached: boolean; checksum: string | null }[]>`
-    SELECT p.branch_id, p.detached_at IS NULL AS attached, u.checksum
-    FROM app.branch_photo p JOIN app.upload u ON u.id = p.upload_id WHERE p.upload_id = ${photoId}
+    SELECT p.branch_id, p.attached, u.checksum
+    FROM ${shopPhotos(tx)} p JOIN app.upload u ON u.id = p.id WHERE p.id = ${photoId}
   `;
   if (!photo) return null;
   const shown = photo.attached && (await photosShownOn(tx, [photo.branch_id])).has(photo.branch_id);
@@ -310,33 +332,51 @@ export async function withdrawBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Pr
   });
 }
 
+/** Whose photos a command may have shown or hidden: a merchant's, a branch's, or those of products a branch lists. */
+type Scope =
+  { readonly merchantId: string } | { readonly branchId: string } | { readonly registrationIds: readonly string[] };
+
+/** The photos of `scope`, on `p`: a merchant's or a branch's attached ones, a product's all, one it no longer has too. */
+function inScope(tx: postgres.TransactionSql, scope: Scope) {
+  if ("merchantId" in scope) return tx`p.attached AND p.merchant_id = ${scope.merchantId}`;
+  if ("branchId" in scope) return tx`p.attached AND p.branch_id = ${scope.branchId}`;
+  return tx`p.registration_id = ANY(${[...scope.registrationIds]})`;
+}
+
 /**
- * After a command that may change whether a merchant's or a branch's photos are shown (Studio's
+ * After a command that may change whether a merchant's, a branch's or a product's photos are shown (Studio's
  * verification decision, ./studio-verification.ts; a switch at the merchant or the branch from S14,
- * ./studio-switches.ts, FQ89): for each photo attached there, in code-point order, its public copy queued
- * if it's shown and has no live copy, or its removal if it isn't and a copy of it may still be public.
- * The job rows are locked last, after the command's own locks (T24); the command's clock is `now`.
+ * ./studio-switches.ts, FQ89; a product saved, taken out of the shop or merged, or its details taken off,
+ * ADR-104): each photo there gets its public copy queued if it's shown and has no live copy, or its removal if it
+ * isn't and a copy of it may still be public, or may be about to be: one under way can have looked before this command
+ * is committed. A product's photo is queued shown or not, as a page's is when attached (./photos.ts): a decision that
+ * shows the shop's photos, committed at the same moment, can't see it, and the job looks again. The job rows are locked
+ * last, after the command's own locks, the copies to make before the ones to remove, each by id (T24); the command's
+ * clock is `now`.
  */
-export async function photosMoved(
-  tx: postgres.TransactionSql,
-  scope: { readonly merchantId: string } | { readonly branchId: string },
-  now: ServerNow,
-): Promise<void> {
-  const where = "merchantId" in scope ? tx`p.merchant_id = ${scope.merchantId}` : tx`p.branch_id = ${scope.branchId}`;
-  const photos = await tx<{ id: string; branch_id: string; live: boolean; public: boolean }[]>`
-    SELECT p.upload_id AS id, p.branch_id, c.live IS NOT NULL AS live, COALESCE(${mayBePublic(tx)}, false) AS public
-    FROM app.branch_photo p LEFT JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
-    WHERE p.detached_at IS NULL AND ${where}
-    ORDER BY p.upload_id COLLATE "C"
-  `;
-  const shown = await photosShownOn(tx, [...new Set(photos.map((photo) => photo.branch_id))]);
-  for (const photo of photos) {
-    if (shown.has(photo.branch_id)) {
-      if (!photo.live) await jobDue(tx, "branch_photo.derive", photo.id, newId("job"), now);
-    } else if (photo.public) {
-      await withdrawLater(tx, photo.id, now);
-    }
+export async function photosMoved(tx: postgres.TransactionSql, scope: Scope, now: ServerNow): Promise<void> {
+  interface Found {
+    readonly id: string;
+    readonly branch_id: string;
+    readonly attached: boolean;
+    readonly live: boolean;
+    /** A copy of it may be public now, or once the derive open now ends. */
+    readonly public: boolean;
   }
+  const photos = await tx<Found[]>`
+    SELECT p.id, p.branch_id, p.attached, c.live IS NOT NULL AS live,
+           (c.photo_id IS NOT NULL AND ${mayBePublic(tx)})
+             OR EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.derive' AND j.subject_id = p.id
+                          AND j.state IN ('queued', 'running')) AS public
+    FROM ${shopPhotos(tx)} p LEFT JOIN app.branch_photo_copy c ON c.photo_id = p.id
+    WHERE ${inScope(tx, scope)}
+  `;
+  const branches = await photosShownOn(tx, [...new Set(photos.map((photo) => photo.branch_id))]);
+  const shown = (photo: Found) => photo.attached && branches.has(photo.branch_id);
+  const toMake = (photo: Found) => !photo.live && ("registrationIds" in scope ? photo.attached : shown(photo));
+  const idsOf = (some: readonly Found[]) => some.map((photo) => photo.id);
+  await jobsDue(tx, "branch_photo.derive", idsOf(photos.filter(toMake)), now);
+  await jobsDue(tx, "branch_photo.withdraw", idsOf(photos.filter((photo) => !shown(photo) && photo.public)), now);
 }
 
 /** The most photos the hourly look queues of each kind in one run; the next run takes the rest. */
@@ -360,7 +400,7 @@ export async function ensureBranchPhotoCopies(deps: Pick<WorkerDeps, "sql" | "cl
     const now = await deps.clock.sample(tx);
     const at = pgInstant(now.epochMicroseconds);
     const branches = await tx<{ branch_id: string }[]>`
-      SELECT DISTINCT branch_id FROM app.branch_photo WHERE detached_at IS NULL
+      SELECT DISTINCT p.branch_id FROM ${shopPhotos(tx)} p WHERE p.attached
     `;
     const shown = [
       ...(await photosShownOn(
@@ -369,22 +409,22 @@ export async function ensureBranchPhotoCopies(deps: Pick<WorkerDeps, "sql" | "cl
       )),
     ];
     const uncopied = await tx<{ id: string }[]>`
-      SELECT p.upload_id AS id
-      FROM app.branch_photo p LEFT JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
-      WHERE p.detached_at IS NULL AND ${whole(tx)} IS NOT TRUE AND p.branch_id = ANY(${shown}::text[])
-        AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.derive' AND j.subject_id = p.upload_id
+      SELECT p.id
+      FROM ${shopPhotos(tx)} p LEFT JOIN app.branch_photo_copy c ON c.photo_id = p.id
+      WHERE p.attached AND ${whole(tx)} IS NOT TRUE AND p.branch_id = ANY(${shown}::text[])
+        AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.derive' AND j.subject_id = p.id
                           AND j.state IN ('queued', 'running', 'dead'))
-      ORDER BY p.upload_id COLLATE "C" LIMIT ${ENSURE_BATCH}
+      ORDER BY p.id COLLATE "C" LIMIT ${ENSURE_BATCH}
     `;
     const unshown = await tx<{ id: string }[]>`
-      SELECT p.upload_id AS id
-      FROM app.branch_photo_copy c JOIN app.branch_photo p ON p.upload_id = c.photo_id
-      WHERE (p.detached_at IS NOT NULL OR NOT p.branch_id = ANY(${shown}::text[]))
+      SELECT p.id
+      FROM app.branch_photo_copy c JOIN ${shopPhotos(tx)} p ON p.id = c.photo_id
+      WHERE (NOT p.attached OR NOT p.branch_id = ANY(${shown}::text[]))
         AND (${mayBePublic(tx)}
              OR (c.removed_at < c.taken_at + interval '1 hour' AND c.taken_at + interval '1 hour' <= ${at}::timestamptz))
-        AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.withdraw' AND j.subject_id = p.upload_id
+        AND NOT EXISTS (SELECT 1 FROM app.job j WHERE j.kind = 'branch_photo.withdraw' AND j.subject_id = p.id
                           AND j.state IN ('queued', 'running'))
-      ORDER BY p.upload_id COLLATE "C" LIMIT ${ENSURE_BATCH}
+      ORDER BY p.id COLLATE "C" LIMIT ${ENSURE_BATCH}
     `;
     for (const photo of uncopied) await jobDue(tx, "branch_photo.derive", photo.id, newId("job"), now);
     for (const photo of unshown) await withdrawLater(tx, photo.id, now);

@@ -107,10 +107,9 @@ const SCANNED_VARIANT_CARD = {
   CatalogImageSize: ["width", "url"],
 } as const;
 
-/** What a shop says of its product, to those who read it beside its price or its offer (ADR-092). */
+/** What a shop says of its product, to those who read it on its offer, or of itself on its page (ADR-092, ADR-099). */
 const SCANNED_SHOP_DETAILS = {
   ShopDetails: ["id", "note", "voice"],
-  ShopProductDetails: ["id", "note", "voice"],
   ShopRecording: ["seconds"],
 } as const;
 
@@ -476,6 +475,9 @@ const AUDIENCES: Readonly<
     // an address. The address, asked for at the press, is an answer of its own.
     ComparedPrice: ["id", "version", "shop", "amount_xof", "confirmed_at", "expires_at", "reservable", "details"],
     ...SCANNED_SHOP_DETAILS,
+    // Beside a price alone, its shop's own photos of the product too (ADR-104): their public copies, never an id.
+    ShopProductDetails: ["id", "note", "voice", "photos"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     // Trouve-moi ça's listed products (B05; ADR-094): the same prices; of those above the buyer's, a count and an amount.
     ListedProducts: ["items", "count", "above", "in_catalog", "matches", "counted_until", "server_time"],
     ListedProduct: ["variant", "price", "total_xof"],
@@ -1245,7 +1247,8 @@ const AUDIENCES: Readonly<
     BranchProductSheet: ["branch", "variant", "lines", "prices_hidden_reason", "server_time"],
     // With its shop's own details on it, a recording by its id too, and when Studio took them off (ADR-092).
     BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason", "details"],
-    BranchProductDetails: ["id", "note", "voice", "saved_at", "taken_off_at"],
+    BranchProductDetails: ["id", "note", "voice", "photos", "saved_at", "taken_off_at"],
+    BranchProductPhoto: ["upload_id", "url", "small_url", "url_expires_at", "width", "height"],
     BranchPresentation: ["id", "note", "voice", "saved_at", "taken_off_at"],
     BranchProductRecording: ["recording_id", "seconds"],
     BranchProductStanding: ["id", "version", "state", "availability"],
@@ -2557,6 +2560,7 @@ const AUDIENCES: Readonly<
       "variant",
       "shop_note",
       "voice",
+      "photos",
       "saved_at",
       "shown",
       "hidden",
@@ -3149,6 +3153,21 @@ const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[
   { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
   { audience, path: [...at, "[]", "small_url"], kind: "small", object: { sibling: "id" } },
 ];
+/** A shop's own photos of a product for its staff (BranchProductPhoto; ADR-104): the same, each named by its upload. */
+const ownPhotos = (...at: string[]): SignedPlace[] => [
+  {
+    audience: "branch",
+    path: [...at, "details", "photos", "[]", "url"],
+    kind: "read",
+    object: { sibling: "upload_id" },
+  },
+  {
+    audience: "branch",
+    path: [...at, "details", "photos", "[]", "small_url"],
+    kind: "small",
+    object: { sibling: "upload_id" },
+  },
+];
 /** A request's photos and its product's image (B08), for its buyer: in an Intent, or under `at`. */
 const intentUrls = (...at: string[]): SignedPlace[] => [
   ...privatePhotos("self", ...at, "photos"),
@@ -3188,6 +3207,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   // A recording heard at the press, of those very details: the matrix names its upload beside the path's id.
   getShopRecording: [{ audience: "everyone", path: ["url"], kind: "read", object: { param: "upload_id" } }],
   getStudioDetailsRecording: [{ audience: "studio", path: ["url"], kind: "read", object: { param: "upload_id" } }],
+  // A shop's own photos of a product, reported (ADR-104).
+  listStudioDetailsReports: privatePhotos("studio", "items", "[]", "photos"),
+  getStudioDetailsReport: privatePhotos("studio", "photos"),
+  decideStudioDetailsReport: privatePhotos("studio", "photos"),
   createBranch: [BRANCH_PHOTOS],
   getBranch: [BRANCH_PHOTOS],
   updateBranch: [BRANCH_PHOTOS],
@@ -3213,11 +3236,17 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
-  compareDailyPrices: [squares("everyone", "variant", "image"), squares("everyone", "images", "[]")],
+  // A price's shop's own photos of the product with it: their public copies (ADR-104).
+  compareDailyPrices: [
+    squares("everyone", "variant", "image"),
+    squares("everyone", "images", "[]"),
+    ...publicCopy("everyone", "prices", "[]", "details", "photos", "[]"),
+  ],
   // The products shops already list for a search, for everyone.
   searchListedProducts: [
     squares("everyone", "items", "[]", "variant", "image"),
     ...cardSquares("everyone", "matches", "[]"),
+    ...publicCopy("everyone", "items", "[]", "price", "details", "photos", "[]"),
   ],
   getStudioVerification: [DOSSIER_PHOTOS],
   decideVerification: [DOSSIER_PHOTOS],
@@ -3261,9 +3290,10 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   ],
   // Mes produits' cards (M07): each registration's variant's squares.
   listBranchProducts: [squares("branch", "items", "[]", "variant", "image")],
-  // A product's own page there shows it as its catalog page does; its save answers its line in the list.
-  getBranchProduct: productSquares("branch", "variant"),
-  saveBranchProduct: [squares("branch", "product", "variant", "image")],
+  // A product's own page there shows it as its catalog page does, with the shop's own photos of it in each condition;
+  // its save answers its line in the list, and those photos.
+  getBranchProduct: [...productSquares("branch", "variant"), ...ownPhotos("lines", "[]")],
+  saveBranchProduct: [squares("branch", "product", "variant", "image"), ...ownPhotos()],
   // What a shop's search for its products finds (M07; ai §19): each entry's squares and its variants'.
   createProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),
   getProductSelectionGuidance: cardSquares("branch", "candidates", "[]", "entry"),

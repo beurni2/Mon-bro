@@ -313,6 +313,7 @@ export async function compareDailyPrices(
     const said = await detailsBeside(
       tx,
       (answer.row?.prices ?? []).map((price) => price.id),
+      deps.storage,
     );
     return { row: answer.row, said, now };
   });

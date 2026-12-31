@@ -685,6 +685,18 @@ describe("the authorization module", () => {
       expect(decide(revoked, create("offer_photo"), NOW)).toEqual(NOT_FOUND);
     });
 
+    it("takes a shop's own photo of a product from whoever may list products at one of its branches (M07; ADR-104)", () => {
+      for (const actor of [owner, at("manager", PISSY), at("sales_clerk")])
+        expect(decide(actor, create("product_photo"), NOW), actor.userId).toEqual(ALLOW);
+      for (const role of ["cashier", "finance"] as const)
+        expect(decide(at(role), create("product_photo"), NOW), role).toEqual(FORBIDDEN);
+      const revoked = at("sales_clerk", GOUNGHIN, { revokedAt: NOW_US - 1n });
+      for (const actor of [competitorStaff, competitor, ben, revoked])
+        expect(decide(actor, create("product_photo"), NOW), actor.userId).toEqual(NOT_FOUND);
+      expect(decide(GUEST, create("product_photo"), NOW)).toEqual(UNAUTHENTICATED);
+      expect(decide(studio(["admin"]), create("product_photo"), NOW)).toEqual(UNAUTHENTICATED);
+    });
+
     it("takes a photo for one of the shop's cases from whoever may open one: its owner, a manager, its finance (M19)", () => {
       for (const actor of [owner, at("manager", PISSY), at("finance")])
         expect(decide(actor, create("case_evidence"), NOW), actor.userId).toEqual(ALLOW);

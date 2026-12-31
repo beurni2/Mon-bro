@@ -1208,7 +1208,7 @@ export const StudioDetailsReport = named(
     saved_at: instant("When the shop saved these details."),
     shown: Type.Boolean({
       description:
-        "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note, the same recording or one of the same photos: hiding these hides those too.",
+        "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show their note and recording, never a photo, and newer ones may have the same note, the same recording or one of the same photos: hiding these hides those too.",
     }),
     hidden: Type.Boolean({ description: "Hidden by Studio now." }),
     reason: ReportReason,

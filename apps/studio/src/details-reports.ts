@@ -1,9 +1,10 @@
-// S04's reports of what a shop says of a product or of itself, written or recorded, on Studio's server and in its
-// pages (ADR-092; spec §19; ux §19; T9, T13, T14): the fields the queue and a report show, picked from the contract's
+// S04's reports of what a shop says of a product or of itself, written, photographed or recorded, on Studio's server
+// and in its pages (ADR-092, ADR-104; spec §19; ux §19; T9, T13, T14): the fields the queue and a report show, picked from the contract's
 // answers (listStudioDetailsReports, getStudioDetailsReport, decideStudioDetailsReport), each checked, so a field the
 // contract adds later never reaches a page unread (T9); where these details stand now; and the words. A report is
 // what the shop said as it was when reported, never who reported it. The recording is only its length here: its
-// address is asked for at the press (./recording.ts). The decision's body, the branch and the decision are a reported
+// address is asked for at the press (./recording.ts). Its photos are only their number, but on the report's own page,
+// which shows them from the addresses signed for the operator (T14). The decision's body, the branch and the decision are a reported
 // review's (src/review-reports.ts). src/details-reports.test.ts tests it.
 import { queueHref, reportHref, type StateFilter } from "./report-queue.ts";
 import {
@@ -17,6 +18,7 @@ import {
   type ReportReason,
   type ReportState,
 } from "./review-reports.ts";
+import { SIGNED_PATH, underStorage } from "./storage.ts";
 import { t } from "./page-strings.ts";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
@@ -26,6 +28,8 @@ const CURSOR_MAX = 512;
 const LONG_TEXT = 5000;
 /** The contract's recording: 1 to 30 seconds. */
 const VOICE_MAX = 30;
+/** The contract's photos of a shop's own: 3 at most. */
+const PHOTOS_MAX = 3;
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -51,6 +55,34 @@ function pickVoice(value: unknown): number | null {
     : null;
 }
 
+/** How many photos the shop added. */
+const pickCount = (value: unknown): number | null =>
+  Array.isArray(value) && value.length <= PHOTOS_MAX && value.every(isRecord) ? value.length : null;
+
+/** One of the shop's own photos, as addresses signed for this operator (T14): the small copy a page shows, and the
+ * whole photo. */
+export interface ReportPhoto {
+  readonly small: string;
+  readonly whole: string;
+  readonly expiresAt: string;
+}
+
+/** The report's photos, in the shop's order, for its own page alone (T14): none, or null when one of them isn't at an
+ * address the project's storage signed (T15), the only ones Studio opens. An
+ * address names its upload; the answer's own `id` stays on Studio's server. */
+export function pickReportPhotos(report: unknown, storage: string | null): readonly ReportPhoto[] | null {
+  const listed = isRecord(report) ? (report["photos"] ?? []) : null;
+  if (pickCount(listed) === null || !Array.isArray(listed)) return null;
+  const photos = listed.map((photo: Readonly<Record<string, unknown>>): ReportPhoto | null => {
+    const whole = underStorage(photo["url"], storage, SIGNED_PATH);
+    // A photo without a small copy shows whole.
+    const small = underStorage(photo["small_url"] ?? photo["url"], storage, SIGNED_PATH);
+    const expiresAt = photo["url_expires_at"];
+    return whole === null || small === null || !isInstant(expiresAt) ? null : { small, whole, expiresAt };
+  });
+  return photos.every((photo) => photo !== null) ? photos : null;
+}
+
 /** Where reported details stand now: on the product, or on the shop's page, still; no longer (an offer sent may show a
  * product's); or hidden. */
 export type Standing = "shown" | "replaced" | "hidden";
@@ -63,8 +95,9 @@ export interface DetailsReport {
   readonly branch: ReportBranch;
   /** The product's name, as shown; null when the shop speaks of itself, on its page. */
   readonly product: string | null;
-  /** What the shop wrote, and how long what it recorded lasts, in seconds: one of them at least. */
+  /** What the shop wrote, how many photos it added, and how long what it recorded lasts, in seconds: one of them at least. */
   readonly written: string | null;
+  readonly photos: number;
   readonly voice: number | null;
   readonly savedAt: string;
   readonly standing: Standing;
@@ -83,6 +116,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
   const branch = pickBranch(value["branch"]);
   const product = optional(value["variant"], (variant) => (isRecord(variant) ? text(variant["title"]) : null));
   const written = optional(value["shop_note"], text);
+  const photos = optional(value["photos"], pickCount);
   const voice = optional(value["voice"], pickVoice);
   const note = optional(value["note"], text);
   const decision = optional(value["decision"], pickDecision);
@@ -93,6 +127,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
     branch === null ||
     product === undefined ||
     written === undefined ||
+    photos === undefined ||
     voice === undefined ||
     note === undefined ||
     decision === undefined ||
@@ -104,7 +139,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
     return null;
   }
   // Details say something, one way or the other; a decided report names its decision, and an open one has none.
-  if (written === null && voice === null) return null;
+  if (written === null && voice === null && (photos ?? 0) === 0) return null;
   if ((state === "decided") !== (decision !== null)) return null;
   return {
     id: value["id"],
@@ -112,6 +147,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
     branch,
     product,
     written,
+    photos: photos ?? 0,
     voice,
     savedAt: value["saved_at"],
     standing: hidden ? "hidden" : shown ? "shown" : "replaced",
@@ -154,13 +190,20 @@ export const detailsReportHref = (id: string, filter: StateFilter, cursor: strin
 export const lengthWords = (seconds: number): string => t("duration.seconds", { s: seconds });
 const voiceWords = (seconds: number): string => t("details.queue.voice", { length: lengthWords(seconds) });
 
-/** What the shop said, in one line of the queue: its words cut to one, or that it's a recording; and the recording
- * beside the words. */
-export function saidInShort({ written, voice }: Pick<DetailsReport, "written" | "voice">): {
+const photosWords = (count: number): string =>
+  count === 1 ? t("details.queue.photo") : t("details.queue.photos", { count });
+
+/** What the shop said, in short: its words cut to one line, and beside them how many photos it added and that it
+ * recorded something. */
+export function saidInShort({ written, photos, voice }: Pick<DetailsReport, "written" | "photos" | "voice">): {
   readonly words: string | null;
-  readonly voice: string | null;
+  readonly beside: string | null;
 } {
-  return { words: written === null ? null : excerpt(written), voice: voice === null ? null : voiceWords(voice) };
+  const beside = [...(photos === 0 ? [] : [photosWords(photos)]), ...(voice === null ? [] : [voiceWords(voice)])];
+  return {
+    words: written === null ? null : excerpt(written),
+    beside: beside.length === 0 ? null : beside.join(" · "),
+  };
 }
 
 /** What these details are about: a product, by its name, or the shop itself. */

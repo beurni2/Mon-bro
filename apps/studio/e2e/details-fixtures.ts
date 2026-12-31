@@ -87,17 +87,17 @@ const riceHidden = {
   hidden: true,
   decision: { outcome: "hidden", reason: hiddenReason, by: ben, decided_at: "2026-12-02T10:20:00Z" },
 };
-// A recording alone, reported with no note.
-const oilOpen = {
+const oil = {
   ...report,
   id: "rpt_details_awa_huile",
   details_id: "sdt_maison_awa_huile_5l",
   branch: awaGounghin,
   variant: { id: "var_huile_5l", title: "Huile végétale Marque du Marché · 5 L" },
-  voice: { seconds: 28 },
   reason: "abusive",
   received_at: "2026-12-02T09:45:00Z",
 };
+// A recording alone, reported with no note.
+const oilOpen = { ...oil, voice: { seconds: 28 } };
 // Words alone, which the shop has changed since: kept.
 const sugarKept = {
   ...report,
@@ -116,6 +116,34 @@ const sugarKept = {
     decided_at: "2026-12-02T10:15:00Z",
   },
 };
+
+/** The shop's own photos, signed for the operator who reads the report: the tests' storage (./storage.ts). */
+const signed = (size: "checked" | "small", n: number) =>
+  `${STORAGE}/storage/v1/object/sign/monbro-private/${size}/upl_wend_riz_${String(n)}?token=web-${size}-${String(n)}`;
+const own = (n: number) => ({
+  id: `upl_wend_riz_${String(n)}`,
+  url: signed("checked", n),
+  small_url: signed("small", n),
+  url_expires_at: "2026-12-02T11:00:00Z",
+});
+/** Each photo's small copy and its whole one. */
+export const OWN_PHOTOS = [1, 2, 3].map((n) => ({ small: own(n).small_url, whole: own(n).url }));
+// The rice's words, three photos and the recording (ADR-104).
+const photosOpen = {
+  ...riceOpen,
+  photos: [own(1), own(2), own(3)],
+  note: "Les photos montrent un autre riz.",
+  reason: "other",
+};
+const photosHidden = {
+  ...photosOpen,
+  state: "decided",
+  shown: false,
+  hidden: true,
+  decision: { ...riceHidden.decision, reason: "Les photos montrent un autre produit." },
+};
+// One photo alone, with no words and no recording.
+const alone = { ...oil, photos: [own(1)] };
 
 // What a shop says of itself, on its page: no product.
 const shopOpen = {
@@ -165,6 +193,18 @@ export const DETAILS_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-details-open": { ...read, body: riceOpen },
   "web-details-shop": { ...read, body: shopOpen },
+  // The words, the photos and the recording; then a photo alone (ADR-104).
+  "web-details-photos-queue": { ...list, body: { items: [photosOpen, alone], server_time: READ } },
+  "web-details-photos-then-hidden": { ...read, body: photosHidden, inTurn: [photosOpen, photosHidden] },
+  // An address the project's storage didn't sign.
+  "web-details-photos-elsewhere": {
+    ...read,
+    body: {
+      ...photosOpen,
+      photos: [own(1), { ...own(2), url: "https://storage.example.invalid/own/2.jpg?token=web-whole-2" }],
+    },
+  },
+  "web-details-photo-alone": { ...read, body: alone },
   // The report read again after a decision: open first, then as the decision left it.
   "web-details-open-then-hidden": { ...read, body: riceHidden, inTurn: [riceOpen, riceHidden] },
   "web-details-recorded": { ...read, body: oilOpen },

@@ -1,7 +1,7 @@
-// S04 / Détails de boutiques signalés: the queue of what shops say of a product, or of themselves, written or
-// recorded, that a buyer reported (ADR-092; spec §19; studio §8.4; T9, T13, T14), in the contract's order (the oldest
+// S04 / Détails de boutiques signalés: the queue of what shops say of a product, or of themselves, written,
+// photographed or recorded, that a buyer reported (ADR-092, ADR-104; spec §19; studio §8.4; T9, T13, T14), in the contract's order (the oldest
 // open first). It opens on "À examiner", with "Décidés" and "Tous" to choose (`?etat=decided`, `?etat=tous`). A line
-// per report: what the shop wrote, cut to one line (its page shows it whole), or that it's a recording and how long;
+// per report: what the shop wrote, cut to one line (its page shows it whole), or how many photos and how long a recording;
 // the product, or that it's the shop's own, and the branch; why it was reported, never by whom; when the report came;
 // where it stands; and "Examiner", or "Voir" once decided (its link carries the choice and the page, so its way back
 // finds the queue as it was). "Dernière actualisation" from the answer's `server_time` (T52); an empty queue and a
@@ -159,12 +159,12 @@ export default async function DetailsReportQueuePage({
                 <tr key={item.id}>
                   <th scope="row">
                     {said.words === null ? (
-                      <span className="strong block">{said.voice}</span>
+                      <span className="strong block">{said.beside}</span>
                     ) : (
                       <q className="strong block">{said.words}</q>
                     )}
-                    {said.words === null || said.voice === null ? null : (
-                      <span className="cell-line">{said.voice}</span>
+                    {said.words === null || said.beside === null ? null : (
+                      <span className="cell-line">{said.beside}</span>
                     )}
                     <span className="cell-line secondary">
                       {subjectWords(item)} · {item.branch.name}
