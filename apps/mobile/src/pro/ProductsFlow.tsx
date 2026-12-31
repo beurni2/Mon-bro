@@ -375,9 +375,10 @@ function isHeld({ variant, condition, registration }: OwnProposal, products: rea
 /** What the guidance asks that M07 can't draw. */
 const MANUAL: ProStep = { kind: "manual" };
 
-/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn); guided by the shop's words and voice since
- * Stage 2A (M07 / Recherche guidée, F21 to F25 of handoff 4's part 1), with the plain search whenever the guidance can't
- * serve (T69). */
+/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn): the catalogue and its search at once, by the
+ * words as they're typed (the founder's words of 31 December 2026, ADR-103). What's said to the microphone, where voice is
+ * on, is guided by Mon Bro (M07 / Recherche guidée, F21 to F25 of handoff 4's part 1), as a buyer's is (ADR-097), with the
+ * catalogue's search whenever the guidance can't serve (T69). */
 export function ProductsSearch() {
   const context = useProContext();
   const header = useProHeader(context);
@@ -391,8 +392,13 @@ export function ProductsSearch() {
   const allowed = context.active ? mayRegister(context.active) : false;
   const guided = useSelectionGuide({ send, branchId, enabled: opened === branchId && allowed, online });
   const guideView = guided.guide.view;
-  // Today's search: the guidance off for this person, offline at the opening, or unavailable (T69).
-  const catalog = opened !== branchId || !allowed || guideView.kind === "catalog";
+  // The catalogue's search, until something is said, and whenever the guidance can't serve what was (T69).
+  const [said, setSaid] = useState(false);
+  // The microphone was pressed: what stops it from then on is told here, and the keyboard waits for a touch.
+  const [spoke, setSpoke] = useState(false);
+  // A recording's session ended before its words came back: they're to be said again, or typed.
+  const [lost, setLost] = useState(false);
+  const catalog = opened !== branchId || !allowed || !said || guideView.kind === "catalog";
   // Words the guidance carried over are cut to what the catalog's search takes, and searched at once
   // when the guidance stops: while it serves, they settle with no wait.
   const settledWords = useSettled(words.trim().slice(0, MOST_WORDS).trim(), catalog ? SETTLE_MS : 0);
@@ -440,24 +446,32 @@ export function ProductsSearch() {
     if (manual) toManual();
   }, [manual, toManual]);
 
-  // M07's voice (slice 4's, in vous): beside the words while the guidance draws a step; its
-  // transcript, once the shop continues, goes to the session as typed words do.
+  // M07's voice (slice 4's, in vous): its transcript, once the shop continues, goes to the session, which guides from
+  // there on.
   const voice = useVoice({
     send,
     online,
-    session: guideView.kind === "ready" ? held : null,
+    session: guideView.kind === "ready" ? guided.guide.session : null,
     place: selectionVoice(branchId),
     say: (key) => tp(`voice.${key}`),
     onHeard: (text, from) => {
       setWords(text);
+      setSaid(true);
       guided.say(text, from);
     },
-    onExpired: guided.expired,
+    onExpired: () => {
+      setLost(true);
+      guided.expired();
+    },
   });
   const voiceSlot: VoiceSlot = {
     mic: voice.mic,
     refused: voice.view.kind === "refused",
-    onMic: voice.start,
+    onMic: () => {
+      setSpoke(true);
+      setLost(false);
+      voice.start();
+    },
     onSettings: voice.openSettings,
   };
 
@@ -476,32 +490,34 @@ export function ProductsSearch() {
     router.push({ pathname: PROPOSE, params: { nom: words.trim().slice(0, MOST_WORDS).trim() } });
   };
 
+  // A voice step, over the search: the consent, the recording, its transcription and their stops.
+  if (voice.view.kind !== "idle" && voice.view.kind !== "refused")
+    return (
+      <FindVoice
+        view={voice.view}
+        words={words}
+        onWords={setWords}
+        onSearch={() => {
+          // Typed before anything was said, words are the catalogue's to search (ADR-103).
+          if (said) guided.say(words);
+          else voice.write();
+        }}
+        voice={voiceSlot}
+        onAccept={voice.accept}
+        onStop={voice.stop}
+        onWrite={voice.write}
+        onRetry={voice.retry}
+        onAgain={voice.start}
+        onEdit={voice.edit}
+        onGo={voice.go}
+        w={proVoice}
+        frame={proVoiceFrame(header)}
+        label={tp("products.guide.field")}
+        backLabel={tp("voice.writeBack")}
+      />
+    );
   // A step M07 can't draw is the catalog's search from this render on, never one frame of its products.
   if (!catalog && !manual) {
-    // A voice step, over M07: the consent, the recording, its transcription and their stops.
-    if (voice.view.kind !== "idle" && voice.view.kind !== "refused")
-      return (
-        <FindVoice
-          view={voice.view}
-          words={words}
-          onWords={setWords}
-          onSearch={() => {
-            guided.say(words);
-          }}
-          voice={voiceSlot}
-          onAccept={voice.accept}
-          onStop={voice.stop}
-          onWrite={voice.write}
-          onRetry={voice.retry}
-          onAgain={voice.start}
-          onEdit={voice.edit}
-          onGo={voice.go}
-          w={proVoice}
-          frame={proVoiceFrame(header)}
-          label={tp("products.guide.field")}
-          backLabel={tp("voice.writeBack")}
-        />
-      );
     const status: ProGuidedStatus = readStopped
       ? { kind: "interrupted", offline: failureOf(readStopped.error).kind === "offline", tap: false }
       : guideView.kind === "opening"
@@ -551,7 +567,13 @@ export function ProductsSearch() {
       header={header}
       words={words}
       onWords={setWords}
-      guideNote={guideView.kind === "catalog" ? guideView.note : manual}
+      // No microphone that can't be used, unless it stopped under the person's hand: its line says why.
+      voice={voice.mic && (voice.mic.kind === "ready" || spoke) ? voiceSlot : null}
+      // With words there already, their products are what's looked at: the keyboard would cover them.
+      autoFocus={words === "" && !spoke}
+      note={
+        lost && !said ? "lost" : said && (guideView.kind === "catalog" ? guideView.note : manual) ? "unguided" : null
+      }
       results={found.data ? found.data.pages.flatMap((page) => page.data.items).map(resultOf) : null}
       stopped={
         found.fetchStatus === "fetching"

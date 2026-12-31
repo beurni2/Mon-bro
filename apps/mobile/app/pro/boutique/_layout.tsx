@@ -1,5 +1,5 @@
 // Espace Pro's Boutique tab, its own stack (ux §16): the business's state (M20, M01 / Dossier
-// incomplet, M02, or the role for staff), then M03 / Changer de boutique and Rôle actif, and the
+// incomplet, M02, or its menu once approved, ADR-103), then M03 / Changer de boutique, and the
 // application as sent ("Voir mon dossier"), M07 · Mes produits (its own folder), M11 · a product's stock
 // (« Stock à régler », its history, a count, a discrepancy), M08 · Confirmer mes prix, M20 · Fiche de la
 // boutique (the fiche, its hours, the public preview, a further branch), and M21 · Équipe (the team,

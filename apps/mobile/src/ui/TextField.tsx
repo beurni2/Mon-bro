@@ -274,6 +274,7 @@ export function SearchField({
   onChange,
   onSubmit,
   maxLength,
+  autoFocus = false,
   after,
   testID,
 }: {
@@ -283,6 +284,8 @@ export function SearchField({
   /** The keyboard's search key: for a search sent only when asked (B05), not as the words change. */
   onSubmit?: (() => void) | undefined;
   maxLength?: number;
+  /** The keyboard comes with the page: searching is what it's for. */
+  autoFocus?: boolean | undefined;
   /** A control at the field's end, on its first line: the microphone (B10). */
   after?: ReactNode;
   testID?: string;
@@ -307,6 +310,7 @@ export function SearchField({
           placeholder={label}
           placeholderTextColor={color.ink}
           maxLength={maxLength}
+          autoFocus={autoFocus}
           accessibilityLabel={label}
           autoCorrect={false}
           returnKeyType="search"

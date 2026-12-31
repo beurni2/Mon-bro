@@ -178,7 +178,8 @@ The short view of the app lane: done, in progress, next, blockers. Only the app 
     - The new Trouve-moi ça (ADR-097), PR #590 (`0cfcf86b8`), on 2026-12-31.
     - Several pieces for one buyer in a Plan d'offre, PR #592, merged at 03:41 UTC on 2026-12-31 (`a7b6e417b`): no minimum on the shop's form (ADR-098); the founder reserved 3 pieces on `dev` the same night.
     - « Mes boutiques » (ADR-100), PR #595 (`ea4db056b`), and a shop's photo, its words and its voice (ADR-102), PR #601 (`7cdc1a4be`), both on 2026-12-31, on `dev` with the founder's link.
-    - A refused field keeps its error in view, PR #603 (`7e0a7f011`), on 2026-12-31.
+    - What's wrong with a refused field stays above the button on a small phone, PR #603 (`7e0a7f011`), on 2026-12-31.
+    - An approved shop's Boutique is a short menu, and « Ajouter un produit » opens the catalogue's search (ADR-103), PR #604 (`b24f9b4`), on 2026-12-31.
 - **In progress:**
     - `app/st6-home-plan` (ADR-106): a plan's price in three amounts at most, no starting price to type, Accueil's card. Built; next the review, the pictures, the PR.
 - **Next (Stage 6):** what the founder finds on their first plan on `dev` (`pl_ZQ2UbEq9kzIXhMWr7KHlmw`), then the founder's design rules on the app's other pages, then Stage 7's app plan when they start it.

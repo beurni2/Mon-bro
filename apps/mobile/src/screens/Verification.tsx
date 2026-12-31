@@ -1,13 +1,13 @@
-// M02 · Vérification, from handoff 1's F24 to F29 (spec §18; ux §16): the owner's Boutique tab once
-// the application is submitted. Two cards, never mixed (spec §18: approval and Plans d'offre
+// M02 · Vérification, from handoff 1's F24, F25, F27 and F28 (spec §18; ux §16): the owner's Boutique tab once
+// the application is submitted, until it's approved: then Boutique is its menu (src/screens/ShopMenu.tsx, ADR-103). Two cards, never mixed (spec §18: approval and Plans d'offre
 // eligibility are separate): "Vérification de la boutique · {status}" with Studio's reason or
 // request and its time in branch time (T4), and "Plans d'offre · {status}" with its own line; then
-// what each state adds: the requested items (F25), the Plans d'offre checks (F29), the activities the
-// verification permits (F26, F27, F29), the application sent (F24).
+// what each state adds: the requested items (F25), the activities a restriction leaves (F27), the
+// application sent (F24).
 // Left out, not dead ends (T53): "Demander un réexamen" (no appeal route: spec §19's appeal is
-// Studio's), "Voir l'écart de stock" (M11, slice 6), "Compléter le profil de règlement" and F29's line
-// asking for it (settlement, Stage 5), F28's decision card (Studio's reason is already in the
-// status card). F29's "Créer un Plan d'offre" stays disabled, as F29 draws it.
+// Studio's), "Voir l'écart de stock" (M11, slice 6), "Compléter le profil de règlement"
+// (settlement, Stage 5), F28's decision card (Studio's reason is already in the
+// status card).
 // F25 (`resend`): what Studio asked for, each with what it takes to answer it, and "Renvoyer les
 // éléments demandés" in the dock, always. As F25 draws it: "Adresse de retrait" as a field, "Pièce
 // demandée" with each piece, the photo card ("Ajouter une photo lisible") and a card for each
@@ -21,10 +21,10 @@ import { StyleSheet, View } from "react-native";
 
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
-import { activityWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
+import { activityWord, plansBody, plansState, statusWord, type Standing } from "../pro/words.ts";
 import { useAnnounceRefusal, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { Card, Checks, Notice, Rows, StatusCard } from "../ui/Card.tsx";
+import { Card, Checks, Notice, StatusCard } from "../ui/Card.tsx";
 import { color, radius } from "../ui/theme.ts";
 import type { IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -42,6 +42,7 @@ import {
 import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { CityPicker, type Place } from "./Places.tsx";
 import { Categories, Offline, Problems, zoneWords, type CategoriesProps, type Stopped } from "./Register.tsx";
+import { WaysOn, type Ways } from "./ShopMenu.tsx";
 
 type Field = { value: string; onChange: (text: string) => void; error?: string | undefined };
 
@@ -83,25 +84,22 @@ export type ResendProps = {
   stopped?: Stopped | null | undefined;
 };
 
-const STATUS_ICON: Record<Decided, IconName> = {
+const STATUS_ICON: Record<Standing, IconName> = {
   submitted: "clock",
   needs_information: "document",
-  approved: "check",
   restricted: "warning",
   rejected: "warning",
 };
 
-/** Handoff 1's card edges: forest for the approval (F26), critical for a refusal or a restriction
- * (F27, F28), the control colour otherwise. */
-const STATUS_EDGE: Record<Decided, "confirmed" | "warn" | undefined> = {
+/** Handoff 1's card edges: critical for a refusal or a restriction (F27, F28), the control colour otherwise. */
+const STATUS_EDGE: Record<Standing, "warn" | undefined> = {
   submitted: undefined,
   needs_information: undefined,
-  approved: "confirmed",
   restricted: "warn",
   rejected: "warn",
 };
 
-const PLANS_ICON = {
+export const PLANS_ICON = {
   not_started: "lock",
   pending: "clock",
   // F26 draws "Éligibles" with the clock: eligible, but the service isn't open yet.
@@ -110,32 +108,13 @@ const PLANS_ICON = {
   ineligible: "lock",
 } as const;
 
-/** Where else the shop's owner goes from Boutique, each only with the right to it. */
-export type Ways = {
-  /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
-  onFiche?: (() => void) | undefined;
-  /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
-  onTeam?: (() => void) | undefined;
-  /** M20's further branch, for the business's owner (slice 7a). */
-  onAddBranch?: (() => void) | undefined;
-  /** M07 · Mes produits (slice 3a), where the shop's stock is counted too (ADR-096). */
-  onProducts?: (() => void) | undefined;
-  /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
-  onPrices?: (() => void) | undefined;
-  /** M24 · Mon audience, with `manage_branches` at the active branch, once buyers see the shop (ADR-100). */
-  onAudience?: (() => void) | undefined;
-  /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
-  onCases?: (() => void) | undefined;
-};
-
 export type VerificationProps = {
   header: ReactNode;
-  merchant: MerchantBody & { verification: { status: Decided } };
+  merchant: MerchantBody & { verification: { status: Standing } };
   /** The server's now, for the dates (FQ29: the year only when it isn't this one). */
   now: string;
   onFile: () => void;
   onSupport: () => void;
-  onOpenPro: () => void;
   /** Invitations waiting for this person at another business (M21, F20). */
   invitations?: readonly InvitationCard[] | undefined;
   onInvitation?: ((id: string) => void) | undefined;
@@ -387,53 +366,6 @@ export function SendDock({ resend, label = tp("resend.send") }: { resend: Resend
   );
 }
 
-/** The ways on from Boutique, each on its own line. */
-export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onPrices, onAudience, onCases }: Ways) {
-  return (
-    <>
-      {onFiche ? (
-        <Link label={tp("storefront.link")} onPress={onFiche} chevron style={styles.wide} testID="verification-fiche" />
-      ) : null}
-      {onTeam ? (
-        <Link label={tp("staff.entry")} onPress={onTeam} chevron style={styles.wide} testID="verification-team" />
-      ) : null}
-      {onAddBranch ? (
-        <Link
-          label={tp("storefront.addBranch")}
-          onPress={onAddBranch}
-          chevron
-          style={styles.wide}
-          testID="verification-add-branch"
-        />
-      ) : null}
-      {onProducts ? (
-        <Link
-          label={tp("products.entry")}
-          onPress={onProducts}
-          chevron
-          style={styles.wide}
-          testID="verification-products"
-        />
-      ) : null}
-      {onPrices ? (
-        <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />
-      ) : null}
-      {onAudience ? (
-        <Link
-          label={tp("audience.title")}
-          onPress={onAudience}
-          chevron
-          style={styles.wide}
-          testID="verification-audience"
-        />
-      ) : null}
-      {onCases ? (
-        <Link label={tp("cases.title")} onPress={onCases} chevron style={styles.wide} testID="verification-cases" />
-      ) : null}
-    </>
-  );
-}
-
 /** When it was sent, asked or answered, in branch time (T4). */
 export function when(
   at: string | undefined,
@@ -454,7 +386,6 @@ export function Verification({
   now,
   onFile,
   onSupport,
-  onOpenPro,
   invitations,
   onInvitation,
   stale,
@@ -465,11 +396,9 @@ export function Verification({
   const { verification, campaign_eligibility: eligibility } = merchant;
   const status = verification.status;
   const plans = plansState(status, eligibility);
-  const pending = status === "approved" && plans === "pending";
-  const title = pending ? tp("verification.title.approvedPending") : tp(`verification.title.${status}`);
   const body =
-    status === "submitted" || status === "approved"
-      ? tp(`verification.body.${status}`)
+    status === "submitted"
+      ? tp("verification.body.submitted")
       : verification.reason?.trim()
         ? verification.reason
         : tp(`verification.body.${status}`);
@@ -478,27 +407,18 @@ export function Verification({
       ? when(verification.submitted_at, now, "verification.sent")
       : status === "needs_information"
         ? when(verification.decided_at, now, "verification.asked")
-        : status === "approved"
-          ? null
-          : when(verification.decided_at, now, "verification.decided");
+        : when(verification.decided_at, now, "verification.decided");
   const activities = verification.permitted_activities.map(activityWord);
-  const showsActivities = status === "approved" || status === "restricted";
   const asking = status === "needs_information" ? resend : undefined;
   return (
     <Screen
       testID={`verification-${status}`}
       tabbed
       header={header}
-      dock={
-        status === "approved" ? (
-          <Button label={tp("verification.openPro")} onPress={onOpenPro} testID="verification-open-pro" />
-        ) : asking ? (
-          <SendDock resend={asking} />
-        ) : undefined
-      }
+      dock={asking ? <SendDock resend={asking} /> : undefined}
     >
       {stale ? <ProStalePanel stale={stale} id="verification" /> : null}
-      <Txt variant="title">{title}</Txt>
+      <Txt variant="title">{tp(`verification.title.${status}`)}</Txt>
       <StatusCard
         icon={STATUS_ICON[status]}
         title={tp("verification.card", { status: statusWord(status) })}
@@ -524,17 +444,7 @@ export function Verification({
       >
         <Txt>{plansBody(status, eligibility)}</Txt>
       </StatusCard>
-      {pending ? (
-        <Rows
-          title={tp("verification.checks")}
-          rows={(["settlement_identity", "operational_readiness", "paid_feature"] as const).map((check) => ({
-            label: tp(`verification.check.${check}`),
-            value: eligibility.missing.includes(check) ? tp("verification.checkWaiting") : tp("verification.checkDone"),
-          }))}
-          testID="verification-checks"
-        />
-      ) : null}
-      {showsActivities ? (
+      {status === "restricted" ? (
         activities.length > 0 ? (
           <Checks title={tp("verification.activities")} items={activities} testID="verification-activities" />
         ) : (
@@ -543,18 +453,6 @@ export function Verification({
             <Txt>{tp("verification.noActivity")}</Txt>
           </Card>
         )
-      ) : null}
-      {status === "approved" && plans === "eligible" ? <Notice>{tp("verification.paidNote")}</Notice> : null}
-      {pending ? (
-        <>
-          <Button
-            kind="secondary"
-            label={tp("verification.createPlan")}
-            hint={tp("verification.createPlanHint")}
-            disabled
-            testID="verification-create-plan"
-          />
-        </>
       ) : null}
       {status === "submitted" ? (
         <Card testID="verification-sent">
@@ -575,7 +473,7 @@ export function Verification({
             <Button kind="text" label={tp("verification.support")} onPress={onSupport} testID="verification-support" />
           )}
         </>
-      ) : status !== "approved" ? (
+      ) : (
         <>
           <Link label={tp("verification.seeFile")} onPress={onFile} style={styles.wide} testID="verification-file" />
           <Link
@@ -585,7 +483,7 @@ export function Verification({
             testID="verification-support"
           />
         </>
-      ) : null}
+      )}
       <WaysOn {...ways} />
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>

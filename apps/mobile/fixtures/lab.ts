@@ -101,6 +101,7 @@ export const labAnswers = {
 
 /** Maison Awa as its owner reads it (M02), in each of handoff 1's F24 to F29 states: the times are
  * F24's "2 décembre à 09:05", the reasons Studio's words in F25, F27 and F28. */
+const PLAN_CHECKS = ["settlement_identity", "operational_readiness", "paid_feature"] as const;
 type Status = "submitted" | "needs_information" | "approved" | "restricted" | "rejected" | "draft";
 const at = "2026-12-02T09:05:00.000Z";
 export function labMerchant(
@@ -133,10 +134,7 @@ export function labMerchant(
     },
     campaign_eligibility: {
       status: more.eligibility ?? "not_started",
-      missing:
-        more.eligibility === "eligible"
-          ? []
-          : (["settlement_identity", "operational_readiness", "paid_feature"] as const),
+      missing: more.eligibility === "eligible" ? [] : [...PLAN_CHECKS],
     },
     version: 2,
     created_at: at,

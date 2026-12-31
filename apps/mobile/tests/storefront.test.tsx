@@ -87,7 +87,7 @@ const patches = () => sent("PATCH", PATH);
 describe("the fiche (F40)", () => {
   test("opens from M02 for the owner; sends only what changed, at the version it started from, then goes back", async () => {
     await openAs("/pro/boutique");
-    await fireEvent.press(await screen.findByTestId("verification-fiche"));
+    await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
     expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
     expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
     expect(screen.getByLabelText(tp("storefront.placeSpoken", { city: "Ouagadougou", zone: "Gounghin" }))).toBeTruthy();
@@ -96,7 +96,7 @@ describe("the fiche (F40)", () => {
     expect(screen.getByText(tp("storefront.toPreview")).props.children).toBe(tp("storefront.toPreview") + "\u200A");
     await fireEvent.changeText(screen.getByTestId("fiche-address"), "  Rue 12.34, près du marché ");
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    expect(await screen.findByTestId("verification-fiche")).toBeTruthy();
+    expect(await screen.findByTestId("shop-way-fiche")).toBeTruthy();
     expect(patches()).toHaveLength(1);
     expect(patches()[0]?.ifMatch).toBe('"1"');
     expect(patches()[0]?.body).toEqual({ address: "Rue 12.34, près du marché" });
@@ -124,7 +124,7 @@ describe("the fiche (F40)", () => {
     expect(screen.getByTestId("fiche-name").props.value).toBe("Awa Centre");
     expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(patches().map((call) => [call.ifMatch, call.body])).toEqual([
       ['"1"', { address: "Rue 7" }],
       ['"2"', { address: "Rue 7" }],
@@ -141,7 +141,7 @@ describe("the fiche (F40)", () => {
     await fireEvent.press(screen.getByTestId("fiche-save"));
     expect(await screen.findByTestId("fiche-stopped")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("fiche-retry"));
-    expect(await screen.findByTestId("verification-fiche")).toBeTruthy();
+    expect(await screen.findByTestId("shop-way-fiche")).toBeTruthy();
     expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
     expect(world.branches.get(BRANCH)?.version).toBe(2);
   });
@@ -178,7 +178,7 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
   /** M02, then the fiche, as a person comes to it. */
   async function fromM02() {
     const router = await openAs("/pro/boutique");
-    await fireEvent.press(await screen.findByTestId("verification-fiche"));
+    await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
     await screen.findByTestId("fiche-name");
     return router;
   }
@@ -186,7 +186,7 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
     await act(() => {
       navigation.back();
     });
-    await fireEvent.press(await screen.findByTestId("verification-fiche"));
+    await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
     await screen.findByTestId("fiche-name");
   }
 
@@ -201,10 +201,10 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
     expect(patches()).toHaveLength(0);
     expect(isPersistedKey(typedKey(BRANCH))).toBe(false);
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    expect(await screen.findByTestId("verification-fiche")).toBeTruthy();
+    expect(await screen.findByTestId("shop-way-fiche")).toBeTruthy();
     expect(patches().map((call) => call.body)).toEqual([{ address: "Rue 7" }]);
     expect(queryClient.getQueryData(typedKey(BRANCH))).toBeUndefined();
-    await fireEvent.press(screen.getByTestId("verification-fiche"));
+    await fireEvent.press(screen.getByTestId("shop-way-fiche"));
     expect((await screen.findByTestId("fiche-address")).props.value).toBe("Rue 7");
     expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
   });
@@ -222,7 +222,7 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
     expect(screen.getByTestId("fiche-name").props.value).toBe("Awa Centre");
     expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(patches().map((call) => [call.ifMatch, call.body])).toEqual([['"2"', { address: "Rue 7" }]]);
   });
 
@@ -320,13 +320,13 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
 });
 
 describe("who sees it", () => {
-  test("a manager with manage_branches sees the link on Rôle actif; a cashier sees none, and a typed link reads nothing", async () => {
+  test("a manager with manage_branches sees the link on Boutique; a cashier sees none, and a typed link reads nothing", async () => {
     staff(["confirm_pickups"], ["cashier"]);
-    await renderRouter(app, { initialUrl: "/pro/boutique/role" });
-    expect(await screen.findByTestId("role")).toBeTruthy();
-    expect(screen.queryByTestId("role-fiche")).toBeNull();
-    expect(screen.queryByTestId("role-add-branch")).toBeNull();
-    // Rôle actif itself reads the branch, for whether it's verified (FQ146).
+    await renderRouter(app, { initialUrl: "/pro/boutique" });
+    expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+    expect(screen.queryByTestId("shop-way-fiche")).toBeNull();
+    expect(screen.queryByTestId("shop-way-add-branch")).toBeNull();
+    // Boutique itself reads the branch, for whether it's verified (FQ146).
     const reads = sent("GET", PATH).length;
     await act(() => {
       navigation.push("/pro/boutique/fiche");
@@ -344,12 +344,12 @@ describe("who sees it", () => {
     expect(sent("GET", `${PATH}/storefront-preview`)).toHaveLength(0);
   });
 
-  test("a manager with manage_branches gets the fiche from Rôle actif, but no further branch", async () => {
+  test("a manager with manage_branches gets the fiche from Boutique, but no further branch", async () => {
     staff(["manage_branches", "adjust_stock"]);
-    await renderRouter(app, { initialUrl: "/pro/boutique/role" });
-    await fireEvent.press(await screen.findByTestId("role-fiche"));
+    await renderRouter(app, { initialUrl: "/pro/boutique" });
+    await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
     expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
-    expect(screen.queryByTestId("role-add-branch")).toBeNull();
+    expect(screen.queryByTestId("shop-way-add-branch")).toBeNull();
   });
 });
 
@@ -369,7 +369,7 @@ describe("the hours (F41)", () => {
     await fireEvent.changeText(screen.getByTestId("hours-6-0-opens"), "9");
     await fireEvent.changeText(screen.getByTestId("hours-6-0-closes"), "13");
     await fireEvent.press(screen.getByTestId("hours-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     const body = patches()[0]?.body as { hours: { day: string; opens: string; closes: string }[] };
     expect(Object.keys(body)).toEqual(["hours"]);
     expect(body.hours.filter((one) => one.day === "saturday")).toEqual([
@@ -471,7 +471,7 @@ describe("a further branch", () => {
   test("the owner adds one with F22's form, once; it becomes the active branch", async () => {
     await openAs("/pro/boutique");
     world.openZones = [gounghin, pissy];
-    await fireEvent.press(await screen.findByTestId("verification-add-branch"));
+    await fireEvent.press(await screen.findByTestId("shop-way-add-branch"));
     expect(await screen.findByText(tp("storefront.addBranch"))).toBeTruthy();
     expect(screen.queryByTestId("register-submit")).toBeNull();
     await fireEvent.press(await screen.findByLabelText(tp("register.cityField", { city: "Ouagadougou" })));
@@ -494,8 +494,8 @@ describe("a further branch", () => {
 
   test("a manager who types its address is sent back to Boutique, and nothing is read or sent", async () => {
     staff(["manage_branches", "adjust_stock"]);
-    const router = await renderRouter(app, { initialUrl: "/pro/boutique/role" });
-    await screen.findByTestId("role");
+    const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
+    await screen.findByTestId("shop-menu");
     await act(() => {
       navigation.push("/pro/boutique/ajouter");
     });
@@ -675,7 +675,7 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     expect(await screen.findByTestId("fiche-address")).toBeTruthy();
     expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
     expect(patches().map((call) => [call.ifMatch, Object.keys(call.body as object)])).toEqual([
       ['"1"', ["hours"]],
@@ -691,7 +691,7 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     if (branch) Object.assign(branch, { hours: [{ day: "sunday", opens: "09:00", closes: "13:00" }], version: 2 });
     await fireEvent.changeText(screen.getByTestId("fiche-address"), "Rue 7");
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
     expect(patches().map((call) => [call.ifMatch, call.body])).toEqual([
       ['"1"', { address: "Rue 7" }],
@@ -715,7 +715,7 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     expect(screen.getByTestId("hours-1-0-opens").props.value).toBe("09:00");
     expect(patches()).toHaveLength(1);
     await fireEvent.press(screen.getByTestId("hours-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     const second = patches()[1];
     expect(second?.ifMatch).toBe('"2"');
     const hours = (second?.body as { hours: { day: string; opens: string; closes: string }[] }).hours;
@@ -743,7 +743,7 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     await fireEvent.press(screen.getByTestId("fiche-save"));
     await fireEvent.press(screen.getByTestId("fiche-save"));
     await gate.release();
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(patches()).toHaveLength(1);
   });
 
@@ -751,7 +751,7 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     await openAs("/pro/boutique/fiche");
     await fireEvent.changeText(await screen.findByTestId("fiche-address"), `Rue 7${TAB}Gounghin${ZERO_WIDTH}`);
     await fireEvent.press(screen.getByTestId("fiche-save"));
-    await screen.findByTestId("verification-fiche");
+    await screen.findByTestId("shop-way-fiche");
     expect(patches()[0]?.body).toEqual({ address: "Rue 7 Gounghin" });
   });
 
@@ -763,10 +763,21 @@ describe('after the review (the plan\'s "After the independent review")', () => 
     await fireEvent.press(screen.getByTestId("pro-switch"));
     await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
     await fireEvent.press(screen.getByTestId("switch-open"));
-    expect(await screen.findByTestId("role")).toBeTruthy();
-    await act(() => {
-      navigation.back();
-    });
+    // On the new branch's Boutique, with nothing of the page left behind it (ADR-103).
+    expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+    expect(screen.queryByTestId("fiche-address", { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(screen.getByTestId("shop-way-fiche"));
+    expect((await screen.findByTestId("fiche-address")).props.value).toBe("Adresse · Pissy");
+    expect(world.calls.filter((call) => call.method === "PATCH")).toEqual([]);
+  });
+
+  test("another branch under the open fiche: the fiche is that branch's, and nothing typed is sent (T20)", async () => {
+    addMerchant("Maison Awa", [gounghin, pissy], "approved");
+    signIn();
+    await renderRouter(app, { initialUrl: "/pro/boutique/fiche" });
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), "Rue 7");
+    world.pro.branches.shift();
+    await act(() => queryClient.refetchQueries({ queryKey: keys.pro(), exact: true }));
     expect((await screen.findByTestId("fiche-address")).props.value).toBe("Adresse · Pissy");
     expect(world.calls.filter((call) => call.method === "PATCH")).toEqual([]);
   });

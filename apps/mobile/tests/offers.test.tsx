@@ -1225,10 +1225,10 @@ test("another branch chosen closes the composer; its answer arriving afterwards 
   await fireEvent.press(await screen.findByTestId("offer-send"));
   await toPissy();
   await fireEvent.press(await screen.findByTestId("switch-keep-draft"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
   await hold.release();
   await rest();
-  expect(screen).toHavePathname("/pro/boutique/role");
+  expect(screen).toHavePathname("/pro/boutique");
   expect(screen.queryByTestId("offer-page")).toBeNull();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers"))).toEqual([]);
 });
@@ -1251,7 +1251,7 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
     screen.getByText(tp("branches.keepBodyMany", { count: 2, business: "Maison Awa", zone: "Gounghin" })),
   ).toBeTruthy();
   await fireEvent.press(screen.getByTestId("switch-drop-draft"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
   await rest();
   expect(draftsNote()).toBeNull();
   expect(draftKindsFor(BRANCH)).toBeNull();
