@@ -218,7 +218,37 @@ const TWO_OF_24: Answer = {
 
 const NO_REVIEWS: Answer = { status: 200, body: { summary: { reviews: 0 }, items: [] } };
 
+/** Where a shop's recording is heard, for ten minutes (`getShopRecording`). */
+export const SOUND = `${STORAGE}sign/monbro-private/voice/upl_boutique_a?token=voice-token`;
+export const RECORDINGS: Readonly<Record<string, Answer>> = {
+  sdt_boutique_a: {
+    status: 200,
+    body: { url: SOUND, url_expires_at: "2026-12-02T10:10:00Z", seconds: 14, server_time: SERVER_TIME },
+  },
+  // Answers, but breaks the contract.
+  sdt_boutique_cassee: { status: 200, body: { url: "https://elsewhere.example/voice" } },
+};
+const SAYS = {
+  id: "sdt_boutique_a",
+  note: "Ouverts depuis 2015.\nParking gratuit devant la boutique.",
+  voice: { seconds: 14 },
+};
+
 export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
+  // What the shop says of itself, written and recorded; written alone; and recorded, then taken off or not answered.
+  sf_presentee: { storefront: storefront("sf_presentee", { presentation: SAYS }), reviews: NO_REVIEWS },
+  sf_ecrite: {
+    storefront: storefront("sf_ecrite", { presentation: { id: "sdt_ecrite", note: SAYS.note } }),
+    reviews: NO_REVIEWS,
+  },
+  sf_voix_retiree: {
+    storefront: storefront("sf_voix_retiree", { presentation: { ...SAYS, id: "sdt_retiree" } }),
+    reviews: NO_REVIEWS,
+  },
+  sf_voix_cassee: {
+    storefront: storefront("sf_voix_cassee", { presentation: { ...SAYS, id: "sdt_boutique_cassee" } }),
+    reviews: NO_REVIEWS,
+  },
   // W03 / Fiche (F44): verified, its reviews' summary and the newest two.
   sf_boutique_a: {
     storefront: storefront("sf_boutique_a"),
@@ -233,7 +263,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   sf_restreinte: { storefront: storefront("sf_restreinte", { standing: "restricted" }), reviews: NO_REVIEWS },
   // W03 / Restreinte ou fermée (F13), closed: nothing offered, the reviews not read.
   // The price an API must not send of it is planted: the page shows none either way.
-  sf_fermee: { storefront: storefront("sf_fermee", { standing: "closed" }, allOf([RIZ])) },
+  sf_fermee: { storefront: storefront("sf_fermee", { standing: "closed", presentation: SAYS }, allOf([RIZ])) },
   // W03 / Photos (F45): three at the Storage prefix, a wide one, an upright one and a 4:3 one, and
   // one elsewhere that the page leaves out; the first two with their small copies; a business name of its own; two periods a day; no hours on Saturday and Sunday.
   sf_photos: {

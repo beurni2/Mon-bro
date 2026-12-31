@@ -4,7 +4,7 @@
 import { statusOf } from "@monbro/contracts";
 import { describe, expect, it } from "vitest";
 
-import { readReviews, readStorefront } from "./api.ts";
+import { readRecording, readReviews, readStorefront, recordVisit } from "./api.ts";
 import { apiUrl, MOCK_API_URL, storagePrefix } from "./config.ts";
 import { contentSecurityPolicy } from "./headers.ts";
 
@@ -150,6 +150,59 @@ describe("readStorefront", () => {
   });
 });
 
+describe("recordVisit", () => {
+  it("says a page was opened and nothing else, once, whatever comes of it", async () => {
+    const { calls, fetch } = fake(() => new Response(null, { status: 204 }));
+    await recordVisit("sf_1", { env: ENV, fetch });
+    expect(calls.map(({ url }) => url)).toEqual([`${API}/v1/storefronts/sf_1/visits`]);
+    const init = calls[0]?.init;
+    expect(init).toMatchObject({ method: "POST", body: '{"opened":"page"}', credentials: "omit", redirect: "error" });
+    expect(init?.headers).toEqual({ accept: "application/json", "content-type": "application/json" });
+    for (const status of [404, 429, 503]) {
+      const refused = fake(() => json(status, { code: "NOT_FOUND" }));
+      await expect(recordVisit("sf_1", { env: ENV, fetch: refused.fetch })).resolves.toBeUndefined();
+      expect(refused.calls).toHaveLength(1);
+    }
+    const down = fake(() => Promise.reject(new TypeError("fetch failed")));
+    await expect(recordVisit("sf_1", { env: ENV, fetch: down.fetch })).resolves.toBeUndefined();
+  });
+
+  it("asks nothing for an id outside the contract's pattern", async () => {
+    const { calls, fetch } = fake(() => new Response(null, { status: 204 }));
+    await recordVisit("a/b", { env: ENV, fetch });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("readRecording", () => {
+  const link = (url: unknown) => json(200, { url, url_expires_at: "2026-12-02T10:10:00Z", seconds: 14 });
+  const SOUND = "https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/sign/monbro-private/voice/1?token=x";
+
+  it("asks getShopRecording with nothing but Accept, and gives the address it signed", async () => {
+    const { calls, fetch } = fake(() => link(SOUND));
+    expect(await readRecording("sdt_1", { env: ENV, fetch })).toEqual({ kind: "ok", value: SOUND });
+    expect(calls.map(({ url }) => url)).toEqual([`${API}/v1/product-details/sdt_1/recording`]);
+    expect(calls[0]?.init?.headers).toEqual({ accept: "application/json" });
+  });
+
+  it("sends a visitor nowhere but Storage, and says what is gone from what doesn't answer", async () => {
+    for (const url of [
+      "https://elsewhere.example/voice",
+      "http://abcdefghijklmnopqrst.supabase.co/x",
+      "/voice",
+      null,
+    ]) {
+      const { fetch } = fake(() => link(url));
+      expect(await readRecording("sdt_1", { env: ENV, fetch }), String(url)).toEqual({ kind: "unavailable" });
+    }
+    const gone = fake(() => json(404, { code: "NOT_FOUND", message: "x", request_id: "r" }));
+    expect(await readRecording("sdt_1", { env: ENV, fetch: gone.fetch })).toEqual({ kind: "missing" });
+    const never = fake(() => link(SOUND));
+    expect(await readRecording("../x", { env: ENV, fetch: never.fetch })).toEqual({ kind: "missing" });
+    expect(never.calls).toEqual([]);
+  });
+});
+
 describe("readReviews", () => {
   it("asks listStorefrontReviews' first page and reads it", async () => {
     const { calls, fetch } = fake(() => json(200, { summary: { reviews: 0 }, items: [] }));
@@ -198,13 +251,15 @@ describe("the settings", () => {
     }
   });
 
-  it("put that prefix in img-src and nothing else", () => {
+  it("put that prefix in img-src and media-src and nothing else", () => {
     const prefix = storagePrefix(ENV);
-    const imgSrc = (csp: string) => csp.split("; ").filter((part) => part.startsWith("img-src"));
-    expect(imgSrc(contentSecurityPolicy("n", false, prefix))).toEqual([
+    const loads = (csp: string) => csp.split("; ").filter((part) => /^(?:img|media)-src/u.test(part));
+    expect(loads(contentSecurityPolicy("n", false, prefix))).toEqual([
       "img-src 'self' https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/",
+      "media-src 'self' https://abcdefghijklmnopqrst.supabase.co/storage/v1/object/",
     ]);
-    expect(imgSrc(contentSecurityPolicy("n", false, null))).toEqual(["img-src 'self'"]);
+    expect(loads(contentSecurityPolicy("n", false, null))).toEqual(["img-src 'self'", "media-src 'self'"]);
+    expect(contentSecurityPolicy("n", false, prefix)).not.toContain("https:;");
     expect(contentSecurityPolicy("n", false, prefix)).toContain("default-src 'self'; script-src");
   });
 });

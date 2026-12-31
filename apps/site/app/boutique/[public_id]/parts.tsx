@@ -22,6 +22,7 @@ import {
   type Products,
   type Review,
   type Reviews,
+  type Presentation,
   type Storefront,
 } from "../../../src/storefront.ts";
 import { type ShopPlan } from "../../../src/plan.ts";
@@ -32,6 +33,7 @@ import { Icon } from "../../icons.tsx";
 import { PlanPrice } from "../../plan-price.tsx";
 import { PictureWords, ProductPicture } from "../../product-picture.tsx";
 import { Price, Said } from "../../said.tsx";
+import { Voice } from "./voice.tsx";
 
 /** When the page was read, by the server's clock (T1). */
 export function Refreshed({ at }: { readonly at: string }) {
@@ -165,6 +167,33 @@ export function Practical({ shop }: { readonly shop: Storefront }) {
             ))}
           </div>
         </div>
+      )}
+    </section>
+  );
+}
+
+/** What the shop says of itself: its words as it wrote them, then its recording, heard at the press. */
+export function Presented({ says, at }: { readonly says: Presentation | null; readonly at: string }) {
+  if (says === null) return null;
+  const { note, voice } = says;
+  return (
+    <section className="presented" aria-label={t("storefront.says")}>
+      {note === null ? null : <blockquote>{t("storefront.quote", { words: note })}</blockquote>}
+      {voice === null ? null : (
+        <Voice
+          src={at}
+          label={
+            <Said
+              shown={t("storefront.listen", { seconds: voice.seconds })}
+              spoken={t(voice.seconds === 1 ? "storefront.listenSpokenOne" : "storefront.listenSpoken", {
+                seconds: voice.seconds,
+              })}
+            />
+          }
+          player={t("storefront.recording")}
+          waiting={t("storefront.waiting")}
+          unheard={t("storefront.unheard")}
+        />
       )}
     </section>
   );

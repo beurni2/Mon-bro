@@ -9,13 +9,25 @@ import type {
   PublicStorefront,
   PublicStorefrontView,
   RatingSummary,
+  ShopDetails,
   ShopPrice,
   StorefrontProduct,
 } from "@monbro/contracts";
 import { quoteIsCurrent } from "@monbro/domain/time";
 import type { Static } from "typebox";
 
-import { field, isInstant, isSize, microseconds, record, refName, storedUrl, words, type Fields } from "./answer.ts";
+import {
+  field,
+  isInstant,
+  isPublicId,
+  isSize,
+  microseconds,
+  record,
+  refName,
+  storedUrl,
+  words,
+  type Fields,
+} from "./answer.ts";
 import { pickedShopPlan, type ShopPlan } from "./plan.ts";
 import { packWords, productPhotoOf, states, type ProductPhoto } from "./product.ts";
 import { t, type StringKey } from "./strings.ts";
@@ -27,6 +39,7 @@ type ReviewBody = ReviewPageBody["items"][number];
 type SummaryBody = Static<typeof RatingSummary>;
 type ProductBody = Static<typeof StorefrontProduct>;
 type PriceBody = Static<typeof ShopPrice>;
+type DetailsBody = Static<typeof ShopDetails>;
 type VariantBody = Static<typeof CatalogVariantSummary>;
 
 export const STANDINGS = ["verified", "restricted", "closed"] as const;
@@ -68,6 +81,13 @@ export interface Products {
   readonly more: boolean;
 }
 
+/** What the shop says of itself (ADR-101): its own words, a recording, or both. */
+export interface Presentation {
+  readonly note: string | null;
+  /** The recording's length, and the id its sound is asked for by (`getShopRecording`): the page never shows it. */
+  readonly voice: { readonly id: string; readonly seconds: number } | null;
+}
+
 export interface Storefront {
   readonly name: string;
   /** What its merchant sells, by the catalog's names, in their order: "Alimentation". */
@@ -79,6 +99,8 @@ export interface Storefront {
   readonly hours: readonly Period[];
   readonly photos: readonly Photo[];
   readonly standing: Standing;
+  /** Null when the shop says nothing of itself, and for a closed one. */
+  readonly presentation: Presentation | null;
   /** Null when they can't be read, which the page says, never that there are none. */
   readonly products: Products | null;
   /** Its Plans d'offre open or about to open; null when they can't be read; "unsaid" while the API leaves
@@ -134,6 +156,23 @@ function photoOf(value: unknown, storage: string | null): Photo | null {
   if (url === null || !isSize(width) || !isSize(height)) return null;
   const smallUrl = width * 4 >= height * 3 ? storedUrl(one["small_url"], storage) : null;
   return { url, smallUrl, width, height };
+}
+
+/** The contract's recording: 1 to 30 seconds. */
+const VOICE_MAX = 30;
+
+/** What the shop says, or null when it says nothing the page can show: it promises nothing a buyer would miss, so
+ * unlike a price it's left out without a word. */
+function presentationOf(value: unknown): Presentation | null {
+  const one = record(value);
+  if (one === null) return null;
+  const read = (key: Extract<keyof DetailsBody, string>) => field(one, key);
+  const id = read("id");
+  const seconds = field(record(read("voice")) ?? {}, "seconds");
+  const timed = Number.isInteger(seconds) && (seconds as number) >= 1 && (seconds as number) <= VOICE_MAX;
+  const voice = typeof id === "string" && isPublicId(id) && timed ? { id, seconds: seconds as number } : null;
+  const note = words(read("note"));
+  return note === null && voice === null ? null : { note, voice };
 }
 
 function priceOf(value: unknown): Product["price"] {
@@ -234,6 +273,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
     hours: periods.every((one): one is Period => one !== null) ? periods : [],
     photos: photos.map((one) => photoOf(one, storage)).filter((one): one is Photo => one !== null),
     standing,
+    presentation: standing === "closed" ? null : presentationOf(read("presentation")),
     products: pickedProducts(view, serverTime, storage),
     plans: pickedPlans(view, serverTime, storage),
     serverTime,
