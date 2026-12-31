@@ -14,9 +14,8 @@ import { MyCases, type MyCasesProps } from "../screens/MyCases.tsx";
 import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { MyReservations } from "../screens/MyReservations.tsx";
 import { ShopPlanPage, type ShopPlanPageProps } from "../screens/ShopPlan.tsx";
-import { ReleasedReservation, ShopReservations } from "../screens/ShopReservations.tsx";
+import { ReleasedReservation, Sales, type SalesFound } from "../screens/ShopReservations.tsx";
 import {
-  CounterSearch,
   CannotSupply,
   HandoverForm,
   HandoverOver,
@@ -26,7 +25,6 @@ import {
   HandoverReceipt,
   HandoverSuspended,
   HandoverUnconfirmed,
-  SalesBoard,
 } from "../screens/Counter.tsx";
 import {
   GuestZones,
@@ -50,7 +48,7 @@ import {
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
 import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
-import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop, type ProTab } from "../screens/Pro.tsx";
+import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
@@ -108,7 +106,7 @@ import { codeSpoken, kindOf, refreshedOf, reservationViewOf, type Refund } from 
 import { ReceiptPage, ReviewPage, type PurchaseRead, type ReviewFormProps } from "../screens/Receipt.tsx";
 import { ShopPage, type ShopPageProps } from "../screens/Shop.tsx";
 import type { PriceAlert } from "../api/alerts.ts";
-import { REASON_LENGTH, type CounterPurchase, type ShopPurchase } from "../api/purchases.ts";
+import { REASON_LENGTH, type CounterPurchase } from "../api/purchases.ts";
 import { AlertPage, AlertsPage, type AlertPageProps, type AlertsPageProps } from "../screens/Alerts.tsx";
 import { AskedListPage, AskedPage } from "../screens/Asked.tsx";
 import { DayList, DayPrices, type DayListProps, type DayPricesProps } from "../screens/Daily.tsx";
@@ -182,23 +180,21 @@ import {
   type Priced,
 } from "../daily/ReservePriceFlow.tsx";
 import { dueToday, productOf, reservationCardOf, splitReservations } from "../requests/reservationWords.ts";
-import { releasedOf, shopListOf } from "../pro/reservationWords.ts";
+import { releasedOf, salesFound, salesOf, shopCardOf, type SalesView } from "../pro/reservationWords.ts";
 import type { ShopCounts } from "../api/dashboard.ts";
 import { todosOf } from "../pro/homeWords.ts";
 import { accountPageOf } from "../pro/accountWords.ts";
 import { caseListOf as shopCaseListOf, newCaseOf, shopCaseViewOf, type NewCaseView } from "../pro/caseWords.ts";
 import { blockedViewOf, moneyViewOf } from "../pro/moneyWords.ts";
 import {
-  boardCardOf,
-  boardOf,
   cannotOf,
   handoverOf,
   lastTryOf,
   orderOf,
   overOf,
+  planCardsOf,
   receiptOf,
   tooManyOf,
-  type CounterFilter,
 } from "../pro/counterWords.ts";
 import { ThreadScreen, type ComposerView, type ThreadProps } from "../screens/Thread.tsx";
 import {
@@ -601,13 +597,6 @@ const overview = (props: Partial<OverviewProps>) => (
       voice={consentCard()}
       {...props}
     />
-  </WithTabs>
-);
-
-/** An Espace Pro tab, for Maison Awa · Gounghin as handoff 2's F12 to F17 draw it. */
-const pro = (tab: ProTab, route: string) => (
-  <WithTabs active={route} pro>
-    <ProEmpty tab={tab} header={awaHeader} onBack={noop} onRequests={noop} onPlan={noop} />
   </WithTabs>
 );
 
@@ -2370,21 +2359,41 @@ const sales = (children: ReactNode) => (
   </WithTabs>
 );
 const shopNow = Date.parse(labShopReservations.now);
-const shopList = (items: readonly ShopReservation[], offline = false) => {
-  const shown = shopListOf(items, shopNow, "all");
+/** Ventes (ADR-108), as a cashier sees it unless `header` says otherwise. */
+const salesPage = (
+  items: readonly ShopReservation[] | null,
+  view: SalesView = "ready",
+  more: Partial<ComponentProps<typeof Sales>> = {},
+) => {
+  const shown = salesOf(items ?? [], shopNow, view);
   return sales(
-    <ShopReservations
+    <Sales
       header={awaAs(rolesLine(["cashier"]))}
-      filters={shown.filters}
-      filter="all"
-      onFilter={noop}
-      sections={shown.sections}
+      views={shown.views}
+      view={view}
+      onView={noop}
+      cards={items ? shown.cards : null}
       none={shown.none}
-      stale={offline ? { refreshedAt: labShopReservations.keptAt, onRetry: noop } : null}
+      typed=""
+      onType={noop}
+      found={null}
       onOpen={noop}
+      {...more}
     />,
   );
 };
+const salesFinds = (typed: string, more: Partial<SalesFound> = {}) =>
+  salesPage(labShopReservations.all, "ready", {
+    typed,
+    found: {
+      cards: salesFound(labShopReservations.all, shopNow, typed),
+      none: null,
+      searching: false,
+      failed: null,
+      offline: false,
+      ...more,
+    },
+  });
 const shopReleased = () =>
   sales(
     <ReleasedReservation
@@ -2397,28 +2406,11 @@ const shopReleased = () =>
 /** M16 and M17 · the counter (slice 8b) for Maison Awa · Gounghin, as handoff 3's part 2 F30 to F36
  * and handoff 0's F21 draw it, seen by a cashier, inside Ventes. */
 const counterNow = Date.parse(labCounter.now);
-const counterBoard = (filter: CounterFilter, owner = false) => {
-  const board = boardOf(labCounter.board, counterNow, filter);
-  return sales(
-    <SalesBoard
-      header={owner ? ownerHeader : awaAs(rolesLine(["cashier"]))}
-      onMoney={owner ? noop : null}
-      filters={board.filters}
-      filter={filter}
-      onFilter={noop}
-      cards={board.cards}
-      none={board.none}
-      onOpen={noop}
-      onReservations={noop}
-      onCounter={noop}
-    />,
-  );
-};
 /** M18 · the shop's money (Stage 4, slice 4) for Boutique A · Gounghin's owner, as handoff 7's F08 and F09 draw it,
- * inside Ventes. */
+ * inside Boutique. */
 const moneyHeader = <ProHeader {...labMoney.shop} role={ownerRole} />;
 const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof MoneyPage>> = {}) =>
-  sales(
+  shop(
     <MoneyPage
       header={moneyHeader}
       view={read ? moneyViewOf(read, labMoney.now) : null}
@@ -2431,7 +2423,7 @@ const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof Money
     />,
   );
 const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<typeof BlockedPage>> = {}) =>
-  sales(
+  shop(
     <BlockedPage
       header={moneyHeader}
       view={read ? blockedViewOf(read, labMoney.now) : null}
@@ -2446,7 +2438,7 @@ const blockedMoney = (read: BlockedMoney | null, more: Partial<ComponentProps<ty
 const moneyStale = { refreshedAt: labMoney.now, onRetry: noop };
 /** M18 · « Compte de versement » (slice 5), as handoff 7's F10 draws it, and its change in two steps. */
 const account = (read: AccountView | null, more: Partial<ComponentProps<typeof AccountPage>> = {}) =>
-  sales(
+  shop(
     <AccountPage
       header={moneyHeader}
       view={read ? accountPageOf(read, labAccount.now) : null}
@@ -2470,7 +2462,7 @@ const accountStep = {
   onSubmit: noop,
 };
 const accountNumber = (more: Partial<ComponentProps<typeof AccountNumber>> = {}) =>
-  sales(
+  shop(
     <AccountNumber
       {...accountStep}
       first={false}
@@ -2487,7 +2479,7 @@ const accountNumber = (more: Partial<ComponentProps<typeof AccountNumber>> = {})
     />,
   );
 const accountCode = (more: Partial<ComponentProps<typeof AccountCode>> = {}) =>
-  sales(
+  shop(
     <AccountCode
       {...accountStep}
       suffix={labAccount.codeSuffix}
@@ -2553,7 +2545,7 @@ const shopCasePage = (read: ShopCase | null, more: Partial<ComponentProps<typeof
     />,
   );
 const newCase = (view: NewCaseView | null, more: Partial<ComponentProps<typeof NewCasePage>> = {}) =>
-  sales(
+  shop(
     <NewCasePage
       header={moneyHeader}
       view={view}
@@ -2589,7 +2581,7 @@ const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}
   homeTab(
     <CounterDashboard
       header={awaAs(rolesLine(["cashier"]))}
-      cards={boardOf(labCounter.board, counterNow, "ready").cards}
+      cards={labShopReservations.several.slice(0, 1).map((one) => shopCardOf(one, shopNow))}
       onOpen={noop}
       onSearch={noop}
       onBack={noop}
@@ -2635,23 +2627,6 @@ const planSale = (purchase: CounterPurchase, more: Partial<ComponentProps<typeof
     onCannot: noop,
     ...more,
   });
-const planBoard = (items: readonly ShopPurchase[], now: number) => {
-  const board = boardOf(items, now, "ready");
-  return sales(
-    <SalesBoard
-      header={moneyHeader}
-      filters={board.filters}
-      filter="ready"
-      onFilter={noop}
-      cards={board.cards}
-      none={board.none}
-      onOpen={noop}
-      onReservations={noop}
-      onMoney={noop}
-      onCounter={noop}
-    />,
-  );
-};
 const planOver = (purchase: CounterPurchase, onStock: (() => void) | null = null) => {
   const over = overOf(purchase);
   if (!over) throw new Error("the Lab's ended sale is a plan's");
@@ -2679,7 +2654,6 @@ const cannot = (more: Partial<ComponentProps<typeof CannotSupply>> = {}) => {
     />,
   );
 };
-const counterFound = boardCardOf(labCounter.found, counterNow, true);
 /** « Ma réservation » (docs/plans/simple-reservation.md): by its state as of `at`, its code before the
  * check, shown, or masked offline. */
 const reservationPage = (
@@ -4558,7 +4532,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M04-caissier": () => counterHome(),
   // Built from components: more wait than the page names.
   "M04-caissier-bas": () =>
-    atEnd(counterHome({ cards: boardOf(labCounter.several, counterNow, "ready").cards, onMore: noop })),
+    atEnd(counterHome({ cards: labShopReservations.several.map((one) => shopCardOf(one, shopNow)), onMore: noop })),
   "M04-caissier-rien": () => counterHome({ cards: [] }),
   "M04-caissier-hors-ligne": () => counterHome({ stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
   // With slice 5's way to Mes produits, for a role that registers products.
@@ -5313,7 +5287,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     offersTab(
       <PlanSalesList
         header={moneyHeader}
-        cards={boardOf(labPlanSales.lateBoard, Date.parse(labPlanSales.late.serverTime), "ready").cards}
+        cards={planCardsOf(labPlanSales.lateBoard, Date.parse(labPlanSales.late.serverTime))}
         stale={null}
         onOpen={noop}
         onBack={noop}
@@ -5321,12 +5295,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M15-minimum-non-atteint": () => shopPlan(labShopPlans.missed),
   "M15-annule": () => shopPlan(labShopPlans.cancelled),
-  "M16-aucune-vente": () => pro("sales", "ventes"),
-  "M16-a-remettre": () => counterBoard("ready"),
-  "M16-a-remettre-plan": () => planBoard(labPlanSales.board, planNow),
-  "M16-remis": () => counterBoard("collected"),
-  // Stage 4: for whoever may read the branch's money, the way to it.
-  "M16-argent-de-la-boutique": () => atEnd(counterBoard("held", true)),
+  "M16-aucune-vente": () => salesPage([]),
+  "M12-ventes": () => salesPage(labShopReservations.list),
+  "M12-ventes-plan": () => salesPage(labShopReservations.plan, "ready", { header: moneyHeader }),
   "M18-vue-d-ensemble": () => money(labMoney.drawn),
   "M18-versements-bloques": () => money(labMoney.held),
   "M18-argent-a-rendre": () => money(labMoney.owes),
@@ -5462,8 +5433,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M03-acces-refuse-assistance": () =>
     shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="cases" onBack={noop} />),
   "M03-acces-refuse-argent": () =>
-    sales(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
-  "M16-contestes": () => counterBoard("held"),
+    shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
   "M17-retrait-acquittement": () => handover(),
   // F33 and F34 read word for word the same (T25): one sentence whatever made the code fail.
   "M17-retrait-code-invalide": () =>
@@ -5524,55 +5494,22 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     handover({ code: "", ready: false, waiting: true, notice: tooManyOf(labCounter.waitSeconds) }),
   // Another branch's, or gone (NOT_FOUND, T7): nothing of it shown.
   "M17-retrait-introuvable": () => sales(<HandoverMissing header={awaAs(rolesLine(["cashier"]))} onBack={noop} />),
-  "M17-comptoir": () =>
-    sales(
-      <CounterSearch
-        header={awaAs(rolesLine(["cashier"]))}
-        value={labCounter.found.reference}
-        onChange={noop}
-        busy={false}
-        offline={false}
-        onSearch={noop}
-        found={counterFound}
-        onOpen={noop}
-      />,
-    ),
-  "M17-comptoir-aucun-resultat": () =>
-    sales(
-      <CounterSearch
-        header={awaAs(rolesLine(["cashier"]))}
-        value={labCounter.missing}
-        onChange={noop}
-        busy={false}
-        offline={false}
-        onSearch={noop}
-        found="none"
-        onOpen={noop}
-      />,
-    ),
-  "M12-liste": () => shopList(labShopReservations.list),
-  "M12-liste-bas": () => atEnd(shopList(labShopReservations.list)),
+  "M12-ventes-dossier-et-ecart": () => salesPage(labShopReservations.exceptions),
+  "M12-ventes-terminees": () => salesPage(labShopReservations.all, "done"),
+  "M12-ventes-terminees-bas": () => atEnd(salesPage(labShopReservations.all, "done")),
+  "M12-ventes-numero": () => salesFinds("R3K8"),
+  "M12-ventes-numero-incomplet": () => salesFinds("W4M", { none: tp("counter.search.invalid") }),
+  "M12-ventes-numero-inconnu": () => salesFinds(labCounter.missing, { none: tp("counter.search.none") }),
+  "M12-ventes-numero-en-cours": () => salesFinds(labCounter.missing, { searching: true }),
+  "M12-ventes-numero-hors-ligne": () => salesFinds(labCounter.missing, { offline: true }),
+  "M12-ventes-numero-echec": () => salesFinds(labCounter.missing, { failed: { onRetry: noop } }),
+  "M12-ventes-hors-ligne": () =>
+    salesPage(labShopReservations.list, "ready", {
+      stale: { refreshedAt: labShopReservations.keptAt, onRetry: noop },
+    }),
+  "M12-ventes-echec": () => salesPage(null, "ready", { failed: { offline: false, onRetry: noop } }),
   "M12-liberee": () => shopReleased(),
   "M12-liberee-bas": () => atEnd(shopReleased()),
-  "M12-dossier-et-ecart": () => shopList(labShopReservations.exceptions),
-  "M12-dossier-et-ecart-bas": () => atEnd(shopList(labShopReservations.exceptions)),
-  // Each alone, at its foot, so the shots at 320 points and at 200 % show its words too.
-  "M12-dossier-ouvert-bas": () => atEnd(shopList([labShopReservations.held])),
-  "M12-ecart-de-stock-bas": () => atEnd(shopList([labShopReservations.short])),
-  "M12-hors-ligne": () => shopList(labShopReservations.list, true),
-  "M12-echec": () =>
-    sales(
-      <ShopReservations
-        header={awaAs(rolesLine(["cashier"]))}
-        filters={[]}
-        filter="all"
-        onFilter={noop}
-        sections={null}
-        none=""
-        failed={{ offline: false, onRetry: noop }}
-        onOpen={noop}
-      />,
-    ),
   "M12-introuvable": () =>
     sales(<ReleasedReservation header={awaAs(rolesLine(["cashier"]))} released={null} onBack={noop} />),
   "M03-acces-refuse-ventes": () =>

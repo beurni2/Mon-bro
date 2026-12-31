@@ -1,5 +1,5 @@
-// The counter's words (slice 8b; docs/plans/stage-2-app-counter.md): where a purchase sits on M16's
-// board as of the server's time (T1), what each card and M17's handover say, the code and the receipt
+// The counter's words (slice 8b; docs/plans/stage-2-app-counter.md): where a purchase stands
+// as of the server's time (T1), what each card and M17's handover say, the code and the receipt
 // number as typed, and F35's receipt. The fixtures are the Lab's (fixtures/lab.ts `labCounter`).
 import { formatAmount } from "@monbro/domain/format";
 
@@ -8,8 +8,6 @@ import type { CounterPurchase } from "../src/api/purchases.ts";
 import { tp } from "../src/copy/index.ts";
 import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import {
-  boardCardOf,
-  boardOf,
   boardStateAt,
   cannotOf,
   codeOf,
@@ -18,6 +16,8 @@ import {
   lastTryOf,
   orderOf,
   overOf,
+  planCardsOf,
+  purchaseCardOf,
   RECEIPT_LENGTH,
   receiptNumberOf,
   receiptOf,
@@ -32,7 +32,7 @@ const [ready, collected, held] = labCounter.board as unknown as [
   (typeof labCounter.board)[number],
 ];
 
-test("a purchase's place on the board is the server's time's: past its deadline unheld it has ended, a case keeps it held (T1)", () => {
+test("a purchase's place is the server's time's: past its deadline unheld it has ended, a case keeps it held (T1)", () => {
   expect(boardStateAt(ready, now)).toBe("ready");
   expect(boardStateAt(collected, now)).toBe("collected");
   expect(boardStateAt(held, now)).toBe("held");
@@ -40,64 +40,60 @@ test("a purchase's place on the board is the server's time's: past its deadline 
   const deadline = Date.parse(ready.deadline);
   expect(boardStateAt(ready, deadline - 1)).toBe("ready");
   expect(boardStateAt(ready, deadline)).toBe("ended");
-  // A case holds it past its deadline: the case decides, the board keeps it.
+  // A case holds it past its deadline: the case decides, it stays.
   expect(boardStateAt(held, Date.parse(held.deadline) + 3_600_000)).toBe("held");
   expect(boardStateAt({ ...ready, state: "cancelled" }, now)).toBe("ended");
   expect(boardStateAt({ ...collected, deadline: "2026-11-01T00:00:00.000Z" }, now)).toBe("collected");
 });
 
-test("M16's three filters keep their own cards in the server's order, and an ended one leaves the board", () => {
+test("a plan's cards: those to hand over in the server's order, then what a case holds; one ended or handed over isn't there", () => {
   const lapsed = { ...ready, id: "pur_lapsed", deadline: "2026-12-02T14:59:59.000Z" };
   const second = { ...ready, id: "pur_second", deadline: "2026-12-03T16:00:00.000Z" };
-  const items = [ready, second, lapsed, collected, held];
-  const toHand = boardOf(items, now, "ready");
-  expect(toHand.filters.map((one) => one.label)).toEqual([
-    tp("counter.filters.ready"),
-    tp("counter.filters.collected"),
-    tp("counter.filters.held"),
-  ]);
-  expect(toHand.cards.map((card) => card.id)).toEqual([ready.id, second.id]);
-  expect(boardOf(items, now, "collected").cards.map((card) => card.id)).toEqual([collected.id]);
-  expect(boardOf(items, now, "held").cards.map((card) => card.id)).toEqual([held.id]);
-  const none = boardOf([], now, "held");
-  expect(none.cards).toEqual([]);
-  expect(none.none).toBe(tp("counter.none.held"));
+  const cards = planCardsOf([held, ready, second, lapsed, collected], now);
+  expect(cards.map((card) => card.id)).toEqual([ready.id, second.id, held.id]);
+  expect(planCardsOf([], now)).toEqual([]);
 });
 
 test("a card to hand over names the amount to collect and its deadline; a handed-over one when, and opens its receipt", () => {
-  const toHand = boardCardOf(ready, now);
-  expect(toHand?.title).toBe(ready.title);
-  expect(toHand?.photo).toBeNull();
-  expect(toHand?.line).toBe(`Taille M · coton · Neuf · quantité${NBSP}1`);
-  expect(toHand?.amount?.text).toBe(formatAmount(2_500));
-  expect(toHand?.time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
-  // What the counter collects is what counts most on it.
-  expect(toHand?.amount?.due).toBe(true);
-  expect(toHand?.opens).toBe(tp("reservations.open"));
-  expect(toHand?.held).toBeNull();
+  const toHand = purchaseCardOf(ready, now);
+  expect(toHand.title).toBe(ready.title);
+  expect(toHand.photo).toBeNull();
+  expect(toHand.line).toBe(`Taille M · coton · Neuf · quantité${NBSP}1`);
+  expect(toHand.amount?.text).toBe(`${formatAmount(2_500)} à encaisser`);
+  expect(toHand.time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
+  // Nothing left to pay is said in words, never « 0 F CFA à encaisser ».
+  expect(purchaseCardOf({ ...ready, amountDue: 0 }, now).amount?.text).toBe(tp("sales.nothingDue"));
+  expect(toHand.opens).toBe(tp("reservations.open"));
+  expect(toHand.held).toBeNull();
 
-  const done = boardCardOf(collected, now);
-  expect(done?.filter).toBe("collected");
-  expect(done?.amount).toBeNull();
-  expect(done?.time?.text).toBe(`Remis le 2${NBSP}décembre à 14:10`);
-  expect(done?.time?.spoken).toBe("Remis le mercredi 2\u00a0décembre\u00a02026 à 14:10");
-  expect(done?.opens).toBe(tp("counter.openReceipt"));
+  const done = purchaseCardOf(collected, now);
+  expect([toHand.status, done.status]).toEqual([null, tp("reservations.badges.collected")]);
+  expect(done.amount).toBeNull();
+  expect(done.time?.text).toBe(`Remis le 2${NBSP}décembre à 14:10`);
+  expect(done.time?.spoken).toBe("Remis le mercredi 2\u00a0décembre\u00a02026 à 14:10");
+  expect(done.opens).toBe(tp("counter.openReceipt"));
   // Handed over without its time in the answer: no line rather than a guessed one.
-  expect(boardCardOf({ ...collected, handedOverAt: null }, now)?.time).toBeNull();
+  expect(purchaseCardOf({ ...collected, handedOverAt: null }, now).time).toBeNull();
 });
 
 test("a card has its product's catalog photo, when it has one", () => {
   const image = { kind: "exact" as const, alt: "Polo en coton", url: "https://images.example/polo.jpg" };
-  expect(boardCardOf({ ...ready, image }, now)?.photo).toEqual(image);
+  expect(purchaseCardOf({ ...ready, image }, now).photo).toEqual(image);
 });
 
-test("a held card says what it is as the others do, then why it waits, each once (F32)", () => {
-  const card = boardCardOf(held, now);
-  expect(card?.held).toEqual({ title: tp("counter.suspended.title"), body: tp("reservations.held") });
-  expect(card?.time).toBeNull();
-  expect(card?.line).toBe(`Taille S · coton · Neuf · quantité${NBSP}1`);
-  for (const words of [held.title, tp("counter.suspended.title"), tp("reservations.held")])
-    expect(card?.spoken.split(words)).toHaveLength(2);
+test("a held card says not to hand it over, once, and no deadline (F32)", () => {
+  const card = purchaseCardOf(held, now);
+  expect(card.held).toBe(tp("sales.held"));
+  expect(card.time).toBeNull();
+  expect(card.line).toBe(`Taille S · coton · Neuf · quantité${NBSP}1`);
+  for (const words of [held.title, tp("sales.held")]) expect(card.spoken.split(words)).toHaveLength(2);
+});
+
+test("one that ended says it's over, with nothing to collect", () => {
+  const card = purchaseCardOf({ ...ready, state: "cancelled" }, now);
+  expect([card.status, card.amount, card.time]).toEqual([tp("reservations.badges.over"), null, null]);
+  // Its own time passed while it was on screen: that much is known.
+  expect(purchaseCardOf(ready, Date.parse(ready.deadline) + 1).status).toBe(tp("reservations.badges.expired"));
 });
 
 test("the code is the six digits typed or pasted, whatever else comes with them", () => {
@@ -197,13 +193,13 @@ describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
     expect(isLate({ ...line, plan: { late: true, simulated: false } }, passed - 1)).toBe(true);
     // An ordinary reservation is never late: it has ended.
     expect(isLate(ready, passed + 1)).toBe(false);
-    const card = boardCardOf(line, passed);
-    expect(card?.time?.text).toBe(`Dernier jour passé le 3${NBSP}décembre à 14${NBSP}h`);
-    expect(card?.time?.spoken).toContain("Dernier jour passé le jeudi 3");
-    expect(boardCardOf(line, passed - 1)?.time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
+    const card = purchaseCardOf(line, passed);
+    expect(card.time?.text).toBe(`Dernier jour passé le 3${NBSP}décembre à 14${NBSP}h`);
+    expect(card.time?.spoken).toContain("Dernier jour passé le jeudi 3");
+    expect(purchaseCardOf(line, passed - 1).time?.text).toBe(`Retrait avant le 3${NBSP}décembre à 14${NBSP}h`);
     // Those still expected come first, or one nobody came for would stand before the day's own for good.
     const next = { ...ready, id: "pur_next", deadline: "2026-12-04T14:00:00.000Z" };
-    expect(boardOf([line, next], passed, "ready").cards.map((one) => one.id)).toEqual([next.id, line.id]);
+    expect(planCardsOf([line, next], passed).map((one) => one.id)).toEqual([next.id, line.id]);
     // A case holds it, a handover or an end closes it, as for any other.
     expect(boardStateAt({ ...line, onHold: true }, passed)).toBe("held");
     expect(boardStateAt({ ...line, state: "collected" }, passed)).toBe("collected");
@@ -249,8 +245,8 @@ describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
         handoverOf(one, last - 1).simulated,
         orderOf(one).simulated,
         receiptOf({ ...one, state: "collected", receipt }, last)?.simulated,
-        boardCardOf(line, last - 1)?.simulated,
-        boardCardOf({ ...line, onHold: true }, last - 1)?.simulated,
+        purchaseCardOf(line, last - 1).simulated,
+        purchaseCardOf({ ...line, onHold: true }, last - 1).simulated,
         ...(of ? [overOf(over)?.simulated, cannotOf(one)?.simulated] : []),
       ];
     };

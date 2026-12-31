@@ -1505,6 +1505,7 @@ Alternatives:
 - **What a role allows, listed somewhere else:** the owner reads it in Équipe de la boutique; for the person, the lines there are say it.
 Consequences: the shop's owner no longer reads « approuvée » on Boutique after the approval: the menu and the tabs are what they get. A clerk isn't told there which rights they lack; a page they can't open says so, and who can change it (M03 / Accès refusé). No rule, no right and no contract changes. To undo: draw M02 for an approved shop again, and open the guidance with the search.
 Links: M02, M03, M07, M20; spec §18; ux §16; ai §4.2; T20, T47, T51, T53, T65, T67, T69; ADR-067, ADR-073, ADR-088, ADR-089, ADR-097; `docs/plans/stage-6-app-simple-boutique.md`.
+
 ## ADR-104 · A shop's own photos of a product: beside its price, public copies the worker removes · 2026-12-31 · approved with its PR
 Context: the founder asked, on 31 December 2026, for « the option where a merchant can add his own photo of a product he has chosen max 3 », the photos already there staying. T71 keeps a shop's upload private and shows only photographs Studio approved, so that a photo never misleads on what is sold; FQ157 already lets a shop say things of a product in its own words, shown at once, reported, taken off by Studio. A photo has to be seen without being asked for, on a weak connection, by people who aren't signed in.
 Decision:
@@ -1534,6 +1535,7 @@ Alternatives:
 - **Changing the plans already published:** their terms never change (T31), and their buyers were never bound by that price; not saying it is enough.
 Consequences: a price nobody pays is no longer shown anywhere: one crossed out is a price the plan itself began at. What counsel is asked of a price shown beside a former one (FQ154, FQ163) stays to check. A plan from before whose shop typed one shows its first price instead. To undo: the server before this one says again what the rows hold, and new plans have none.
 Links: M13, M14, B15, B16, S06; ux §11; T1, T9, T28, T31, T54, T67; FQ154; ADR-085, ADR-087, ADR-095, ADR-106; `docs/plans/stage-6-first-price.md`.
+
 ## ADR-106 · A plan's price in three amounts at most, its first price the starting one; Accueil's card · 2026-12-31 · approved with its PR
 Context: the founder sent a picture of a plan's card on 31 December 2026 (`design/reference/screens/founder-plans-d-offre/bon-plan-accueil.jpeg`): « On accueil I want the bon plan to look like this but without the green background ». Shown it built, they asked: « can you propose me something better than this? » Then, on the price panel of a plan's page (19:50 UTC): « I want the wording to be like this, but remove maximum: 7500 F, because there are so many prices and it becomes confusing. And also during the plan creation remove the prix de depart cause a partir de 1 is already le prix de depart ». It amends ADR-086's words of a price and replaces ADR-087.
 Decision:
@@ -1552,3 +1554,21 @@ Alternatives:
 - **« prix provisoire » from the start:** the same figure would change its name for nothing the buyer sees.
 Consequences: T28 says it so. The server stops sending `starting_xof` in a change of its own. To undo: the shop's field, the crossed-out price from `starting_xof`, and the maximum's line come back from ADR-086 and ADR-087.
 Links: B04, B15, B16, M13, M14, W01; ux §04, §10; T28, T31, T33, T38, T48, T49, T51, T54; ADR-085 to ADR-087, ADR-091, ADR-095, ADR-098; FQ154, FQ170; `docs/plans/stage-6-app-home-plan.md`.
+
+## ADR-108 · Espace Pro in four tabs, Ventes in one list · 2026-12-31 · approved by the founder on a card, each part with its PR
+Context: the founder, 31 December 2026, 21:57 UTC: « In Espace pro there is still too much useless and confusing ui/ux, I want you to make the entire espace pro very simple, easy to navigate and very professional ». Shown the drawings, they chose « Build it as drawn » (22:11 UTC), on a card that named what gets shorter. It amends ux §01's five tabs, ux §16's M05, M06, M08, M12 and M16, and FQ104's default.
+Decision:
+- **Four tabs, Accueil · Produits · Ventes · Boutique,** each shown only to a role that can use it. Accueil holds what waits and the clients' requests themselves; Produits what's in the shop and its Plans d'offre.
+- **Ventes is one list,** « À remettre » and « Terminées », its search in the page. A sale a problem holds stays in it, last, marked « Ne pas remettre · problème signalé » and never counted as one to hand over.
+- **The shop's money is a line of Boutique,** with the right to it (T20).
+- **An offer goes from the page it's written on:** « Vous confirmez que ce produit est dans votre boutique. » stands above the button, which says the price. No page to check it again, no box to tick.
+- **The prices to confirm arrive ticked,** each with « Modifier »; one press confirms them for 24 hours (T2).
+- **The shop's page is one page; a Plan d'offre two.** Its terms still can't change once published, and the page says so above the button (T31).
+- **What protects a handover stays whole:** the client's code, the shop's receipt number, the tick (T13, T25).
+- It's built in five merges (`docs/plans/stage-6-app-pro-sales.md`); until each is on `main`, the pages it names are as before.
+Alternatives:
+- **Keeping the two longer steps:** offered on the card, not chosen.
+- **Everything in one merge:** too much to read and to try at once.
+- **A tab for the counter alone:** the search at the top of Ventes does it in one press fewer.
+Consequences: a shop's staff find each thing in one place. A price no longer true can be confirmed by one careless press: it's taken back by « Modifier », and it ends within 24 hours. An offer sent without looking can be withdrawn or changed as before. To undo: the pages before this, from git.
+Links: M04 to M20; ux §01, §16; spec §14, §18; T2, T7, T13, T20, T25, T31, T47, T51 to T54, T65; FQ104; ADR-067, ADR-088, ADR-089, ADR-096, ADR-103, ADR-106; `docs/plans/stage-6-app-pro-sales.md`.

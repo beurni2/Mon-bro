@@ -2682,12 +2682,43 @@
     "reference": "design/reference/screens/M11-reference-fusionnee.png"
   },
   {
-    "id": "M12-liste",
-    "reference": "design/reference/screens/M12-liste.png"
+    "id": "M12-ventes"
   },
   {
-    "id": "M12-liste-bas",
-    "reference": "design/reference/screens/M12-liste.png"
+    "id": "M12-ventes-plan"
+  },
+  {
+    "id": "M12-ventes-dossier-et-ecart"
+  },
+  {
+    "id": "M12-ventes-terminees"
+  },
+  {
+    "id": "M12-ventes-terminees-bas"
+  },
+  {
+    "id": "M12-ventes-numero"
+  },
+  {
+    "id": "M12-ventes-numero-incomplet"
+  },
+  {
+    "id": "M12-ventes-numero-inconnu"
+  },
+  {
+    "id": "M12-ventes-numero-en-cours"
+  },
+  {
+    "id": "M12-ventes-numero-hors-ligne"
+  },
+  {
+    "id": "M12-ventes-numero-echec"
+  },
+  {
+    "id": "M12-ventes-hors-ligne"
+  },
+  {
+    "id": "M12-ventes-echec"
   },
   {
     "id": "M12-liberee",
@@ -2696,30 +2727,6 @@
   {
     "id": "M12-liberee-bas",
     "reference": "design/reference/screens/M12-liberee.png"
-  },
-  {
-    "id": "M12-dossier-et-ecart",
-    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
-  },
-  {
-    "id": "M12-dossier-et-ecart-bas",
-    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
-  },
-  {
-    "id": "M12-dossier-ouvert-bas",
-    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
-  },
-  {
-    "id": "M12-ecart-de-stock-bas",
-    "reference": "design/reference/screens/M12-dossier-et-ecart.png"
-  },
-  {
-    "id": "M12-hors-ligne",
-    "reference": "design/reference/screens/M12-hors-ligne.png"
-  },
-  {
-    "id": "M12-echec",
-    "reference": "design/reference/screens/M12-echec.png"
   },
   {
     "id": "M12-introuvable",
@@ -2883,20 +2890,6 @@
   {
     "id": "M16-aucune-vente",
     "reference": "design/reference/screens/M16-aucune-vente.png"
-  },
-  {
-    "id": "M16-a-remettre",
-    "reference": "design/reference/screens/M16-a-remettre.png"
-  },
-  {
-    "id": "M16-a-remettre-plan"
-  },
-  {
-    "id": "M16-remis",
-    "reference": "design/reference/screens/M16-remis.png"
-  },
-  {
-    "id": "M16-argent-de-la-boutique"
   },
   {
     "id": "M18-vue-d-ensemble",
@@ -3117,10 +3110,6 @@
     "id": "M03-acces-refuse-assistance"
   },
   {
-    "id": "M16-contestes",
-    "reference": "design/reference/screens/M16-contestes.png"
-  },
-  {
     "id": "M17-retrait-acquittement",
     "reference": "design/reference/screens/M17-retrait-acquittement.png"
   },
@@ -3190,14 +3179,6 @@
   {
     "id": "M17-retrait-introuvable",
     "reference": "design/reference/screens/M17-retrait-introuvable.png"
-  },
-  {
-    "id": "M17-comptoir",
-    "reference": "design/reference/screens/M17-comptoir.png"
-  },
-  {
-    "id": "M17-comptoir-aucun-resultat",
-    "reference": "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png"
   },
   {
     "id": "M20-aucune-boutique"

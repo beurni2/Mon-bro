@@ -571,7 +571,7 @@ test.each([
   ["/reservations/res_1", { tab: "/moi", signIn: "/moi" }],
   ["/paiements", { tab: "/moi", signIn: "/moi" }],
   ["/moi/preferences", { tab: "/moi", signIn: "/moi" }],
-  ["/pro/ventes/comptoir", { tab: "/moi", signIn: "/pro/accueil" }],
+  ["/pro/ventes/remise", { tab: "/moi", signIn: "/pro/accueil" }],
   ["/ailleurs", { tab: "/moi", signIn: "/moi" }],
 ])("a session that ends on %s opens again on its place", (from, to) => {
   expect(reopenAt(from)).toEqual(to);

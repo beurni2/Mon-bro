@@ -5,7 +5,7 @@
 // - `BranchHome`: the branch's counts (`getBranchDashboard`), each only for a right held now, read
 //   again each time Accueil shows, because what was just done elsewhere in Espace Pro changes them;
 //   kept for reading offline, with the time of their last refresh until they're fresh. Each line opens where it's handled:
-//   Ventes at its filter, the stock, Demandes, Offres, the price list;
+//   Ventes at « À remettre », the stock, Demandes, Offres, the price list;
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
 // - for someone who only follows the branch's money (Finance), the way to it, under Mon Bro's question when one waits;
@@ -25,13 +25,13 @@ import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
 import { openCheckOf } from "./AddressCheckFlow.tsx";
 import { CASES } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
-import { useShopPurchases } from "./CounterFlow.tsx";
-import { boardOf } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
+import { MONEY } from "./MoneyFlow.tsx";
 import { stopKind, staleOf, stopOf, useLost } from "./ProductsFlow.tsx";
-import { COUNTER, HANDOVER, SALES } from "./ReservationsFlow.tsx";
+import { HANDOVER, SALES, useShopReservations } from "./ReservationsFlow.tsx";
+import { shopCardOf, toHandOver } from "./reservationWords.ts";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
  * in Ventes. */
@@ -113,16 +113,16 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   };
   const open: Record<TodoKind, () => void> = {
     pickups: () => {
-      readAgain("purchases");
-      router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+      readAgain("reservations");
+      router.navigate({ pathname: SALES, params: { vue: "ready" } });
     },
     questions: () => {
       readAgain("cases");
       router.navigate(CASES, { withAnchor: true });
     },
     held: () => {
-      readAgain("purchases");
-      router.navigate({ pathname: SALES, params: { filtre: "held" } });
+      readAgain("reservations");
+      router.navigate({ pathname: SALES, params: { vue: "ready" } });
     },
     stock: () => {
       readAgain("stock");
@@ -170,7 +170,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
       onMoney={
         home === "money"
           ? () => {
-              router.navigate(SALES);
+              router.navigate(MONEY, { withAnchor: true });
             }
           : null
       }
@@ -179,31 +179,33 @@ function BranchHome({ context, active, onBack }: HomeProps) {
   );
 }
 
-/** M04 / Caissier: its purchases are the list Ventes keeps, placed as of the server's time (T1). */
+/** M04 / Caissier: its reservations are the list Ventes keeps, placed as of the server's time (T1). */
 function CounterHome({ context, onBack }: HomeProps) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
-  const { list, kept, now, retry } = useShopPurchases(context);
-  const ready = kept ? boardOf(kept.data.items, now, "ready").cards : null;
+  const { list, kept, now, retry } = useShopReservations(context);
+  // What a case holds isn't to hand over: Ventes says it.
+  const ready = kept ? toHandOver(kept.data.items, now).filter((one) => !one.onHold) : null;
   const stale = kept ? staleOf(kept.at, online, [list], retry) : null;
   return (
     <CounterDashboard
       header={header}
-      cards={ready ? ready.slice(0, NEXT) : null}
+      cards={ready ? ready.slice(0, NEXT).map((one) => shopCardOf(one, now)) : null}
       stale={stale}
       refreshing={kept && !stale && list.isFetching ? kept.at : null}
       failed={kept ? null : stopOf(list, retry)}
-      onOpen={(card) => {
-        router.push({ pathname: HANDOVER, params: { id: card.id } }, { withAnchor: true });
+      onOpen={({ id }) => {
+        const one = ready?.find((each) => each.id === id);
+        if (one) router.push({ pathname: HANDOVER, params: { id: one.purchaseId } }, { withAnchor: true });
       }}
       onSearch={() => {
-        router.push(COUNTER, { withAnchor: true });
+        router.navigate({ pathname: SALES, params: { vue: "ready" } });
       }}
       onMore={
         ready && ready.length > NEXT
           ? () => {
-              router.navigate({ pathname: SALES, params: { filtre: "ready" } });
+              router.navigate({ pathname: SALES, params: { vue: "ready" } });
             }
           : undefined
       }

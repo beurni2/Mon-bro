@@ -66,7 +66,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // "20": a plan says how many pieces each buyer may take (ADR-098), so those kept before, which can't say it, are dropped
 // and read again.
 // "21": a branch says what it tells of itself (ADR-102): one kept before can't, and a save from it would take it away.
-export const BUSTER = "21";
+// "22": a branch's purchases are no longer kept as a list of their own beside its reservations (ADR-108): what's left of
+// one goes.
+export const BUSTER = "22";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */
@@ -169,10 +171,9 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // Slice 7c: the branch's reservations (M12; the contract's listBranchReservations), read only with
   // `confirm_pickups`.
   ["reservations", "confirm_pickups"],
-  // Slice 8b: the branch's purchases, one at the counter, and the counter's search (M16, M17; the
+  // Slice 8b: one of the branch's purchases at the counter, and the counter's search (M16, M17; the
   // contract's listBranchPurchases, getBranchPurchase), read only with `confirm_pickups`; those a Plan d'offre made also
   // with `publish_offers` (Stage 6, slice 9), one at a time or a plan's own: M17 shows no other to them.
-  ["purchases", "confirm_pickups"],
   ["purchase", ["confirm_pickups", "publish_offers"]],
   ["plan-purchases", ["confirm_pickups", "publish_offers"]],
   ["purchase-reference", "confirm_pickups"],

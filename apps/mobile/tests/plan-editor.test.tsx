@@ -795,7 +795,7 @@ describe("who may, and why not yet (T20; spec §18)", () => {
     expect(says(tp("plans.waits.check.settlement_identity"))).toBe(1);
     expect(says(tp("plans.waits.check.operational_readiness"))).toBe(1);
     await press("plan-to-account");
-    expect(screen).toHavePathname("/pro/ventes/compte");
+    expect(screen).toHavePathname("/pro/boutique/argent/compte");
   });
 
   test("an address added later waits for its own check", async () => {

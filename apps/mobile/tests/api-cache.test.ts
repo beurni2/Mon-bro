@@ -84,7 +84,6 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "leads"],
     ["my-reservations"],
     ["branch", "*", "reservations"],
-    ["branch", "*", "purchases"],
     ["branch", "*", "dashboard"],
     ["unsettled-payments"],
     ["branch", "*", "prices"],
@@ -301,7 +300,7 @@ test("one conversation, sale or request of a branch not found is that one alone:
   expect(asked).toBe(1);
   for (const one of [keys.branch("b-1", "thread", "int-1"), keys.branch("b-1", "purchase", "pur-1")]) {
     asked = 0;
-    client.setQueryData(keys.branch("b-1", "purchases"), fetched({ items: [1] }));
+    client.setQueryData(keys.branch("b-1", "reservations"), fetched({ items: [1] }));
     client.setQueryData(keys.branch("b-1", "stock"), fetched({ items: [2] }));
     client.setQueryData(one, fetched({ id: "one" }));
     const gone = () =>
@@ -310,7 +309,7 @@ test("one conversation, sale or request of a branch not found is that one alone:
         .catch(() => undefined);
     await gone();
     expect(client.getQueryData(one)).toBeUndefined();
-    expect(client.getQueryData(keys.branch("b-1", "purchases"))).toEqual(fetched({ items: [1] }));
+    expect(client.getQueryData(keys.branch("b-1", "reservations"))).toEqual(fetched({ items: [1] }));
     expect(client.getQueryData(keys.branch("b-1", "stock"))).toEqual(fetched({ items: [2] }));
     await answered();
     expect(asked).toBe(1);
@@ -542,7 +541,7 @@ test("purgeLostAccess keeps a sale and a plan's sales for whoever holds the coun
   const client = newClient();
   const sale = keys.branch("b-1", "purchase", "p-1");
   const planned = keys.branch("b-1", "plan-purchases", "c-1");
-  const board = keys.branch("b-1", "purchases");
+  const board = keys.branch("b-1", "reservations");
   const kept = (capabilities: string[]) => {
     for (const key of [sale, planned, board]) client.setQueryData(key, { data: 1 });
     purgeLostAccess(client, { merchants: [], branches: [{ branch: { id: "b-1" }, capabilities }] });
@@ -673,14 +672,14 @@ test("purgeLostAccess removes a branch's reservations once confirm_pickups is no
   expect(all().sort()).toEqual([keys.branch("b-1", "stock"), keys.branch("b-2", "reservations")].sort());
 });
 
-test("purgeLostAccess removes a branch's purchases, a purchase and a reference searched once confirm_pickups is no longer held there, and nothing else (T20; slice 8b)", () => {
+test("purgeLostAccess removes a branch's reservations, a purchase and a reference searched once confirm_pickups is no longer held there, and nothing else (T20; slice 8b)", () => {
   const client = newClient();
   for (const key of [
-    keys.branch("b-1", "purchases"),
+    keys.branch("b-1", "reservations"),
     keys.branch("b-1", "purchase", "pur-1"),
     keys.branch("b-1", "purchase-reference", "R3K8-4TXD"),
     keys.branch("b-1", "stock"),
-    keys.branch("b-2", "purchases"),
+    keys.branch("b-2", "reservations"),
     keys.branch("b-2", "purchase", "pur-2"),
   ])
     client.setQueryData(key, fetched({}));
@@ -697,7 +696,7 @@ test("purgeLostAccess removes a branch's purchases, a purchase and a reference s
   expect(all()).toHaveLength(6);
   purgeLostAccess(client, { merchants: [], branches: branches(["adjust_stock"], ["confirm_pickups"]) });
   expect(all().sort()).toEqual(
-    [keys.branch("b-1", "stock"), keys.branch("b-2", "purchases"), keys.branch("b-2", "purchase", "pur-2")].sort(),
+    [keys.branch("b-1", "stock"), keys.branch("b-2", "reservations"), keys.branch("b-2", "purchase", "pur-2")].sort(),
   );
 });
 

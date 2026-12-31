@@ -2121,7 +2121,7 @@ export const isSupportCasePage = (value: unknown): value is SupportCasePageBody 
 
 // Stage 2, slice 8b: the counter (M16, M17; spec §14; T1, T13, T20, T25).
 
-/** One of the branch's purchases on M16's board, its product as reserved (the api lane's PR #198): never
+/** One of the branch's purchases in a list, its product as reserved (the api lane's PR #198): never
  * a code, a buyer's name or phone (T13; FQ48). */
 const isBranchPurchaseSummary = (value: unknown) =>
   isObject(value) &&

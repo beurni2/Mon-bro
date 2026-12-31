@@ -1755,33 +1755,18 @@
   },
   "reservations": {
     "title": "Réservations de la boutique",
-    "filtersLabel": "Filtrer les réservations",
-    "filters": {
-      "all": "Toutes",
-      "reserved": "Réservées",
-      "expired": "Expirées",
-      "counted": "{label} · {count}",
-      "countedSpoken": "{label}, {count}"
-    },
-    "sections": {
-      "reserved": "Réservées",
-      "expired": "Expirées",
-      "cancelled": "Annulées",
-      "collected": "Retirées",
-      "resolved": "Clôturées"
-    },
     "badges": {
       "reserved": "Réservée",
       "expired": "Expirée",
       "cancelled": "Annulée",
       "collected": "Retirée",
-      "resolved": "Clôturée"
+      "resolved": "Clôturée",
+      "over": "Terminée"
     },
     "details": "{attributes} · {condition}",
     "line": "{details} · quantité {count}",
     "reference": "Réservation {reference}",
     "due": "À encaisser au comptoir",
-    "planned": "Montant prévu",
     "amountSpoken": "{label} : {amount}",
     "deadline": "Retrait avant le {date}",
     "passed": "Délai passé le {date}",
@@ -1789,9 +1774,6 @@
     "stockException": "Il manque des unités en stock pour cette réservation.",
     "cardSpoken": "{title}, {state}",
     "open": "Ouvrir cette réservation",
-    "none": "Aucune réservation pour cette boutique.",
-    "noneFiltered": "Aucune réservation pour ce filtre.",
-    "failedTitle": "Impossible de charger les réservations",
     "failedBody": "Vous pouvez réessayer.",
     "released": {
       "title": "Réservation libérée",
@@ -2018,20 +2000,23 @@
     "tooManyLater": "Trop d’essais. Réessayez plus tard.",
     "moved": "Rien n’a été envoyé : ce dossier a changé entre-temps."
   },
-  "counter": {
-    "title": "Ventes",
-    "filtersLabel": "Filtrer les ventes",
-    "filters": {
+  "sales": {
+    "views": {
       "ready": "À remettre",
-      "collected": "Remis",
-      "held": "Contestés"
+      "done": "Terminées"
     },
+    "counted": "{label} · {count}",
     "none": {
       "ready": "Aucune réservation à remettre.",
-      "collected": "Aucune remise enregistrée.",
-      "held": "Aucune réservation contestée."
+      "done": "Aucune réservation terminée."
     },
-    "reservationsLink": "Réservations de la boutique",
+    "due": "{amount} à encaisser",
+    "nothingDue": "Rien à encaisser",
+    "held": "Ne pas remettre · problème signalé",
+    "see": "Voir dans Ventes"
+  },
+  "counter": {
+    "title": "Ventes",
     "badges": {
       "held": "Vente · Remise suspendue"
     },
@@ -2123,13 +2108,10 @@
     },
     "search": {
       "open": "Rechercher une réservation",
-      "title": "Rechercher une réservation de cette boutique",
-      "label": "Référence de la réservation",
-      "hint": "La référence affichée sur l’écran du client.",
-      "invalid": "Vérifiez la référence : huit lettres ou chiffres.",
-      "send": "Rechercher",
+      "label": "Numéro de réservation",
+      "invalid": "Saisissez le numéro complet : huit lettres ou chiffres.",
       "searching": "Recherche…",
-      "none": "Aucune réservation de cette boutique avec cette référence.",
+      "none": "Aucune réservation de cette boutique avec ce numéro.",
       "failed": "La recherche n’a pas abouti. Réessayez."
     }
   },

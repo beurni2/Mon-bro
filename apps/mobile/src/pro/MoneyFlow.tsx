@@ -25,8 +25,8 @@ import { mayReadCase } from "./caseWords.ts";
 import { useOpensCases } from "./casesRead.ts";
 import { hasCapability } from "./words.ts";
 
-export const MONEY = "/pro/ventes/argent";
-export const BLOCKED = "/pro/ventes/bloque";
+export const MONEY = "/pro/boutique/argent";
+export const BLOCKED = "/pro/boutique/argent/bloque";
 
 /** Whether the active branch's money is this person's to read (T20). */
 export const readsMoney = (context: ProContextState) =>
@@ -60,7 +60,7 @@ export function useMoney<T extends { serverTime: string }>(
   };
 }
 
-/** M18 / Vue d'ensemble, at its own address, and in place of Ventes for whoever only follows the money there. */
+/** M18 / Vue d'ensemble, at its own address; Ventes leads here whoever only follows the money. */
 export function MoneyScreen() {
   const context = useProContext();
   const header = useProHeader(context);
@@ -87,7 +87,7 @@ export function MoneyScreen() {
         router.push(BLOCKED);
       }}
       onAccount={() => {
-        router.push("/pro/ventes/compte");
+        router.push("/pro/boutique/argent/compte");
       }}
     />
   );
@@ -120,14 +120,14 @@ export function BlockedScreen() {
         // A sale's case, kept from before a role changed, isn't offered to whoever can't open it (T20).
         context.active && mayReadCase("sale", context.active.capabilities)
           ? (id) => {
-              router.push({ pathname: "/pro/ventes/dossier", params: { id } });
+              router.push({ pathname: "/pro/boutique/argent/dossier", params: { id } });
             }
           : null
       }
       onAsk={
         opens
           ? (id) => {
-              router.push({ pathname: "/pro/ventes/nouveau-dossier", params: { id } });
+              router.push({ pathname: "/pro/boutique/argent/nouveau-dossier", params: { id } });
             }
           : null
       }

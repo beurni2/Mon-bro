@@ -1816,18 +1816,18 @@ const shopShort = {
 };
 export const labShopReservations = {
   now: "2026-12-02T11:00:00.000Z",
-  /** F28: one to collect, one expired. */
+  /** One to collect, one expired. */
   list: [shopPolo, shopPoloExpired],
   /** F29: the expired one. */
   released: shopPoloExpired,
-  /** Alone, each at its foot: the one a case holds, the TCL whose line's count fell short. */
-  held: shopHeld,
-  short: shopShort,
-  /** Held by a case past its deadline (the case decides it), a TCL whose line's count fell short, one
-   * cancelled by its buyer, two polos handed over, one a case closed. */
-  exceptions: [
-    shopHeld,
+  /** A TCL whose line's count fell short, then one a case holds past its deadline (the case decides it). */
+  exceptions: [shopShort, shopHeld],
+  /** To hand over, then over: one expired, one its buyer cancelled, two polos handed over, one a case closed. */
+  all: [
+    shopPolo,
     shopShort,
+    shopHeld,
+    shopPoloExpired,
     { ...shopPoloExpired, id: "res_polo_m_3", reference: "C4ZN-8RTK", state: "cancelled" as const },
     {
       ...shopPolo,
@@ -1845,6 +1845,38 @@ export const labShopReservations = {
       attributes: poloS.attributes,
       state: "resolved" as const,
       deadline: "2026-11-30T18:00:00.000Z",
+    },
+  ],
+  /** The cashier's Accueil with several to hand over: the nearest three. */
+  several: [
+    shopPolo,
+    {
+      ...shopPolo,
+      id: "res_polo_m_5",
+      reference: "K7VD-3WQN",
+      quantity: 2,
+      amountDue: 5_000,
+      deadline: "2026-12-03T17:00:00.000Z",
+    },
+    {
+      ...shopPolo,
+      id: "res_polo_s_3",
+      reference: "F5NB-8RJT",
+      attributes: poloS.attributes,
+      deadline: "2026-12-04T10:00:00.000Z",
+    },
+  ],
+  /** Three a Plan d'offre made: one with nothing left to pay, one whose last day has passed. */
+  plan: [
+    { ...shopPolo, id: "res_fan_1", reference: "V2HM-5RDA", amountDue: 7_000, plan: { late: false, simulated: true } },
+    { ...shopPolo, id: "res_fan_2", reference: "T4WB-8CNK", amountDue: 0, plan: { late: false, simulated: true } },
+    {
+      ...shopPolo,
+      id: "res_fan_3",
+      reference: "N6QC-2JXP",
+      amountDue: 7_000,
+      deadline: "2026-12-01T18:00:00.000Z",
+      plan: { late: true, simulated: true },
     },
   ],
   /** Kept offline: the list read at 10 h 30, shown at 11 h with no connection. */
@@ -1907,30 +1939,8 @@ const atCounter = {
 };
 export const labCounter = {
   now: "2026-12-02T15:00:00.000Z",
-  /** M16: one to hand over, one handed over, one a case holds. */
+  /** A purchase's card (src/pro/counterWords.ts): one to hand over, one handed over, one a case holds. */
   board: [counterReady, counterCollected, counterHeld],
-  /** The cashier's Accueil with several to hand over: the nearest three. */
-  several: [
-    counterReady,
-    {
-      ...counterReady,
-      id: "pur_polo_m_2",
-      reference: "K7VD-3WQN",
-      quantity: 2,
-      amountDue: 5_000,
-      deadline: "2026-12-03T17:00:00.000Z",
-    },
-    {
-      ...counterReady,
-      id: "pur_polo_s_2",
-      reference: "F5NB-8RJT",
-      title: poloS.title,
-      attributes: poloS.attributes,
-      deadline: "2026-12-04T10:00:00.000Z",
-    },
-  ],
-  /** The counter's search: the one to hand over, found by its reference. */
-  found: counterReady,
   /** A reference no purchase of the branch has (part 6's R07). */
   missing: "W4M2-9KTC",
   /** M17: the polo in size M before its handover. */
@@ -2032,11 +2042,6 @@ export const labPlanSales = {
     },
     handedOverBy: "cashier" as const,
   },
-  board: [
-    fanCard,
-    { ...fanCard, id: "pur_ventilateur_2", reference: "T4WB-8CNK", amountDue: 0 },
-    { ...counterReady, deadline: "2026-12-06T14:00:00.000Z" },
-  ],
   lateBoard: [{ ...fanCard, plan: { late: true, simulated: true } }],
   reason: "Le ventilateur est arrivé cassé et je n’en ai plus.",
 };

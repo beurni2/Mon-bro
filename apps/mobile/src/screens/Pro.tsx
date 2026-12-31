@@ -26,14 +26,13 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
 
-export type ProTab = "requests" | "offers" | "sales";
+export type ProTab = "requests" | "offers";
 
 type Key = Parameters<typeof tp>[0];
 
 const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading: Key }> = {
   requests: { icon: "search", title: "empty.requestsTitle", body: "empty.requestsBody", heading: "tabs.requests" },
   offers: { icon: "tag", title: "empty.offersTitle", body: "empty.offersBody", heading: "tabs.offers" },
-  sales: { icon: "receipt", title: "empty.salesTitle", body: "empty.salesBody", heading: "tabs.sales" },
 };
 
 export type ProHeaderProps = {
@@ -280,7 +279,6 @@ export function ProEmpty({
   onRequests,
   onPlan,
   onProducts,
-  onMoney,
   header,
   head,
 }: {
@@ -293,8 +291,6 @@ export function ProEmpty({
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
-  /** « Argent de la boutique » (M18) from M16 / Aucune vente, for whoever may read it. */
-  onMoney?: (() => void) | null;
   header: ReactNode;
   /** What stands over the panel in place of the tab's title (M05's, src/screens/Leads.tsx
    * `LeadsHead`). */
@@ -315,9 +311,6 @@ export function ProEmpty({
       ) : null}
       {tab === "requests" && onProducts ? (
         <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
-      ) : null}
-      {tab === "sales" && onMoney ? (
-        <Link label={tp("money.title")} onPress={onMoney} chevron testID="sales-money" />
       ) : null}
       {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
     </Screen>

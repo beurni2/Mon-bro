@@ -166,9 +166,9 @@ describe("Handing it over", () => {
     // An ordinary reservation of the same day has left it.
     sale({ ...ORDINARY, deadline: PASSED }, "pur_reserved");
     await open("/pro/ventes");
-    expect(screen.queryByTestId("counter-card-pur_reserved")).toBeNull();
-    expect(screen.getByTestId("counter-card-pur_plan-time")).toHaveTextContent(/^Dernier jour passé le 8\sdécembre/u);
-    await press("counter-card-pur_plan-open");
+    expect(screen.queryByTestId(cardOf("pur_reserved"))).toBeNull();
+    expect(screen.getByTestId(`${cardOf("pur_plan")}-time`)).toHaveTextContent(/^Dernier jour passé le 8\sdécembre/u);
+    await press(`${cardOf("pur_plan")}-open`);
     expect(screen.getByTestId("handover-late")).toHaveTextContent(tp("counter.handover.late"), { exact: false });
     await type("handover-code", PICKUP_CODE);
     await type("handover-receipt", "A-3219");
@@ -221,7 +221,7 @@ describe("« Je ne peux pas fournir ce produit »", () => {
     expect(screen.getByTestId("handover-over-stock")).toBeTruthy();
     await press("handover-back");
     expect(screen).toHavePathname("/pro/ventes");
-    expect(screen.queryByTestId("counter-card-pur_plan")).toBeNull();
+    expect(screen.queryByTestId(cardOf("pur_plan"))).toBeNull();
   });
 
   test("its answer lost but the sale ended: it's read again at once, and says so", async () => {
@@ -512,9 +512,9 @@ describe("What's left to hand over of one plan", () => {
     await open(`/pro/offres/retraits?id=${PLAN}`);
     expect(screen.getByTestId("plan-sales")).toBeTruthy();
     expect(sent("GET", BOARD).every((call) => call.query.includes(`campaign_id=${PLAN}`))).toBe(true);
-    const order = [...shown().matchAll(/counter-card-(pur_\w+)-open/gu)].map(([, id]) => id);
+    const order = [...shown().matchAll(/sale-(pur_\w+)-open/gu)].map(([, id]) => id);
     expect([...new Set(order)]).toEqual(["pur_plan", "pur_held"]);
-    await press("counter-card-pur_plan-open");
+    await press("sale-pur_plan-open");
     expect(screen).toHavePathname("/pro/offres/retrait");
     await press("handover-back");
     expect(screen).toHavePathname("/pro/offres/retraits");
@@ -525,7 +525,7 @@ describe("What's left to hand over of one plan", () => {
     sale();
     sale({}, "pur_next");
     await open(`/pro/offres/retraits?id=${PLAN}`);
-    await press("counter-card-pur_plan-open");
+    await press("sale-pur_plan-open");
     await type("handover-code", PICKUP_CODE);
     await type("handover-receipt", "A-3220");
     await press("handover-ack");
@@ -537,8 +537,8 @@ describe("What's left to hand over of one plan", () => {
     await wait.release();
     await settle();
     await press("handover-back");
-    expect(screen.getByTestId("counter-card-pur_next")).toBeTruthy();
-    expect(screen.queryByTestId("counter-card-pur_plan")).toBeNull();
+    expect(screen.getByTestId("sale-pur_next")).toBeTruthy();
+    expect(screen.queryByTestId("sale-pur_plan")).toBeNull();
   });
 
   test("another shop chosen: its own page of plans, and nothing asked of it about this one (T7)", async () => {
@@ -570,7 +570,7 @@ describe("What's left to hand over of one plan", () => {
     await settle(10_000);
     expect(screen.getByTestId("plan-sales-waiting")).toBeTruthy();
     await press("pro-retry");
-    expect(screen.getByTestId("plan-sales-none")).toHaveTextContent(tp("counter.none.ready"));
+    expect(screen.getByTestId("plan-sales-none")).toHaveTextContent(tp("sales.none.ready"));
   });
 
   test("a stock clerk's link asks nothing (T20)", async () => {
@@ -598,23 +598,25 @@ describe("A sale that's over", () => {
   });
 });
 
+/** A purchase's card in Ventes: named by its reservation. */
+const cardOf = (purchaseId: string) =>
+  `sale-${String(world.reservations.find((one) => one.purchase_id === purchaseId)?.id)}`;
+
 test("M12 keeps one a plan made past its last day, and opens its page; an ordinary one is released", async () => {
   owner();
   sale({ deadline: PASSED });
   sale({ ...ORDINARY, deadline: PASSED }, "pur_reserved");
-  await open("/pro/ventes/reservations");
-  const [plan, ordinary] = world.reservations;
-  expect(screen.getByTestId(`shop-reservation-${String(plan?.id)}`)).toBeTruthy();
+  await open("/pro/ventes");
+  expect(screen.getByTestId(cardOf("pur_plan"))).toBeTruthy();
   expect(shown()).toContain("Dernier jour passé");
-  // Still to collect, with the others: the ordinary one is among those that lapsed.
-  await press("shop-reservations-filter-expired");
-  expect(screen.queryByTestId(`shop-reservation-${String(plan?.id)}`)).toBeNull();
-  expect(screen.getByTestId(`shop-reservation-${String(ordinary?.id)}`)).toBeTruthy();
-  await press("shop-reservations-filter-reserved");
-  await press(`shop-reservation-${String(plan?.id)}-open`);
+  // Still to collect, with the others: the ordinary one is over.
+  await press("sales-view-done");
+  expect(screen.queryByTestId(cardOf("pur_plan"))).toBeNull();
+  expect(screen.getByTestId(cardOf("pur_reserved"))).toBeTruthy();
+  await press("sales-view-ready");
+  await press(`${cardOf("pur_plan")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   expect(screen.getByTestId("handover-late")).toBeTruthy();
-  expect(ordinary?.purchase_id).toBe("pur_reserved");
 });
 
 describe("The simulated partner's money (T44)", () => {
@@ -630,10 +632,6 @@ describe("The simulated partner's money (T44)", () => {
     const seen: Record<string, number> = {};
     await open("/pro/ventes");
     seen.board = labels();
-    await press("counter-board-filter-held");
-    seen.held = labels();
-    await go("/pro/ventes/reservations");
-    seen.reservations = labels();
     for (const [name, url] of [
       ["ofPlan", `/pro/offres/retraits?id=${PLAN}`],
       ["handover", "/pro/ventes/remise?id=pur_plan"],
@@ -659,8 +657,6 @@ describe("The simulated partner's money (T44)", () => {
     sales({});
     expect(await everyPage()).toEqual({
       board: 1,
-      held: 1,
-      reservations: 1,
       ofPlan: 1,
       handover: 1,
       suspended: 1,
@@ -680,7 +676,7 @@ describe("The simulated partner's money (T44)", () => {
     cashier();
     sale();
     await open("/pro/accueil");
-    expect(screen.getByTestId("counter-card-pur_plan")).toBeTruthy();
+    expect(screen.getByTestId(cardOf("pur_plan"))).toBeTruthy();
     expect(labels()).toBe(1);
   });
 
@@ -688,21 +684,16 @@ describe("The simulated partner's money (T44)", () => {
     cashier();
     sale();
     sale(ORDINARY, "pur_reserved");
-    for (const url of ["/pro/accueil", "/pro/ventes", "/pro/ventes/reservations"]) {
+    for (const url of ["/pro/accueil", "/pro/ventes"]) {
       await open(url);
-      const own = url.endsWith("reservations")
-        ? `shop-reservation-${String(world.reservations[0]?.id)}`
-        : "counter-card-pur_plan";
       expect([url, labels()]).toEqual([url, 1]);
-      expect(within(screen.getByTestId(own)).getAllByTestId("simulated")).toHaveLength(1);
+      expect(within(screen.getByTestId(cardOf("pur_plan"))).getAllByTestId("simulated")).toHaveLength(1);
     }
-    await go("/pro/ventes/comptoir");
     for (const [at, count] of [
       [0, 1],
       [1, 0],
     ] as const) {
-      await type("counter-search-reference", String(world.reservations[at]?.reference));
-      await press("counter-search-send");
+      await type("sales-search", String(world.reservations[at]?.reference));
       expect(labels()).toBe(count);
     }
   });
@@ -711,8 +702,8 @@ describe("The simulated partner's money (T44)", () => {
     cashier();
     sale({ state: "collected" }, "pur_done");
     await open("/pro/ventes");
-    await press("counter-board-filter-collected");
-    expect(screen.getByTestId("counter-card-pur_done")).toBeTruthy();
+    await press("sales-view-done");
+    expect(screen.getByTestId(cardOf("pur_done"))).toBeTruthy();
     expect(labels()).toBe(0);
   });
 
@@ -744,7 +735,7 @@ test("nothing kept on the phone names what was paid online, a plan or why a sale
   cashier();
   sale();
   await open("/pro/ventes");
-  await press("counter-card-pur_plan-open");
+  await press(`${cardOf("pur_plan")}-open`);
   const kept = persisted();
   expect(kept).toContain("pur_plan");
   for (const word of ["paidOnline", "finalPrice", "cmp_1", "ended"]) expect(kept).not.toContain(word);

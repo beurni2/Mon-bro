@@ -848,12 +848,7 @@ export function OfferPage(props: OfferPageProps) {
                 </Txt>
               ) : null}
               {props.onReservations ? (
-                <Link
-                  label={tp("counter.reservationsLink")}
-                  onPress={props.onReservations}
-                  chevron
-                  testID="offer-reservations"
-                />
+                <Link label={tp("sales.see")} onPress={props.onReservations} chevron testID="offer-reservations" />
               ) : null}
             </Card>
           ) : null}

@@ -14,7 +14,7 @@
 import { dehydrate } from "@tanstack/react-query";
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen, testRouter, waitFor, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { AccessibilityInfo, TextInput } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
@@ -821,7 +821,7 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
     formatFullDateTime(String(offer.sent_at)),
   );
   await fireEvent.press(screen.getByTestId("offer-reservations"));
-  expect(screen).toHavePathname("/pro/ventes/reservations");
+  expect(screen).toHavePathname("/pro/ventes");
   const reads = () => sent("GET", `/v1/branches/${BRANCH}/reservations`).length;
   await waitFor(() => {
     expect(reads()).toBe(1);
@@ -838,7 +838,7 @@ test("F24: a revision the buyer reserved says which version is in force, and lea
   expect(screen.queryByTestId("offer-history")).toBeNull();
 });
 
-test("the way from a reserved offer to the reservations reads them again each time, with Ventes beneath", async () => {
+test("the way from a reserved offer to the reservations reads them again each time, on Ventes", async () => {
   awa();
   const offer = addOffer(addLead(BRANCH), { state: "reserved" });
   const reads = () => sent("GET", `/v1/branches/${BRANCH}/reservations`).length;
@@ -854,10 +854,6 @@ test("the way from a reserved offer to the reservations reads them again each ti
   await fireEvent.press(screen.getByTestId("offer-reservations"));
   await waitFor(() => {
     expect(reads()).toBe(2);
-  });
-  await act(async () => {
-    void testRouter.back();
-    await Promise.resolve();
   });
   expect(screen).toHavePathname("/pro/ventes");
 });

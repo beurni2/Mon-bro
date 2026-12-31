@@ -2,7 +2,7 @@
 // T20, T52, T54; FQ128; docs/plans/stage-4-app-shop-disputes.md, docs/plans/stage-4-app-shop-cases.md), for the branch's
 // owner, its manager and its finance role; each reads only the kinds its role allows (src/pro/caseWords.ts `mayReadCase`),
 // and anyone else asks for nothing.
-// - « Assistance » lists them; a case opens in Boutique, or over « Bloqué » in Ventes, so Back leads where it was opened.
+// - « Assistance » lists them; a case opens in Boutique, or over « Bloqué », so Back leads where it was opened.
 // - Each is read again when it shows, in memory only (T14); read, then offline or failed: as last read, with when.
 // - What the shop writes goes by src/pro/writing.ts: once, whatever is lost on the way (T54). STATE_CONFLICT means the case
 //   moved on: it's read again and shown as it is, and what wasn't sent is said. An answer may be an earlier try's,
@@ -55,8 +55,8 @@ import { EMPTY, joined, useWriting, type Draft } from "./writing.ts";
 
 export const CASES = "/pro/boutique/assistance";
 const CASE = "/pro/boutique/assistance/dossier";
-/** A case opened from « Bloqué » stays over it, in Ventes. */
-const SALE_CASE = "/pro/ventes/dossier";
+/** A case opened from « Bloqué » stays over it, in the shop's money. */
+const SALE_CASE = "/pro/boutique/argent/dossier";
 
 /** Whether any of the active branch's cases is this person's to read (T20). */
 export const readsCases = (context: ProContextState) =>
@@ -304,7 +304,7 @@ export function RestrictionCaseScreen() {
   );
 }
 
-/** M19 / Nouveau dossier, from a sale of « Bloqué » (Ventes): it's found there, and stays named while it's written about. */
+/** M19 / Nouveau dossier, from a sale of « Bloqué »: it's found there, and stays named while it's written about. */
 export function SaleCaseScreen() {
   const context = useProContext();
   const { id } = useLocalSearchParams<{ id?: string }>();

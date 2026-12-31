@@ -43,12 +43,14 @@ import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { useProHeader } from "./header.tsx";
+import { MONEY } from "./MoneyFlow.tsx";
 import { shopIn, shopPlace } from "./place.ts";
 import { FIND, HOME as PRODUCTS, mayRegister, staleOf } from "./ProductsFlow.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
 import {
   activityWord,
+  hasCapability,
   hoursLine,
   mayConfirmPrices,
   mayManage,
@@ -150,6 +152,7 @@ function waysOf(router: Router, active: BranchAccess, onCases: Ways["onCases"], 
     onProducts: to(PRODUCTS),
     onPrices: mayConfirmPrices(active) ? to("/pro/boutique/prix") : undefined,
     onFiche: mayManage(active) ? to("/pro/boutique/fiche") : undefined,
+    onMoney: hasCapability(active.capabilities, "view_settlements") ? to(MONEY) : undefined,
     onAudience: seen && mayManage(active) ? to("/pro/boutique/audience") : undefined,
     onTeam: mayManageStaff(active) ? to("/pro/boutique/equipe") : undefined,
     onCases,

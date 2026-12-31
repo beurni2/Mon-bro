@@ -1,8 +1,8 @@
 // B22's words (src/requests/reservationWords.ts; docs/plans/stage-2-app-reservations.md, part 7a): the
 // hold's length by FQ47's rule, the state by the server's time (T1), the refusals in the contract's
 // order, and every amount whole, in F CFA, as said aloud (T47, T48). Slice 7b: the list's two parts,
-// Accueil's pickup due today in branch time, and each card's words by state. Slice 7c: M12's counts,
-// sections, cards and M12 / Libérée for the branch's staff.
+// Accueil's pickup due today in branch time, and each card's words by state. Ventes' one list, its
+// search and M12 / Libérée for the branch's staff (ADR-108).
 import { formatAmount, spokenAmount } from "@monbro/domain/format";
 
 import { FailureError } from "../src/api/query.ts";
@@ -22,14 +22,7 @@ import {
   tickLabel,
 } from "../src/requests/reservationWords.ts";
 import type { OwnReservation, ShopReservation } from "../src/api/reservations.ts";
-import {
-  filterLabel,
-  releasedOf,
-  shopCardOf,
-  shopCounts,
-  shopSections,
-  type ShopFilter,
-} from "../src/pro/reservationWords.ts";
+import { opensOf, releasedOf, salesFound, salesOf, shopCardOf } from "../src/pro/reservationWords.ts";
 import { shownReference } from "../src/ui/reference.ts";
 
 const SERVER = "2026-12-09T08:00:00.000Z";
@@ -232,68 +225,107 @@ const shop = (more: Partial<ShopReservation> = {}): ShopReservation => ({
   ...more,
 });
 
-test("M12's counts and sections go by the state as of now, in F28's order, each in the server's order", () => {
+const LATE = { late: true, simulated: true };
+test("Ventes' two views go by the state as of now: to hand over by the nearest deadline, a plan's late ones after, a case's last; the rest is over", () => {
   const items = [
+    shop({ id: "res_held", onHold: true, deadline: "2026-12-09T07:00:00.000Z" }),
+    shop({ id: "res_late", deadline: "2026-12-09T07:30:00.000Z", plan: LATE }),
     shop({ id: "res_1", deadline: "2026-12-09T09:00:00.000Z" }),
     shop({ id: "res_2" }),
     shop({ id: "res_3", state: "collected", amountDue: 0 }),
     shop({ id: "res_4", state: "cancelled" }),
     shop({ id: "res_5", state: "expired", deadline: "2026-12-08T09:00:00.000Z" }),
   ];
-  const sections = (now: string, filter: ShopFilter = "all") =>
-    shopSections(items, at(now), filter).map((section) => [section.state, section.items.map((one) => one.id)]);
-  expect(shopCounts(items, at(SERVER))).toEqual({ reserved: 2, expired: 1 });
-  expect(sections(SERVER)).toEqual([
-    ["reserved", ["res_1", "res_2"]],
-    ["expired", ["res_5"]],
-    ["cancelled", ["res_4"]],
-    ["collected", ["res_3"]],
+  const ids = (now: string, view: "ready" | "done") => salesOf(items, at(now), view).cards.map((card) => card.id);
+  const labels = (now: string) => salesOf(items, at(now), "ready").views.map((one) => plain(one.label));
+  expect(ids(SERVER, "ready")).toEqual(["res_1", "res_2", "res_late", "res_held"]);
+  expect(ids(SERVER, "done")).toEqual(["res_3", "res_4", "res_5"]);
+  // The number is of those that can be handed over, as Accueil counts them.
+  expect(labels(SERVER)).toEqual(["À remettre · 3", "Terminées"]);
+  // At 09:00 the first lapses: it's over at that instant.
+  expect(ids("2026-12-09T09:00:00.000Z", "ready")).toEqual(["res_2", "res_late", "res_held"]);
+  expect(ids("2026-12-09T09:00:00.000Z", "done")).toEqual(["res_1", "res_3", "res_4", "res_5"]);
+  expect(labels("2026-12-09T09:00:00.000Z")).toEqual(["À remettre · 2", "Terminées"]);
+  const none = salesOf([], at(SERVER), "done");
+  expect([none.views.map((one) => one.label), none.none]).toEqual([
+    ["À remettre", "Terminées"],
+    "Aucune réservation terminée.",
   ]);
-  // At 09:00 the first lapses: it heads Expirées.
-  expect(shopCounts(items, at("2026-12-09T09:00:00.000Z"))).toEqual({ reserved: 1, expired: 2 });
-  expect(sections("2026-12-09T09:00:00.000Z", "expired")).toEqual([["expired", ["res_1", "res_5"]]]);
-  expect(sections(SERVER, "reserved")).toEqual([["reserved", ["res_1", "res_2"]]]);
-  expect(filterLabel("all", { reserved: 2, expired: 1 })).toBe("Toutes");
-  expect(filterLabel("reserved", { reserved: 2, expired: 1 })).toBe("Réservées · 2");
-  expect(filterLabel("expired", { reserved: 0, expired: 0 })).toBe("Expirées · 0");
 });
 
-test("M12's card says what the counter collects while reserved, what was planned once released, and nothing to collect once handed over", () => {
+test("a number typed in any case, with or without its dash, finds its reservation in either view", () => {
+  const items = [
+    shop({ id: "res_done", reference: "R3K8-9AAA", state: "collected" }),
+    shop({ id: "res_due", reference: "R3K8-4TXD" }),
+    shop({ id: "res_other", reference: "H6PD-2QNC" }),
+  ];
+  const found = (typed: string) => salesFound(items, at(SERVER), typed).map((card) => card.id);
+  expect(found("r3k8")).toEqual(["res_due", "res_done"]);
+  expect(found("R3K8 4TXD")).toEqual(["res_due"]);
+  expect(found("84tx")).toEqual(["res_due"]);
+  expect(found("ZZZZ")).toEqual([]);
+  expect(found(" - ")).toEqual([]);
+});
+
+test("a card says what the counter collects while it's to hand over, and how it ended once it's over", () => {
   const now = at(SERVER);
   const due = shopCardOf(shop(), now);
-  expect(due.amount?.label).toBe("À encaisser au comptoir");
-  expect(due.amount?.text).toBe(formatAmount(7_500));
+  expect(due.amount).toEqual({
+    text: `${formatAmount(7_500)} à encaisser`,
+    spoken: `${spokenAmount(7_500)} à encaisser`,
+  });
+  expect(shopCardOf(shop({ amountDue: 0 }), now).amount?.text).toBe("Rien à encaisser");
   expect(plain(due.time?.text)).toBe("Retrait avant le 9 décembre à 14 h");
   expect(due.reference.text).toBe(`Réservation ${shownReference("R3K8-4TXD")}`);
   expect(due.reference.spoken).toBe("Réservation R 3 K 8, 4 T X D");
-  // F28's line: what the variant's card names, the condition, the quantity.
+  // What the variant's card names, the condition, the quantity.
   expect(plain(due.line)).toBe("Taille M · coton · Neuf · quantité 1");
   expect(plain(shopCardOf(shop({ attributes: [], condition: "used", quantity: 2 }), now).line)).toBe(
     "D’occasion · quantité 2",
   );
-  expect(due.opens).toBe("Ouvrir cette réservation");
-  expect([due.amount?.due, due.photo]).toEqual([true, null]);
+  expect([due.opens, due.photo, due.status]).toEqual(["Ouvrir cette réservation", null, null]);
   const image = { kind: "exact" as const, alt: "Polo en coton", url: "https://images.example/polo.jpg" };
   expect(shopCardOf(shop({ image }), now).photo).toEqual(image);
   const held = shopCardOf(shop({ onHold: true, deadline: "2026-12-09T07:00:00.000Z" }), now);
-  expect([held.time, held.held !== null]).toEqual([null, true]);
-  expect(held.spoken).toContain(", Réservée. ");
+  expect([held.time, held.held]).toEqual([null, "Ne pas remettre · problème signalé"]);
+  expect(held.spoken).toContain(", Ne pas remettre · problème signalé. ");
+  const short = shopCardOf(shop({ stockException: true }), now);
+  expect(short.problem).toBe("Il manque des unités en stock pour cette réservation.");
+  expect(short.spoken).toContain(short.problem);
   const lapsed = shopCardOf(shop({ deadline: "2026-12-09T07:00:00.000Z", stockException: true }), now);
-  expect([lapsed.amount?.label, lapsed.amount?.due, plain(lapsed.time?.text), lapsed.opens !== null]).toEqual([
-    "Montant prévu",
-    false,
+  expect([lapsed.amount, lapsed.status, plain(lapsed.time?.text)]).toEqual([
+    null,
+    "Expirée",
     "Délai passé le 9 décembre à 7 h",
-    true,
   ]);
   expect(lapsed.spoken).toContain(", Expirée. ");
   // A stock exception only matters while it can still be collected.
-  expect(lapsed.stockException).toBeNull();
+  expect(lapsed.problem).toBeNull();
   const cancelled = shopCardOf(shop({ state: "cancelled" }), now);
-  expect([cancelled.amount?.label, cancelled.time, cancelled.opens !== null]).toEqual(["Montant prévu", null, true]);
+  expect([cancelled.amount, cancelled.time, cancelled.status]).toEqual([null, null, "Annulée"]);
   const collected = shopCardOf(shop({ state: "collected", amountDue: 0 }), now);
-  expect([collected.amount, collected.time, collected.opens]).toEqual([null, null, null]);
-  expect(collected.spoken).toContain(", Retirée. ");
-  expect(due.amount?.spoken).toBe(`À encaisser au comptoir\u00a0: ${spokenAmount(7_500)}`);
+  expect([collected.amount, collected.time, collected.status, collected.opens]).toEqual([
+    null,
+    null,
+    "Retirée",
+    "Ouvrir le reçu",
+  ]);
+});
+
+test("where a card leads: the counter for one to hand over, handed over or a plan's; its own page once released; nowhere once a case closed it", () => {
+  const to = (more: Partial<ShopReservation>) => opensOf(shop(more), at(SERVER));
+  expect([to({}), to({ onHold: true }), to({ state: "collected" }), to({ state: "resolved", plan: LATE })]).toEqual([
+    "counter",
+    "counter",
+    "counter",
+    "counter",
+  ]);
+  expect([to({ state: "expired" }), to({ state: "cancelled" }), to({ state: "resolved" })]).toEqual([
+    "released",
+    "released",
+    null,
+  ]);
+  expect(shopCardOf(shop({ state: "resolved" }), at(SERVER)).opens).toBeNull();
 });
 
 test("M12 / Libérée is only for one released: its card as the list has it, which opens nothing, and its units back once", () => {

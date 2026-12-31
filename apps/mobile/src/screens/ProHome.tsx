@@ -5,7 +5,7 @@
 //   waits, how many in front of it in large, pressed as a whole: the reservations to hand over and what to put
 //   right before the requests (KD11), or F12's panel when nothing does. « Répondre aux recherches » is the tab Demandes, below.
 // - `CounterDashboard` (handoff 3's part 2, F01), for someone whose only task there is the counter:
-//   « Réservations à remettre », the next ones as M16's cards (src/screens/SaleCard.tsx), and
+//   « Réservations à remettre », the next ones as Ventes' cards (src/screens/SaleCard.tsx), and
 //   « Rechercher une réservation » held above the tabs, as on Ventes.
 // - « Revenir à mes achats » closes both: the frames draw no way back but Android's Back, and iOS has
 //   none.
@@ -16,7 +16,6 @@
 import type { ReactNode } from "react";
 
 import { tp } from "../copy/index.ts";
-import type { BoardCardView } from "../pro/counterWords.ts";
 import type { Todo, TodoKind } from "../pro/homeWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard } from "../ui/Card.tsx";
@@ -24,8 +23,8 @@ import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { Way, WaysCard } from "../ui/Way.tsx";
-import { BoardCards } from "./Counter.tsx";
 import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
+import { SaleCards, type SaleCardView } from "./SaleCard.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
 export type HomeFailure = { kind: "offline" | "unavailable"; retry: () => void };
@@ -125,12 +124,12 @@ export function Dashboard(props: DashboardProps) {
 export type CounterDashboardProps = {
   header: ReactNode;
   /** The next purchases to hand over, the nearest deadline first; null until the first answer. */
-  cards: readonly BoardCardView[] | null;
+  cards: readonly SaleCardView[] | null;
   stale?: ProStale | null | undefined;
   /** As `Dashboard`'s. */
   refreshing?: string | null | undefined;
   failed?: HomeFailure | null | undefined;
-  onOpen: (card: BoardCardView) => void;
+  onOpen: (card: SaleCardView) => void;
   onSearch: () => void;
   /** More wait than the page names: Ventes has them all. */
   onMore?: (() => void) | undefined;
@@ -159,10 +158,10 @@ export function CounterDashboard(props: CounterDashboardProps) {
           <Loading />
         )
       ) : props.cards.length > 0 ? (
-        <BoardCards cards={props.cards} onOpen={props.onOpen} />
+        <SaleCards cards={props.cards} onOpen={props.onOpen} />
       ) : (
         <Txt variant="sub" testID="pro-home-none">
-          {tp("counter.none.ready")}
+          {tp("sales.none.ready")}
         </Txt>
       )}
       {props.onMore ? (

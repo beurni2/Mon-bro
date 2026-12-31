@@ -2,10 +2,6 @@
 // T20, T25, T52, T54; docs/plans/stage-2-app-counter.md, part 8b), for a role holding
 // `confirm_pickups` at the active branch (anyone else gets M03 / Accès refusé and reads nothing; the
 // server refuses them anyway, T20):
-// - `SalesHome`: M16, the branch's purchases kept for reading offline by their cards' fields
-//   (src/api/purchases.ts `shopPurchase`), read again when Ventes shows anew and the copy is older
-//   than the cache's half minute; each placed as of the server's time moved on by the phone's clock
-//   (T1). M16 / Aucune vente when there are none.
 // - `HandoverPage`: M17 for one purchase, `?id=`, read before any action (spec §14): its read is
 //   never kept once the page closes, and a read that failed holds the form back. The code typed, the
 //   receipt number and the tick live in this page's state alone: never in a key, the cache, the route
@@ -19,7 +15,7 @@
 // - One a Plan d'offre made (Stage 6, slice 9; FQ135, FQ140): no deadline ends it, and whoever publishes plans there may
 //   read it too, without the handover's form if they hold no `confirm_pickups`; « Je ne peux pas fournir ce produit » is
 //   theirs (src/pro/CannotFlow.tsx).
-// - `CounterSearchPage`: the branch's purchase by the reference the buyer shows, without the code.
+// The list it's opened from, and the search by the number a buyer shows, are src/pro/ReservationsFlow.tsx.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -28,22 +24,13 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import {
-  branchPurchaseQuery,
-  branchPurchasesQuery,
-  purchaseByReferenceQuery,
-  redeemPurchase,
-  referenceOf,
-  type CounterPurchase,
-  type ShopPurchase,
-} from "../api/purchases.ts";
+import { branchPurchaseQuery, branchPurchasesQuery, redeemPurchase, type CounterPurchase } from "../api/purchases.ts";
 import { FailureError, retryable, type Fetched } from "../api/query.ts";
 import { tp } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { bodyMark } from "../requests/draft.ts";
 import {
-  CounterSearch,
   HandoverForm,
   HandoverMissing,
   HandoverOver,
@@ -52,35 +39,29 @@ import {
   HandoverToRead,
   HandoverUnconfirmed,
   PlanSalesList,
-  SalesBoard,
 } from "../screens/Counter.tsx";
-import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
+import { ProWaiting } from "../screens/Pro.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useProContext, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import {
-  boardCardOf,
-  boardOf,
   boardStateAt,
   codeOf,
   handoverOf,
   lastTryOf,
   orderOf,
   overOf,
+  planCardsOf,
   receiptNumberOf,
   receiptOf,
   tooManyOf,
-  COUNTER_FILTERS,
-  type BoardCardView,
-  type CounterFilter,
 } from "./counterWords.ts";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
-import { MONEY, MoneyScreen, readsMoney } from "./MoneyFlow.tsx";
 import { placeOf, staleOf, stopOf, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { OFFERS, PLAN_CANNOT, PLAN_SALE, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
-import { CANNOT, COUNTER, HANDOVER, RELEASED, RESERVATIONS, SALES } from "./ReservationsFlow.tsx";
+import { CANNOT, RELEASED, SALES } from "./ReservationsFlow.tsx";
 import { saleMoved } from "./saleMoved.ts";
 import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
@@ -98,126 +79,9 @@ function titleOf(purchase: CounterPurchase): string | null {
   return state === "ready" ? tp("counter.handover.title") : null;
 }
 
-/** A read that stopped: offline when the phone said so or the request couldn't leave it. */
-const offline = (query: { error: unknown; fetchStatus: string }) =>
-  query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
-
 const holds = (context: ProContextState, capability: "confirm_pickups" | "publish_offers" | "adjust_stock") =>
   context.active !== null && hasCapability(context.active.capabilities, capability);
 const allowedAt = (context: ProContextState) => holds(context, "confirm_pickups");
-
-/** M16's board, and M04 / Caissier's next purchases: the branch's purchases as kept, read again when the
- * screen shows anew and the copy is old. */
-export function useShopPurchases(context: ProContextState) {
-  const send = useApi();
-  const client = useQueryClient();
-  const branchId = context.active?.branch.id ?? "";
-  const allowed = allowedAt(context);
-  const key = keys.branch(branchId, "purchases");
-  const list = useQuery({
-    queryKey: key,
-    queryFn: branchPurchasesQuery(send, branchId),
-    enabled: allowed && branchId !== "",
-  });
-  useLost(list.error);
-  useReadOnReturn(branchId, "purchases", allowed);
-  const kept = allowed ? list.data : undefined;
-  const now = useServerNow(
-    kept?.data.serverTime,
-    list.dataUpdatedAt,
-    (kept?.data.items ?? []).filter((one) => one.state === "ready" && !one.onHold).map((one) => one.deadline),
-  );
-  // « Réessayer »: now, whatever the phone says of its connection; a failure keeps the copy shown.
-  const retry = () => {
-    void (async () => {
-      await client.cancelQueries({ queryKey: keys.branch(branchId, "purchases"), exact: true });
-      await client
-        .query({
-          queryKey: keys.branch(branchId, "purchases"),
-          queryFn: branchPurchasesQuery(send, branchId),
-          networkMode: "always",
-          retry: false,
-          staleTime: 0,
-        })
-        .catch(() => undefined);
-    })();
-  };
-  return { allowed, list, kept, now, retry };
-}
-
-const filterOf = (named: string | undefined): CounterFilter =>
-  COUNTER_FILTERS.find((filter) => filter === named) ?? "ready";
-
-/** M16: F30, F31, F32, M16 / Aucune vente, or M03 / Accès refusé (ventes). The filter is the one the
- * route names (`?filtre=`), so Accueil's reservations to hand over and contested ones open Ventes at
- * theirs (M04), even with Ventes already open at another; a way back that names none (M17's « Revenir
- * aux ventes ») keeps the last. */
-export function SalesHome() {
-  const context = useProContext();
-  const header = useProHeader(context);
-  const router = useRouter();
-  const online = useOnline();
-  const { allowed, list, kept, now, retry } = useShopPurchases(context);
-  const named = useLocalSearchParams<{ filtre?: string }>().filtre;
-  const [last, setLast] = useState<CounterFilter>("ready");
-  const filter = named === undefined ? last : filterOf(named);
-  if (filter !== last) setLast(filter);
-  const gate = useGate(context, "counter-waiting");
-  const active = context.active;
-  if (gate || !active) return gate;
-  // For whoever only follows the money, Ventes is that page.
-  if (!allowed) return readsMoney(context) ? <MoneyScreen /> : <Denied context={context} what="sales" />;
-  const onMoney = readsMoney(context)
-    ? () => {
-        router.push(MONEY);
-      }
-    : null;
-  const stopped = !online || offline(list);
-  if (kept && kept.data.items.length === 0 && !stopped && !list.isError)
-    return (
-      <ProEmpty
-        tab="sales"
-        header={header}
-        onMoney={onMoney}
-        onBack={() => {
-          router.dismissTo("/moi");
-        }}
-      />
-    );
-  const board = boardOf(kept?.data.items ?? [], now, filter);
-  return (
-    <SalesBoard
-      header={header}
-      filters={board.filters}
-      filter={filter}
-      onFilter={(filtre) => {
-        router.setParams({ filtre });
-      }}
-      cards={kept ? board.cards : null}
-      none={board.none}
-      stale={kept ? staleOf(kept.at, !stopped, [list], retry) : null}
-      failed={
-        kept
-          ? null
-          : stopped
-            ? { offline: true, onRetry: retry }
-            : list.error && list.fetchStatus !== "fetching"
-              ? { offline: false, onRetry: retry }
-              : null
-      }
-      onOpen={(card) => {
-        router.push({ pathname: HANDOVER, params: { id: card.id } });
-      }}
-      onReservations={() => {
-        router.push(RESERVATIONS);
-      }}
-      onMoney={onMoney}
-      onCounter={() => {
-        router.push(COUNTER);
-      }}
-    />
-  );
-}
 
 /** M17, for one purchase. A branch or a purchase chosen since starts it afresh: nothing typed carries
  * over (T13). `inOffers`: opened from its plan, whose pages Back returns to. */
@@ -337,7 +201,7 @@ function Handover({
   // Without the counter, only what a plan sold is theirs to read: any other is as if it weren't there (T7, T20).
   if (!confirms && !plan) return <HandoverMissing header={header} onBack={back} backLabel={backLabel} />;
 
-  /** Reads the purchase again, now, whatever the phone says of its connection: the board moves on too. */
+  /** Reads the purchase again, now, whatever the phone says of its connection: Ventes' list moves on too. */
   async function readNow(): Promise<CounterPurchase | null> {
     await client.cancelQueries({ queryKey: key, exact: true });
     const fresh = await client
@@ -630,7 +494,7 @@ function PlanSales({ context, planId }: { context: ProContextState; planId: stri
     readAgain(client, queryKey, queryFn);
   };
   if (!kept) return <ProWaiting header={header} testID="plan-sales-waiting" stopped={stopOf(list, retry)} />;
-  const cards = (["ready", "held"] as const).flatMap((filter) => boardOf(kept.data.items, now, filter).cards);
+  const cards = planCardsOf(kept.data.items, now);
   return (
     <PlanSalesList
       header={header}
@@ -641,104 +505,6 @@ function PlanSales({ context, planId }: { context: ProContextState; planId: stri
       }}
       onBack={() => {
         router.dismissTo({ pathname: SHOP_PLAN, params: { id: planId } });
-      }}
-    />
-  );
-}
-
-/** The counter's search: the branch's purchase by its reference (spec §14: looked up without the code). */
-export function CounterSearchPage() {
-  const context = useProContext();
-  return <Search key={context.active?.branch.id ?? ""} context={context} />;
-}
-
-function Search({ context }: { context: ProContextState }) {
-  const header = useProHeader(context);
-  const router = useRouter();
-  const online = useOnline();
-  const send = useApi();
-  const client = useQueryClient();
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  /** The purchase found, with the server's time of the answer and when it came, or none. */
-  const [hit, setHit] = useState<{ purchase: ShopPurchase; serverTime: string; receivedAt: number } | "none" | null>(
-    null,
-  );
-  const shown = hit !== null && hit !== "none" ? hit : null;
-  // The card found moves on with the server's time (T1): past its deadline it leaves, as on the board.
-  const now = useServerNow(shown?.serverTime, shown?.receivedAt ?? 0, shown ? [shown.purchase.deadline] : []);
-  const card = shown ? boardCardOf(shown.purchase, now, true) : null;
-  const found: BoardCardView | "none" | null = hit === "none" ? "none" : card;
-  // The answer comes under the field: said once for each search (ux §22). A refusal is the field's own.
-  const answered = busy ? null : hit === "none" ? tp("counter.search.none") : (card?.spoken ?? null);
-  useAnnounce(answered, answered ?? undefined, useIsFocused());
-  const gate = useGate(context, "counter-search-waiting");
-  const active = context.active;
-  if (gate || !active) return gate;
-  const branchId = active.branch.id;
-  if (!allowedAt(context)) return <Denied context={context} what="sales" />;
-  const open = (purchaseId: string) => {
-    router.push({ pathname: HANDOVER, params: { id: purchaseId } });
-  };
-
-  async function search() {
-    if (busy) return;
-    const reference = referenceOf(value);
-    if (!reference) {
-      setError(tp("counter.search.invalid"));
-      setHit(null);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    // What the last search found isn't this one's answer.
-    setHit(null);
-    try {
-      const answer = await client.query({
-        queryKey: keys.branch(branchId, "purchase-reference", reference),
-        queryFn: purchaseByReferenceQuery(send, branchId, reference),
-        networkMode: "always",
-        retry: false,
-        staleTime: 0,
-        gcTime: 0,
-      });
-      const one = answer.data;
-      if (!one || answer.at === null) {
-        setHit("none");
-        return;
-      }
-      // One off the board (ended) opens straight away: M17 says where it stands.
-      if (boardCardOf(one, Date.parse(answer.at)))
-        setHit({ purchase: one, serverTime: answer.at, receivedAt: Date.now() });
-      else open(one.id);
-    } catch (failed) {
-      setHit(null);
-      setError(tp("counter.search.failed"));
-      // The role no longer confirms pickups here: Espace Pro's context read again says so (T20).
-      if (failureOf(failed).kind === "forbidden") void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <CounterSearch
-      header={header}
-      value={value}
-      onChange={(typed) => {
-        setValue(typed);
-        setError(null);
-      }}
-      error={error}
-      busy={busy}
-      offline={!online}
-      onSearch={() => {
-        void search();
-      }}
-      found={found}
-      onOpen={(card) => {
-        open(card.id);
       }}
     />
   );

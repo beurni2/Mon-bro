@@ -1,12 +1,9 @@
 // Slice 8b (M16, M17; docs/plans/stage-2-app-counter.md): the counter, for the branch's staff holding
 // `confirm_pickups` (spec §14, §18; T20).
-// - M16, the board: every page of the branch's purchases (`listBranchPurchases`), each kept by its
-//   card's own fields (`shopPurchase`) so the counter reads them offline with the time of their last
-//   refresh (T52): the reference, the state, the product's title, the attributes its card names and its
-//   condition (the api lane's PR #198), the quantity, the amount to collect, whether a case holds it,
-//   the deadline, when it was handed over and, since Stage 6 (ADR-088), the catalog's photo of its product: one
-//   public address with its words and kind (`soldCard`). Never a code, a buyer's name or phone (T13; FQ48): the
-//   answer carries none, and nothing else is kept.
+// - What a plan sold (M15's « Voir les réservations à remettre »): every page of its purchases (`listBranchPurchases`), each
+//   by its card's own fields (`shopPurchase`), the catalog's photo of its product among them: one public address with its
+//   words and kind (`soldCard`). Never a code, a buyer's name or phone (T13; FQ48): the answer carries none. Ventes' own
+//   list is the branch's reservations (src/api/reservations.ts, ADR-108).
 // - The counter's search: the branch's purchase with the reference the buyer shows (spec §14: looked up
 //   without the secret), in memory only.
 // - M17: one purchase read at the counter (`getBranchPurchase`), in memory only, read before any action
@@ -53,8 +50,7 @@ const planSale = (body: NonNullable<BranchPurchaseBody["campaign"]>): PlanSale =
   ended: ENDS.find((one) => one === body.ended_because) ?? null,
 });
 
-/** One of the branch's purchases as the phone keeps it for M16's board: its card's fields, nothing
- * else. */
+/** One of the branch's purchases by its card's own fields, nothing else. */
 export type ShopPurchase = {
   id: string;
   /** The reference the buyer shows at the counter beside the code; never a secret (FQ48). */
@@ -102,11 +98,11 @@ export const shopPurchase = (body: SummaryBody): ShopPurchase => ({
 /** The most pages read in one go, 100 each: a pilot branch has far fewer purchases. */
 const MOST_PAGES = 10;
 
-/** `GET /v1/branches/{branch_id}/purchases` (M16): every page of the branch's purchases, in the
+/** `GET /v1/branches/{branch_id}/purchases` (M15): every page of what a plan sold there, in the
  * server's order (ready first, the nearest deadline first; then the others, the newest first), for
  * staff holding `confirm_pickups` (FORBIDDEN otherwise, T20). Each is kept once, where it first came. */
 export const branchPurchasesQuery =
-  (send: Send, branchId: string, only: { planId?: string } = {}) =>
+  (send: Send, branchId: string, { planId }: { planId: string }) =>
   async (): Promise<Fetched<ShopPurchases>> => {
     const items: ShopPurchase[] = [];
     const seen = new Set<string>();
@@ -122,7 +118,7 @@ export const branchPurchasesQuery =
           params: { branch_id: branchId },
           query: {
             limit: 100,
-            ...(only.planId === undefined ? {} : { campaign_id: only.planId }),
+            campaign_id: planId,
             ...(cursor ? { cursor } : {}),
           },
         },

@@ -1,90 +1,65 @@
-// M12's words (slice 7c; docs/plans/stage-2-app-reservations.md), for the branch's staff (vous): the
-// branch's reservations by state (F28) and one released (F29). Times are the branch's, from the
-// server's clock (T1, T4): a reservation still reserved past its deadline has lapsed and its units
-// are free, unless a case holds it. A shop never ends a buyer's reservation (FQ45): nothing here
-// offers to. The state as of now is the buyer's rule (src/requests/reservationWords.ts `stateAt`). The
-// screens only draw what these give.
-import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+// The words of Ventes' list and of one reservation released (M12, M16; ADR-108; docs/plans/stage-6-app-pro-sales.md), for
+// the branch's staff (vous). One list in two views: what's to hand over, then what's over. Times are the branch's, from the
+// server's clock (T1, T4): a reservation still reserved past its deadline has lapsed and its units are free, unless a case
+// holds it. A shop never ends a buyer's reservation (FQ45): nothing here offers to. The state as of now is the buyer's rule
+// (src/requests/reservationWords.ts `stateAt`). The screens only draw what these give.
+import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { ReservationState, ShopReservation } from "../api/reservations.ts";
 import { tp } from "../copy/index.ts";
 import { stateAt } from "../requests/reservationWords.ts";
 import { countText } from "../requests/terms.ts";
-import { deadlineSaid } from "./counterWords.ts";
-import { cardLine, conditionWord } from "./productWords.ts";
 import type { SaleCardView } from "../screens/SaleCard.tsx";
 import { shownReference, spokenReference } from "../ui/reference.ts";
+import { deadlineSaid, dueSaid, isLate } from "./counterWords.ts";
+import { cardLine, conditionWord } from "./productWords.ts";
 
 /** A line as a screen shows it and as a screen reader hears it. */
 export type Said = { text: string; spoken: string };
 
-/** F28's filters: all, then the two states it counts. */
-export type ShopFilter = "all" | "reserved" | "expired";
-
-/** The sections, in the order F28 draws them, then the states it doesn't. */
-const SECTION_ORDER: readonly ReservationState[] = ["reserved", "expired", "cancelled", "collected", "resolved"];
+/** Ventes' two views: to hand over, and over (handed over, expired, cancelled, closed by a case). */
+export type SalesView = "ready" | "done";
+export const SALES_VIEWS: readonly SalesView[] = ["ready", "done"];
 
 const at = (iso: string, now: number) => formatDateTime(iso, { now: new Date(now).toISOString() });
 
-/** How many each counted filter holds as of now. */
-export function shopCounts(items: readonly ShopReservation[], now: number) {
-  const states = items.map((one) => stateAt(one, now));
+/** Those still to hand over as of now, in the order the counter needs them: by the nearest deadline (the server's order),
+ * then a plan's nobody came for (FQ135), then what a case holds, which can't be handed over. */
+export function toHandOver(items: readonly ShopReservation[], now: number): ShopReservation[] {
+  const rank = (one: ShopReservation) => (one.onHold ? 2 : isLate(one, now) ? 1 : 0);
+  // Sorting keeps the server's order inside each rank.
+  return items.filter((one) => stateAt(one, now) === "reserved").sort((a, b) => rank(a) - rank(b));
+}
+
+/** Ventes as of now. The number beside « À remettre » is of those that can be handed over, as Accueil counts them. */
+export function salesOf(items: readonly ShopReservation[], now: number, view: SalesView) {
+  const ready = toHandOver(items, now);
+  const count = ready.filter((one) => !one.onHold).length;
+  const kept = view === "ready" ? ready : items.filter((one) => stateAt(one, now) !== "reserved");
   return {
-    reserved: states.filter((state) => state === "reserved").length,
-    expired: states.filter((state) => state === "expired").length,
+    views: SALES_VIEWS.map((of) => ({
+      of,
+      label:
+        of === "ready" && count > 0
+          ? tp("sales.counted", { label: tp("sales.views.ready"), count: countText(count) })
+          : tp(`sales.views.${of}`),
+    })),
+    cards: kept.map((one) => shopCardOf(one, now)),
+    none: tp(`sales.none.${view}`),
   };
 }
 
-/** The reservations a filter keeps, by state as of now, one section per state present, each in the
- * server's order: reserved by the nearest deadline, then the rest the newest first, so one that
- * lapsed since the read (reserved in the answer) heads Expirées. */
-export function shopSections(items: readonly ShopReservation[], now: number, filter: ShopFilter) {
-  return SECTION_ORDER.filter((state) => filter === "all" || filter === state)
-    .map((state) => ({
-      state,
-      title: tp(`reservations.sections.${state}`),
-      items: items.filter((one) => stateAt(one, now) === state),
-    }))
-    .filter((section) => section.items.length > 0);
+/** A reference's letters and digits alone, as typed or as kept. */
+const signs = (reference: string) => reference.toUpperCase().replace(/[^A-Z0-9]/gu, "");
+
+/** Those whose number holds what's typed, whichever view they're in: what's to hand over first. */
+export function salesFound(items: readonly ShopReservation[], now: number, typed: string): ShopCardView[] {
+  const wanted = signs(typed);
+  if (wanted === "") return [];
+  return [...toHandOver(items, now), ...items.filter((one) => stateAt(one, now) !== "reserved")]
+    .filter((one) => signs(one.reference).includes(wanted))
+    .map((one) => shopCardOf(one, now));
 }
-
-/** F28's filters, in its order (its « En attente » comes with the campaigns' checkout, Stage 3). */
-const FILTERS: readonly ShopFilter[] = ["all", "reserved", "expired"];
-
-/** F28 as drawn as of now: its filters with their counts, then the sections the filter keeps, each
- * with its cards. */
-export function shopListOf(items: readonly ShopReservation[], now: number, filter: ShopFilter) {
-  const counts = shopCounts(items, now);
-  return {
-    filters: FILTERS.map((one) => ({
-      filter: one,
-      label: filterLabel(one, counts),
-      spoken:
-        one === "all"
-          ? tp("reservations.filters.all")
-          : tp("reservations.filters.countedSpoken", {
-              label: tp(`reservations.filters.${one}`),
-              count: countText(counts[one]),
-            }),
-    })),
-    /** The line when the filter keeps none: none at all (a copy kept offline), or none of this state. */
-    none: items.length === 0 ? tp("reservations.none") : tp("reservations.noneFiltered"),
-    sections: shopSections(items, now, filter).map((section) => ({
-      state: section.state,
-      title: section.title,
-      cards: section.items.map((one) => shopCardOf(one, now)),
-    })),
-  };
-}
-
-/** The filter's label: « Toutes », « Réservées · 1 », « Expirées · 1 ». */
-export const filterLabel = (filter: ShopFilter, counts: { reserved: number; expired: number }) =>
-  filter === "all"
-    ? tp("reservations.filters.all")
-    : tp("reservations.filters.counted", {
-        label: tp(`reservations.filters.${filter}`),
-        count: countText(counts[filter]),
-      });
 
 export const shopBadgeOf = (state: ReservationState) => tp(`reservations.badges.${state}`);
 
@@ -106,19 +81,6 @@ const referenceOf = (reference: string): Said => ({
   spoken: tp("reservations.reference", { reference: spokenReference(reference) }),
 });
 
-/** Its amount: while reserved, what the counter collects; once expired or cancelled, what was planned, since nothing is
- * collected; none once handed over or closed. */
-function amountOf(state: ReservationState, amount: number) {
-  const key = state === "reserved" ? "due" : state === "expired" || state === "cancelled" ? "planned" : null;
-  if (!key) return null;
-  return {
-    due: state === "reserved",
-    label: tp(`reservations.${key}`),
-    text: formatAmount(amount),
-    spoken: tp("reservations.amountSpoken", { label: tp(`reservations.${key}`), amount: spokenAmount(amount) }),
-  };
-}
-
 /** The clock's line: « Retrait avant le 3 décembre à 14 h » while reserved (none while a case holds it: the case
  * decides), « Délai passé le 2 décembre à 10 h » once expired. */
 function timeOf(reservation: ShopReservation, state: ReservationState, now: number): Said | null {
@@ -136,46 +98,50 @@ function timeOf(reservation: ShopReservation, state: ReservationState, now: numb
  * list doesn't say which (slice 8 reads the case). */
 const isReleased = (state: ReservationState) => state === "expired" || state === "cancelled";
 
-/** One of F28's cards, under its state's heading. */
-export type ShopCardView = SaleCardView & {
-  /** The line's stock falls short of it (spec §9): still collectable. */
-  stockException: string | null;
-};
+/** Where a card leads: the counter's page (M17), for one to hand over, its receipt once handed over, and how a plan's
+ * ended; M12 / Libérée for one released; nowhere for one a case closed. */
+export function opensOf(reservation: ShopReservation, now: number): "counter" | "released" | null {
+  const state = stateAt(reservation, now);
+  if (state === "reserved" || state === "collected" || reservation.plan) return "counter";
+  return isReleased(state) ? "released" : null;
+}
+
+export type ShopCardView = SaleCardView;
 
 export function shopCardOf(reservation: ShopReservation, now: number): ShopCardView {
   const state = stateAt(reservation, now);
   const live = state === "reserved";
   const line = lineOf(reservation);
   const reference = referenceOf(reservation.reference);
-  const amount = amountOf(state, reservation.amountDue);
+  // Nothing is collected for what isn't to be handed over.
+  const amount = live && !reservation.onHold ? dueSaid(reservation.amountDue) : null;
   const time = timeOf(reservation, state, now);
-  const held =
-    live && reservation.onHold ? { title: tp("counter.suspended.title"), body: tp("reservations.held") } : null;
-  const stockException = live && reservation.stockException ? tp("reservations.stockException") : null;
-  // M12 / Libérée for one released; a reserved one opens the counter's handover (M17, slice 8b), and one a plan made its
-  // own page there, which says how it ended.
-  const opens = live || isReleased(state) || (state === "resolved" && reservation.plan !== undefined);
+  const held = live && reservation.onHold ? tp("sales.held") : null;
+  const problem = live && reservation.stockException ? tp("reservations.stockException") : null;
+  const status = live ? null : shopBadgeOf(state);
   return {
     id: reservation.id,
-    simulated: amount !== null && (reservation.plan?.simulated ?? false),
+    simulated: live && (reservation.plan?.simulated ?? false),
     photo: reservation.image ?? null,
     title: reservation.title,
     line,
     reference,
+    status,
     amount,
     time,
     held,
-    stockException,
-    opens: opens ? tp("reservations.open") : null,
+    problem,
+    opens:
+      opensOf(reservation, now) === null
+        ? null
+        : tp(state === "collected" ? "counter.openReceipt" : "reservations.open"),
     spoken: [
-      tp("reservations.cardSpoken", { title: reservation.title, state: shopBadgeOf(state) }),
+      tp("reservations.cardSpoken", { title: reservation.title, state: held ?? shopBadgeOf(state) }),
       line,
       reference.spoken,
       amount?.spoken,
       time?.spoken,
-      stockException,
-      held?.title,
-      held?.body,
+      problem,
     ]
       .filter((part): part is string => Boolean(part))
       .join(". "),

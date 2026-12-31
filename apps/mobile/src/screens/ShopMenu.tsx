@@ -24,6 +24,8 @@ export type Ways = {
   onPrices?: (() => void) | undefined;
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;
+  /** M18 · Argent de la boutique, with `view_settlements` at the active branch (ADR-108). */
+  onMoney?: (() => void) | undefined;
   /** M24 · Mon audience, with `manage_branches` at the active branch, once buyers see the shop (ADR-100). */
   onAudience?: (() => void) | undefined;
   /** M21 · Équipe de la boutique, with `manage_staff` at the active branch (slice 7b). */
@@ -40,6 +42,7 @@ export function WaysOn(ways: Ways) {
     { key: "products", icon: "bag", label: tp("products.entry"), onPress: ways.onProducts },
     { key: "prices", icon: "tag", label: tp("prices.entry"), onPress: ways.onPrices },
     { key: "fiche", icon: "shop", label: tp("storefront.link"), onPress: ways.onFiche },
+    { key: "money", icon: "receipt", label: tp("money.title"), onPress: ways.onMoney },
     { key: "audience", icon: "heart", label: tp("audience.title"), onPress: ways.onAudience },
     { key: "team", icon: "person", label: tp("staff.entry"), onPress: ways.onTeam },
     { key: "cases", icon: "message", label: tp("cases.title"), onPress: ways.onCases },

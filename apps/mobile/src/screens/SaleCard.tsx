@@ -1,13 +1,14 @@
-// One reservation or one sale at a branch, as Ventes lists them: M12's reservations, M16's board, the cashier's
-// Accueil and a plan's own (the founder's design rules, ADR-088; docs/plans/stage-6-app-pro-pages.md). Its photo, what it
-// is, the reference the buyer shows, what's to collect in large, and until when; the whole card opens it. What its
-// heading or its filter says already isn't said again on it. Every word comes from src/pro/counterWords.ts and
+// One reservation or one sale at a branch, the same card wherever it's listed: Ventes, the cashier's Accueil and a plan's
+// own (ADR-088, ADR-108; docs/plans/stage-6-app-pro-sales.md). Its photo, what it is, the reference the buyer shows, what's
+// to collect in large, and until when, or how it ended; the whole card opens it. Every word comes from src/pro/counterWords.ts and
 // src/pro/reservationWords.ts.
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { allSimulated } from "../payments/paymentWords.ts";
 import type { Said } from "../requests/matchWords.ts";
-import { Card, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, useStacked } from "../ui/Card.tsx";
+import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { color } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
@@ -23,12 +24,16 @@ export type SaleCardView = {
   /** « Taille M · coton · Neuf · quantité 1 ». */
   line: string;
   reference: Said;
-  /** `due`: the counter collects it, so it's what counts most there; what was only planned stays small. */
-  amount: { due: boolean; label: string; text: string; spoken: string } | null;
+  /** How it ended, once it did: « Retirée », « Expirée ». */
+  status: string | null;
+  /** « 14 000 F CFA à encaisser », while it's to hand over. */
+  amount: Said | null;
   /** Until when, or when it was. */
   time: Said | null;
   /** A case holds it: nothing is handed over until it's decided. */
-  held: { title: string; body: string } | null;
+  held: string | null;
+  /** What to put right before it's handed over: its stock falls short (spec §9). */
+  problem: string | null;
   /** What it opens, by ear; null for one that opens nothing. */
   opens: string | null;
   /** The card as one, for a screen reader. */
@@ -45,18 +50,41 @@ export const QuietPhoto = ({ photo }: { photo: PhotoView }) => (
   </View>
 );
 
+/** The cards one after the other, wherever a page lists them. */
+export function SaleCards({ cards, onOpen }: { cards: readonly SaleCardView[]; onOpen: (card: SaleCardView) => void }) {
+  // What's to pay is said of all of them at once; a card without a sum says nothing of it (T44).
+  const simulated = allSimulated(cards);
+  return (
+    <>
+      {simulated ? <Simulated /> : null}
+      <Growing total={cards.length}>
+        {(shown) =>
+          cards.slice(0, shown).map((card) => (
+            <SaleCard
+              key={card.id}
+              card={card}
+              simulationSaid={simulated}
+              onOpen={() => {
+                onOpen(card);
+              }}
+              testID={`sale-${card.id}`}
+            />
+          ))
+        }
+      </Growing>
+    </>
+  );
+}
+
 export function SaleCard({
   card,
   simulationSaid = false,
-  problem = null,
   onOpen,
   testID,
 }: {
   card: SaleCardView;
   /** « Simulation » is over the cards, for them all (T44). */
   simulationSaid?: boolean;
-  /** What to put right before it's handed over: its stock falls short. */
-  problem?: string | null;
   /** None for a card on its own page: it opens nothing there. */
   onOpen?: () => void;
   testID: string;
@@ -83,15 +111,13 @@ export function SaleCard({
         </View>
         {card.opens === null ? null : <Icon name="forward" color={color.ink} />}
       </View>
+      {card.status ? <Badge label={card.status} testID={`${testID}-status`} /> : null}
       {card.amount ? (
-        <View testID={`${testID}-amount`}>
-          <Txt variant="sub">{card.amount.label}</Txt>
-          {/* At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51). */}
-          <Txt variant={!card.amount.due ? "strong" : stacked ? "section" : "amount"} accessibilityRole="text">
-            {card.amount.text}
-            <Room />
-          </Txt>
-        </View>
+        // At large text a size smaller, so that the sum and its « F CFA » stay on one line (T51).
+        <Txt variant={stacked ? "strong" : "section"} accessibilityRole="text" testID={`${testID}-amount`}>
+          {card.amount.text}
+          <Room />
+        </Txt>
       ) : null}
       {card.time ? (
         <View style={styles.when}>
@@ -102,15 +128,18 @@ export function SaleCard({
           </Txt>
         </View>
       ) : null}
-      {problem ? (
+      {card.problem ? (
         <Txt tone="critical" testID={`${testID}-stock`}>
-          {problem}
+          {card.problem}
         </Txt>
       ) : null}
       {card.held ? (
-        <StatusCard inside icon="lock" title={card.held.title} testID={`${testID}-held`}>
-          <Txt>{card.held.body}</Txt>
-        </StatusCard>
+        <View style={styles.when}>
+          <Icon name="lock" color={color.critical} />
+          <Txt variant="strong" tone="critical" style={styles.grow} testID={`${testID}-held`}>
+            {card.held}
+          </Txt>
+        </View>
       ) : null}
     </Card>
   );

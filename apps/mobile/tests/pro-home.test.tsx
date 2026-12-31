@@ -52,7 +52,7 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const DASHBOARD = `/v1/branches/${BRANCH}/dashboard`;
-const PURCHASES = `/v1/branches/${BRANCH}/purchases`;
+const PURCHASES = `/v1/branches/${BRANCH}/reservations`;
 
 function signIn() {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
@@ -125,6 +125,10 @@ const said = (one: TestInstance) => wordsOf(one).replace(/\s+/gu, " ").trim();
 /** « Dernière actualisation · 8 décembre à 10:40 », the server's time as of now. */
 const lastRead = () =>
   tp("stopped.lastRefresh", { when: formatDateTime(world.intentTime, { now: world.intentTime }) }).replace(/\s/gu, " ");
+/** A purchase's card in Ventes: named by its reservation. */
+const cardOf = (purchaseId: string) =>
+  `sale-${String(world.reservations.find((one) => one.purchase_id === purchaseId)?.id)}`;
+
 const line = (kind: string) => screen.queryByTestId(`pro-home-${kind}`);
 
 test("the owner's Accueil is one list: what waits and how many, the reservations to hand over first (F19, KD11)", async () => {
@@ -151,24 +155,22 @@ test("the owner's Accueil is one list: what waits and how many, the reservations
   expect(world.calls.filter((call) => /\/(leads|offers|stock)$/u.test(call.path))).toHaveLength(0);
 });
 
-test("each line opens where it's handled: Ventes at its filter, the stock, Demandes, Offres", async () => {
+test("each line opens where it's handled: Ventes at « À remettre », the stock, Demandes, Offres", async () => {
   awa();
   busy();
   await open();
   await press("pro-home-held");
   expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-board-filter-held").props.accessibilityState).toMatchObject({ checked: true });
-  expect(screen.getByTestId("counter-card-pur_held")).toBeTruthy();
-  // Ventes already open at another filter follows the line pressed, and its own chips still choose.
+  expect(screen.getByTestId("sales-view-ready").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId(cardOf("pur_held"))).toBeTruthy();
+  // Ventes already open at the other view follows the line pressed, and its own two views still choose.
   await go("/pro/accueil");
   await press("pro-home-pickups");
   expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-board-filter-ready").props.accessibilityState).toMatchObject({ checked: true });
-  expect(screen.getByTestId("counter-card-pur_1")).toBeTruthy();
-  await press("counter-board-filter-collected");
-  expect(screen.getByTestId("counter-board-filter-collected").props.accessibilityState).toMatchObject({
-    checked: true,
-  });
+  expect(screen.getByTestId("sales-view-ready").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId(cardOf("pur_1"))).toBeTruthy();
+  await press("sales-view-done");
+  expect(screen.getByTestId("sales-view-done").props.accessibilityState).toMatchObject({ selected: true });
   await go("/pro/accueil");
   await press("pro-home-stock");
   expect(screen).toHavePathname("/pro/boutique/stock");
@@ -184,12 +186,12 @@ test("a purchase left open in Ventes doesn't stand in for the list a line asks f
   awa();
   busy();
   await open("/pro/ventes");
-  await press("counter-card-pur_1-open");
+  await press(`${cardOf("pur_1")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   await go("/pro/accueil");
   await press("pro-home-held");
   expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-card-pur_held")).toBeTruthy();
+  expect(screen.getByTestId(cardOf("pur_held"))).toBeTruthy();
   // As every link to another tab: what was left open there is still beneath, read afresh.
   await act(() => {
     navigation.back();
@@ -203,17 +205,18 @@ test("a purchase left open in Ventes doesn't stand in for the list a line asks f
   expect(screen).toHavePathname("/pro/ventes");
 });
 
-test("« Revenir aux ventes » finds Ventes at the filter it was left at", async () => {
+test("« Revenir aux ventes » finds Ventes at the view it was left at", async () => {
   awa();
   busy();
+  purchase("pur_done", { state: "collected" });
   await open("/pro/ventes");
-  await press("counter-board-filter-held");
-  await press("counter-card-pur_held-open");
+  await press("sales-view-done");
+  await press(`${cardOf("pur_done")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   await press("handover-back");
   expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-board-filter-held").props.accessibilityState).toMatchObject({ checked: true });
-  expect(screen.getByTestId("counter-card-pur_held")).toBeTruthy();
+  expect(screen.getByTestId("sales-view-done").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId(cardOf("pur_done"))).toBeTruthy();
 });
 
 test("a line opens its list as it is now, not as an earlier visit left it: Demandes, Offres and the stock", async () => {
@@ -322,7 +325,7 @@ test("Finance finds the branch's money there, and Accueil reads its own count al
   expect(screen.queryByTestId("pro-home-todos")).toBeNull();
   expect(world.calls.map((call) => call.path).filter((path) => path.startsWith("/v1/branches/"))).toEqual([DASHBOARD]);
   await press("sales-money");
-  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen).toHavePathname("/pro/boutique/argent");
   expect(await screen.findByTestId("money")).toBeTruthy();
 });
 
@@ -342,18 +345,15 @@ test("the cashier reads « Réservations à remettre »: the next ones and the s
   expect(proMode()).toBe("Espace Pro · Caisse");
   expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("home.counter.title")]);
   // The nearest deadline first; the one a case holds isn't to hand over.
-  const cards = screen.getAllByTestId(/^counter-card-pur_[a-z0-9]+$/u).map((one) => String(one.props.testID));
-  expect(cards).toEqual(["counter-card-pur_2", "counter-card-pur_1"]);
+  const cards = screen.getAllByTestId(/^sale-res_\d+$/u).map((one) => String(one.props.testID));
+  expect(cards).toEqual([cardOf("pur_2"), cardOf("pur_1")]);
   expect(screen.getAllByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 1")).toHaveLength(2);
   // The title says they're to hand over: no card says it again, and no way to more when all are there.
-  expect(screen.queryByTestId("counter-card-pur_2-state")).toBeNull();
-  expect(String(screen.getByTestId("counter-card-pur_2-open").props.accessibilityLabel)).not.toContain(
-    tp("counter.filters.ready"),
-  );
+  expect(screen.queryByTestId(`${cardOf("pur_2")}-state`)).toBeNull();
   expect(screen.queryByTestId("pro-home-more")).toBeNull();
   expect(sent("GET", DASHBOARD)).toHaveLength(0);
 
-  await press("counter-card-pur_2-open");
+  await press(`${cardOf("pur_2")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   // Back from the purchase finds the sales beneath it, never an empty tab.
   await act(() => {
@@ -363,7 +363,7 @@ test("the cashier reads « Réservations à remettre »: the next ones and the s
   expect(screen).toHavePathname("/pro/ventes");
   await go("/pro/accueil");
   await press("pro-home-search");
-  expect(screen).toHavePathname("/pro/ventes/comptoir");
+  expect(screen).toHavePathname("/pro/ventes");
 });
 
 test("the cashier reads the next three only, with the way to them all, and is told when there's none", async () => {
@@ -377,21 +377,21 @@ test("the cashier reads the next three only, with the way to them all, and is to
     purchase(`pur_${String(n)}`, { deadline: `2026-12-09T${hour}:00:00.000Z` });
   await open();
   await screen.findByTestId("pro-home-counter");
-  const cards = screen.getAllByTestId(/^counter-card-pur_[0-9]$/u).map((one) => String(one.props.testID));
-  expect(cards).toEqual(["counter-card-pur_4", "counter-card-pur_2", "counter-card-pur_1"]);
-  // Ventes, left on another filter, shows them all the same.
+  const cards = screen.getAllByTestId(/^sale-res_\d+$/u).map((one) => String(one.props.testID));
+  expect(cards).toEqual([cardOf("pur_4"), cardOf("pur_2"), cardOf("pur_1")]);
+  // Ventes, left on the other view, shows them all the same.
   await go("/pro/ventes");
-  await press("counter-board-filter-held");
+  await press("sales-view-done");
   await go("/pro/accueil");
   await press("pro-home-more");
   expect(screen).toHavePathname("/pro/ventes");
-  expect(screen.getByTestId("counter-board-filter-ready").props.accessibilityState).toMatchObject({ checked: true });
-  expect(screen.getByTestId("counter-card-pur_3")).toBeTruthy();
+  expect(screen.getByTestId("sales-view-ready").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByTestId(cardOf("pur_3"))).toBeTruthy();
   await go("/pro/accueil");
   for (const one of world.reservations) one.state = "collected";
-  await act(() => queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "purchases") }));
+  await act(() => queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "reservations") }));
   await settle();
-  expect(screen.getByTestId("pro-home-none")).toHaveTextContent(tp("counter.none.ready"));
+  expect(screen.getByTestId("pro-home-none")).toHaveTextContent(tp("sales.none.ready"));
 });
 
 test("offline, the counts kept read with the time they came, by numbers alone (T8, T9, T52)", async () => {
@@ -472,20 +472,20 @@ test("the cashier's first read that fails says so, the search still there, and �
   expect(screen.queryByTestId("pro-home-none")).toBeNull();
   expect(screen.getByTestId("pro-home-search")).toBeTruthy();
   await press("pro-home-retry");
-  expect(await screen.findByTestId("counter-card-pur_2")).toBeTruthy();
+  expect(await screen.findByTestId(cardOf("pur_2"))).toBeTruthy();
 });
 
 test("offline, the cashier keeps the next purchases with the time they were read (T52)", async () => {
   awa(CASHIER);
   busy();
   await open();
-  await screen.findByTestId("counter-card-pur_2");
+  await screen.findByTestId(cardOf("pur_2"));
   await act(() => {
     onlineManager.setOnline(false);
   });
   await settle();
   expect(said(screen.getByTestId("pro-home-stale"))).toContain(lastRead());
-  expect(screen.getByTestId("counter-card-pur_2")).toBeTruthy();
+  expect(screen.getByTestId(cardOf("pur_2"))).toBeTruthy();
 });
 
 test("someone with no business yet lands on Boutique (D3)", async () => {
