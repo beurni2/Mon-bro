@@ -133,8 +133,8 @@ export const REPORT_PAGES: Group = {
   ],
 };
 
-/** Assistance → Activité du marché (studio §8.5): the day's prices to check, and the shops' Plans d'offre, which
- * finance reads too; the buying plans join them in Stage 7. */
+/** Assistance → Activité du marché (studio §8.5): the day's prices to check, the price drops held from a shop's
+ * followers, and the shops' Plans d'offre, which finance reads too; the buying plans join them in Stage 7. */
 export const MARKET_PAGES: Group = {
   key: "market",
   href: "/assistance/marche",
@@ -147,6 +147,13 @@ export const MARKET_PAGES: Group = {
       label: "nav.priceChecks",
       keeps: ["etat", "curseur"],
       operation: "listStudioPriceChecks",
+    },
+    {
+      key: "priceDrops",
+      href: "/assistance/marche/baisses-de-prix",
+      label: "nav.priceDrops",
+      keeps: ["curseur"],
+      operation: "listStudioPriceDrops",
     },
     {
       key: "plans",

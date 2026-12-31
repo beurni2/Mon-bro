@@ -86,7 +86,7 @@ export default async function WorkPage() {
   }
 
   const overview = result.data;
-  const groups = workGroups(overview.queues, overview.viewer_roles, overview.finance, overview.details_reports);
+  const groups = workGroups(overview.queues, overview.viewer_roles, overview.finance, overview);
   const waiting = groups.some((group) => group.rows.some((row) => row.waiting > 0));
   const spending = allows(overview.viewer_roles, "getStudioAiBudget") ? spendingLine(overview.ai_spending) : null;
   const late = allows(overview.viewer_roles, "getStudioServiceHealth")

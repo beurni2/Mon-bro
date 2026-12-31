@@ -4,7 +4,7 @@
 // No other shop's price is here, and nothing of a buyer.
 import Type from "typebox";
 
-import { amountXof, count, cursor, id, input, instant, noteText, serverTime, ZoneRef } from "../common.ts";
+import { amountXof, count, cursor, id, input, instant, noteText, serverTime, version, ZoneRef } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { CatalogVariantSummary } from "./catalog.ts";
 import { PickupPlace } from "./pro.ts";
@@ -88,5 +88,32 @@ export const PriceCheckRecord = named(
   input({
     outcome: PriceCheckOutcome,
     note: opt(noteText(500, "For Studio alone: never shown to the shop.")),
+  }),
+);
+
+export const StudioPriceDrop = named(
+  "StudioPriceDrop",
+  "A price a shop cut by more than half, most often a zero forgotten: its followers don't read that it was lowered until an administrator shows it (ADR-099, FQ163). The price itself is the shop's, and buyers read it in Le Prix du Jour meanwhile.",
+  Type.Object({
+    id: id("The price's."),
+    version: version(
+      "The amount's, for `showStudioPriceDrop`'s `If-Match`: a price confirmed again unchanged keeps it, another amount has another.",
+    ),
+    variant: CatalogVariantSummary,
+    shop: StudioCheckedShop,
+    before_xof: amountXof("What it's lowered from, as its followers would read it (`ShopNews`).", 1),
+    amount_xof: amountXof("What the shop asks now, for one pack.", 1),
+    lowered_at: instant("When the shop confirmed that amount first."),
+    expires_at: instant("Its 24 hours' end, moved each time the shop confirms it again. It leaves the list then."),
+  }),
+);
+
+export const StudioPriceDropPage = named(
+  "StudioPriceDropPage",
+  "The price drops to look at, the last lowered first; then id.",
+  Type.Object({
+    items: Type.Array(StudioPriceDrop),
+    next_cursor: opt(cursor("The next page's cursor; absent on the last page.")),
+    server_time: serverTime(),
   }),
 );

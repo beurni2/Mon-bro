@@ -65,6 +65,7 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/marche/plans-offre/x/annuler": "assistance/market/plans",
   "/assistance/marche/plans-offre/x/arreter": "assistance/market/plans",
   "/assistance/marche/plans-offre/x/reprendre": "assistance/market/plans",
+  "/assistance/marche/baisses-de-prix": "assistance/market/priceDrops",
   "/assistance/marche/prix-du-jour": "assistance/market/priceChecks",
   "/assistance/marche/prix-du-jour/x": "assistance/market/priceChecks",
   "/assistance/signalements": "assistance/reports",

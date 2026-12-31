@@ -1823,6 +1823,7 @@ const AUDIENCES: Readonly<
       "finance",
       "late_since",
       "details_reports",
+      "price_drops",
       "server_time",
     ],
     // What Mon Bro does by itself and hasn't done, for administrators alone: counts and times.
@@ -2783,6 +2784,9 @@ const AUDIENCES: Readonly<
       "server_time",
     ],
     StudioPriceCheckResult: ["outcome", "note", "price_withdrawn", "by", "recorded_at"],
+    // The price drops too large to be said before someone looks (ADR-099): never who follows the shop, nor how many.
+    StudioPriceDropPage: ["items", "next_cursor", "server_time"],
+    StudioPriceDrop: ["id", "version", "variant", "shop", "before_xof", "amount_xof", "lowered_at", "expires_at"],
     PickupPlace: ["address", "landmark", "hours"],
     // S05's reported requests (slice 8's part 4; FQ69, FQ74): never the budget, a name or a number; the
     // buyer by their account reference alone.
@@ -3296,6 +3300,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listStudioPriceChecks: [squares("studio", "items", "[]", "variant", "image")],
   getStudioPriceCheck: [squares("studio", "variant", "image")],
   recordStudioPriceCheck: [squares("studio", "variant", "image")],
+  listStudioPriceDrops: [squares("studio", "items", "[]", "variant", "image")],
+  showStudioPriceDrop: [squares("studio", "variant", "image")],
   listStudioCatalogImages: [squares("studio", "items", "[]")],
   getStudioCatalogImage: [squares("studio")],
   decideCatalogImage: [squares("studio")],

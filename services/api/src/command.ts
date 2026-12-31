@@ -506,6 +506,7 @@ export interface AuditEvent {
     | "indexing_job"
     | "ai_vocabulary_term"
     | "price_check"
+    | "price_drop"
     | "payment"
     | "refund"
     | "payout_account"

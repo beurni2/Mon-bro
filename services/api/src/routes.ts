@@ -118,6 +118,7 @@ import {
 import { getStudioMoneyHealth } from "./studio-money-health.ts";
 import { getStudioServiceHealth } from "./studio-service.ts";
 import { getStudioPriceCheck, listStudioPriceChecks, recordStudioPriceCheck } from "./price-checks.ts";
+import { listStudioPriceDrops, showStudioPriceDrop } from "./price-drops.ts";
 import { listMyShopNews } from "./shop-news.ts";
 import { listStorefronts } from "./storefront-list.ts";
 import { getShopAudience, recordStorefrontVisit } from "./storefront-audience.ts";
@@ -597,6 +598,8 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listStudioPriceChecks,
   getStudioPriceCheck,
   recordStudioPriceCheck,
+  listStudioPriceDrops,
+  showStudioPriceDrop,
   receiveProviderEvent,
   listMyPayments,
   getPaymentAttempt,
