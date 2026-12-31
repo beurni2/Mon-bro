@@ -3,7 +3,7 @@
 // checked, the version raised by each save, `profile_complete` once there's a name, a city and an
 // open zone, the closed city and zones refused. `world` is its state, which each test sets up;
 // `installFakeApi` and `removeFakeApi` go in `beforeEach` and `afterEach`.
-import { holdsContactAddress, holdsLink, holdsPhoneNumber } from "@monbro/domain/text";
+import { givesPhoneNumber, holdsContactAddress, holdsLink, holdsPhoneNumber } from "@monbro/domain/text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { notifyManager, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen } from "expo-router/testing-library";
@@ -129,6 +129,8 @@ export type Branch = {
   check?: BranchCheck;
   /** It has answered a buyer: its zone can't change any more. */
   told?: boolean;
+  /** What it tells of itself. */
+  presentation?: OwnDetailsHeld | undefined;
   version: number;
 };
 export type BranchCheck = {
@@ -485,6 +487,7 @@ const branchBody = (branch: Branch) => ({
   hours: branch.hours,
   photos: branch.photos,
   ...(branch.check ? { check_state: branch.check.state } : {}),
+  ...(branch.presentation ? { presentation: branch.presentation } : {}),
   version: branch.version,
 });
 
@@ -1518,8 +1521,13 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
     const {
       photo_upload_ids: photos,
       zone_id: zoneId,
+      presentation,
       ...change
-    } = body as { photo_upload_ids?: string[]; zone_id?: string };
+    } = body as { photo_upload_ids?: string[]; zone_id?: string; presentation?: SentDetails };
+    if (presentation) {
+      const refused = detailsRefused(id, presentation, branch.presentation, "presentation");
+      if (refused) return refused;
+    }
     if (zoneId !== undefined && zoneId !== branch.ref.zone.id) {
       const zone = world.openZones.find((one) => one.id === zoneId);
       if (!zone) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_id" });
@@ -1544,6 +1552,7 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
             { ...photoOf(one), id: one },
       );
     }
+    if (presentation) branch.presentation = keptDetails(presentation, branch.presentation);
     Object.assign(branch, change, { version: branch.version + 1 });
     return json(200, branchBody(branch));
   }
@@ -5731,29 +5740,32 @@ export function holdDetails(branchId: string, variantId: string, condition: stri
   return next;
 }
 type SentDetails = { note?: string; recording_id?: string };
-/** Why a save's details can't be kept, or null. */
-function detailsRefused(branchId: string, sent: SentDetails, had: OwnDetailsHeld | undefined): Response | null {
-  if (sent.note !== undefined && holdsLink(sent.note))
-    return refusal(422, "INVALID_REQUEST", { param: "details.note" });
+/** Why a save's details can't be kept, or null: a product's, or a shop's own words about itself, where a phone number is
+ * refused too. */
+function detailsRefused(
+  branchId: string,
+  sent: SentDetails,
+  had: OwnDetailsHeld | undefined,
+  of: "details" | "presentation" = "details",
+): Response | null {
+  if (sent.note !== undefined && (holdsLink(sent.note) || (of === "presentation" && givesPhoneNumber(sent.note))))
+    return refusal(422, "INVALID_REQUEST", { param: `${of}.note` });
   if (sent.recording_id === undefined) return null;
-  const param = "details.recording_id";
+  const param = `${of}.recording_id`;
   if (had?.voice?.recording_id === sent.recording_id && had.taken_off_at === undefined) return null;
   const upload = world.uploads.get(sent.recording_id);
   if (upload?.purpose !== `recording ${branchId}` || upload.status === "rejected")
     return refusal(404, "NOT_FOUND", { param });
   return upload.status === "ready" ? null : refusal(409, "MEDIA_NOT_READY", { param });
 }
-function keepDetails(branchId: string, variantId: string, condition: string, sent: SentDetails) {
-  const had = detailsAt(branchId, variantId, condition);
-  if (sent.note === undefined && sent.recording_id === undefined) {
-    world.details.delete(detailsKey(branchId, variantId, condition));
-    return;
-  }
-  // The same as before changes nothing, taken off or not.
-  if (had && sent.note === had.note && sent.recording_id === had.voice?.recording_id) return;
+/** What's kept of a save: nothing, what there was when it's the same, taken off or not, or new ones under their own id. */
+function keptDetails(sent: SentDetails, had: OwnDetailsHeld | undefined): OwnDetailsHeld | undefined {
+  if (sent.note === undefined && sent.recording_id === undefined) return undefined;
+  if (had && sent.note === had.note && sent.recording_id === had.voice?.recording_id) return had;
   world.recordings += 1;
-  holdDetails(branchId, variantId, condition, {
+  return {
     id: `det_s${String(world.recordings)}`,
+    saved_at: world.priceTime,
     ...(sent.note === undefined ? {} : { note: sent.note }),
     ...(sent.recording_id === undefined
       ? {}
@@ -5763,7 +5775,12 @@ function keepDetails(branchId: string, variantId: string, condition: string, sen
               ? had.voice
               : { recording_id: sent.recording_id, seconds: 14 },
         }),
-  });
+  };
+}
+function keepDetails(branchId: string, variantId: string, condition: string, sent: SentDetails) {
+  const kept = keptDetails(sent, detailsAt(branchId, variantId, condition));
+  if (kept) world.details.set(detailsKey(branchId, variantId, condition), kept);
+  else world.details.delete(detailsKey(branchId, variantId, condition));
 }
 /** `createShopRecording`, `getShopRecordingUpload`, `getShopRecording` and `reportShopDetails`. */
 function shopDetailsAnswer(method: string, path: string, body: unknown): Response | null {

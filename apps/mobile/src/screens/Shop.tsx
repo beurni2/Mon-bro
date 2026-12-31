@@ -28,6 +28,7 @@ import { Panel } from "./PlanParts.tsx";
 import { PlanTile } from "./PlanTile.tsx";
 import { ShareButton } from "./Share.tsx";
 import { StopFollowing, type StopFollowingProps } from "./ShopRows.tsx";
+import { ShopSays, type ShopSaysView } from "./ShopSays.tsx";
 import { Whereabouts } from "./Whereabouts.tsx";
 
 export type ShopReviewsProps =
@@ -52,6 +53,8 @@ export type ShopPageProps = {
   follow: HeartProps | null;
   /** « Ne plus suivre … ? », once « Boutique suivie » is pressed. */
   stop: StopFollowingProps;
+  /** What it tells of itself, in its own words; null when it says nothing. */
+  says?: ShopSaysView | null | undefined;
   /** « Partager »: its public page's address; null without one. */
   onShare: (() => void) | null;
   /** Reached from another branch of the same shop (F57). */
@@ -379,6 +382,7 @@ export function ShopPage(props: ShopPageProps) {
             ) : null}
             <Standing standing={view.standing} />
             <Details view={view} />
+            {props.says && view.standing !== "closed" ? <ShopSays says={props.says} itself testID="shop-says" /> : null}
             {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
             <Plans view={view} plans={props.plans} />
             <Products view={view} products={props.products} />

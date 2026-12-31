@@ -17,6 +17,8 @@ import { askedPacksQuery } from "../src/api/branch-inquiries.ts";
 import { ownLine, ownMovement } from "../src/api/catalog.ts";
 import { ownPrice } from "../src/api/prices.ts";
 import { shopPurchase } from "../src/api/purchases.ts";
+import type { BranchBody } from "../src/api/shapes.ts";
+import { ownDetails, shownDetails } from "../src/api/shopDetails.ts";
 import { branchPurchaseQuery } from "../src/api/purchases.ts";
 
 import {
@@ -231,6 +233,18 @@ test("a merchant, branch or verification answer missing what M01 to M03 rely on 
   expect(isVerification({ ...verification, requested_items: ["selfie"] })).toBe(false);
   expect(isVerification({ ...verification, submitted_at: "hier" })).toBe(false);
   expect(isVerification(null)).toBe(false);
+});
+
+test("what a shop says of itself is read from the contract's examples, and is off the page once Mon Bro took it off", () => {
+  const told = (examples("getBranch") as BranchBody[]).flatMap(({ presentation }) =>
+    presentation ? [ownDetails(presentation)] : [],
+  );
+  expect(told.map((one) => [one.voice?.recordingId, shownDetails(one)?.voice?.seconds])).toEqual([
+    ["upl_maison_awa_voix_page", 18],
+    ["upl_maison_awa_voix_page", undefined],
+  ]);
+  const [branch] = examples("getBranch") as BranchBody[];
+  expect(isBranch({ ...branch, presentation: { id: 7 } })).toBe(false);
 });
 
 test("every example of POST /v1/uploads and GET /v1/uploads/{id} passes its guard; one missing what the app relies on is refused", () => {

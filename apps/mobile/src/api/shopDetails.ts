@@ -1,15 +1,41 @@
-// What a shop tells the buyers about its product (ADR-092; docs/plans/stage-6-app-product-details.md): a few written words
-// and its voice, 30 seconds at most, beside its price in Le Prix du Jour and on its offer.
+// What a shop tells the buyers in its own words, 300 characters and its voice, 30 seconds at most: about its product
+// (ADR-092; docs/plans/stage-6-app-product-details.md), beside its price in Le Prix du Jour and on its offer, and about
+// itself (docs/plans/stage-6-app-shop-presentation.md), on its page.
 // - The answers say how long the voice is, never where it's heard: that's asked at the press (`getShopRecording`), and what
 //   comes back, good for ten minutes, is played and kept nowhere (T14, T52).
 // - Reported once under its key (`reportShopDetails`); the shop never learns who did.
 import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isReportReceipt, isShopRecording, type ReportReceiptBody, type ShopRecordingBody } from "./shapes.ts";
+import {
+  isReportReceipt,
+  isShopRecording,
+  type OwnDetailsBody,
+  type ReportReceiptBody,
+  type ShopRecordingBody,
+} from "./shapes.ts";
 import type { Report } from "./threads.ts";
 
 export type ShopDetails = { id: string; note?: string; voice?: { seconds: number } };
+
+/** The shop's own, as its staff read them: `voice` by its recording, which a save sends back to keep it. Once Mon Bro took
+ * them off (`takenOffAt`), none of it is shown. */
+export type OwnDetails = {
+  id: string;
+  note?: string;
+  voice?: { recordingId: string; seconds: number };
+  takenOffAt?: string;
+};
+
+export const ownDetails = (said: OwnDetailsBody): OwnDetails => ({
+  id: said.id,
+  ...(said.note === undefined ? {} : { note: said.note }),
+  ...(said.voice === undefined ? {} : { voice: { recordingId: said.voice.recording_id, seconds: said.voice.seconds } }),
+  ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
+});
+
+/** What buyers read and hear of them now: once taken off by Mon Bro, nothing. */
+export const shownDetails = (own: OwnDetails | undefined) => (own?.takenOffAt === undefined ? own : undefined);
 
 /** The most lines a note is drawn on as its shop broke them: past that, one line. */
 const MOST_LINES = 6;

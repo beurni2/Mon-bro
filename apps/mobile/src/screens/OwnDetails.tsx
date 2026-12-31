@@ -1,6 +1,7 @@
-// M07 · what a shop tells the buyers about its product (ADR-092; docs/plans/stage-6-app-product-details.md), under its
-// price and its stock on the product's page: a few written words, and its voice, 30 seconds at most. Both optional, both
-// saved by the page's one button. From the pictures the founder approved on 29 December 2026.
+// What a shop tells the buyers in its own words: a few written ones, and its voice, 30 seconds at most. Both optional,
+// both saved by the page's one button. From the pictures the founder approved on 29 December 2026.
+// - M07 · about its product (ADR-092; docs/plans/stage-6-app-product-details.md), under its price and its stock.
+// - M20 · about itself (docs/plans/stage-6-app-shop-presentation.md), under its photo.
 import { useRef, type ComponentRef } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -50,7 +51,7 @@ export type OwnDetailsView = {
 };
 
 /** What stands under the note: what became of the one before, then the number it seems to hold, both when both are so. */
-function hintOf(note: OwnDetailsView["note"]): string {
+function hintOf(note: OwnDetailsView["note"], hint: string): string {
   const news = note.takenOff
     ? tp("products.page.details.takenOff")
     : note.moved
@@ -58,9 +59,7 @@ function hintOf(note: OwnDetailsView["note"]): string {
       : null;
   const phone = note.phone ? tp("products.page.details.phone") : null;
   if (news ?? phone) return [news, phone].filter(Boolean).join(" ");
-  return note.value.length >= note.most
-    ? tp("products.page.details.most", { count: note.most })
-    : tp("products.page.details.hint");
+  return note.value.length >= note.most ? tp("products.page.details.most", { count: note.most }) : hint;
 }
 
 /** `busy`: while it's sent, nothing changes under it. */
@@ -70,22 +69,30 @@ export function OwnDetails({
   busy,
   attempt,
   focusOnError,
-}: OwnDetailsView & { busy: boolean; attempt: number; focusOnError: boolean }) {
+  words,
+}: OwnDetailsView & {
+  busy: boolean;
+  attempt: number;
+  focusOnError: boolean;
+  /** The note's label and hint, where it isn't about a product. */
+  words?: { label: string; hint: string } | undefined;
+}) {
   const block = useRef<ComponentRef<typeof View>>(null);
   useBroughtUp(voice.stopped, block);
-  useAnnounce(voice.trouble, voice.trouble ?? undefined);
+  // Again by each save it stops.
+  useAnnounce(voice.trouble && `${voice.trouble} ${String(voice.stopped)}`, voice.trouble ?? undefined);
   const phone = tp("products.page.details.phone");
   useAnnounce(note.phone ? phone : null, phone);
   return (
     <View style={styles.block} testID="products-details">
       <TextField
-        label={tp("products.page.details.label")}
+        label={words?.label ?? tp("products.page.details.label")}
         value={note.value}
         onChange={note.onChange}
         multiline
         autoCapitalize="sentences"
         maxLength={note.most}
-        hint={hintOf(note)}
+        hint={hintOf(note, words?.hint ?? tp("products.page.details.hint"))}
         error={note.error}
         attempt={attempt}
         focusOnError={focusOnError}
