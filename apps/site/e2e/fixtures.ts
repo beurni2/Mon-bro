@@ -46,9 +46,9 @@ const AWA_HOURS = ["monday", "tuesday", "wednesday", "thursday", "friday"].flatM
   { day, opens: "15:00", closes: "19:00" },
 ]);
 
-interface Prices {
-  readonly prices: readonly unknown[];
-  readonly price_count: number;
+interface Products {
+  readonly products: readonly unknown[];
+  readonly product_count: number;
 }
 
 /** The photographs' own pixels, by name: taken wide, upright or square (`CatalogImage`'s `width` and `height`). One
@@ -67,19 +67,17 @@ const size = (name: string, width: number) => ({
   url: `${STORAGE}public/catalog/${name}/${String(width)}.webp`,
 });
 
-/** One of the shop's prices (the contract's StorefrontPrice), its ids planted. Its pack is given where
- * the title's isn't 25 kg in a sack. */
-function price(
+/** One of the shop's products (the contract's StorefrontProduct), its ids planted, at a price confirmed then; or
+ * without one. Its pack is given where the title's isn't 25 kg in a sack. */
+function product(
   title: string,
-  amountXof: number,
-  confirmedAt: string,
+  price: readonly [amountXof: number, confirmedAt: string] | null,
   {
     image,
     pack = { count: 1, size: { value: 25, unit: "kg" }, container: "sac" },
   }: { readonly image?: Record<string, unknown>; readonly pack?: Record<string, unknown> } = {},
 ) {
   return {
-    id: SENTINEL,
     variant: {
       id: SENTINEL,
       title,
@@ -89,20 +87,27 @@ function price(
       attributes: [],
       ...(image === undefined ? {} : { image }),
     },
-    amount_xof: amountXof,
-    confirmed_at: confirmedAt,
-    expires_at: new Date(Date.parse(confirmedAt) + 24 * 3_600_000).toISOString().replace(".000Z", "Z"),
-    // Fields the contract's open answer could gain: never shown (T9, T11).
+    ...(price === null
+      ? {}
+      : {
+          price: {
+            id: SENTINEL,
+            amount_xof: price[0],
+            confirmed_at: price[1],
+            expires_at: new Date(Date.parse(price[1]) + 24 * 3_600_000).toISOString().replace(".000Z", "Z"),
+          },
+        }),
+    // Fields the contract's open answer could gain: never shown (T9, T10, T11).
     asked_by: SENTINEL,
     stock: SENTINEL,
   };
 }
 
-const RIZ = price("Riz parfumé Marque du Marché · sac de 25 kg", 14_500, "2026-12-02T08:40:00Z");
-const HUILE = price("Huile végétale Marque du Marché · bidon de 5 L", 5_700, "2026-12-02T08:40:00Z", {
+const RIZ = product("Riz parfumé Marque du Marché · sac de 25 kg", [14_500, "2026-12-02T08:40:00Z"]);
+const HUILE = product("Huile végétale Marque du Marché · bidon de 5 L", [5_700, "2026-12-02T08:40:00Z"], {
   pack: { count: 1, size: { value: 5, unit: "l" }, container: "bidon" },
 });
-const allOf = (prices: readonly unknown[], count = prices.length): Prices => ({ prices, price_count: count });
+const allOf = (products: readonly unknown[], count = products.length): Products => ({ products, product_count: count });
 
 /** One of the shop's plans, from the contract's own example of a storefront that has one. Without a starting price,
  * whatever the example says: a plan that has one says it (ADR-087). */
@@ -125,7 +130,7 @@ const plan = (id: string, title: string, fields: Record<string, unknown> = {}, i
 function storefront(
   publicId: string,
   fields: Record<string, unknown> = {},
-  prices = allOf([]),
+  products = allOf([]),
   /** Left out: an API that doesn't say them. */
   campaigns?: readonly unknown[],
 ): Answer {
@@ -143,6 +148,7 @@ function storefront(
         hours: WEEK,
         photos: [],
         category_ids: [SENTINEL],
+        categories: [{ id: SENTINEL, name: "Alimentation" }],
         standing: "verified",
         // A field the contract's open answer could gain: never shown (T9).
         merchant_phone: SENTINEL,
@@ -156,7 +162,10 @@ function storefront(
           standing: "verified",
         },
       ],
-      ...prices,
+      // What the server still sends and the page no longer reads.
+      prices: [{ ...HUILE.price, id: SENTINEL, variant: { ...HUILE.variant, title: SENTINEL } }],
+      price_count: 1,
+      ...products,
       ...(campaigns === undefined ? {} : { campaigns }),
       server_time: SERVER_TIME,
     },
@@ -217,7 +226,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
   },
   // W03 / Sections vides (F15): no address or landmark, no review yet.
   sf_vide: {
-    storefront: storefront("sf_vide", { address: "", landmark: undefined }, allOf([]), []),
+    storefront: storefront("sf_vide", { address: "", landmark: undefined, categories: [] }, allOf([]), []),
     reviews: NO_REVIEWS,
   },
   // W03 / Restreinte ou fermée (F13), restricted: "Boutique vérifiée" with FQ42's line.
@@ -318,24 +327,29 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     ]),
     reviews: NO_REVIEWS,
   },
-  // W03 / Produits: two current prices, their packs without a photograph, and one whose 24
+  // W03 / Produits: two products at current prices, their packs without a photograph, and one whose price's 24
   // hours end at the very time of the read, which an API must not send (T2).
   sf_prix: {
     storefront: storefront(
       "sf_prix",
-      { business_name: "Awa Commerce", name: "Maison Awa", hours: AWA_HOURS },
-      allOf([RIZ, HUILE, price("Farine de blé · sac de 25 kg", 11_000, "2026-12-01T10:00:00Z")]),
+      {
+        business_name: "Awa Commerce",
+        name: "Maison Awa",
+        hours: AWA_HOURS,
+        categories: ["Alimentation", "Vêtements", SENTINEL].map((name) => ({ id: SENTINEL, name })),
+      },
+      allOf([RIZ, HUILE, product("Farine de blé · sac de 25 kg", [11_000, "2026-12-01T10:00:00Z"])]),
     ),
     reviews: TWO_OF_24,
   },
-  // More prices than the page shows at first: an exact and a representative photograph, one at an
-  // address the page leaves out with a pack its title doesn't state, and a price in its last second.
+  // More products than the page shows at first: an exact and a representative photograph, one at an
+  // address the page leaves out with a pack its title doesn't state, a price in its last second, and a product without one.
   sf_prix_nombreux: {
     storefront: storefront(
       "sf_prix_nombreux",
       {},
       allOf([
-        price("Riz parfumé Marque du Marché · sac de 25 kg", 14_500, "2026-12-02T09:55:00Z", {
+        product("Riz parfumé Marque du Marché · sac de 25 kg", [14_500, "2026-12-02T09:55:00Z"], {
           image: {
             id: SENTINEL,
             kind: "exact",
@@ -344,7 +358,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
             sizes: [size("riz", 160), size("riz", 320), size("riz", 640)],
           },
         }),
-        price("Farine de blé · sac de 50 kg", 21_000, "2026-12-02T09:20:00Z", {
+        product("Farine de blé · sac de 50 kg", [21_000, "2026-12-02T09:20:00Z"], {
           image: {
             id: SENTINEL,
             kind: "representative",
@@ -354,7 +368,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
           pack: { count: 1, size: { value: 50, unit: "kg" }, container: "sac" },
         }),
         HUILE,
-        price("Savon de ménage au citron", 6_250, "2026-12-02T08:15:00Z", {
+        product("Savon de ménage au citron", [6_250, "2026-12-02T08:15:00Z"], {
           image: {
             id: SENTINEL,
             kind: "exact",
@@ -363,12 +377,13 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
           },
           pack: { count: 12, size: { value: 400, unit: "g" }, container: "carton" },
         }),
-        price("Sucre en morceaux · sac de 25 kg", 19_000, "2026-12-01T10:00:01Z"),
+        product("Sucre en morceaux · sac de 25 kg", [19_000, "2026-12-01T10:00:01Z"]),
+        product("Haricot · sac de 25 kg", null),
       ]),
     ),
     reviews: NO_REVIEWS,
   },
-  // The hundred prices the API sends of a hundred and four.
+  // The hundred products the API sends of a hundred and four.
   sf_prix_cent: {
     storefront: storefront(
       "sf_prix_cent",
@@ -380,9 +395,13 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     ),
     reviews: NO_REVIEWS,
   },
-  // A price that breaks the contract (no amount): the prices can't be read, never "Aucun prix en ce moment".
+  // A price that breaks the contract (no amount): the products can't be read, never said to be none.
   sf_prix_casses: {
-    storefront: storefront("sf_prix_casses", {}, allOf([{ ...RIZ, amount_xof: undefined }, HUILE])),
+    storefront: storefront(
+      "sf_prix_casses",
+      {},
+      allOf([{ ...RIZ, price: { ...RIZ.price, amount_xof: undefined } }, HUILE]),
+    ),
     reviews: NO_REVIEWS,
   },
   // The storefront read, its reviews refused (any answer but the page's reads as unavailable).

@@ -419,8 +419,8 @@ a {
   gap: var(--mon_bro-space-1);
 }
 
-/* The shop's prices and plans, a card each as in the app (the founder's pictures of 29 December 2026): the photo at
-   the top, then its words. Prices stand two to a row on a phone of 332 points or more, plans one; a lone one takes
+/* The shop's products and plans, a card each as in the app (the founder's pictures of 29 December 2026): the photo at
+   the top, then its words. Products stand two to a row on a phone of 332 points or more, plans one; a lone one takes
    the whole row. */
 .cards {
   display: grid;
@@ -437,6 +437,10 @@ a {
 /* What « Voir tous les produits » opens keeps the size of the cards above it, one alone too. */
 .others .cards:not(.wide) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+}
+
+.others .cards + .sub {
+  margin-top: var(--mon_bro-space-3);
 }
 
 .price {

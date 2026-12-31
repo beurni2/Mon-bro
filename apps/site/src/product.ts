@@ -18,7 +18,7 @@ interface PhotoCopy {
   readonly side: number;
 }
 
-/** A price's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
+/** A product's catalog photograph, approved in Studio (T71): the product, never the shop's own item. */
 export interface ProductPhoto extends PhotoCopy {
   /** The copy a sharper screen loads instead; null where one is enough. */
   readonly sharper: PhotoCopy | null;

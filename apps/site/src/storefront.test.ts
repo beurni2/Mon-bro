@@ -12,7 +12,7 @@ import {
   hoursLines,
   initialOf,
   monthWords,
-  MOST_PRICES,
+  MOST_PRODUCTS,
   openWords,
   pickedReviews,
   pickedStorefront,
@@ -43,13 +43,14 @@ function view(storefront: Record<string, unknown> = {}, rest: Record<string, unk
       hours: WEEK,
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, width: 1200, height: 900 }],
       category_ids: [SENTINEL],
+      categories: [{ id: SENTINEL, name: "Alimentation" }],
       standing: "verified",
       ...storefront,
     },
     other_branches: [{ public_id: SENTINEL, name: SENTINEL, zone: { id: "z", name: SENTINEL }, standing: "verified" }],
-    // None that counts: the API always says so.
-    prices: [],
-    price_count: 0,
+    // None: the API always says so.
+    products: [],
+    product_count: 0,
     server_time: "2026-12-02T10:00:00Z",
     ...rest,
   };
@@ -96,6 +97,7 @@ describe("pickedStorefront", () => {
     const picked = pickedStorefront(view({ extra_field: SENTINEL }, { buyer_name: SENTINEL }), STORAGE);
     expect(picked).toEqual({
       name: "Maison Awa",
+      kinds: ["Alimentation"],
       zone: "Gounghin",
       locality: "Ouagadougou",
       address: "Avenue Kwamé N’Krumah",
@@ -103,7 +105,7 @@ describe("pickedStorefront", () => {
       hours: WEEK,
       photos: [{ url: `${STORAGE}sign/branch/front.jpg?token=x`, smallUrl: null, width: 1200, height: 900 }],
       standing: "verified",
-      prices: { items: [], more: false },
+      products: { items: [], more: false },
       plans: "unsaid",
       serverTime: "2026-12-02T10:00:00Z",
     });
@@ -124,6 +126,18 @@ describe("pickedStorefront", () => {
     ]) {
       expect(pickedStorefront(view({}, { server_time }), STORAGE), String(server_time)).toBeNull();
     }
+  });
+
+  it("says what the shop sells by the catalog's names, and nothing where it isn't said", () => {
+    const kinds = (categories: unknown) => pickedStorefront(view({ categories }), STORAGE)?.kinds;
+    expect(
+      kinds([
+        { id: "a", name: "Alimentation" },
+        { id: "b", name: "Vêtements" },
+      ]),
+    ).toEqual(["Alimentation", "Vêtements"]);
+    expect(kinds([{ id: "a", name: " " }, null, { id: "b", name: "Vêtements" }])).toEqual(["Vêtements"]);
+    for (const unsaid of [undefined, [], {}, "Alimentation"]) expect(kinds(unsaid)).toEqual([]);
   });
 
   it("reads each standing, and refuses another", () => {
@@ -203,9 +217,9 @@ describe("pickedStorefront", () => {
   });
 });
 
-/** One of the shop's prices as the contract gives it, its ids and an unread field planted. */
-const price = (extra: Record<string, unknown> = {}, variant: Record<string, unknown> = {}) => ({
-  id: SENTINEL,
+/** One of the shop's products as the contract gives it, its price's fields then its variant's; its ids and an unread
+ * field planted. */
+const product = (price: Record<string, unknown> | null = {}, variant: Record<string, unknown> = {}) => ({
   variant: {
     id: SENTINEL,
     title: "Riz parfumé Marque du Marché · sac de 25 kg",
@@ -215,37 +229,47 @@ const price = (extra: Record<string, unknown> = {}, variant: Record<string, unkn
     attributes: [],
     ...variant,
   },
-  amount_xof: 14_500,
-  confirmed_at: "2026-12-02T08:40:00Z",
-  expires_at: "2026-12-03T08:40:00Z",
+  ...(price === null
+    ? {}
+    : {
+        price: {
+          id: SENTINEL,
+          amount_xof: 14_500,
+          confirmed_at: "2026-12-02T08:40:00Z",
+          expires_at: "2026-12-03T08:40:00Z",
+          ...price,
+        },
+      }),
   stock: SENTINEL,
-  ...extra,
 });
 
-const pricesOf = (prices: unknown, count: unknown = Array.isArray(prices) ? prices.length : 0) =>
-  pickedStorefront(view({}, { prices, price_count: count }), STORAGE)?.prices;
+const productsOf = (products: unknown, count: unknown = Array.isArray(products) ? products.length : 0) =>
+  pickedStorefront(view({}, { products, product_count: count }), STORAGE)?.products;
 
-describe("the shop's prices", () => {
+describe("the shop's products", () => {
   const RIZ = {
     title: "Riz parfumé Marque du Marché · sac de 25 kg",
     pack: null,
-    amountXof: 14_500,
-    confirmedAt: "2026-12-02T08:40:00Z",
     photo: null,
+    price: { amountXof: 14_500, confirmedAt: "2026-12-02T08:40:00Z" },
   };
 
-  it("keep the title, the amount and the confirmation alone, in the API's order (T9, T11)", () => {
-    const second = price({ amount_xof: 5_700 }, { title: "Riz brisé · sac de 25 kg" });
-    const picked = pricesOf([price(), second]);
+  it("keep the title, the pack, the photo and the price alone, in the API's order (T9, T10, T11)", () => {
+    const second = product({ amount_xof: 5_700 }, { title: "Riz brisé · sac de 25 kg" });
+    const picked = productsOf([product(), second, product(null)]);
     expect(picked).toEqual({
-      items: [RIZ, { ...RIZ, title: "Riz brisé · sac de 25 kg", amountXof: 5_700 }],
+      items: [
+        RIZ,
+        { ...RIZ, title: "Riz brisé · sac de 25 kg", price: { ...RIZ.price, amountXof: 5_700 } },
+        { ...RIZ, price: null },
+      ],
       more: false,
     });
     expect(JSON.stringify(picked)).not.toContain(SENTINEL);
   });
 
   it("say the exact pack where the title doesn't (T4)", () => {
-    const packOf = (title: string, pack: unknown) => pricesOf([price({}, { title, pack })])?.items[0]?.pack;
+    const packOf = (title: string, pack: unknown) => productsOf([product({}, { title, pack })])?.items[0]?.pack;
     const bars = { count: 12, size: { value: 400, unit: "g" }, container: "carton" };
     expect(packOf("Savon citron", bars)).toBe(`carton de 12${N}×${N}400${N}g`);
     expect(packOf("Savon citron", { ...bars, container: undefined })).toBe(`12${N}×${N}400${N}g`);
@@ -275,62 +299,65 @@ describe("the shop's prices", () => {
       { count: 1, size: { value: 5, unit: "toString" } },
       { count: 1, size: null },
     ]) {
-      expect(pricesOf([price({}, { pack: broken })]), JSON.stringify(broken)).toBeNull();
+      expect(productsOf([product({}, { pack: broken })]), JSON.stringify(broken)).toBeNull();
     }
   });
 
-  it("count from their confirmation until 24 hours later, never at it, by the server's time (T2)", () => {
-    const at = (confirmed_at: string) => pricesOf([price({ confirmed_at })])?.items.length;
-    expect(at("2026-12-01T10:00:00Z")).toBe(0);
-    expect(at("2026-12-01T09:59:59.999Z")).toBe(0);
-    expect(at("2026-12-01T10:00:00.001Z")).toBe(1);
-    expect(at("2026-12-02T10:00:00Z")).toBe(1);
-    // One that no longer counts leaves the others, whatever `expires_at` says.
-    const old = price({ confirmed_at: "2026-12-01T10:00:00Z", expires_at: "2026-12-05T10:00:00Z" });
-    expect(pricesOf([price(), old])).toEqual({ items: [RIZ], more: false });
+  it("have a price from its confirmation until 24 hours later, never at it, by the server's time (T2)", () => {
+    const at = (confirmed_at: string) =>
+      productsOf([product({ confirmed_at })])?.items.map(({ price }) => price !== null);
+    expect(at("2026-12-01T10:00:00Z")).toEqual([false]);
+    expect(at("2026-12-01T09:59:59.999Z")).toEqual([false]);
+    expect(at("2026-12-01T10:00:00.001Z")).toEqual([true]);
+    expect(at("2026-12-02T10:00:00Z")).toEqual([true]);
+    // Whatever `expires_at` says.
+    const old = product({ confirmed_at: "2026-12-01T10:00:00Z", expires_at: "2026-12-05T10:00:00Z" });
+    expect(productsOf([product(), old])).toEqual({ items: [RIZ, { ...RIZ, price: null }], more: false });
   });
 
   it("say when the shop has more than the hundred the API sends", () => {
-    const hundred = Array.from({ length: 100 }, () => price());
-    expect(pricesOf(hundred, 104)).toEqual({ items: hundred.map(() => RIZ), more: true });
-    expect(pricesOf(hundred)?.more).toBe(false);
-    expect(pricesOf([], 0)).toEqual({ items: [], more: false });
-    expect(MOST_PRICES).toBe((PublicStorefrontView.properties.prices as { maxItems?: number }).maxItems);
+    const hundred = Array.from({ length: 100 }, () => product());
+    expect(productsOf(hundred, 104)).toEqual({ items: hundred.map(() => RIZ), more: true });
+    expect(productsOf(hundred)?.more).toBe(false);
+    expect(productsOf([], 0)).toEqual({ items: [], more: false });
+    expect(MOST_PRODUCTS).toBe((PublicStorefrontView.properties.products as { maxItems?: number }).maxItems);
   });
 
   it("can't be read, rather than being left out, when one breaks the contract", () => {
     for (const broken of [
-      price({ amount_xof: undefined }),
-      price({ amount_xof: 0 }),
-      price({ amount_xof: 14_500.5 }),
-      price({ amount_xof: "14500" }),
-      price({ confirmed_at: undefined }),
-      price({ confirmed_at: "2026-12-02" }),
+      product({ amount_xof: undefined }),
+      product({ amount_xof: 0 }),
+      product({ amount_xof: 14_500.5 }),
+      product({ amount_xof: "14500" }),
+      product({ confirmed_at: undefined }),
+      product({ confirmed_at: "2026-12-02" }),
       // Days and hours the calendar hasn't, two of which JavaScript reads as the next day's.
-      price({ confirmed_at: "2026-12-42T08:40:00Z" }),
-      price({ confirmed_at: "2026-11-31T12:00:00Z" }),
-      price({ confirmed_at: "2026-12-01T24:00:00Z" }),
+      product({ confirmed_at: "2026-12-42T08:40:00Z" }),
+      product({ confirmed_at: "2026-11-31T12:00:00Z" }),
+      product({ confirmed_at: "2026-12-01T24:00:00Z" }),
       // Confirmed after the server's time of the read.
-      price({ confirmed_at: "2026-12-02T10:00:00.001Z" }),
-      price({ variant: undefined }),
-      price({}, { title: " " }),
+      product({ confirmed_at: "2026-12-02T10:00:00.001Z" }),
+      { ...product(null), price: null },
+      { ...product(), variant: undefined },
+      product({}, { title: " " }),
+      product(null, { title: " " }),
       null,
     ]) {
-      expect(pricesOf([price(), broken]), JSON.stringify(broken)).toBeNull();
+      expect(productsOf([product(), broken]), JSON.stringify(broken)).toBeNull();
     }
-    for (const [prices, count] of [
+    for (const [products, count] of [
       [undefined, undefined],
       [{}, 1],
       [undefined, 1],
-      [[price()], undefined],
-      [[price()], 0],
-      [[price()], 2],
-      [Array.from({ length: 101 }, () => price()), 101],
-      [[price()], 1.5],
+      [[product()], undefined],
+      [[product()], 0],
+      [[product()], 2],
+      [Array.from({ length: 101 }, () => product()), 101],
+      [[product()], 1.5],
       [[], 3],
     ] as const) {
-      const picked = pickedStorefront(view({}, { prices, price_count: count }), STORAGE);
-      expect(picked?.prices, JSON.stringify([prices, count])).toBeNull();
+      const picked = pickedStorefront(view({}, { products, product_count: count }), STORAGE);
+      expect(picked?.products, JSON.stringify([products, count])).toBeNull();
       // The rest of the page stands.
       expect(picked?.name).toBe("Maison Awa");
     }
@@ -348,7 +375,7 @@ describe("the shop's prices", () => {
       ],
     };
     const photoOf = (over: Record<string, unknown>) =>
-      pricesOf([price({}, { image: { ...image, ...over } })])?.items[0]?.photo;
+      productsOf([product({}, { image: { ...image, ...over } })])?.items[0]?.photo;
     expect(photoOf({})).toEqual({
       url: `${STORAGE}public/catalog/riz/320.webp?v=2`,
       side: 320,

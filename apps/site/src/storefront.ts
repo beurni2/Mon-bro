@@ -2,14 +2,15 @@
 // picked one by one from the API's answers and checked, so that a field the contract adds later never
 // reaches the page unread, and an answer that breaks the contract shows "Service indisponible" (or
 // "Avis indisponibles") rather than half a page that says something false. The one id here is each
-// plan's public one, for the way to its page: not the branch's, a review's or a category's.
+// plan's public one, for the way to its page: not the branch's, a review's, a product's or a category's.
 import type {
   CatalogVariantSummary,
   PublicReviewPage,
   PublicStorefront,
   PublicStorefrontView,
   RatingSummary,
-  StorefrontPrice,
+  ShopPrice,
+  StorefrontProduct,
 } from "@monbro/contracts";
 import { quoteIsCurrent } from "@monbro/domain/time";
 import type { Static } from "typebox";
@@ -24,7 +25,8 @@ type StorefrontBody = Static<typeof PublicStorefront>;
 type ReviewPageBody = Static<typeof PublicReviewPage>;
 type ReviewBody = ReviewPageBody["items"][number];
 type SummaryBody = Static<typeof RatingSummary>;
-type PriceBody = Static<typeof StorefrontPrice>;
+type ProductBody = Static<typeof StorefrontProduct>;
+type PriceBody = Static<typeof ShopPrice>;
 type VariantBody = Static<typeof CatalogVariantSummary>;
 
 export const STANDINGS = ["verified", "restricted", "closed"] as const;
@@ -48,27 +50,28 @@ export interface Photo {
   readonly height: number;
 }
 
-/** A retail price of this shop's, current at the read (T2): the exact product and pack, the amount
- * for one pack, and when the shop confirmed it. */
-export interface Price {
+/** A product the shop has now (ADR-099): its exact pack, and its price while it counts (T2). */
+export interface Product {
   /** "Riz parfumé Marque du Marché · sac de 25 kg": the catalog's title. */
   readonly title: string;
   /** "sac de 25 kg", where the title doesn't state it: a price always says its exact pack (T4). */
   readonly pack: string | null;
-  readonly amountXof: number;
-  readonly confirmedAt: string;
   readonly photo: ProductPhoto | null;
+  /** The amount for one pack, and when the shop confirmed it; null when it hasn't in the last 24 hours. */
+  readonly price: { readonly amountXof: number; readonly confirmedAt: string } | null;
 }
 
-export interface Prices {
-  /** In the API's order, the latest confirmed first. */
-  readonly items: readonly Price[];
-  /** Whether the shop has more current prices than the hundred the API sends. */
+export interface Products {
+  /** In the API's order: those it sent with a price, then the others. */
+  readonly items: readonly Product[];
+  /** Whether the shop has more than the hundred the API sends. */
   readonly more: boolean;
 }
 
 export interface Storefront {
   readonly name: string;
+  /** What its merchant sells, by the catalog's names, in their order: "Alimentation". */
+  readonly kinds: readonly string[];
   readonly zone: string;
   readonly locality: string;
   readonly address: string | null;
@@ -76,8 +79,8 @@ export interface Storefront {
   readonly hours: readonly Period[];
   readonly photos: readonly Photo[];
   readonly standing: Standing;
-  /** Null when they can't be read, which is never said as "Aucun prix en ce moment". */
-  readonly prices: Prices | null;
+  /** Null when they can't be read, which the page says, never that there are none. */
+  readonly products: Products | null;
   /** Its Plans d'offre open or about to open; null when they can't be read; "unsaid" while the API leaves
    * them out of its answer. */
   readonly plans: readonly ShopPlan[] | null | "unsaid";
@@ -133,46 +136,57 @@ function photoOf(value: unknown, storage: string | null): Photo | null {
   return { url, smallUrl, width, height };
 }
 
-function priceOf(value: unknown, storage: string | null): Price | null {
+function priceOf(value: unknown): Product["price"] {
   const one = record(value);
   if (one === null) return null;
   const read = (key: Extract<keyof PriceBody, string>) => field(one, key);
+  const amountXof = read("amount_xof");
+  const confirmedAt = read("confirmed_at");
+  if (!Number.isSafeInteger(amountXof) || (amountXof as number) < 1 || !isInstant(confirmedAt)) return null;
+  return { amountXof: amountXof as number, confirmedAt };
+}
+
+/** Null for one that breaks the contract, its price included. */
+function productOf(value: unknown, storage: string | null): Product | null {
+  const one = record(value);
+  if (one === null) return null;
+  const read = (key: Extract<keyof ProductBody, string>) => field(one, key);
   const variant = record(read("variant"));
   if (variant === null) return null;
   const title = words(field(variant, "title" satisfies keyof VariantBody));
   const pack = packWords(field(variant, "pack" satisfies keyof VariantBody));
-  const amountXof = read("amount_xof");
-  const confirmedAt = read("confirmed_at");
-  if (title === null || pack === null) return null;
-  if (!Number.isSafeInteger(amountXof) || (amountXof as number) < 1) return null;
-  if (!isInstant(confirmedAt)) return null;
+  const price = priceOf(read("price"));
+  if (title === null || pack === null || (price === null && read("price") !== undefined)) return null;
   const photo = productPhotoOf(field(variant, "image" satisfies keyof VariantBody), storage, TILE);
-  return { title, pack: states(title, pack) ? null : pack, amountXof: amountXof as number, confirmedAt, photo };
+  return { title, pack: states(title, pack) ? null : pack, photo, price };
 }
 
-/** How wide a price's photo is asked for, in pixels: two to a row on a phone; and on a sharper screen, or alone. */
+/** How wide a product's photo is asked for, in pixels: two to a row on a phone; and on a sharper screen, or alone. */
 const TILE = { least: 320, sharper: 640 };
 
 /** The most the API sends (the contract's `maxItems`; src/storefront.test.ts checks they agree). */
-export const MOST_PRICES = 100;
+export const MOST_PRODUCTS = 100;
 
-/** The shop's prices that count at the server's time of the read (T1, T2), or null when the answer
- * breaks the contract, even in one price: a price left out for that would leave the shop without it,
- * or say "Aucun prix en ce moment" of a shop that has one. The API sends only current ones; the page checks
- * again and leaves out one whose 24 hours have passed. One confirmed after the server's time of the
- * read is a broken answer, and so is one without the prices: the API always sends them, none included. */
-function pickedPrices(view: Fields, serverTime: string, storage: string | null): Prices | null {
-  const sent = field(view, "prices" satisfies keyof ViewBody);
-  const count = field(view, "price_count" satisfies keyof ViewBody);
+/** What the shop has, or null when the answer breaks the contract, even in one product: left out for that, the shop
+ * would be without it and nobody told. The API sends only prices that count; the page checks again at the server's time of the read (T1,
+ * T2), and shows a product whose price's 24 hours have passed without any. A price confirmed after that time is a
+ * broken answer, and so is one without the products: the API always sends them, none included. */
+function pickedProducts(view: Fields, serverTime: string, storage: string | null): Products | null {
+  const sent = field(view, "products" satisfies keyof ViewBody);
+  const count = field(view, "product_count" satisfies keyof ViewBody);
   if (!Array.isArray(sent) || !Number.isInteger(count)) return null;
   // As many as there are, or the first hundred of them.
-  if (sent.length !== Math.min(count as number, MOST_PRICES)) return null;
-  const prices = sent.map((one) => priceOf(one, storage));
-  if (!prices.every((one): one is Price => one !== null)) return null;
+  if (sent.length !== Math.min(count as number, MOST_PRODUCTS)) return null;
+  const products = sent.map((product) => productOf(product, storage));
+  if (!products.every((product): product is Product => product !== null)) return null;
   const now = { epochMicroseconds: microseconds(serverTime) };
-  if (prices.some((one) => microseconds(one.confirmedAt) > now.epochMicroseconds)) return null;
-  const items = prices.filter((one) => quoteIsCurrent(microseconds(one.confirmedAt), now));
-  return { items, more: (count as number) > prices.length };
+  const confirmed = ({ price }: Product) => (price === null ? null : microseconds(price.confirmedAt));
+  if (products.some((product) => (confirmed(product) ?? 0n) > now.epochMicroseconds)) return null;
+  const items = products.map((product) => {
+    const at = confirmed(product);
+    return at === null || quoteIsCurrent(at, now) ? product : { ...product, price: null };
+  });
+  return { items, more: (count as number) > products.length };
 }
 
 /** The shop's plans in the API's order, or null when the answer breaks the contract, even in one plan. One
@@ -201,6 +215,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
   if (storefront === null || !isInstant(serverTime)) return null;
   const read = (key: Extract<keyof StorefrontBody, string>) => field(storefront, key);
   const name = words(read("name"));
+  const kinds = read("categories");
   const zone = refName(read("zone"));
   const locality = refName(read("locality"));
   const standing = read("standing");
@@ -211,6 +226,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
   const periods = hours.map(periodOf);
   return {
     name,
+    kinds: Array.isArray(kinds) ? kinds.map(refName).filter((kind) => kind !== null) : [],
     zone,
     locality,
     address: words(read("address")),
@@ -218,7 +234,7 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
     hours: periods.every((one): one is Period => one !== null) ? periods : [],
     photos: photos.map((one) => photoOf(one, storage)).filter((one): one is Photo => one !== null),
     standing,
-    prices: pickedPrices(view, serverTime, storage),
+    products: pickedProducts(view, serverTime, storage),
     plans: pickedPlans(view, serverTime, storage),
     serverTime,
   };
