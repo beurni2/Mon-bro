@@ -18,7 +18,7 @@ import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { forgetDrafts, registerDraft } from "../src/pro/drafts.ts";
-import { hoursLine, type Decided } from "../src/pro/words.ts";
+import { hoursLine, type Standing } from "../src/pro/words.ts";
 import {
   addMerchant,
   app,
@@ -521,7 +521,7 @@ test("offline, F23 shows what was read with the time of its last answer", async 
   expect(screen.queryByTestId("file-submit")).toBeNull();
 });
 
-const statuses: [Decided, NonNullable<Parameters<typeof addMerchant>[3]>][] = [
+const statuses: [Standing, NonNullable<Parameters<typeof addMerchant>[3]>][] = [
   ["submitted", {}],
   ["needs_information", { reason: "Remplacez la photo de la façade.", requested_items: ["branch_photo"] }],
   ["restricted", { reason: "Publication suspendue.", permitted_activities: ["answer_requests"] }],
@@ -652,17 +652,85 @@ test.each([
     const merchant = addMerchant("Maison Awa", [gounghin], "approved", {
       permitted_activities: ["answer_requests", "confirm_daily_prices"],
     });
-    merchant.campaign_eligibility = { status: eligibility, missing: [] };
+    merchant.campaign_eligibility = {
+      status: eligibility,
+      missing: eligibility === "pending" ? ["settlement_identity", "operational_readiness"] : [],
+    };
     await openBoutique();
     expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(screen.getAllByTestId(/^shop-way-/u).map((one) => one.props.testID as string)).toEqual(
       ["products", "prices", "fiche", "audience", "team", "add-branch"].map((way) => `shop-way-${way}`),
     );
-    expect(screen.queryByText(tp("verification.card", { status: tp("verification.status.approved") }))).toBeNull();
-    if (said) expect(screen.getByText(said)).toBeTruthy();
-    else expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
+    expect(screen.queryByTestId("verification-status")).toBeNull();
+    expect(screen.queryByTestId("shop-menu-activities")).toBeNull();
+    if (said) {
+      // What they wait for, in the words of the page that creates one.
+      const card = within(screen.getByTestId("shop-menu-plans"));
+      expect(card.getByText(said)).toBeTruthy();
+      expect(card.getByText(tp("plans.waits.missing"))).toBeTruthy();
+      expect(card.getByText(tp("plans.waits.check.settlement_identity"))).toBeTruthy();
+      expect(card.getByText(tp("plans.waits.check.operational_readiness"))).toBeTruthy();
+      expect(card.queryByText(tp("plans.waits.check.paid_feature"))).toBeNull();
+    } else expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
   },
 );
+
+test("an approved shop reads which activity Mon Bro left out, and nothing of those it has", async () => {
+  const merchant = addMerchant("Maison Awa", [gounghin], "approved", {
+    permitted_activities: ["confirm_daily_prices", "offer_plans"],
+  });
+  merchant.campaign_eligibility = { status: "suspended", missing: [] };
+  await openBoutique();
+  const card = within(await screen.findByTestId("shop-menu-activities"));
+  expect(card.getByText(tp("shopMenu.notAllowed"))).toBeTruthy();
+  expect(card.getByText(tp("verification.activity.answer_requests"))).toBeTruthy();
+  expect(screen.queryByText(tp("verification.activity.confirm_daily_prices"))).toBeNull();
+  // Suspended, its plans say so, and what stays.
+  expect(within(screen.getByTestId("shop-menu-plans")).getByText(tp("verification.plansBody.suspended"))).toBeTruthy();
+});
+
+test("offline, the menu shows what was read with its time, and adds nothing", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  await openBoutique();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  expect(await screen.findByTestId("shop-menu-stale")).toBeTruthy();
+  expect(screen.getByTestId("shop-way-products")).toBeTruthy();
+  const add = screen.getByTestId("shop-add-product");
+  expect(add.props.accessibilityState).toMatchObject({ disabled: true });
+  await fireEvent.press(add);
+  expect(screen).toHavePathname("/pro/boutique");
+});
+
+test("« Ajouter un produit » pressed twice opens the search once, and again once back on Boutique", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  await openBoutique();
+  const add = await screen.findByTestId("shop-add-product");
+  for (let visit = 0; visit < 2; visit += 1) {
+    await fireEvent.press(add);
+    await fireEvent.press(add);
+    expect(screen).toHavePathname("/pro/boutique/produits/recherche");
+    for (const page of ["/pro/boutique/produits", "/pro/boutique"]) {
+      await act(() => {
+        navigation.back();
+      });
+      expect(screen).toHavePathname(page);
+    }
+  }
+});
+
+test("the shop that's shown already, chosen on Changer de boutique, is the page they came from", async () => {
+  twoBusinesses();
+  signIn();
+  const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
+  await fireEvent.press(await screen.findByTestId("shop-way-products"));
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-open"));
+  expect(router.getPathname()).toBe("/pro/boutique/produits");
+});
 
 test("« Ajouter un produit » on Boutique opens the catalogue's search at once; back is Mes produits, then Boutique", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");

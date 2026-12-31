@@ -13,7 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { StyleSheet } from "react-native";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
@@ -277,6 +277,65 @@ test("without AI, M07 searches the catalog and says nothing of it (T69, ADR-103)
   await settle();
   expect(sent("POST", MESSAGES)).toHaveLength(0);
   expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
+});
+
+test("a session's route the server doesn't have is the catalogue alone too", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  world.selection.on = true;
+  reply(`POST ${CREATE}`, refusal(404, "NOT_FOUND"));
+  await renderRouter(app, { initialUrl: SEARCH });
+  await settle();
+  expect(screen.getByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("products-guide-unavailable")).toBeNull();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
+});
+
+/** A recording made on the catalogue's search, its transcription's answer lined up before. */
+async function speak(answer: string) {
+  world.voice.consent = { state: "given", given_version: 1, given_at: "2026-12-02T10:05:00Z" };
+  world.voice.heard = [answer];
+  await press("voice-mic");
+  await press("voice-stop");
+}
+
+test("voice that stops under the shop's hand is told: the microphone held with its line, no keyboard over it (T51, T69)", async () => {
+  await open();
+  await speak("AI_UNAVAILABLE");
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.getByTestId("voice-held-off")).toHaveTextContent(tp("voice.heldOff"));
+  expect(screen.getByTestId("voice-mic").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("products-search-field").props.autoFocus).toBe(false);
+});
+
+test("a session that ends before what was said comes back: said, seen and heard, until the microphone is pressed again", async () => {
+  await open();
+  const heard = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+  await speak("SESSION_EXPIRED");
+  expect(screen.getByTestId("products-voice-lost")).toHaveTextContent(tp("voice.failedAgain"));
+  expect(heard.mock.calls.filter(([text]) => text === tp("voice.failedAgain"))).toHaveLength(1);
+  expect(screen.getByTestId("products-search-field").props.autoFocus).toBe(false);
+  await press("voice-mic");
+  await press("voice-back");
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  expect(screen.queryByTestId("products-voice-lost")).toBeNull();
+});
+
+test("words typed where a recording failed are the catalogue's to search, and an empty field goes back to it (ADR-103)", async () => {
+  await open();
+  await speak("AUDIO_UNCLEAR");
+  expect(screen.getByTestId("voice-unclear")).toBeTruthy();
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(screen.getByTestId("products-search")).toBeTruthy();
+  await speak("AUDIO_UNCLEAR");
+  await fireEvent.changeText(screen.getByTestId("find-words"), "hisense");
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  expect(screen.getByTestId("products-search-field").props.value).toBe("hisense");
+  expect(await screen.findByTestId(`products-item-${HISENSE.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`products-item-${TCL.id}`)).toBeNull();
+  expect(sent("POST", MESSAGES)).toHaveLength(0);
 });
 
 test("turned off after the opening, the words go to the catalog's search with the line", async () => {

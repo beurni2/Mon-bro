@@ -303,6 +303,7 @@ import { audienceViewOf } from "../pro/audienceWords.ts";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
 import { grouped } from "../pro/catalogWords.ts";
 import { historyOf } from "../pro/stockHistory.ts";
+import { lackingOf } from "../pro/ShopFlow.tsx";
 import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
 import { shopSays } from "../requests/shopSays.ts";
@@ -1111,11 +1112,12 @@ const offersList = () =>
     />,
   );
 /** M07 · « Quel produit vendez-vous ? » (ADR-089): the catalog's products, one the shop sells already, or none. */
-const findProduct = (none: boolean, unguided = false, voice?: VoiceSlot) =>
+const findProduct = (none: boolean, unguided = false, voice?: VoiceSlot, lost = false) =>
   shop(
     <FindProduct
+      autoFocus={!none && !unguided && !lost && voice?.mic?.kind !== "held"}
       voice={voice}
-      guideNote={unguided}
+      note={lost ? "lost" : unguided ? "unguided" : null}
       header={awaHeader}
       words={none ? "Polo en coton · taille L" : unguided ? labGuide.proWords : ""}
       onWords={noop}
@@ -1562,7 +1564,7 @@ const shopMenu = (props: Partial<ShopMenuProps> = {}) =>
       header={ownerHeader}
       onAdd={noop}
       offline={false}
-      plans={null}
+      lacking={[]}
       onProducts={noop}
       onPrices={noop}
       onFiche={noop}
@@ -4661,6 +4663,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-recherche": () => findProduct(false),
   "M07-recherche-bas": () => atEnd(findProduct(false)),
   "M07-recherche-micro": () => findProduct(false, false, voiceSlot({ kind: "ready" })),
+  "M07-recherche-micro-indisponible": () => findProduct(false, false, voiceSlot({ kind: "held", why: "off" })),
+  "M07-recherche-a-redire": () => findProduct(false, false, voiceSlot({ kind: "ready" }), true),
   "M07-recherche-guidee": () => proGuided(),
   "M07-a-confirmer": () => proGuided(true),
   "M07-consentement": () => proVoiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
@@ -5712,11 +5716,23 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-ma-boutique-plans-en-attente": () =>
     shopMenu({
       onCases: noop,
-      plans: {
-        title: tp("verification.plans", { status: tp("verification.plansStatus.pending") }),
-        body: tp("verification.plansBody.pending"),
-      },
+      lacking: lackingOf(
+        labMerchant("approved", {
+          eligibility: "pending",
+          permitted_activities: ["answer_requests", "confirm_daily_prices", "offer_plans"],
+        }),
+      ),
     }),
+  "M20-ma-boutique-non-autorisee": () =>
+    shopMenu({
+      lacking: lackingOf(
+        labMerchant("approved", {
+          eligibility: "eligible",
+          permitted_activities: ["confirm_daily_prices", "offer_plans"],
+        }),
+      ),
+    }),
+  "M20-ma-boutique-hors-ligne": () => shopMenu({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop } }),
   "M20-ma-boutique-responsable": () => shopMenu({ header: awaHeader, onTeam: undefined, onAddBranch: undefined }),
   "M20-ma-boutique-non-verifiee": () =>
     shopMenu({

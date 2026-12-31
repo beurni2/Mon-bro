@@ -178,7 +178,6 @@
     "status": {
       "submitted": "En examen",
       "needs_information": "Informations demandées",
-      "approved": "Approuvée",
       "restricted": "Restreinte",
       "rejected": "Refusée"
     },
@@ -226,7 +225,8 @@
     "support": "Contacter l’assistance"
   },
   "shopMenu": {
-    "title": "Ma boutique"
+    "title": "Ma boutique",
+    "notAllowed": "Non autorisé pour votre boutique"
   },
   "branches": {
     "switchTitle": "Changer de boutique",

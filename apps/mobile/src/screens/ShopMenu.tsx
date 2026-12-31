@@ -1,8 +1,9 @@
 // Boutique, once the shop is verified (ADR-103, from the founder's words of 31 December 2026: « This screen is confusing
 // and too much »): what there is to do for the shop, a line each, and « Ajouter un produit », which opens the catalogue's
 // search at once. The same page for the owner and for whoever works there, each with the lines their role opens.
-// What Mon Bro decided is said only where something is missing: a branch still to be verified or refused, Plans d'offre
-// not open to the shop yet. While the business itself waits, M02 (src/screens/Verification.tsx) stands here instead.
+// What Mon Bro decided is said only where something is missing: a branch still to be verified or refused, an activity the
+// shop wasn't given, Plans d'offre not open to it yet. While the business itself waits, M02
+// (src/screens/Verification.tsx) stands here instead.
 import type { ReactNode } from "react";
 
 import { tp } from "../copy/index.ts";
@@ -62,14 +63,22 @@ export function WaysOn(ways: Ways) {
   );
 }
 
+/** Something the shop can't do, for its owner: what, and what's missing for it, a line each. */
+export type Lacking = {
+  id: "activities" | "plans";
+  icon: IconName;
+  title: string;
+  body?: string | undefined;
+  items: readonly string[];
+};
+
 export type ShopMenuProps = {
   header: ReactNode;
   /** Null for whoever may not add one. */
   onAdd: (() => void) | null;
   offline: boolean;
-  /** Why the shop can't publish a Plan d'offre yet: « Plans d'offre · En attente » and its line; null when it may, or for
-   * whoever isn't told. */
-  plans: { title: string; body: string } | null;
+  /** What the shop can't do yet; nothing when it can do everything, or for whoever isn't told. */
+  lacking: readonly Lacking[];
   /** The branch was added after the business's file was sent, and Studio hasn't approved it, or refused it. */
   unchecked?: Unchecked | undefined;
   /** Invitations waiting for this person at another business (M21, F20). */
@@ -83,7 +92,7 @@ export function ShopMenu({
   header,
   onAdd,
   offline,
-  plans,
+  lacking,
   unchecked,
   invitations,
   onInvitation,
@@ -121,11 +130,16 @@ export function ShopMenu({
         </StatusCard>
       ) : null}
       <WaysOn {...ways} />
-      {plans ? (
-        <StatusCard icon="clock" title={plans.title} testID="shop-menu-plans">
-          <Txt>{plans.body}</Txt>
+      {lacking.map((one) => (
+        <StatusCard key={one.id} icon={one.icon} title={one.title} testID={`shop-menu-${one.id}`}>
+          {one.body ? <Txt>{one.body}</Txt> : null}
+          {one.items.map((item) => (
+            <Txt key={item} variant="strong">
+              {item}
+            </Txt>
+          ))}
         </StatusCard>
-      ) : null}
+      ))}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
     </Screen>
   );

@@ -21,7 +21,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { MerchantBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
-import { activityWord, plansBody, plansState, statusWord, type Decided } from "../pro/words.ts";
+import { activityWord, plansBody, plansState, statusWord, type Standing } from "../pro/words.ts";
 import { useAnnounceRefusal, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, Checks, Notice, StatusCard } from "../ui/Card.tsx";
@@ -99,7 +99,7 @@ const STATUS_EDGE: Record<Standing, "warn" | undefined> = {
   rejected: "warn",
 };
 
-const PLANS_ICON = {
+export const PLANS_ICON = {
   not_started: "lock",
   pending: "clock",
   // F26 draws "Éligibles" with the clock: eligible, but the service isn't open yet.
@@ -107,10 +107,6 @@ const PLANS_ICON = {
   suspended: "lock",
   ineligible: "lock",
 } as const;
-
-/** Where the file stands before the shop is approved, or after a decision against it: approved, Boutique is its menu
- * (src/screens/ShopMenu.tsx, ADR-103). */
-export type Standing = Exclude<Decided, "approved">;
 
 export type VerificationProps = {
   header: ReactNode;

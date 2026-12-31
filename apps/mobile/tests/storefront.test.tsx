@@ -320,13 +320,13 @@ describe("the fiche left with changes (handoff 4's part 6, F47)", () => {
 });
 
 describe("who sees it", () => {
-  test("a manager with manage_branches sees the link on Rôle actif; a cashier sees none, and a typed link reads nothing", async () => {
+  test("a manager with manage_branches sees the link on Boutique; a cashier sees none, and a typed link reads nothing", async () => {
     staff(["confirm_pickups"], ["cashier"]);
     await renderRouter(app, { initialUrl: "/pro/boutique" });
     expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(screen.queryByTestId("shop-way-fiche")).toBeNull();
     expect(screen.queryByTestId("shop-way-add-branch")).toBeNull();
-    // Rôle actif itself reads the branch, for whether it's verified (FQ146).
+    // Boutique itself reads the branch, for whether it's verified (FQ146).
     const reads = sent("GET", PATH).length;
     await act(() => {
       navigation.push("/pro/boutique/fiche");
@@ -344,7 +344,7 @@ describe("who sees it", () => {
     expect(sent("GET", `${PATH}/storefront-preview`)).toHaveLength(0);
   });
 
-  test("a manager with manage_branches gets the fiche from Rôle actif, but no further branch", async () => {
+  test("a manager with manage_branches gets the fiche from Boutique, but no further branch", async () => {
     staff(["manage_branches", "adjust_stock"]);
     await renderRouter(app, { initialUrl: "/pro/boutique" });
     await fireEvent.press(await screen.findByTestId("shop-way-fiche"));

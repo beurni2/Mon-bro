@@ -13,8 +13,8 @@
 // - `FileView`: the application as saved, read only.
 // Offline, what was read before shows with the time of its last answer (T52).
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -35,8 +35,8 @@ import { useAndroidBack } from "../nav/back.ts";
 import { SwitchBranch, type BusinessBranches, type Unchecked } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
-import { ShopMenu, type Ways } from "../screens/ShopMenu.tsx";
-import { Verification } from "../screens/Verification.tsx";
+import { ShopMenu, type Lacking, type ShopMenuProps, type Ways } from "../screens/ShopMenu.tsx";
+import { PLANS_ICON, Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
 import { AddressCheckFlow, openCheckOf } from "./AddressCheckFlow.tsx";
 import { useWaysToCases } from "./CasesFlow.tsx";
@@ -47,7 +47,16 @@ import { shopIn, shopPlace } from "./place.ts";
 import { FIND, HOME as PRODUCTS, mayRegister, staleOf } from "./ProductsFlow.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
-import { hoursLine, mayConfirmPrices, mayManage, mayManageStaff, plansBody, plansState, rolesLine } from "./words.ts";
+import {
+  activityWord,
+  hoursLine,
+  mayConfirmPrices,
+  mayManage,
+  mayManageStaff,
+  plansBody,
+  plansState,
+  rolesLine,
+} from "./words.ts";
 
 const kindOf = (error: unknown) =>
   error instanceof FailureError && error.failure.kind === "offline" ? ("offline" as const) : ("unavailable" as const);
@@ -148,15 +157,64 @@ function waysOf(router: Router, active: BranchAccess, onCases: Ways["onCases"], 
   };
 }
 
-/** « Ajouter un produit »: the catalogue's search at once. Mes produits stands under it, where the shop goes back to and
- * where the product shows once it's added (src/pro/ProductsFlow.tsx `useLeaving`). */
-const toAdd = (router: Router, active: BranchAccess) =>
-  mayRegister(active)
-    ? () => {
-        router.push(PRODUCTS);
-        router.push(FIND);
-      }
-    : null;
+/** « Ma boutique » and its « Ajouter un produit »: the catalogue's search at once. Mes produits stands under it, where the
+ * shop goes back to and where the product shows once it's added (src/pro/ProductsFlow.tsx `useLeaving`). A second press
+ * before the page has changed opens nothing more. */
+function Menu({ active, ...menu }: { active: BranchAccess } & Omit<ShopMenuProps, "onAdd" | "offline">) {
+  const router = useRouter();
+  const online = useOnline();
+  const going = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      going.current = false;
+    }, []),
+  );
+  // An address refused is on no page buyers see: nothing more to add there (its owner has the same, ADR-103).
+  const adds = mayRegister(active) && menu.unchecked !== "refused";
+  const onAdd = () => {
+    if (going.current) return;
+    going.current = true;
+    router.push(PRODUCTS);
+    router.push(FIND);
+  };
+  return <ShopMenu {...menu} offline={!online} onAdd={adds ? onAdd : null} />;
+}
+
+/** What an approved shop still can't do, for its owner: an activity Studio left out, whose pages would only stay empty,
+ * and what its Plans d'offre wait for, in M13's own words (src/screens/PlanEditor.tsx `PlanWaits`). */
+export function lackingOf({
+  verification,
+  campaign_eligibility: plans,
+}: Pick<MerchantBody, "verification" | "campaign_eligibility">): Lacking[] {
+  const left = (["answer_requests", "confirm_daily_prices"] as const).filter(
+    (one) => !verification.permitted_activities.includes(one),
+  );
+  const state = plansState(verification.status, plans);
+  const waits = state === "pending" && plans.missing.length > 0;
+  return [
+    ...(left.length > 0
+      ? [
+          {
+            id: "activities" as const,
+            icon: "lock" as const,
+            title: tp("shopMenu.notAllowed"),
+            items: left.map(activityWord),
+          },
+        ]
+      : []),
+    ...(state === "eligible"
+      ? []
+      : [
+          {
+            id: "plans" as const,
+            icon: PLANS_ICON[state],
+            title: tp("verification.plans", { status: tp(`verification.plansStatus.${state}`) }),
+            body: waits ? tp("plans.waits.missing") : plansBody(verification.status, plans),
+            items: waits ? plans.missing.map((one) => tp(`plans.waits.check.${one}`)) : [],
+          },
+        ]),
+  ];
+}
 
 export function ShopHome() {
   const context = useProContext();
@@ -370,27 +428,8 @@ export function ShopHome() {
       />
     );
   if (itsCheck) return itsCheck;
-  if (status === "approved") {
-    const plans = plansState(status, read.data.campaign_eligibility);
-    return (
-      <ShopMenu
-        header={header}
-        onAdd={toAdd(router, active)}
-        offline={!online}
-        plans={
-          plans === "eligible"
-            ? null
-            : {
-                title: tp("verification.plans", { status: tp(`verification.plansStatus.${plans}`) }),
-                body: plansBody(status, read.data.campaign_eligibility),
-              }
-        }
-        stale={stale}
-        {...ways}
-        {...waiting}
-      />
-    );
-  }
+  if (status === "approved")
+    return <Menu active={active} header={header} lacking={lackingOf(read.data)} stale={stale} {...ways} {...waiting} />;
   return (
     <Verification
       header={header}
@@ -427,11 +466,10 @@ function StaffMenu({ context, active }: { context: ProContextState; active: Bran
   const branch = useBranch(active.branch.id, true).data;
   const unchecked = uncheckedOf(branch?.data.check_state);
   return (
-    <ShopMenu
+    <Menu
+      active={active}
       header={header}
-      onAdd={toAdd(router, active)}
-      offline={!online}
-      plans={null}
+      lacking={[]}
       unchecked={unchecked}
       stale={staleOf(context.answer?.at ?? null, online, [context], context.retry)}
       {...waysOf(router, active, onCases, branch !== undefined && unchecked === undefined)}
@@ -488,7 +526,9 @@ export function SwitchFlow() {
   const open = () => {
     context.choose(target.branch.id);
     setAsking(false);
-    router.dismissTo("/pro/boutique");
+    // The shop that's shown already: back to the page they came from.
+    if (target.branch.id === active.branch.id && router.canGoBack()) router.back();
+    else router.dismissTo("/pro/boutique");
   };
 
   return (

@@ -1155,10 +1155,11 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
   });
 
-  test("M20 / Ma boutique, Plans d’offre en attente: said once under the lines", async () => {
+  test("M20 / Ma boutique, Plans d’offre en attente: what they wait for, under the lines", async () => {
     await show("M20-ma-boutique-plans-en-attente");
     expect(screen.getByText("Plans d’offre · En attente")).toBeTruthy();
-    expect(screen.getByText(tp("verification.plansBody.pending"))).toBeTruthy();
+    expect(screen.getByText(tp("plans.waits.missing"))).toBeTruthy();
+    expect(screen.getByText(tp("plans.waits.check.settlement_identity"))).toBeTruthy();
   });
 
   test("M02 / Refusée: the reason, and the Plans d’offre not eligible whatever the eligibility says", async () => {

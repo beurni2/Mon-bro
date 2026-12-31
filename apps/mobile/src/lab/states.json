@@ -2375,6 +2375,12 @@
     "id": "M07-recherche-micro"
   },
   {
+    "id": "M07-recherche-micro-indisponible"
+  },
+  {
+    "id": "M07-recherche-a-redire"
+  },
+  {
     "id": "M07-recherche-guidee",
     "reference": "design/reference/screens/M07-recherche-guidee.png"
   },
@@ -3191,6 +3197,12 @@
   },
   {
     "id": "M20-ma-boutique-plans-en-attente"
+  },
+  {
+    "id": "M20-ma-boutique-non-autorisee"
+  },
+  {
+    "id": "M20-ma-boutique-hors-ligne"
   },
   {
     "id": "M20-ma-boutique-responsable"

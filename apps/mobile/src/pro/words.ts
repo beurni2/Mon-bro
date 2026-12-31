@@ -106,7 +106,11 @@ export type Decided = Exclude<VerificationStatus, "draft">;
 export type Eligibility = MerchantBody["campaign_eligibility"];
 export type Activity = MerchantBody["verification"]["permitted_activities"][number];
 
-export const statusWord = (status: Decided) => tp(`verification.status.${status}`);
+/** Where the file stands before the shop is approved, or after a decision against it: approved, Boutique is its menu and
+ * says nothing of it (src/screens/ShopMenu.tsx, ADR-103). */
+export type Standing = Exclude<Decided, "approved">;
+
+export const statusWord = (status: Standing) => tp(`verification.status.${status}`);
 export const activityWord = (activity: Activity) => tp(`verification.activity.${activity}`);
 
 /** The Plans d'offre's own state, never the verification's (spec §18): "Non éligibles" once the

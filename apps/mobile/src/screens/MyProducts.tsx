@@ -17,6 +17,7 @@ import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
 import { Notice, StatusCard, useStacked } from "../ui/Card.tsx";
 import { ProductPhotos } from "../ui/CatalogPhotos.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Chip } from "../ui/Choice.tsx";
 import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -198,10 +199,12 @@ export type FindProductProps = {
   header: ReactNode;
   words: string;
   onWords: (words: string) => void;
+  /** The field takes the keyboard as the page opens. */
+  autoFocus?: boolean | undefined;
   /** The microphone in the field, while what's said can be guided; nothing of it otherwise. */
   voice?: VoiceSlot | null | undefined;
-  /** What was said can't be guided, so the catalogue is searched by its words (T69). */
-  guideNote?: boolean | undefined;
+  /** What came of what was said: "unguided", so the catalogue is searched by its words (T69); "lost", to say again. */
+  note?: "unguided" | "lost" | null | undefined;
   /** Null while they're read. */
   results: readonly ShelfView[] | null;
   stopped?: Stopped | null | undefined;
@@ -217,7 +220,10 @@ export type FindProductProps = {
  * type in (ADR-103). */
 export function FindProduct(props: FindProductProps) {
   const { results } = props;
-  const voice = props.voice?.mic && props.voice.mic.kind !== "held" ? props.voice : null;
+  const { voice } = props;
+  const note =
+    props.note === "lost" ? tp("voice.failedAgain") : props.note ? tp("products.guide.unavailable") : undefined;
+  useAnnounce(props.note ?? null, note);
   const none = results !== null && results.length === 0;
   return (
     <Screen testID={none ? "products-search-none" : "products-search"} tabbed header={props.header}>
@@ -227,15 +233,16 @@ export function FindProduct(props: FindProductProps) {
         value={props.words}
         onChange={props.onWords}
         maxLength={100}
-        // With words there already, their products are what's looked at: the keyboard would cover them.
-        autoFocus={props.words === ""}
+        autoFocus={props.autoFocus}
         after={voice?.mic ? <MicButton mic={voice.mic} onPress={voice.onMic} w={proVoice} /> : null}
         testID="products-search-field"
       />
       {voice?.mic ? (
         <VoiceLine mic={voice.mic} refused={voice.refused} onSettings={voice.onSettings} w={proVoice} />
       ) : null}
-      {props.guideNote ? <Txt testID="products-guide-unavailable">{tp("products.guide.unavailable")}</Txt> : null}
+      {note ? (
+        <Txt testID={props.note === "lost" ? "products-voice-lost" : "products-guide-unavailable"}>{note}</Txt>
+      ) : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {none ? (

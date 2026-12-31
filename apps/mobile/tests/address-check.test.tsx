@@ -852,6 +852,18 @@ describe("whoever works there is told while it isn't verified", () => {
     expect(screen.getAllByTestId("address-check-to_send", { includeHiddenElements: true })).toHaveLength(1);
   });
 
+  test.each([
+    ["rejected", false],
+    ["submitted", true],
+  ] as const)("a manager at a shop %s: something to add there or not", async (state, adds) => {
+    business({ ...asking(), state });
+    asStaff("manager");
+    await open();
+    expect(await screen.findByTestId("shop-unchecked")).toBeTruthy();
+    expect(screen.queryByTestId("shop-add-product") !== null).toBe(adds);
+    expect(screen.getByTestId("shop-way-products")).toBeTruthy();
+  });
+
   test("a shop that was refused is said refused, not « pas encore vérifiée »", async () => {
     business({ ...asking(), state: "rejected" });
     asStaff("cashier");

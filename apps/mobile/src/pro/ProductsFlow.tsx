@@ -38,7 +38,7 @@ import { tp } from "../copy/index.ts";
 import { matches } from "../prefs/search.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
 import { MOST_WORDS } from "../requests/draft.ts";
-import { useVoice, type FromVoice } from "../requests/dictation.ts";
+import { useVoice } from "../requests/dictation.ts";
 import { FindProduct, MyProducts } from "../screens/MyProducts.tsx";
 import { ProGuidedSearch, proVoiceFrame, type ProGuidedStatus } from "../screens/ProGuided.tsx";
 import { ProWaiting, type ProStale } from "../screens/Pro.tsx";
@@ -394,6 +394,10 @@ export function ProductsSearch() {
   const guideView = guided.guide.view;
   // The catalogue's search, until something is said, and whenever the guidance can't serve what was (T69).
   const [said, setSaid] = useState(false);
+  // The microphone was pressed: what stops it from then on is told here, and the keyboard waits for a touch.
+  const [spoke, setSpoke] = useState(false);
+  // A recording's session ended before its words came back: they're to be said again, or typed.
+  const [lost, setLost] = useState(false);
   const catalog = opened !== branchId || !allowed || !said || guideView.kind === "catalog";
   // Words the guidance carried over are cut to what the catalog's search takes, and searched at once
   // when the guidance stops: while it serves, they settle with no wait.
@@ -444,10 +448,6 @@ export function ProductsSearch() {
 
   // M07's voice (slice 4's, in vous): its transcript, once the shop continues, goes to the session, which guides from
   // there on.
-  const guide = (text: string, from?: FromVoice) => {
-    setSaid(true);
-    guided.say(text, from);
-  };
   const voice = useVoice({
     send,
     online,
@@ -456,14 +456,22 @@ export function ProductsSearch() {
     say: (key) => tp(`voice.${key}`),
     onHeard: (text, from) => {
       setWords(text);
-      guide(text, from);
+      setSaid(true);
+      guided.say(text, from);
     },
-    onExpired: guided.expired,
+    onExpired: () => {
+      setLost(true);
+      guided.expired();
+    },
   });
   const voiceSlot: VoiceSlot = {
     mic: voice.mic,
     refused: voice.view.kind === "refused",
-    onMic: voice.start,
+    onMic: () => {
+      setSpoke(true);
+      setLost(false);
+      voice.start();
+    },
     onSettings: voice.openSettings,
   };
 
@@ -490,7 +498,9 @@ export function ProductsSearch() {
         words={words}
         onWords={setWords}
         onSearch={() => {
-          guide(words);
+          // Typed before anything was said, words are the catalogue's to search (ADR-103).
+          if (said) guided.say(words);
+          else voice.write();
         }}
         voice={voiceSlot}
         onAccept={voice.accept}
@@ -557,8 +567,13 @@ export function ProductsSearch() {
       header={header}
       words={words}
       onWords={setWords}
-      voice={voiceSlot}
-      guideNote={said && (guideView.kind === "catalog" ? guideView.note : manual)}
+      // No microphone that can't be used, unless it stopped under the person's hand: its line says why.
+      voice={voice.mic && (voice.mic.kind === "ready" || spoke) ? voiceSlot : null}
+      // With words there already, their products are what's looked at: the keyboard would cover them.
+      autoFocus={words === "" && !spoke}
+      note={
+        lost && !said ? "lost" : said && (guideView.kind === "catalog" ? guideView.note : manual) ? "unguided" : null
+      }
       results={found.data ? found.data.pages.flatMap((page) => page.data.items).map(resultOf) : null}
       stopped={
         found.fetchStatus === "fetching"
