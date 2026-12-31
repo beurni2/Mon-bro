@@ -17,6 +17,7 @@ import { BRANCH_CHECK_FIXTURES } from "./branch-check-fixtures.ts";
 import { CASE_FIXTURES } from "./case-fixtures.ts";
 import { CASE_MONEY_FIXTURES } from "./case-money-fixtures.ts";
 import { CHECK_FIXTURES } from "./check-fixtures.ts";
+import { DROP_FIXTURES } from "./drop-fixtures.ts";
 import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
@@ -1622,11 +1623,11 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-admin": { ...overview, body: overviewBody(["admin"]) },
   "web-support": { ...overview, body: overviewBody(["support"]) },
   "web-finance": { ...overview, body: overviewBody(["finance"]) },
-  // S01 / Bureau with the seven queues and the reports of shops' own details, counted beside them (ADR-092), read by
+  // S01 / Bureau with the seven queues, the reports of shops' own details (ADR-092) and the price drops held, read by
   // an admin; then by support, from an API that doesn't count those yet.
   "web-overview-queues": {
     ...overview,
-    body: { ...overviewBody(["admin"], "dev", sevenQueues), details_reports: 1 },
+    body: { ...overviewBody(["admin"], "dev", sevenQueues), details_reports: 1, price_drops: 2 },
   },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sevenQueues) },
   // The same with counts support may not read, which the API never sends: Studio shows none of them either.
@@ -2975,6 +2976,8 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...DETAILS_FIXTURES,
   // S03's addresses checked by themselves (e2e/branch-check-fixtures.ts).
   ...BRANCH_CHECK_FIXTURES,
+  // S05's price drops held from followers (e2e/drop-fixtures.ts).
+  ...DROP_FIXTURES,
   // S05's checks of the day's prices (e2e/check-fixtures.ts).
   ...CHECK_FIXTURES,
   // S06's Plans d'offre (e2e/plan-fixtures.ts).

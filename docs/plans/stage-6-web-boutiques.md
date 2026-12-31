@@ -50,4 +50,4 @@ The photo is its public copy, the small one where there is one. The site's serve
 
 1. **On the page:** the kinds of shop and the products without a price came with `web/st6-boutique-products`, once PR #594 gave `categories`, `products` and `product_count`. Still to come: the shop's own words and recording, heard at the press alone; how to follow the shop, once the app can.
 2. **Visits:** one call for each person's visit, from the browser, so that a messenger's robot doesn't count. Nothing of who.
-3. **Studio:** the price drops held back from followers, in Assistance › Activité du marché: one list, one command, « Montrer aux abonnés », and nothing else to decide. An administrator acts, support reads (FQ121). It leaves the list by itself when the price ends. In one pull request with the server's part.
+3. **Studio** came with `api/st6-price-drops`: « Baisses de prix », in Assistance › Activité du marché, and its count in « À traiter ». One list, one command, « Montrer aux abonnés », and nothing else to decide. An administrator acts, support reads (FQ121). A drop leaves the list by itself when its price changes or ends.

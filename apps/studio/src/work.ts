@@ -21,9 +21,13 @@ const FINANCE_QUEUES = [
   "to_cover_xof",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
-/** Every queue: the overview's `queues`, the reports of shops' own details, counted in a field of their own
- * (ADR-092), and finance's. */
-type QueueName = OverviewBody["queues"][number]["queue"] | "details_reports" | (typeof FINANCE_QUEUES)[number];
+/** The queues counted in a field of their own: the reports of shops' own details (ADR-092), and the price drops held
+ * from a shop's followers (ADR-099). Absent for a role that reads none, and until the API counts them. */
+const OWN_QUEUES = ["details_reports", "price_drops"] as const satisfies readonly (keyof OverviewBody)[];
+type Own = Partial<Pick<OverviewBody, (typeof OWN_QUEUES)[number]>>;
+/** Every queue: the overview's `queues`, those counted apart, and finance's. */
+type QueueName =
+  OverviewBody["queues"][number]["queue"] | (typeof OWN_QUEUES)[number] | (typeof FINANCE_QUEUES)[number];
 
 interface Queue {
   readonly href: string;
@@ -78,6 +82,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     action: "overview.examine",
     operation: "listStudioDetailsReports",
   },
+  price_drops: {
+    href: "/assistance/marche/baisses-de-prix",
+    action: "overview.examine",
+    operation: "listStudioPriceDrops",
+  },
   payments_to_check: {
     href: "/finances/paiements",
     action: "overview.examine",
@@ -121,7 +130,7 @@ const GROUPS = [
   { key: "catalog", queues: ["verifications", "branch_checks", "catalog_proposals"] },
   {
     key: "assistance",
-    queues: ["support_cases", "intent_reports", "review_reports", "message_reports", "details_reports"],
+    queues: ["support_cases", "intent_reports", "review_reports", "message_reports", ...OWN_QUEUES],
   },
   { key: "finance", queues: FINANCE_QUEUES },
 ] as const satisfies readonly { readonly key: string; readonly queues: readonly QueueName[] }[];
@@ -150,15 +159,17 @@ export function workGroups(
   roles: readonly StudioRole[],
   /** Finance's counts; absent for a role that has no part in them, and until the API counts them. */
   finance?: Finance,
-  /** The reports of shops' own details; absent for a role that reads none, and until the API counts them. */
-  detailsReports?: number,
+  own: Own = {},
 ): readonly QueueGroup[] {
   const counts = new Map(queues.map(({ queue, open }) => [queue, open]));
   for (const queue of FINANCE_QUEUES) {
     const waiting = finance?.[queue];
     if (waiting !== undefined) counts.set(queue, waiting);
   }
-  if (detailsReports !== undefined) counts.set("details_reports", detailsReports);
+  for (const queue of OWN_QUEUES) {
+    const waiting = own[queue];
+    if (waiting !== undefined) counts.set(queue, waiting);
+  }
   return GROUPS.flatMap(({ key, queues: names }) => {
     const rows = names.flatMap((queue): QueueRow[] => {
       const waiting = counts.get(queue);

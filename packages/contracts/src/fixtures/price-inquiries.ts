@@ -542,6 +542,28 @@ const place = { address: "Adresse fictive, Pissy", landmark: "Repère fictif", h
 const toCheck = { ...drawn, place, current: true };
 const figure = { honoured: 17, different_amount: 3, unavailable: 2 };
 
+/** Prices cut by more than half (S05 / Baisses de prix). */
+const forgotten = {
+  id: "prc_wend_riz_25kg",
+  version: 9,
+  variant: rizCard,
+  shop: drawn.shop,
+  before_xof: 14_300,
+  amount_xof: 1_430,
+  lowered_at: day("11:00"),
+  expires_at: next("11:00"),
+};
+const clearance = {
+  id: "prc_maison_awa_huile_5l",
+  version: 4,
+  variant: huileCard,
+  shop: awa.shop,
+  before_xof: 5_700,
+  amount_xof: 2_500,
+  lowered_at: day("09:20"),
+  expires_at: next("09:20"),
+};
+
 export const STUDIO_PRICE_EXAMPLES: Record<string, Examples> = {
   listStudioPriceChecks: {
     to_check: {
@@ -606,5 +628,15 @@ export const STUDIO_PRICE_EXAMPLES: Record<string, Examples> = {
         server_time: day("16:00"),
       },
     },
+  },
+  listStudioPriceDrops: {
+    to_look_at: {
+      summary: "Two prices cut by more than half: a zero forgotten, and a real clearance",
+      value: { items: [forgotten, clearance], server_time: day("12:00") },
+    },
+    none: { summary: "Nothing to look at", value: { items: [], server_time: day("08:00") } },
+  },
+  showStudioPriceDrop: {
+    shown: { summary: "The clearance, shown to the shop's followers", value: clearance },
   },
 };
