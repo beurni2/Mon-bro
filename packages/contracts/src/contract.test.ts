@@ -1563,12 +1563,27 @@ describe("the projection rules (T9, T13, T14)", () => {
     ];
     const match = of("LeadMatch", ["registration_id", "variant", "condition", "alternative"]);
     const offerProduct = of("OfferProduct", ["variant", "catalog_version", "condition", "alternative"]);
-    const lead = ["id", "reference", "branch", "state", "quantity", "condition", "zone", "expires_at", "received_at"];
+    // `wants_cheaper` is a yes or a no, never the amount it was read from (T8; ADR-094).
+    const lead = [
+      "id",
+      "reference",
+      "branch",
+      "state",
+      "quantity",
+      "condition",
+      "zone",
+      "category",
+      "wants_cheaper",
+      "expires_at",
+      "received_at",
+    ];
+    const category = of("IntentCategory", ["id", "name"]);
     const thread = of("Thread", ["id", "intent_id", "branch", "state", "last_message_at", "created_at"]);
     const pinned: Record<string, string[]> = {
       LeadPage: [
         ...of("LeadPage", ["items", "next_cursor", "server_time"]),
         ...of("LeadSummary", [...lead, "title", "image", "requirements", "matches", "offer_state"]),
+        ...category,
         ...requirements,
         ...match,
         ...branch,
@@ -1601,6 +1616,7 @@ describe("the projection rules (T9, T13, T14)", () => {
           "image",
           "archived",
         ]),
+        ...category,
         ...requirements,
         ...match,
         ...of("LeadOfferSummary", ["id", "version", "state"]),
@@ -2911,10 +2927,16 @@ describe("the request schemas", () => {
     expect(create.Check({ ...request, extra_zone_ids: ["zone_pissy"], photo_upload_ids: ["upl_tv43_reference"] })).toBe(
       true,
     );
-    // The product by its catalog id and version, never free text or a category alone (T64, T65).
+    // The product by its catalog id and version, never free text in its place (T64).
     expect(create.Check({ ...request, product: { entry_id: "prd_smart_tv_43" } })).toBe(false);
     expect(create.Check({ ...request, product: { title: "Télé 43 pouces", version: 2 } })).toBe(false);
-    expect(create.Check({ ...request, category_id: "cat_tv" })).toBe(false);
+    // A product the catalog doesn't know is said in the buyer's own words, apart, for a category's shops (ADR-094).
+    expect(create.Check({ ...request, category_id: "cat_tv" })).toBe(true);
+    expect(create.Check({ ...request, product: undefined, wanted: "Support mural", category_id: "cat_tv" })).toBe(true);
+    expect(create.Check({ ...request, wanted: "" })).toBe(false);
+    expect(create.Check({ ...request, wanted: " Support mural" })).toBe(false);
+    expect(create.Check({ ...request, wanted: "a".repeat(101) })).toBe(false);
+    expect(create.Check({ ...request, category: "cat_tv" })).toBe(false);
     // A requirement's value has its attribute's type; an inferred source waits for Stage 2A.
     const [screen] = request.requirements;
     expect(create.Check({ ...request, requirements: [{ ...screen, value: "43" }] })).toBe(false);

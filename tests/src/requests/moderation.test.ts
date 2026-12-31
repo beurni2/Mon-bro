@@ -362,6 +362,34 @@ describe("S05's queue and a reported request (spec §19; ux §19; T7, T8, T13)",
     }
   });
 
+  it("reads, lists, dismisses and removes a request in the buyer's own words as any other: its product their words alone (ADR-094)", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 2);
+    const awa = await counter.shopper([zone.id]);
+    const wanted = `Un support mural ${randomUUID().slice(0, 8)}`;
+    const terms = { product: undefined, wanted, category_id: counter.screens, requirements: [] };
+    const intent = await counter.published(awa, terms);
+    const clerk = await counter.clerk(at);
+    const first = idOf(made(await reportLead(clerk, at.branchId, idOf(intent))));
+    const admin = await operator(kit, "admin");
+    const product = { kind: "wanted", title: wanted, archived: false };
+    const read = async () => {
+      const answer = await studioIntent(admin, idOf(intent));
+      expect(answer.statusCode, answer.body).toBe(200);
+      expect(answer.body).not.toContain(String(BUDGET));
+      return answer.json<Json>();
+    };
+    expect(await read()).toMatchObject({ requirements: [], reports: [{ id: first, state: "open" }] });
+    expect((await read())["product"]).toEqual(product);
+    const [listed] = (await allQueued(admin)).filter((one) => one["intent_id"] === idOf(intent));
+    expect(listed).toMatchObject({ title: wanted });
+    made(await dismiss(admin, idOf(intent), [first]));
+    made(await reportLead(await counter.manager(at), at.branchId, idOf(intent)));
+    made(await remove(admin, made200(await preview(admin, idOf(intent)))["preview_id"] as string));
+    expect(await read()).toMatchObject({ state: "removed", product });
+    expect((await lead(clerk, at.branchId, idOf(intent))).statusCode).toBe(404);
+  });
+
   it("signs a reported request's current photos for Studio after its read, for an hour less a margin (T14), and lists its zones by name alone (T13)", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 2);

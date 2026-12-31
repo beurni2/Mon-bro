@@ -4,7 +4,8 @@
 // T46, T54, T64, T65, T73; docs/plans/stage-2-requests.md).
 //
 // A request names a published catalog entry at the version the buyer saw (T64), with requirements on
-// its category schema's attributes, the condition and quantity, the private budget for it (T8), what the
+// its category schema's attributes, or says a product the catalog doesn't know in the buyer's own words,
+// for a category's shops (ADR-094; ./intent-terms.ts); the condition and quantity, the private budget for it (T8), what the
 // buyer wrote (FQ66), photos, and the zones it reaches: Mes zones open when it was published (a later
 // change to Mes zones touches none, T17) and the zones added then or since. It's its buyer's alone
 // (`decide`'s `intent.own`): no shop reads it here; slice 3's second part reads it as a lead, through
@@ -20,7 +21,8 @@
 // buyer's own receipts, and no answer but its buyer's.
 //
 // The predicate's answer is counted: previewIntent, and a publication or an edit that changes the
-// product, the requirements, the condition or the zones (each tells whether any branch is admitted),
+// product or the words, the category, the requirements, the condition or the zones (each tells whether any
+// branch is admitted),
 // share the account's `intent_preview` limit, taken before the command's transaction (./read-limits.ts).
 //
 // Expiry is seven days from the server's clock after the locks (FQ25; T1), read at every read: an
@@ -38,7 +40,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
-import { eligibleBranches, type DemandRequirement } from "./authz/eligibility.ts";
+import { eligibleBranches, type Demand } from "./authz/eligibility.ts";
 import {
   canonicalJson,
   idempotencyKey,
@@ -53,21 +55,31 @@ import {
   type Outcome,
   type Refusing,
 } from "./command.ts";
-import {
-  contentOf,
-  imageField,
-  packJson,
-  versionNumbered,
-  versionOf,
-  type Kind,
-  type VersionJson,
-} from "./catalog-entries.ts";
-import { attributesFit, valueDisplay, type ValueInput } from "./catalog-entry-rules.ts";
+import { contentOf, imageField, packJson, versionNumbered, type Kind, type VersionJson } from "./catalog-entries.ts";
+import { valueDisplay } from "./catalog-entry-rules.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { ownAccount } from "./me.ts";
 import { photoList, signPrivatePhotos } from "./photos.ts";
 import { completeGuidance, lockGuidanceFor } from "./intent-guidance.ts";
+import {
+  askedIn,
+  askedOf,
+  categoryIn,
+  namedProduct,
+  reachOf,
+  widerFor,
+  wordsOf,
+  type Asked,
+  type AskedInput,
+  type Condition,
+  type Kept,
+  type Named,
+  type ProductInput,
+  type Reach,
+  type RequirementInput,
+} from "./intent-terms.ts";
+import { listedDearer } from "./listed-products.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
@@ -95,30 +107,17 @@ export function drawReference(): string {
   return `${half()}-${half()}`;
 }
 
-type Condition = "new" | "used" | "either";
 type Warranty = "required" | "preferred" | "not_needed";
-type Source = "explicit" | "confirmed" | "default";
-
-/** A requirement as the contract's RequirementInput sends it. */
-export type RequirementInput = ValueInput & { readonly importance: "required" | "preferred"; readonly source: Source };
-/** A requirement as a revision keeps it: the predicate's terms (a number's comparison), and its source. */
-type Kept = DemandRequirement & { readonly source: Source };
-
-interface ProductInput {
-  readonly entry_id: string;
-  readonly version: number;
-}
 
 /** The terms a draft, a publication and a preview share (the contract's termFields). */
-interface Terms {
-  readonly product: ProductInput;
-  readonly requirements: readonly RequirementInput[];
+interface Draft extends AskedInput {
+  readonly category_id?: string;
   readonly condition: Condition;
   readonly quantity: number;
   readonly extra_zone_ids?: readonly string[];
 }
 
-interface CreateBody extends Terms {
+interface CreateBody extends Draft {
   readonly max_total_xof: number;
   readonly description: string;
   readonly accepts_alternatives: boolean;
@@ -129,6 +128,8 @@ interface CreateBody extends Terms {
 
 interface ChangeBody {
   readonly product?: ProductInput;
+  readonly wanted?: string;
+  readonly category_id?: string;
   readonly requirements?: readonly RequirementInput[];
   readonly condition?: Condition;
   readonly quantity?: number;
@@ -141,63 +142,6 @@ interface ChangeBody {
 }
 
 // ---- The terms checked.
-
-/** The entry a request names, at the version it names. */
-interface Named {
-  readonly entryId: string;
-  readonly kind: Kind;
-  readonly version: VersionJson;
-}
-
-/**
- * The published entry `product` names at its latest published version (T64): one never published, or
- * archived (a merged variant included: a request names what it became), NOT_FOUND naming `entry_id`, as
- * for none (T7); an older version, INVALID_REQUEST naming `version`, so the buyer reads it again.
- */
-export async function namedProduct(tx: postgres.TransactionSql, product: ProductInput): Promise<Named | Refused> {
-  const [row] = await tx<{ kind: Kind; archived: boolean; published: VersionJson | null }[]>`
-    SELECT e.kind, e.archived_at IS NOT NULL AS archived, published.version AS published
-    FROM app.catalog_entry e
-    LEFT JOIN LATERAL (${versionOf(tx, tx`e.id`, "published")}) published ON true
-    WHERE e.id = ${product.entry_id}
-  `;
-  if (row === undefined || row.archived || row.published === null) {
-    return { refusal: "NOT_FOUND", facts: { param: "entry_id" } };
-  }
-  if (row.published.number !== product.version) return { refusal: "INVALID_REQUEST", facts: { param: "version" } };
-  return { entryId: product.entry_id, kind: row.kind, version: row.published };
-}
-
-const REQUIREMENTS: Refused = { refusal: "INVALID_REQUEST", facts: { param: "requirements" } };
-
-/**
- * The requirements as the predicate reads them, checked against a version's own schema (cat §3.1): each key once, of the
- * schema's type, a choice among its choices; a number keeps the schema's comparison. Anything else INVALID_REQUEST naming
- * `requirements`.
- */
-export function requirementsIn(given: readonly RequirementInput[], schema: VersionJson["schema"]): Kept[] | Refused {
-  if (!attributesFit(given, schema)) return REQUIREMENTS;
-  return given.map((requirement): Kept => {
-    const common = { key: requirement.key, importance: requirement.importance, source: requirement.source };
-    if (requirement.type === "number") {
-      const attribute = schema.find((each) => each.key === requirement.key);
-      if (attribute?.type !== "number") throw new Error("intents: a checked number outside its schema");
-      return { type: "number", ...common, value: requirement.value, comparison: attribute.comparison };
-    }
-    return requirement.type === "choice"
-      ? { type: "choice", ...common, value: requirement.value }
-      : { type: "boolean", ...common, value: requirement.value };
-  });
-}
-
-/** The requirements as a revision keeps them: for a family, every key it requires is there (the contract's IntentCreate). */
-function keptRequirements(given: readonly RequirementInput[], named: Named): Kept[] | Refused {
-  if (named.kind === "family") {
-    const keys = new Set(given.map((requirement) => requirement.key));
-    if ((named.version.required_attribute_keys ?? []).some((key) => !keys.has(key))) return REQUIREMENTS;
-  }
-  return requirementsIn(given, named.version.schema);
-}
 
 /** The requirements as the contract sends them back in, from what a revision kept. */
 const givenOf = (kept: readonly Kept[]): RequirementInput[] =>
@@ -233,26 +177,32 @@ async function openOf(tx: postgres.TransactionSql, ids: readonly string[]): Prom
   return new Set(rows.map((row) => row.id));
 }
 
+/** A product and the buyer's words at once: one or the other. */
+const WANTED: Refused = { refusal: "INVALID_REQUEST", facts: { param: "wanted" } };
+
 const NOT_ACTIVE: Refused = { refusal: "ZONE_NOT_ACTIVE", facts: { param: "extra_zone_ids" } };
 
-/** A draft's terms checked, and the zones it reaches: the buyer's open Mes zones, then the zones it adds. */
+/**
+ * A draft's terms checked, with the category it may reach (./intent-terms.ts), and the zones it reaches: the buyer's open
+ * Mes zones, then the zones it adds.
+ */
 interface Checked {
-  readonly named: Named;
-  readonly requirements: Kept[];
+  readonly asked: Asked;
+  readonly category: string | null;
   readonly mine: string[];
   readonly added: string[];
 }
 
 /**
- * The terms a preview and a publication share, checked in this order: the product, the requirements,
- * then the zones (an added zone not open now ZONE_NOT_ACTIVE, the contract's). Mes zones count only
+ * The terms a preview and a publication share, checked in this order: the product or the buyer's words, the
+ * requirements, the category, then the zones (an added zone not open now ZONE_NOT_ACTIVE, the contract's). Mes zones count only
  * while open, as the predicate reads them; an added zone that's already one of them adds nothing.
  */
-async function checkedTerms(tx: postgres.TransactionSql, userId: string, terms: Terms): Promise<Checked | Refused> {
-  const named = await namedProduct(tx, terms.product);
-  if ("refusal" in named) return named;
-  const requirements = keptRequirements(terms.requirements, named);
-  if ("refusal" in requirements) return requirements;
+async function checkedTerms(tx: postgres.TransactionSql, userId: string, terms: Draft): Promise<Checked | Refused> {
+  const asked = await askedIn(tx, terms);
+  if ("refusal" in asked) return asked;
+  const category = await categoryIn(tx, asked, terms.category_id);
+  if (category !== null && typeof category !== "string") return category;
   const extras = [...(terms.extra_zone_ids ?? [])];
   if ((await openOf(tx, extras)).size !== extras.length) return NOT_ACTIVE;
   const chosen = await tx<{ zone_id: string }[]>`SELECT zone_id FROM app.buyer_zone WHERE user_id = ${userId}`;
@@ -261,7 +211,7 @@ async function checkedTerms(tx: postgres.TransactionSql, userId: string, terms: 
     chosen.map((row) => row.zone_id),
   );
   const mine = [...open].sort();
-  return { named, requirements, mine, added: extras.filter((zone) => !open.has(zone)).sort() };
+  return { asked, category, mine, added: extras.filter((zone) => !open.has(zone)).sort() };
 }
 
 // ---- Photos.
@@ -403,11 +353,18 @@ export interface IntentRow extends StateFacts {
   readonly version: number;
   readonly created_us: string;
   readonly updated_us: string;
-  readonly entry_id: string;
-  readonly entry_version: number;
-  readonly kind: Kind;
+  /** The catalog entry it names and its version; none for a request in its buyer's own words (`wanted`). */
+  readonly entry_id: string | null;
+  readonly entry_version: number | null;
+  readonly kind: Kind | null;
   readonly archived: boolean;
-  readonly product: VersionJson;
+  readonly product: VersionJson | null;
+  readonly wanted: string | null;
+  /** The category whose shops it reaches (ADR-094), when no shop had its product as it was sent. */
+  readonly category_id: string | null;
+  readonly category_name: string | null;
+  /** Shops listed the product as it was sent, every one above the budget: all its shops read of that (T8). */
+  readonly wants_cheaper: boolean;
   readonly requirements: Kept[];
   readonly condition: Condition;
   readonly quantity: number;
@@ -437,12 +394,47 @@ export function intentRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text AS created_us,
            (EXTRACT(EPOCH FROM i.updated_at) * 1000000)::int8::text AS updated_us,
            r.entry_id, r.entry_version, e.kind, ${goneFromCatalog(tx)} AS archived, v.version AS product,
-           r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
+           r.wanted, r.category_id, reached.name AS category_name, r.wants_cheaper, r.requirements, r.condition, r.quantity, r.warranty, r.accepts_alternatives
     FROM app.intent i
     JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = ${at === undefined ? tx`i.revision` : at}
-    JOIN app.catalog_entry e ON e.id = r.entry_id
-    JOIN LATERAL (${versionNumbered(tx, tx`r.entry_id`, tx`r.entry_version`)}) v ON true
+    LEFT JOIN app.catalog_entry e ON e.id = r.entry_id
+    LEFT JOIN LATERAL (${versionNumbered(tx, tx`r.entry_id`, tx`r.entry_version`)}) v ON true
+    LEFT JOIN app.category reached ON reached.id = r.category_id
     WHERE ${rest}
+  `;
+}
+
+/** A revision to write: what it asks, whom it reaches, and what its buyer would pay as it's written. */
+interface Revision {
+  readonly intentId: string;
+  readonly revision: number;
+  readonly asked: Asked;
+  readonly condition: Condition;
+  readonly zoneIds: readonly string[];
+  readonly categoryId: string | null;
+  readonly quantity: number;
+  readonly maxTotalXof: number;
+  readonly warranty: Warranty;
+  readonly alternatives: boolean;
+  /** What the revision before said of the prices listed, when this one asks for the same thing. */
+  readonly said?: boolean;
+  readonly now: ServerNow;
+}
+
+/**
+ * Writes a revision (T26), with what its shops will read of the prices listed for it (`listedDearer`): said once, of the
+ * prices and the budget as the product, its requirements, the condition or the quantity are first asked for. A revision
+ * that asks for the same says the same: no change of the budget or of a price is told to a shop (T8).
+ */
+async function writeRevision(tx: postgres.TransactionSql, one: Revision): Promise<void> {
+  const { named, wanted, requirements } = one.asked;
+  await tx`
+    INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, wanted, category_id, wants_cheaper,
+                                     requirements, condition, quantity, warranty, accepts_alternatives, created_at)
+    VALUES (${one.intentId}, ${one.revision}, ${named?.entryId ?? null}, ${named?.version.number ?? null}, ${wanted},
+            ${one.categoryId}, ${one.said ?? (await listedDearer(tx, one, one.now))},
+            ${tx.json(requirements.map((requirement) => ({ ...requirement })))}, ${one.condition}, ${one.quantity},
+            ${one.warranty}, ${one.alternatives}, ${pgInstant(one.now.epochMicroseconds)})
   `;
 }
 
@@ -459,8 +451,47 @@ async function zonesOf(
   `;
 }
 
-/** The contract's IntentProduct: the version the revision names, its image as shown now, archived or not. */
+/** The entry a request names, as its revision snapshotted it; null for one in its buyer's own words. */
+export function namedIn(row: IntentRow): Named | null {
+  const { entry_id: entryId, kind, product } = row;
+  return entryId === null || kind === null || product === null ? null : { entryId, kind, version: product };
+}
+
+/** What a request asks for, as its revision keeps it. */
+const askedIs = (row: IntentRow): Asked => {
+  const named = namedIn(row);
+  return named === null
+    ? { named, wanted: row.wanted ?? "", requirements: [] }
+    : { named, wanted: null, requirements: row.requirements };
+};
+
+/** A request's current terms as the predicate reads them (T65), its category's shops among them when it reaches some. */
+export const demandOf = (row: IntentRow, zoneIds: readonly string[], open: boolean): Demand => ({
+  entryId: row.entry_id,
+  categoryId: row.category_id,
+  requirements: row.requirements,
+  condition: row.condition,
+  zoneIds,
+  open,
+});
+
+/** What a list calls a request, with its product's picture: the catalog's title, or the buyer's own words. */
+export function headingOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  return row.product === null
+    ? { title: row.wanted }
+    : { title: contentOf(row.product).title, ...imageField(row.product, deps.storage) };
+}
+
+/** The category whose shops a request reaches (the contract's `category`), when it's through one. */
+export const categoryOf = (row: IntentRow): Record<string, unknown> =>
+  row.category_id === null ? {} : { category: { id: row.category_id, name: row.category_name } };
+
+/**
+ * The contract's IntentProduct: the version the revision names, its image as shown now, archived or not; or the buyer's
+ * words, of kind `wanted`, which name no entry.
+ */
 export function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<string, unknown> {
+  if (row.product === null) return { kind: "wanted", title: row.wanted, archived: false };
   const content = contentOf(row.product);
   return {
     kind: row.kind,
@@ -479,7 +510,7 @@ export function productOf(row: IntentRow, deps: Pick<Deps, "storage">): Record<s
 /** The contract's Requirement: each kept requirement with its label and value as the version's schema shows them. */
 export function requirementsOf(row: IntentRow): Record<string, unknown>[] {
   return row.requirements.map((requirement) => {
-    const attribute = row.product.schema.find((each) => each.key === requirement.key);
+    const attribute = row.product?.schema.find((each) => each.key === requirement.key);
     if (attribute === undefined) throw new Error("intents: a kept requirement outside its version's schema");
     return {
       type: requirement.type,
@@ -511,19 +542,21 @@ async function intentOf(
   const photos = await currentPhotos(tx, intentId);
   const expires = fromMicros(row.expires_us) ?? 0n;
   const state = stateAt(row, now);
-  const eligible = await eligibleBranches(tx, {
-    entryId: row.entry_id,
-    requirements: row.requirements,
-    condition: row.condition,
-    zoneIds: zones.map((zone) => zone.id),
-    open: state === "active",
-  });
+  const eligible = await eligibleBranches(
+    tx,
+    demandOf(
+      row,
+      zones.map((zone) => zone.id),
+      state === "active",
+    ),
+  );
   return {
     id: row.id,
     reference: row.reference,
     state,
     revision: row.revision,
     product: productOf(row, deps),
+    ...categoryOf(row),
     requirements: requirementsOf(row),
     condition: row.condition,
     quantity: row.quantity,
@@ -625,9 +658,11 @@ async function predicateTurn(
   });
 }
 
-/** Whether an edit asks the predicate for new terms: a product, requirements, a condition or zones given. */
+/** Whether an edit asks the predicate for new terms: a product or words, a category, requirements, a condition or zones. */
 const asksPredicate = (body: ChangeBody): boolean =>
   body.product !== undefined ||
+  body.wanted !== undefined ||
+  body.category_id !== undefined ||
   body.requirements !== undefined ||
   body.condition !== undefined ||
   (body.extra_zone_ids !== undefined && body.extra_zone_ids.length > 0);
@@ -641,7 +676,7 @@ const asksPredicate = (body: ChangeBody): boolean =>
  * looked up (./read-limits.ts); then the terms checked as a publication checks them, and the count.
  */
 export async function previewIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
-  const body = request.body as Terms;
+  const body = request.body as Draft;
   const turn = await deps.sql.begin(async (tx) => {
     const own = await ownAccount(deps, tx, request);
     if ("refusal" in own) return own;
@@ -653,22 +688,15 @@ export async function previewIntent(deps: Deps, request: FastifyRequest, reply: 
     const now = await deps.clock.sample(tx);
     const terms = await checkedTerms(tx, turn.userId, body);
     if ("refusal" in terms) return terms;
-    const zoneIds = [...terms.mine, ...terms.added];
-    const branches =
-      zoneIds.length === 0
-        ? []
-        : await eligibleBranches(tx, {
-            entryId: terms.named.entryId,
-            requirements: terms.requirements,
-            condition: body.condition,
-            zoneIds,
-            open: true,
-          });
-    return { count: branches.length, now };
+    const wish = { asked: terms.asked, condition: body.condition, zoneIds: [...terms.mine, ...terms.added] };
+    // For a product, its own shops: what its category's would be is said apart, and never counted as theirs.
+    const { branches } = await reachOf(tx, wish, terms.asked.named === null ? terms.category : null);
+    return { count: branches.length, wider: branches.length === 0 ? await widerFor(tx, wish) : undefined, now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   return send(reply, 200, "self", "IntentPreview", {
     eligible_branches: answer.count,
+    ...(answer.wider === undefined ? {} : { category: answer.wider }),
     server_time: contractInstant(answer.now.epochMicroseconds),
   });
 }
@@ -732,13 +760,8 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
       if (zoneIds.length === 0) return { refusal: "INVALID_REQUEST", facts: { param: "extra_zone_ids" } };
       const refused = await photosRefused(tx, who, photos);
       if (refused) return refused;
-      const branches = await eligibleBranches(tx, {
-        entryId: terms.named.entryId,
-        requirements: terms.requirements,
-        condition: body.condition,
-        zoneIds,
-        open: true,
-      });
+      const wish = { asked: terms.asked, condition: body.condition, zoneIds };
+      const { branches, categoryId } = await reachOf(tx, wish, terms.category);
       if (branches.length === 0) return { refusal: "NO_ELIGIBLE_BRANCH" };
       const now = who.now;
       const at = pgInstant(now.epochMicroseconds);
@@ -756,13 +779,17 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
         made = inserted.length > 0;
       }
       if (!made) throw new Error("intents: no free reference after every draw");
-      await tx`
-        INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
-                                         quantity, warranty, accepts_alternatives, created_at)
-        VALUES (${intentId}, 1, ${terms.named.entryId}, ${terms.named.version.number},
-                ${tx.json(terms.requirements.map((requirement) => ({ ...requirement })))}, ${body.condition},
-                ${body.quantity}, ${body.warranty}, ${body.accepts_alternatives}, ${at})
-      `;
+      await writeRevision(tx, {
+        intentId,
+        revision: 1,
+        ...wish,
+        categoryId,
+        quantity: body.quantity,
+        maxTotalXof: body.max_total_xof,
+        warranty: body.warranty,
+        alternatives: body.accepts_alternatives,
+        now,
+      });
       const sources = zoneIds.map((zone) => (terms.mine.includes(zone) ? "mes_zones" : "added"));
       await tx`
         INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
@@ -860,8 +887,7 @@ export async function listMyIntents(deps: Deps, request: FastifyRequest, reply: 
           id: row.id,
           reference: row.reference,
           state: stateAt(row, who.now),
-          title: contentOf(row.product).title,
-          ...imageField(row.product, deps.storage),
+          ...headingOf(row, deps),
           quantity: row.quantity,
           offers_received: received.get(row.id) ?? 0,
           ...(news.has(row.id) ? { news: news.get(row.id) } : {}),
@@ -891,8 +917,9 @@ function editRefused(state: IntentState): Refused | undefined {
  * photos' uploads; the clock and the policy again; `If-Match` (missing INVALID_REQUEST, stale
  * VERSION_CONFLICT); an expired request INTENT_EXPIRED, any other not active STATE_CONFLICT.
  *
- * A material edit (the product, the requirements, the condition, the quantity, the warranty or whether
- * alternatives are welcome, when one differs from the current revision) makes a new revision (T26); a
+ * A material edit (the product or the buyer's words, the requirements, the condition, the quantity, the warranty,
+ * whether alternatives are welcome or the category it reaches, when one differs from the current revision) makes a new
+ * revision (T26); a
  * new product is checked as a publication's, and the requirements, given or kept, against the product's
  * schema. Zones are only added (one it reaches already adds nothing, whatever it is now; each other open,
  * else ZONE_NOT_ACTIVE; at most 50 added in all, else INVALID_REQUEST naming `extra_zone_ids`). A material edit or an
@@ -939,33 +966,43 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
       const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
       if (row === undefined) return { refusal: "NOT_FOUND" };
 
-      // The terms: the product and the requirements, checked again whenever either changes.
+      // What it asks for: the product or the buyer's words, with the requirements, checked again whenever one changes.
+      const was = askedIs(row);
       const productChanged =
         body.product !== undefined &&
         (body.product.entry_id !== row.entry_id || body.product.version !== row.entry_version);
-      let requirements = row.requirements;
-      let named: Named = { entryId: row.entry_id, kind: row.kind, version: row.product };
-      if (productChanged || body.requirements !== undefined) {
-        if (productChanged) {
-          const found = await namedProduct(tx, body.product);
-          if ("refusal" in found) return found;
-          named = found;
-        }
-        const kept = keptRequirements(body.requirements ?? givenOf(row.requirements), named);
-        if ("refusal" in kept) return kept;
-        requirements = kept;
+      let asked = was;
+      if (body.wanted !== undefined) {
+        const words = body.product === undefined ? wordsOf(body.wanted, body.requirements ?? []) : WANTED;
+        if ("refusal" in words) return words;
+        asked = words;
+      } else if (productChanged || body.requirements !== undefined) {
+        const named = productChanged ? await namedProduct(tx, body.product) : was.named;
+        if (named === null) return { refusal: "INVALID_REQUEST", facts: { param: "requirements" } };
+        if ("refusal" in named) return named;
+        const checked = askedOf(named, body.requirements ?? givenOf(row.requirements));
+        if ("refusal" in checked) return checked;
+        asked = checked;
       }
+      // Still for the same product, or still in the buyer's words: it keeps the category it reaches.
+      const same = asked.named?.entryId === was.named?.entryId;
+      const through = same ? (row.category_id ?? undefined) : undefined;
+      const category =
+        body.category_id === undefined && through !== undefined ? null : await categoryIn(tx, asked, body.category_id);
+      if (category !== null && typeof category !== "string") return category;
       const condition = body.condition ?? row.condition;
       const quantity = body.quantity ?? row.quantity;
       const warranty = body.warranty ?? row.warranty;
       const alternatives = body.accepts_alternatives ?? row.accepts_alternatives;
-      const material =
-        productChanged ||
-        !sameRequirements(requirements, row.requirements) ||
+      // Another thing asked for, which works out `wants_cheaper` again (T8); the same product's next version isn't one.
+      const asksOther =
+        !same ||
+        asked.wanted !== was.wanted ||
+        !sameRequirements(asked.requirements, row.requirements) ||
         condition !== row.condition ||
-        quantity !== row.quantity ||
-        warranty !== row.warranty ||
-        alternatives !== row.accepts_alternatives;
+        quantity !== row.quantity;
+      const edited =
+        asksOther || productChanged || warranty !== row.warranty || alternatives !== row.accepts_alternatives;
 
       // The zones: only added; one the request reaches already is no change, whatever it is now.
       const extras = [...new Set(body.extra_zone_ids ?? [])];
@@ -988,23 +1025,20 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         if (photoRefusal) return photoRefusal;
       }
 
+      // The predicate, for an edit that changes who may answer. A category named while shops have the product changes
+      // nothing (`reachOf`), so it makes no revision by itself.
+      const wish = { asked, condition, zoneIds: [...reached, ...added] };
+      let reach: Reach = { branches: [], categoryId: row.category_id };
+      if (edited || (category !== null && category !== row.category_id) || added.length > 0) {
+        reach = await reachOf(tx, wish, category, through);
+        if (reach.branches.length === 0) return { refusal: "NO_ELIGIBLE_BRANCH" };
+      }
+      const material = edited || reach.categoryId !== row.category_id;
+
       // The offers' states before the edit, for the ones a material edit withdraws (FQ69).
       const before = material
         ? new Map((await buyerOffersOn(tx, intentId, now)).map((one) => [one.row.id, one.state] as const))
         : new Map<string, string>();
-
-      // The predicate, for an edit that changes who may answer.
-      let branches: string[] = [];
-      if (material || added.length > 0) {
-        branches = await eligibleBranches(tx, {
-          entryId: named.entryId,
-          requirements,
-          condition,
-          zoneIds: [...reached, ...added],
-          open: true,
-        });
-        if (branches.length === 0) return { refusal: "NO_ELIGIBLE_BRANCH" };
-      }
 
       const at = pgInstant(now.epochMicroseconds);
       const version = locked.version + 1;
@@ -1016,13 +1050,18 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         WHERE id = ${intentId}
       `;
       if (material) {
-        await tx`
-          INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
-                                           quantity, warranty, accepts_alternatives, created_at)
-          VALUES (${intentId}, ${revision}, ${named.entryId}, ${named.version.number},
-                  ${tx.json(requirements.map((requirement) => ({ ...requirement })))}, ${condition}, ${quantity},
-                  ${warranty}, ${alternatives}, ${at})
-        `;
+        await writeRevision(tx, {
+          intentId,
+          revision,
+          ...wish,
+          categoryId: reach.categoryId,
+          quantity,
+          maxTotalXof: body.max_total_xof ?? row.max_total_xof,
+          warranty,
+          alternatives,
+          ...(asksOther ? {} : { said: row.wants_cheaper }),
+          now,
+        });
         await outbox(tx, {
           type: "intent.revised",
           aggregateType: "intent",
@@ -1045,7 +1084,7 @@ export async function updateIntent(deps: Deps, request: FastifyRequest, reply: F
         routing: locked.routing,
         revision,
         version,
-        branches,
+        branches: reach.branches,
         requestId: request.id,
         now,
       });
@@ -1140,13 +1179,8 @@ export async function renewIntent(deps: Deps, request: FastifyRequest, reply: Fa
     const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
     if (row === undefined) return { refusal: "NOT_FOUND" };
     const zones = await zonesOf(tx, intentId);
-    const branches = await eligibleBranches(tx, {
-      entryId: row.entry_id,
-      requirements: row.requirements,
-      condition: row.condition,
-      zoneIds: zones.map((zone) => zone.id),
-      open: true,
-    });
+    const zoneIds = zones.map((zone) => zone.id);
+    const branches = await eligibleBranches(tx, demandOf(row, zoneIds, true));
     if (branches.length === 0) return { refusal: "NO_ELIGIBLE_BRANCH" };
     const at = pgInstant(now.epochMicroseconds);
     const version = locked.version + 1;
@@ -1160,13 +1194,20 @@ export async function renewIntent(deps: Deps, request: FastifyRequest, reply: Fa
       WHERE id = ${intentId}
     `;
     if (reopened) {
-      await tx`
-        INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
-                                         quantity, warranty, accepts_alternatives, created_at)
-        SELECT intent_id, ${revision}, entry_id, entry_version, requirements, condition, quantity, warranty,
-               accepts_alternatives, ${at}
-        FROM app.intent_revision WHERE intent_id = ${intentId} AND revision = ${locked.revision}
-      `;
+      await writeRevision(tx, {
+        intentId,
+        revision,
+        asked: askedIs(row),
+        condition: row.condition,
+        zoneIds,
+        categoryId: row.category_id,
+        quantity: row.quantity,
+        maxTotalXof: row.max_total_xof,
+        warranty: row.warranty,
+        alternatives: row.accepts_alternatives,
+        said: row.wants_cheaper,
+        now,
+      });
     }
     await outbox(tx, {
       type: "intent.renewed",

@@ -61,6 +61,14 @@ export type ComposeProduct = {
   conditions: readonly ("new" | "used")[];
 };
 
+/** A request's product as its pages name it: an entry of the catalog, or, `wanted`, the buyer's own words, which have no
+ * entry and no photo (ADR-094). */
+export type AskedProduct = Pick<ComposeProduct, "title" | "image"> & {
+  kind: ComposeProduct["kind"] | "wanted";
+  id?: string | undefined;
+  brand?: string | undefined;
+};
+
 /** The buyer's answer on one open attribute: a choice's value, "true" or "false" for a feature, a
  * number as typed; and whether it's required. An attribute with no answer is "Je ne sais pas".
  * Stage 2A's guidance (src/requests/guided.ts) marks a value it proposed and the buyer confirmed,

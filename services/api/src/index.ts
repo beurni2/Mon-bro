@@ -21,6 +21,7 @@ export {
   matchingRegistrations,
   priceDemand,
   registrationCounts,
+  requestMatches,
   type AcceptedCondition,
   type Demand,
   type DemandRequirement,

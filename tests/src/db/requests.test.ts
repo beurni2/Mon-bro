@@ -2,7 +2,7 @@
 // (docs/plans/stage-2-requests.md section 3; spec §4, §28; FQ48; ADR-045; T1, T8, T17, T26, T59, T64): its
 // buyer, short reference and first instant kept; one version up at each change, nothing moving back,
 // a closed request closed for good, `expired` never stored; each revision kept as written, naming a
-// published catalog version; zones only added, each from Mes zones or added; photos the buyer's own
+// published catalog version, or, since 0109, a product in the buyer's own words for the shops of a category; zones only added, each from Mes zones or added; photos the buyer's own
 // ready request photos, moved while attached, detached once and kept (and in use, so retention keeps them); a dispatch once per routing and branch, for a
 // revision the request has, never changed; a buyer's upload with no merchant, a shop's with one.
 // Row-level security is on, as on every `app` table (closed.test.ts). Each test writes its own rows,
@@ -215,6 +215,74 @@ describe("app.intent_revision", () => {
       for (const field of ["requirements", "condition", "quantity", "warranty"]) {
         expect(await sqlState(tx, bad(field))).toBe(CHECK);
       }
+    });
+  });
+});
+
+describe("a request to a category's shops (0109, ADR-094)", () => {
+  it("names a catalog entry, or says a product in the buyer's words and a category, never both nor neither", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const int = await intent(tx, w);
+      const [found] = await tx<
+        { category_id: string }[]
+      >`SELECT category_id FROM app.catalog_entry WHERE id = ${w.vrt}`;
+      const category = found?.category_id ?? "";
+      interface Asked {
+        readonly entry?: string | null;
+        readonly version?: number | null;
+        readonly wanted?: string | null;
+        readonly category?: string | null;
+        readonly requirements?: Record<string, string>[];
+        readonly cheaper?: boolean;
+      }
+      let revision = 1;
+      const asks = (asked: Asked) => (sp: TransactionSql) =>
+        sp`INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, wanted, category_id,
+                                            requirements, condition, quantity, warranty, accepts_alternatives,
+                                            wants_cheaper, created_at)
+           VALUES (${int}, ${(revision += 1)}, ${asked.entry ?? null}, ${asked.version ?? null}, ${asked.wanted ?? null},
+                   ${asked.category ?? null}, ${sp.json(asked.requirements ?? [])}, 'new', 1, 'preferred', false,
+                   ${asked.cheaper ?? false}, ${LATER})`;
+      const named = { entry: w.vrt, version: 1 };
+      const words = { wanted: "Une lampe de bureau rouge", category };
+      for (const fine of [
+        named,
+        { ...named, category },
+        { ...named, cheaper: true },
+        words,
+        { ...words, wanted: "a".repeat(100) },
+      ]) {
+        expect(await sqlState(tx, asks(fine)), JSON.stringify(fine)).toBe("none");
+      }
+      for (const wrong of [
+        {},
+        { category },
+        { ...named, ...words },
+        { wanted: words.wanted },
+        // Nothing can be required of a product no schema describes, nor any listed price be above it.
+        { ...words, requirements: [{ key: "x" }] },
+        { ...words, cheaper: true },
+        { ...words, wanted: "" },
+        { ...words, wanted: " lampe" },
+        { ...words, wanted: "lampe " },
+        { ...words, wanted: "une\nlampe" },
+        { ...words, wanted: "a".repeat(101) },
+      ]) {
+        expect(await sqlState(tx, asks(wrong)), JSON.stringify(wrong)).toBe(CHECK);
+      }
+      expect(await sqlState(tx, asks({ entry: w.vrt }))).toBe(REFUSED);
+      expect(await sqlState(tx, asks({ ...words, category: id("cat") }))).toBe(FOREIGN);
+    });
+  });
+
+  it("is written by the server before it as it was: no category, nothing said of the price", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const int = await intent(tx, w);
+      const [kept] = await tx`
+        SELECT wanted, category_id, wants_cheaper FROM app.intent_revision WHERE intent_id = ${int}`;
+      expect(kept).toEqual({ wanted: null, category_id: null, wants_cheaper: false });
     });
   });
 });

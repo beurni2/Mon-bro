@@ -606,13 +606,16 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     // carries; the product as its revision names it, with the public squares of its image; the zones; the
     // photos through URLs signed for the buyer alone; and how many branches the predicate admits, naming
     // none (T73). Never a branch, a dispatch or another person.
-    IntentPreview: ["eligible_branches", "server_time"],
+    IntentPreview: ["eligible_branches", "category:CategoryReach", "server_time"],
+    CategoryReach: ["id", "name", "eligible_branches"],
+    IntentCategory: ["id", "name"],
     Intent: [
       "id",
       "reference",
       "state",
       "revision",
       "product:IntentProduct",
+      "category:IntentCategory",
       "requirements:Requirement[]",
       "condition",
       "quantity",
@@ -1718,6 +1721,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "quantity",
       "condition",
       "zone:ZoneRef",
+      "category:IntentCategory",
+      "wants_cheaper",
       "expires_at",
       "received_at",
       "title",
@@ -1734,6 +1739,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "quantity",
       "condition",
       "zone:ZoneRef",
+      "category:IntentCategory",
+      "wants_cheaper",
       "expires_at",
       "received_at",
       "revision",
@@ -1748,6 +1755,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "thread_id",
       "server_time",
     ],
+    IntentCategory: ["id", "name"],
     LeadMatch: ["registration_id", "variant:CatalogVariantSummary", "condition", "alternative"],
     LeadOfferSummary: ["id", "version", "state"],
     // The branch's own offers (M06, M10; spec §5; T8, T10, T71): the terms it sent, its photos by id alone

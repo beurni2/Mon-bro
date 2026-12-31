@@ -19,7 +19,7 @@ import type { ComponentRef, RefObject } from "react";
 import { type Pressable, StyleSheet, View } from "react-native";
 
 import type { Zone } from "../api/intents.ts";
-import type { ComposeProduct } from "../requests/terms.ts";
+import type { AskedProduct } from "../requests/terms.ts";
 import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
@@ -273,7 +273,7 @@ export function ActiveCommands({
 
 /** The request's product as the questions show it (part 4's F12, F13): its kind's tag, title and
  * brand line beside its catalog photo (or the labelled missing photo, FQ19). */
-export type AskProduct = Pick<ComposeProduct, "kind" | "id" | "title" | "image"> & { brand?: string | undefined };
+export type AskProduct = AskedProduct;
 
 /** "Fermer ta recherche ?" or "Rouvrir pour un autre article ?": what follows, before it's sent. */
 export function ManageAsk({

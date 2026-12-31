@@ -20,7 +20,7 @@
 // units are uncovered, free stock is zero, so no offer of the line stands for reserving.
 
 import type postgres from "postgres";
-import { currentMatches, pairKey } from "./authz/eligibility.ts";
+import { admits, currentMatches, pairKey, type Matches } from "./authz/eligibility.ts";
 import { versionNumbered, type VersionJson } from "./catalog-entries.ts";
 import { reservedUntilUs, stateAt } from "./request-state.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
@@ -96,8 +96,8 @@ export interface OfferRow {
   readonly accepted_us: string | null;
   /** The request's budget now, for the buyer's reads alone (`offerRows`' `budget`); null on a branch's (T8). */
   readonly budget_xof: number | null;
-  /** The request's current terms an alternative is read against (FQ82). */
-  readonly request_entry_id: string;
+  /** The request's current terms an alternative is read against (FQ82): none for a request in its buyer's words. */
+  readonly request_entry_id: string | null;
   readonly request_condition: "new" | "used" | "either";
   readonly request_accepts_alternatives: boolean;
   /** The registration now. */
@@ -305,7 +305,8 @@ export type Standing = "answers" | "elsewhere";
  * Read as if the request were open (the caller reads that apart). The terms still take an offer whose
  * registration is among its branch's matches for them, the predicate's own (./authz/eligibility.ts
  * `currentMatches`), or, when the request welcomes alternatives,
- * among the branch's alternatives, which only a branch the predicate admits has (FQ82), whichever the
+ * among the branch's alternatives, which only a branch the predicate admits has (FQ82): of the product's family, or of
+ * the whole category for a request that reaches a category's shops (ADR-094); whichever the
  * offer's version answered as: a revision may move a registration from one to the other, and the branch's
  * next version says which (FQ83). One the terms no longer take reads withdrawn for its buyer and ended for
  * its branch (FQ69, FQ83), and can't be reconfirmed: the branch answers again from a registration that
@@ -324,13 +325,14 @@ export async function standings(
   const matches = await currentMatches(tx, [...pairs.values()]);
   const standing = new Map<string, Standing>();
   for (const row of rows) {
-    const exact = matches.get(pairKey({ branchId: row.branch_id, intentId: row.intent_id })) ?? [];
-    if (exact.length === 0) continue;
-    const asked = { entryId: row.request_entry_id, condition: row.request_condition };
+    const own = matches.get(pairKey({ branchId: row.branch_id, intentId: row.intent_id }));
+    if (own === undefined || !admits(own)) continue;
     const taken =
-      exact.includes(row.registration_id) ||
+      own.exact.includes(row.registration_id) ||
       (row.request_accepts_alternatives &&
-        (await alternativeRegistrations(tx, row.branch_id, asked, exact)).includes(row.registration_id));
+        (await alternativesOf(tx, row.branch_id, row.request_entry_id, row.request_condition, own)).includes(
+          row.registration_id,
+        ));
     standing.set(row.id, taken ? "answers" : "elsewhere");
   }
   return standing;
@@ -419,6 +421,23 @@ export async function buyerOffersOn(tx: postgres.TransactionSql, intentId: strin
  */
 export function leftBehind(one: Listed): boolean {
   return one.state === "withdrawn" && one.row.stored === "sent" && registrationStands(one.row);
+}
+
+/**
+ * What a branch the predicate admits may answer from as an "Alternative", by what the predicate took from it (`own`):
+ * for a request that reaches a category's shops, its other products of that category, the predicate's own (ADR-094); for
+ * any other, those of the family of the product asked for (`alternativeRegistrations`). A request in its buyer's own
+ * words has none: whatever the category holds may be what they mean, and the offer names what it sells.
+ */
+export async function alternativesOf(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  entryId: string | null,
+  condition: "new" | "used" | "either",
+  own: Matches,
+): Promise<readonly string[]> {
+  if (own.others.length > 0 || entryId === null || own.exact.length === 0) return own.others;
+  return alternativeRegistrations(tx, branchId, { entryId, condition }, own.exact);
 }
 
 /** A demand's terms that alternatives read: the entry asked for and the condition it accepts. */

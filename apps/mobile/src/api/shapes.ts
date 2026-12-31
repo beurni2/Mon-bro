@@ -1389,12 +1389,13 @@ const isRequirement = (value: unknown) => {
   }
 };
 
-/** The request's product as snapshotted (T64): its entry, the version, its title and photo. */
+/** The request's product as snapshotted (T64): its entry, the version, its title and photo; or, `wanted`, the buyer's own
+ * words alone, for a product the catalog doesn't know (ADR-094). */
 const isIntentProduct = (value: unknown) =>
   isObject(value) &&
-  oneOf("family", "variant")(value.kind) &&
-  isText(value.entry_id) &&
-  isWhole(value.version, 1) &&
+  (value.kind === "wanted"
+    ? value.entry_id === undefined && value.version === undefined
+    : oneOf("family", "variant")(value.kind) && isText(value.entry_id) && isWhole(value.version, 1)) &&
   isText(value.title) &&
   isOptional(value.brand, (brand) => typeof brand === "string") &&
   isOptional(value.image, isCatalogImage) &&

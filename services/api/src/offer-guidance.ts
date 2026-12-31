@@ -66,7 +66,7 @@ import {
 } from "./guidance-messages.ts";
 import { newId } from "./ids.ts";
 import { intentRows, requirementsOf, type IntentRow } from "./intents.ts";
-import { branchRef, leadMatches } from "./leads.ts";
+import { branchRef, firstByTitle, leadMatches, NAMED } from "./leads.ts";
 import { standing } from "./offers.ts";
 import { allowed, branchFacts, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
@@ -124,8 +124,10 @@ async function heldLead(
   if (refused !== undefined) return refused;
   if (held === "ended") throw new Error("offer-guidance: an ended lead not refused");
   // As `createOffer`: a lead with no match left (a registration paused meanwhile) reads as missing (T65).
-  const { exact } = await leadMatches(tx, branchId, held.row, held.zones);
-  if (exact.length === 0) return { refusal: "NOT_FOUND" };
+  const { admitted, exact, alternatives } = await leadMatches(tx, branchId, held.row, held.zones);
+  if (!admitted) return { refusal: "NOT_FOUND" };
+  // Asked as a shop of the category, with nothing of its own this buyer would take yet (ADR-094): no offer to write.
+  if (exact.length + alternatives.length === 0) return { refusal: "STATE_CONFLICT" };
   return { ...who, now };
 }
 
@@ -236,8 +238,9 @@ interface Match {
 }
 
 /**
- * The lead at `revision` with the branch's matching registrations (`leadMatches`), in the lead's own order
- * (`getLead`'s `matches`): the exact ones, then the alternatives, each by variant, then condition.
+ * The lead at `revision` with the branch's matching registrations (`leadMatches`): `facts.matches`, which a step offers
+ * to choose among, in the order of the lead's own page (`getLead`'s `matches`); `registrations`, as the model reads them:
+ * the exact ones, then the alternatives, each by variant, then condition.
  */
 async function leadAt(
   tx: postgres.TransactionSql,
@@ -249,13 +252,16 @@ async function leadAt(
   if (row === undefined) throw new Error("offer-guidance: a session's lead isn't there");
   const zones = await tx<{ zone_id: string }[]>`
     SELECT zone_id FROM app.intent_zone WHERE intent_id = ${intentId} ORDER BY zone_id COLLATE "C"`;
-  const { exact, alternatives } = await leadMatches(
+  const own = await leadMatches(
     tx,
     branchId,
     row,
     zones.map((zone) => zone.zone_id),
   );
-  const ids = [...exact, ...alternatives];
+  const { exact, alternatives } = own;
+  // As the lead's own page names them: the first few, when it reaches a category's shops.
+  const all = [...exact, ...alternatives];
+  const ids = row.category_id === null ? all : await firstByTitle(tx, row.id, own, NAMED.lead);
   const rows = await tx<{ id: string; condition: "new" | "used"; published: VersionJson | null }[]>`
     SELECT p.id, p.condition, published.version AS published
     FROM app.branch_product p
@@ -277,7 +283,8 @@ async function leadAt(
       quantity: row.quantity,
       expiresUs: BigInt(row.expires_us),
       warrantyRequired: row.warranty === "required",
-      matches: registrations.map((match) => match.id),
+      // The ones its page names first: a step offers the first ten to choose among.
+      matches: [...new Set([...ids, ...all])],
       requirementKeys: row.requirements.map((requirement) => requirement.key),
     },
     registrations,
@@ -526,7 +533,8 @@ async function contextFor(
   return {
     context: offerContextOf({
       lead: {
-        title: contentOf(lead.row.product).title,
+        // A product in the buyer's own words is named to the model by its category alone (T68).
+        title: lead.row.product === null ? (lead.row.category_name ?? "") : contentOf(lead.row.product).title,
         requirements: requirementsOf(lead.row).map((requirement) => ({
           key: String(requirement["key"]),
           label: String(requirement["label"]),

@@ -290,6 +290,12 @@ const OVERVIEW_QUEUES: readonly (readonly [queue: string, readers: readonly Role
  * rival's (`seller.competing_branch`) and slice 4's two shops' (`OFFER_SELLERS`). Never a budget (T8).
  */
 export const LEAD_READERS: readonly Role[] = ["seller.eligible_branch", "seller.competing_branch", ...OFFER_SELLERS];
+/**
+ * Who reads a request to a category's shops (ADR-094): those, and the one catalog seller role whose branch has a
+ * product of that category in stock and in use, in the condition asked for: what the request requires of its own
+ * product isn't asked of the others. Every other role stays one term short.
+ */
+export const CATEGORY_READERS: readonly Role[] = [...LEAD_READERS, "seller.attribute_unknown"];
 
 /** A planted value, in each form it could leak in, and the roles that may see it in an answer. */
 export interface Sentinel {
@@ -1116,7 +1122,9 @@ export type Suggestions = Readonly<
  * and edit, and to renew), `closed` and `reserved`; and the other buyer's `other`, active. Each budget
  * is its buyer's alone; each id, reference and description too, but for the requests open when the
  * leads' rows run (`read`, `editing`, `lapsed` once renewed, and `other`), which `LEAD_READERS` read at
- * their own branches. `foreignPhoto` is a ready request photo of an account that isn't a role, which no
+ * their own branches. `read` was sent when every price shops listed was above its budget, which is all they read of
+ * that amount; and `words`, active, is for a product the catalog doesn't know, in its buyer's words, to the shops of
+ * the world's category in `zone` alone, which `CATEGORY_READERS` read (ADR-094). `foreignPhoto` is a ready request photo of an account that isn't a role, which no
  * caller may attach. `rival`: a second approved merchant's branch in `zone`, registering the variant
  * too, never told of the requests (it reads them through the predicate alone, ADR-045).
  */
@@ -1329,7 +1337,8 @@ export interface Requests {
       | "handing"
       | "flagged"
       | "dismissed"
-      | "removed",
+      | "removed"
+      | "words",
       string
     >
   >;
@@ -1752,6 +1761,7 @@ export const OPEN_FOR_LEADS: readonly (keyof Requests["intents"])[] = [
   "declined",
   "flagged",
   "dismissed",
+  "words",
 ];
 
 const AT = "2026-12-02T08:40:00Z";
@@ -3563,6 +3573,7 @@ export async function plantWorld(
       flagged: random("int"),
       dismissed: random("int"),
       removed: random("int"),
+      words: random("int"),
     };
     const offers = {
       within: random("off"),
@@ -3882,7 +3893,7 @@ export async function plantWorld(
         // id and reference in that ended lead, never its description, which the buyer may change (FQ69).
         // `removed`, which the place offered on, its clerk reads in that ended lead likewise (FQ69).
         const readers: Role[] = OPEN_FOR_LEADS.includes(which)
-          ? [role, ...LEAD_READERS]
+          ? [role, ...(which === "words" ? CATEGORY_READERS : LEAD_READERS)]
           : which === "revised"
             ? [role, "seller.offer_holder_lost_eligibility"]
             : which === "removed"
@@ -3904,10 +3915,22 @@ export async function plantWorld(
                   ${lapsed ? AT : tx`pg_catalog.clock_timestamp() + interval '7 days'`},
                   ${state === "reserved" ? tx`pg_catalog.clock_timestamp() + interval '7 days'` : null}, ${created},
                   ${created})`;
+        if (which === "words") {
+          const wanted = nameSentinel(`${label}'s product, in its buyer's words`, readers);
+          sentinels.push(wanted);
+          await tx`
+            INSERT INTO app.intent_revision (intent_id, revision, wanted, category_id, requirements, condition, quantity,
+                                             warranty, accepts_alternatives, created_at)
+            VALUES (${id}, 1, ${wanted.name}, ${category}, '[]'::jsonb, 'new', 1, 'preferred', false, ${created})`;
+          await tx`INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
+                   VALUES (${id}, ${place.zone}, 'added', ${created})`;
+          return;
+        }
         await tx`
           INSERT INTO app.intent_revision (intent_id, revision, entry_id, entry_version, requirements, condition,
-                                           quantity, warranty, accepts_alternatives, created_at)
-          VALUES (${id}, 1, ${catalog.variant}, ${version}, '[]'::jsonb, 'new', 1, 'preferred', false, ${created})`;
+                                           quantity, warranty, accepts_alternatives, wants_cheaper, created_at)
+          VALUES (${id}, 1, ${catalog.variant}, ${version}, '[]'::jsonb, 'new', 1, 'preferred', false,
+                  ${which === "read"}, ${created})`;
         const mine = buyer === owner ? ownZones.owner.open.id : ownZones.other.open.id;
         await tx`
           INSERT INTO app.intent_zone (intent_id, zone_id, source, added_at)
@@ -3926,6 +3949,7 @@ export async function plantWorld(
       await plant("closed", owner, "closed", false);
       await plant("reserved", owner, "reserved", false);
       await plant("other", other, "active", false);
+      await plant("words", owner, "active", false);
 
       // Slice 4's offers (`Requests["offers"]`), on slice 4's requests and on `read` and `other`, each sent
       // at version 1 answering revision 1 as createOffer writes it (db/migrations/0025): the catalog's

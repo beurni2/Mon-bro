@@ -639,13 +639,16 @@ const AUDIENCES: Readonly<
     ShopRecordingUpload: ["id", "status", "rejection", "seconds", "created_at", "ready_at", "server_time"],
     // The buyer's own requests (spec §4; T8, T14): the budget, here alone; the product as its revision
     // names it; the zones; the photos by URLs signed for the buyer; a count of branches, naming none (T73).
-    IntentPreview: ["eligible_branches", "server_time"],
+    IntentPreview: ["eligible_branches", "category", "server_time"],
+    CategoryReach: ["id", "name", "eligible_branches"],
+    IntentCategory: ["id", "name"],
     Intent: [
       "id",
       "reference",
       "state",
       "revision",
       "product",
+      "category",
       "requirements",
       "condition",
       "quantity",
@@ -1602,6 +1605,8 @@ const AUDIENCES: Readonly<
       "quantity",
       "condition",
       "zone",
+      "category",
+      "wants_cheaper",
       "expires_at",
       "received_at",
       "title",
@@ -1618,6 +1623,8 @@ const AUDIENCES: Readonly<
       "quantity",
       "condition",
       "zone",
+      "category",
+      "wants_cheaper",
       "expires_at",
       "received_at",
       "revision",
@@ -1632,6 +1639,7 @@ const AUDIENCES: Readonly<
       "thread_id",
       "server_time",
     ],
+    IntentCategory: ["id", "name"],
     LeadMatch: ["registration_id", "variant", "condition", "alternative"],
     LeadOfferSummary: ["id", "version", "state"],
     // The branch's own offers (M06, M10; T8, T10, T71): the terms it sent, its photos by id alone, its

@@ -6,9 +6,17 @@
 // on its own; and the counts countCatalogRegistrations answers, which agree with the predicate. Since
 // slice 2d (docs/plans/stage-2-submissions.md): seller.registration_pending, a branch whose only basis
 // is a consented proposal waiting for Studio, refused until Studio's decision registers it. Since slice 3
-// part 2 (docs/plans/stage-2-leads.md): every answer agrees with the registrations a lead names.
+// part 2 (docs/plans/stage-2-leads.md): every answer agrees with the registrations a lead names. And a request
+// its buyer sent to a category's shops (ADR-094): one more way for a registration to answer, every other term the same.
 import { randomUUID } from "node:crypto";
-import { eligibleBranches, isEligible, matchingRegistrations, priceDemand, type Demand } from "@monbro/api";
+import {
+  eligibleBranches,
+  isEligible,
+  matchingRegistrations,
+  priceDemand,
+  requestMatches,
+  type Demand,
+} from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
@@ -181,6 +189,97 @@ beforeAll(async () => {
 afterAll(async () => {
   await places.remove();
   await kit.close();
+});
+
+describe("a request its buyer sent to a category's shops (ADR-094)", () => {
+  /** The founder's television, sent to the category's shops too; and one only the buyer's words name. */
+  const sent = (overrides: Partial<Demand> = {}) => tv({ categoryId: screens, ...overrides });
+  const words = (overrides: Partial<Demand> = {}) => sent({ entryId: null, requirements: [], ...overrides });
+
+  it("admits by any product of the category or of one under it, without asking it what the request requires of its own", async () => {
+    const [only32, exact, both] = [
+      await seller(gounghin.id, [[small, "new"]]),
+      await seller(gounghin.id, [[hisense, "new"]]),
+      await seller(gounghin.id, [
+        [tcl, "new"],
+        [hisense, "new"],
+      ]),
+    ];
+    const taken = (at: { shop: Shop }, demand: Demand) =>
+      kit.sql.begin((tx) => requestMatches(tx, at.shop.branchId, demand));
+    const ids = (at: { registrations: Json[] }) => at.registrations.map(idOf);
+    // Its size isn't the one asked for: another product of the category, never the one asked for.
+    expect(await eligible(only32.shop.branchId)).toBe(false);
+    expect(await eligible(only32.shop.branchId, sent())).toBe(true);
+    expect(await taken(only32, sent())).toEqual({ exact: [], others: ids(only32) });
+    expect(await taken(exact, sent())).toEqual({ exact: ids(exact), others: [] });
+    expect(await taken(both, sent())).toEqual({ exact: [ids(both)[1]], others: [ids(both)[0]] });
+    // Whatever the category holds may be what the buyer's words mean.
+    expect(await taken(both, words())).toEqual({ exact: ids(both).sort(), others: [] });
+    // Beside it, only the category's own terms: none reaches the shops of one above, beside or that isn't there.
+    const under = await catalog.category(`Écrans pliables ${tag}`, screens);
+    const beside = await catalog.category(`Ventilateurs ${tag}`);
+    for (const [categoryId, expected] of [
+      [screens, true],
+      [under, false],
+      [beside, false],
+      ["cat_nowhere", false],
+      [null, false],
+    ] as const) {
+      expect(await eligible(only32.shop.branchId, words({ categoryId })), String(categoryId)).toBe(expected);
+    }
+    const nested = await catalog.family(under, `Écran pliable ${word("t")} ${tag}`, { attributes: [] });
+    const folds = await catalog.variant(idOf(nested), `Pliable 43 ${word("v")} ${tag}`);
+    const made = await seller(gounghin.id, [[folds, "new"]]);
+    for (const categoryId of [screens, under])
+      expect(await eligible(made.shop.branchId, words({ categoryId }))).toBe(true);
+  });
+
+  it("keeps every other term: the registration's, the zone's, the merchant's, the switch's and the demand's own", async () => {
+    const demands = [sent(), words()];
+    const reads = async (at: string, expected: boolean, more: Partial<Demand> = {}) => {
+      for (const demand of demands) expect(await eligible(at, { ...demand, ...more })).toBe(expected);
+    };
+    const none = await seller(gounghin.id, []);
+    const usedOnly = await seller(gounghin.id, [[hisense, "used"]]);
+    const far = await seller(pissy.id, [[small, "new"]]);
+    const at = await seller(gounghin.id, [[small, "new"]]);
+    const registration = idOf(at.registrations[0] ?? {});
+    await reads(none.shop.branchId, false);
+    await reads(usedOnly.shop.branchId, false);
+    await reads(usedOnly.shop.branchId, true, { condition: "either" });
+    await reads(far.shop.branchId, false);
+    await reads(at.shop.branchId, true);
+    await reads(at.shop.branchId, false, { open: false });
+    await change(at.shop, registration, "pause");
+    await reads(at.shop.branchId, false);
+    await change(at.shop, registration, "resume");
+    await change(at.shop, registration, "set_availability", { availability: "unavailable" });
+    await reads(at.shop.branchId, false);
+    await change(at.shop, registration, "set_availability", { availability: "unknown" });
+    await reads(at.shop.branchId, true);
+    await verify(kit, at.shop.merchantId, "restricted", ["confirm_daily_prices"]);
+    await reads(at.shop.branchId, false);
+    await verify(kit, at.shop.merchantId, "approved", ALL_ACTIVITIES);
+    await switched("requests", "branch", at.shop.branchId, false);
+    await reads(at.shop.branchId, false);
+    await switched("requests", "branch", at.shop.branchId, true);
+    await reads(at.shop.branchId, true);
+  });
+
+  it("reaches nobody once its own product left the catalog, and goes on as the product it was merged into", async () => {
+    const at = await seller(gounghin.id, [[small, "new"]]);
+    const make = (title: string) =>
+      catalog.variant(idOf(family), `${title} ${word("v")} ${tag}`, { attributes: [size(43)], conditions: ["new"] });
+    const [duplicate, target, leaving] = [await make("Écran G"), await make("Écran H"), await make("Écran J")];
+    const asks = (entry: Json) => sent({ entryId: idOf(entry), requirements: [] });
+    await mergeInto(duplicate, target);
+    expect(await eligible(at.shop.branchId, asks(duplicate))).toBe(true);
+    await catalog.archive(idOf(leaving));
+    expect(await eligible(at.shop.branchId, asks(leaving))).toBe(false);
+    await catalog.archive(idOf(target));
+    expect(await eligible(at.shop.branchId, asks(duplicate))).toBe(false);
+  });
 });
 
 describe("cat §8.2: a buyer asks for a new Smart TV 43″ with Wi-Fi in Gounghin", () => {

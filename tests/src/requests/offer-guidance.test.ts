@@ -448,6 +448,44 @@ describe("createOfferGuidance and getOfferGuidance (M06; ai §3, §7.2; T7, T20,
     }
   });
 
+  it("offers a category request's products in its page's order: the one offered already, then by title (ADR-094)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [
+      [vista, "new"],
+      [hisense, "new"],
+    ]);
+    const clerk = await clerkOf(at);
+    const awa = await shopper([zone.id]);
+    const terms = { product: undefined, wanted: "Un grand écran", category_id: screens, requirements: [] };
+    const intent = await published(awa, publication(terms));
+    const choices = async () => step(await started(clerk, at, intent))["registration_ids"];
+    const [vistas, hisenses] = [reg(at, 0), reg(at, 1)];
+    expect(await choices()).toEqual([hisenses, vistas]);
+    await offered(clerk, at, intent);
+    expect(await choices()).toEqual([vistas, hisenses]);
+  });
+
+  it("answers STATE_CONFLICT while nothing the shop sells is what the buyer would take (ADR-094)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[vista, "new"]]);
+    const clerk = await clerkOf(at);
+    const awa = await shopper([zone.id]);
+    const wants = (more: Json) =>
+      published(
+        awa,
+        publication({
+          product: { entry_id: idOf(hisense), version: 1 },
+          requirements: [],
+          category_id: screens,
+          ...more,
+        }),
+      );
+    // Sent to it as a shop of the category, another of its products not wanted: only getting this one answers.
+    const refused = await start(clerk, at.branchId, idOf(await wants({ accepts_alternatives: false })));
+    expect([refused.statusCode, codeOf(refused)]).toEqual([409, "STATE_CONFLICT"]);
+    await started(clerk, at, await wants({ accepts_alternatives: true }));
+  });
+
   it("refuses with the workflow switched off (T69)", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);
@@ -633,6 +671,21 @@ describe("sendOfferGuidanceMessage (M06; ai §4.2, §12.1; T8, T67, T68)", () =>
     });
     expect(draft(session)["valid_until"]).toMatchObject({ source: "confirmed", confirmation_required: false });
     expect(step(session)).toEqual({ component: "review", question: "review_offer", skippable: false });
+  });
+
+  it("names a product in the buyer's own words to the model by its category alone (ADR-094, T68)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, [[hisense, "new"]]);
+    const clerk = await clerkOf(at);
+    const awa = await shopper([zone.id]);
+    const wanted = "Un support mural pour Awa Sentinelle";
+    const terms = publication({ product: undefined, wanted, category_id: screens, requirements: [] });
+    const intent = await published(awa, terms);
+    const session = await said(clerk, at, await started(clerk, at, intent), "Le Hisense à 145 000 l'unité");
+    expect(draft(session)).toMatchObject({ registration_id: { value: reg(at) }, unit_price_xof: { value: 145_000 } });
+    const context = kit.language.received.at(-1)?.context ?? "";
+    for (const secret of [wanted, "Sentinelle", String(BUDGET), NOTE, awa.id]) expect(context).not.toContain(secret);
+    expect(JSON.parse(context)).toMatchObject({ lead: { title: `Écrans ${tag}`, requirements: [] } });
   });
 
   it("keeps the price the shop tapped against its words, and explains a requirement asked about", async () => {

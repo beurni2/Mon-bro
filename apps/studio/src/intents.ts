@@ -404,10 +404,12 @@ export function pickDecision(value: unknown): Decision | null {
 }
 
 /** The request's product as its page shows it: its title, and its line ("Toutes marques" for a family
- * that names no brand). */
+ * that names no brand); or a product the catalog doesn't know, whose title is the buyer's own words,
+ * with no line (ADR-094). */
 export interface Product {
   readonly title: string;
   readonly line: string;
+  readonly wanted: boolean;
   /** The catalog entry was archived since: the request keeps its snapshot (T72). */
   readonly archived: boolean;
 }
@@ -432,7 +434,10 @@ export function pickPack(value: unknown): string | null {
 
 function pickProduct(value: unknown): Product | null {
   if (!isRecord(value) || !isText(value["title"], 512) || typeof value["archived"] !== "boolean") return null;
-  const kind = oneOf(["family", "variant"] as const, value["kind"]);
+  const kind = oneOf(["family", "variant", "wanted"] as const, value["kind"]);
+  if (kind === "wanted") {
+    return { title: shortened(value["title"]), line: "", wanted: true, archived: value["archived"] };
+  }
   const names = ["brand", "model", "grade"].map((field) => optional(value[field], (v) => (isText(v, 200) ? v : null)));
   const pack = optional(value["pack"], pickPack);
   if (kind === null || names.includes(undefined) || pack === undefined) return null;
@@ -442,6 +447,7 @@ function pickProduct(value: unknown): Product | null {
   return {
     title: shortened(value["title"]),
     line: named.length > 0 ? named.join(" · ") : kind === "family" ? t("moderation.request.allBrands") : "",
+    wanted: false,
     archived: value["archived"],
   };
 }

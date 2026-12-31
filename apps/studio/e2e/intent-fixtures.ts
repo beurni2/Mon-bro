@@ -210,6 +210,17 @@ const tv43 = {
   created_at: "2026-12-02T08:00:00Z",
   server_time: READ,
 };
+/** A request for a product the catalog doesn't know, in the buyer's own words (ADR-094): nothing else of it. */
+const wallMount = {
+  ...tv43,
+  id: "int_support_tele",
+  product: { kind: "wanted", title: "Support mural pour télé 43 pouces", archived: false },
+  requirements: [],
+  description: "Pour un mur en ciment, avec les vis.",
+  photos: [],
+  offers: [],
+  threads: 0,
+};
 const tv43Removed = {
   ...tv43,
   state: "removed",
@@ -267,6 +278,7 @@ export const INTENT_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The request with a reference photo, a preference and two open reports; read again after a
   // decision: as the removal or the dismissal left it.
   "web-intent": { ...read, body: tv43 },
+  "web-intent-in-words": { ...read, body: wallMount },
   "web-intent-then-removed": { ...read, body: tv43Removed, inTurn: [tv43, tv43Removed] },
   "web-intent-then-dismissed": { ...read, body: tv43Dismissed, inTurn: [tv43, tv43Dismissed] },
   "web-intent-removed": { ...read, body: tv43Removed },

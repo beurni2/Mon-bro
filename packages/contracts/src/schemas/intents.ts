@@ -21,7 +21,7 @@ import {
   ZoneRef,
 } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
-import { CatalogEntryKind, CatalogImage, CatalogVariantSummary, ItemCondition, Pack } from "./catalog.ts";
+import { CatalogImage, CatalogVariantSummary, ItemCondition, Pack } from "./catalog.ts";
 import { ShopDetails } from "./shop-details.ts";
 import { UploadStatus } from "./uploads.ts";
 
@@ -125,14 +125,20 @@ export const IntentProductInput = named(
   input({ entry_id: id(), version: Type.Integer({ minimum: 1 }) }),
 );
 
+export const IntentProductKind = named(
+  "IntentProductKind",
+  "What a request names: a catalog family or an exact variant; or `wanted`, a product the catalog doesn't know, in the buyer's own words (ADR-094).",
+  Type.Enum(["family", "variant", "wanted"]),
+);
+
 export const IntentProduct = named(
   "IntentProduct",
-  "The request's product as snapshotted when it was published or revised (T64, T72): what shops answer, whatever the catalog does later.",
+  "The request's product as snapshotted when it was published or revised (T64, T72): what shops answer, whatever the catalog does later. Of kind `wanted`, it's the buyer's own words as `title` and nothing else: no entry, version, brand, pack or image.",
   Type.Object({
-    kind: CatalogEntryKind,
-    entry_id: id(),
-    version: Type.Integer({ minimum: 1, description: "The catalog version it names." }),
-    title: Type.String(),
+    kind: IntentProductKind,
+    entry_id: opt(id("The entry it names: always there but for `wanted`.")),
+    version: opt(Type.Integer({ minimum: 1, description: "The catalog version it names, with `entry_id`." })),
+    title: Type.String({ description: "The catalog's title, or the buyer's own words." }),
     brand: opt(Type.String()),
     model: opt(Type.String()),
     grade: opt(Type.String()),
@@ -145,11 +151,26 @@ export const IntentProduct = named(
   }),
 );
 
+const wantedWords = () =>
+  displayText(
+    100,
+    "The product the buyer wants, in their own words, on one line, when the catalog doesn't know it (ADR-094). Shops read it: the app warns when it looks like contact details (T14).",
+  );
+const CATEGORY_CHOICE =
+  "For a product the catalog knows, its own category or one above it: another answers INVALID_REQUEST naming `category_id`. With `wanted`, any offered category, which the buyer chooses: one that isn't offered answers NOT_FOUND naming it.";
+
 const termFields = {
-  product: IntentProductInput,
+  product: opt(IntentProductInput),
+  wanted: opt(wantedWords()),
+  category_id: opt(
+    id(
+      `The category whose shops may answer when no shop of the zones has the product (ADR-094): the buyer's choice, never made for them. While a shop has the product, it changes nothing. ${CATEGORY_CHOICE}`,
+    ),
+  ),
   requirements: Type.Array(RequirementInput, {
     maxItems: 40,
-    description: "The requirements on the product's attributes; a family's required attributes must each be here.",
+    description:
+      "The requirements on the product's attributes; a family's required attributes must each be here. None with `wanted`: INVALID_REQUEST naming `requirements`.",
   }),
   condition: IntentCondition,
   quantity: Type.Integer({ minimum: 1, maximum: 1000, description: "How many: 1 unless the buyer says." }),
@@ -166,14 +187,32 @@ const termFields = {
 
 export const IntentPreviewRequest = named(
   "IntentPreviewRequest",
-  "A draft's terms, to count the branches eligible for them before publishing (ai §7.3). Nothing is kept.",
+  "A draft's terms, to count the branches eligible for them before publishing (ai §7.3). It names a product or, in `wanted`, the buyer's own words, never both: INVALID_REQUEST naming the one to fix. Nothing is kept.",
   input(termFields),
+);
+
+export const CategoryReach = named(
+  "CategoryReach",
+  "A category whose shops a request may be sent to when no shop has its product (ADR-094), with how many of them there are now in its zones.",
+  Type.Object({
+    id: id(),
+    name: Type.String(),
+    eligible_branches: Type.Integer({
+      minimum: 1,
+      description:
+        "The branches of its zones that sell a product of the category now, in a condition the buyer accepts.",
+    }),
+  }),
 );
 
 export const IntentPreview = named(
   "IntentPreview",
-  "How many branches the eligibility predicate admits for the draft's terms now (T65): real eligible branches, never stock, prices or quotes, naming none (ai §7.3; T73). Zero is answered as zero: publishing would reach nobody.",
-  Type.Object({ eligible_branches: count("Branches eligible now."), server_time: serverTime() }),
+  "How many branches the eligibility predicate admits for the draft's terms now (T65): real eligible branches, never stock, prices or quotes, naming none (ai §7.3; T73). For a product, the shops that have it; for the buyer's own words, the shops of the category chosen. Zero is answered as zero: publishing would reach nobody.",
+  Type.Object({
+    eligible_branches: count("Branches eligible now."),
+    category: opt(CategoryReach),
+    server_time: serverTime(),
+  }),
 );
 
 const photoIds = (description: string) =>
@@ -181,7 +220,7 @@ const photoIds = (description: string) =>
 
 export const IntentCreate = named(
   "IntentCreate",
-  'Publish a request (spec §4; ai §7.3): the product by catalog identity, the requirements, the condition, the quantity, the private budget for that quantity, the zones, the description and photos. One `Idempotency-Key` across every retry of "Publier ma recherche".',
+  'Publish a request (spec §4; ai §7.3): the product by catalog identity, or the buyer\'s own words with a category (`wanted`; ADR-094), never both nor neither (INVALID_REQUEST naming the one to fix); the requirements, the condition, the quantity, the private budget for that quantity, the zones, the description and photos. One `Idempotency-Key` across every retry of "Publier ma recherche".',
   input({
     ...termFields,
     max_total_xof: amountXof(
@@ -236,6 +275,12 @@ export const IntentState = named(
   Type.Enum(["active", "reserved", "closed", "expired", "fulfilled", "removed"]),
 );
 
+export const IntentCategory = named(
+  "IntentCategory",
+  "The category whose shops a request reaches (ADR-094), because no shop of its zones had its product when its buyer sent it to them, or because the catalog doesn't know it. It stays with the request while its product does: the category's shops of a zone added later are asked too, and a renewal asks them again. Absent from any other request, which reaches the shops that have the product.",
+  Type.Object({ id: id(), name: Type.String() }),
+);
+
 export const Intent = named(
   "Intent",
   "A request, for its buyer alone: with its private budget (T8). Its revision changes with every material edit (T26).",
@@ -245,6 +290,7 @@ export const Intent = named(
     state: IntentState,
     revision: Type.Integer({ minimum: 1, description: "The requirement version offers answer (T26)." }),
     product: IntentProduct,
+    category: opt(IntentCategory),
     requirements: Type.Array(Requirement),
     condition: IntentCondition,
     quantity: Type.Integer({ minimum: 1 }),
@@ -343,10 +389,16 @@ export const SeenMarked = named(
 
 export const IntentChange = named(
   "IntentChange",
-  "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product, requirements, condition or quantity (spec §4), and the warranty or whether alternatives are welcome, since both decide which offers comply. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8).",
+  "Edit a request (spec §4, §28), with `If-Match`. A material edit makes a new revision, and earlier offers wait for their shop's reconfirmation (T26): the product or the buyer's words, the requirements, the condition or the quantity (spec §4), the warranty or whether alternatives are welcome, since both decide which offers comply, and the category whose shops it reaches. The description and photos aren't material: shops read the current ones. Zones are only added. Lowering the budget recomputes the buyer's matches and tells no shop (T8). `product` puts a catalog product in place of the buyer's own words, and `wanted` the other way round: each then needs what a publication does (ADR-094).",
   input(
     {
       product: opt(IntentProductInput),
+      wanted: opt(wantedWords()),
+      category_id: opt(
+        id(
+          `The category whose shops may answer when no shop has the product (ADR-094). A request that reaches a category's shops keeps it until its product changes, or another is given here. ${CATEGORY_CHOICE}`,
+        ),
+      ),
       requirements: opt(termFields.requirements),
       condition: opt(IntentCondition),
       quantity: opt(termFields.quantity),
@@ -420,6 +472,13 @@ const leadFields = {
   quantity: Type.Integer({ minimum: 1 }),
   condition: IntentCondition,
   zone: ZoneRef,
+  category: opt(IntentCategory),
+  wants_cheaper: opt(
+    Type.Boolean({
+      description:
+        "Shops of the request's zones listed this product in Le Prix du Jour when it was asked for, every one above what this buyer would pay (ADR-094): the only thing a shop ever reads of that amount (T8), the same for each. It's worked out when the product, its requirements, the condition or the quantity are first asked for, and no later price, budget or added zone changes it. false otherwise, which says nothing of the amount: no price was listed, one was within it, or the request is for a used product or in the buyer's own words. Always sent; optional until both apps read it.",
+    }),
+  ),
   expires_at: instant(
     "When it leaves the branch's queue. Kept as it was when the lead ended for the branch, so a later renewal shows nowhere it doesn't reach.",
   ),
@@ -431,10 +490,15 @@ export const LeadSummary = named(
   "A request in a branch's Demandes (M05): the product, its requirements, the branch's registrations it matched and its own offer's state; no budget, buyer name or phone (T8; FQ48).",
   Type.Object({
     ...leadFields,
-    title: Type.String({ description: "The product's title." }),
+    title: Type.String({
+      description: "The product's title, or the buyer's own words for one the catalog doesn't know.",
+    }),
     image: opt(CatalogImage),
     requirements: Type.Array(Requirement),
-    matches: Type.Array(LeadMatch),
+    matches: Type.Array(LeadMatch, {
+      description:
+        "Of a request that reached the shops of a category (`category`), the first five at most: what the branch already offered, then the product asked for, then by title; none for a shop of that category that has another product alone, when the buyer accepts no other.",
+    }),
     offer_state: opt(BranchOfferState),
   }),
 );
@@ -461,7 +525,10 @@ export const Lead = named(
     accepts_alternatives: Type.Boolean(),
     warranty: IntentWarranty,
     photos: Type.Array(PrivatePhoto),
-    matches: Type.Array(LeadMatch),
+    matches: Type.Array(LeadMatch, {
+      description:
+        "The branch's registrations an offer may come from. Of a request that reached the shops of a category (`category`), the first fifty at most: what the branch already offered, then the product asked for, then by title. Any other active and available one of that category, in a condition the buyer accepts, may be offered too, by its id, when the request is in the buyer's own words or welcomes alternatives. None on an open lead: the branch sells the category, not the product, and answers once it has added it to its own (cat §7).",
+    }),
     offers: Type.Array(LeadOfferSummary),
     thread_id: opt(id("The branch's thread with the buyer, once open.")),
     server_time: serverTime(),
@@ -553,7 +620,7 @@ export const OfferCreate = named(
   input({
     branch_id: id(),
     registration_id: id(
-      "One of the lead's `matches`: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it.",
+      "One of the lead's `matches`, or one its description allows: another, or an alternative the request doesn't welcome, answers INVALID_REQUEST naming it.",
     ),
     ...offerTermFields,
   }),

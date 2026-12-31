@@ -244,7 +244,7 @@ describe("one request (S05 / Demande)", () => {
       id: "int_tv43_r",
       state: "active",
       buyer: "A8HV-2NZE",
-      product: { title: "Smart TV 43 pouces", line: "Toutes marques", archived: false },
+      product: { title: "Smart TV 43 pouces", line: "Toutes marques", wanted: false, archived: false },
       requirements: [
         { label: "Écran", words: "43 pouces", required: true },
         { label: "Wi-Fi", words: "Oui", required: true },
@@ -381,6 +381,20 @@ describe("one request (S05 / Demande)", () => {
     // The catalog's photograph is no part of what Studio decides: it stays on Studio's server.
     expect(product).toHaveProperty("image");
     expect(intent(record).product).not.toHaveProperty("image");
+  });
+
+  it("reads a product the catalog doesn't know, in the buyer's own words, with nothing else (ADR-094)", () => {
+    // The product as the contract's own request in words gives it to its buyer.
+    const { product } = example("getIntent", "in_words") as { product: Record<string, unknown> };
+    expect(product["kind"]).toBe("wanted");
+    const record = { ...reported(), product, requirements: [] };
+    const read = intent(record);
+    expect(read.product).toEqual({ title: product["title"], line: "", wanted: true, archived: false });
+    expect(read.requirements).toEqual([]);
+    // Without the words, without `archived`, or of a kind Studio doesn't know, it isn't a request Studio reads.
+    expect(pickIntent({ ...record, product: { ...product, title: "" } })).toBeNull();
+    expect(pickIntent({ ...record, product: { kind: "wanted", title: product["title"] } })).toBeNull();
+    expect(pickIntent({ ...record, product: { ...product, kind: "category" } })).toBeNull();
   });
 
   it("keeps the buyer's reference photos as https links signed for this operator, and nothing else (T9, T14)", () => {

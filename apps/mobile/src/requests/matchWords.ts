@@ -10,7 +10,7 @@ import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "
 import type { BuyerEntry } from "../api/requests.ts";
 import type { MatchState, TheirOffer, TheirTerms } from "../api/matches.ts";
 import { tb } from "../copy/index.ts";
-import { countText } from "./terms.ts";
+import { countText, type AskedProduct } from "./terms.ts";
 import { entryLine } from "./termWords.ts";
 
 /** Words on the screen, and what a screen reader says for them (T4). */
@@ -19,9 +19,10 @@ export type Said = { text: string; spoken: string };
 /** What the request says about itself, for its offers. */
 export type RequestFacts = {
   title: string;
-  /** The product asked for: one exact model, or a family with every model of it. */
-  kind: "family" | "variant";
-  entryId: string;
+  /** The product asked for: one exact model, a family with every model of it, or, `wanted`, the buyer's own words, which
+   * name no entry of the catalog (ADR-094). */
+  kind: AskedProduct["kind"];
+  entryId?: string | undefined;
   revision: number;
   quantity: number;
 };
@@ -168,7 +169,7 @@ export function compareOf(offers: readonly TheirOffer[], request: RequestFacts, 
   // The page's line names what was asked. Unless every offer is for that exact model, each card names
   // its own product: the same fields on every one (T73).
   const named =
-    request.kind === "family" || offers.some((one) => one.alternative || one.variant.id !== request.entryId);
+    request.kind !== "variant" || offers.some((one) => one.alternative || one.variant.id !== request.entryId);
   const pictured = offers.find((one) => one.variant.image)?.variant ?? null;
   const card = (one: TheirOffer) => cardOf(one, now, named, named && pictured !== null);
   return {

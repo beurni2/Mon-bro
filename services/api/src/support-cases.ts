@@ -264,10 +264,10 @@ interface IntentSubjectRow {
 
 async function intentSubject(tx: postgres.TransactionSql, intentId: string): Promise<IntentSubjectRow | undefined> {
   const [row] = await tx<IntentSubjectRow[]>`
-    SELECT i.reference, v.title
+    SELECT i.reference, COALESCE(v.title, rv.wanted) AS title
     FROM app.intent i
     JOIN app.intent_revision rv ON rv.intent_id = i.id AND rv.revision = i.revision
-    JOIN app.catalog_version v ON v.entry_id = rv.entry_id AND v.number = rv.entry_version
+    LEFT JOIN app.catalog_version v ON v.entry_id = rv.entry_id AND v.number = rv.entry_version
     WHERE i.id = ${intentId}
   `;
   return row;
