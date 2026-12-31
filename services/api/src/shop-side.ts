@@ -420,6 +420,8 @@ interface SideRow {
   readonly order_state: "open" | "successful" | "failed" | "cancelled";
   readonly simulated: boolean | null;
   readonly condition: "new" | "used";
+  /** How many pieces it's of: a plan may let its buyer take several (ADR-095). */
+  readonly quantity: number;
   readonly due_now_xof: number;
   readonly final_price_xof: number | null;
   readonly paid_by: string | null;
@@ -470,7 +472,8 @@ export function sideRows(tx: Tx, rest: Sql, now: ServerNow) {
            o.id AS order_id, o.reference AS order_reference, o.state AS order_state,
            coalesce((SELECT p.simulated FROM app.payment p WHERE p.order_id = o.id ORDER BY p.started_at, p.id LIMIT 1),
                     p.simulated) AS simulated,
-           o.condition, o.due_now_xof::int4 AS due_now_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
+           o.condition, COALESCE((SELECT r.quantity FROM app.participation r WHERE r.order_id = o.id), 1) AS quantity,
+           o.due_now_xof::int4 AS due_now_xof, o.final_price_xof::int4 AS final_price_xof, o.paid_by,
            ${us(tx, tx`o.handed_over_at`)} AS handed_over_us, accepted.version AS product,
            p.id AS payout_id, p.reference AS payout_reference, p.amount_xof::float8 AS payout_xof,
            ${payoutStateAt(tx, pgInstant(now.epochMicroseconds))} AS payout_state
@@ -498,6 +501,7 @@ function saleOf(row: SideRow, share: number): Record<string, unknown> {
     reference: row.order_reference,
     product_title: row.product.title,
     condition: row.condition,
+    quantity: row.quantity,
     ...(price === null ? {} : { final_price_xof: price }),
     ...(share === 0 ? {} : { share_xof: share }),
     ...(collected === null || rest === 0 ? {} : { at_counter_xof: rest }),

@@ -4,7 +4,7 @@
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 
-import { datesAgree, pricesAgree } from "./campaign-examples.testing.ts";
+import { apart, datesAgree, pricesAgree } from "./campaign-examples.testing.ts";
 import type { JsonObject } from "./document.ts";
 import { enumOf, fieldsOf, objects, values } from "./examples.testing.ts";
 import type { Operation } from "./operation.ts";
@@ -50,6 +50,7 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
     const line = [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
       ...[
+        "max_each",
         "provisional_xof",
         "maximum_xof",
         "starting_xof",
@@ -64,7 +65,8 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
     ];
     const page = [
       ...["published_at", "warranty_months", "tiers", "upfront", "cancel_before", "pickup", "next"],
-      ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "cancelled", "decisions"],
+      ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "back_buyers", "cancelled"],
+      ...["decisions"],
       ...["unsettled", "your_part"],
       ...["at", "by", "act", "reason", "server_time"],
     ];
@@ -87,7 +89,7 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
       "on_hold",
       "to_hand_over",
     ]);
-    expect(own("getStudioCampaign", "CampaignIfCancelled")).toEqual(["back_xof", "buyers"]);
+    expect(own("getStudioCampaign", "CampaignIfCancelled")).toEqual(["back_xof", "buyers", "pieces"]);
     // What it shares with a shop's and a buyer's page is pinned in branch-campaigns.test.ts and campaigns.test.ts; a new
     // object about a plan is added here on purpose too.
     const objectsOfPlan = new Set(
@@ -213,7 +215,8 @@ describe("a plan's figures (T22, T31, T36, T37)", () => {
         (sum, one) => sum + num(pickups, one),
         0,
       );
-      expect(all, where).toBe(value.confirmed);
+      // One purchase for each buyer, whatever their pieces (ADR-095).
+      apart(where, value, all, num(value, "confirmed"));
       for (const part of ["late", "on_hold"])
         expect(num(pickups, part), where).toBeLessThanOrEqual(num(pickups, "to_hand_over"));
     }
@@ -225,17 +228,20 @@ describe("a plan's figures (T22, T31, T36, T37)", () => {
     for (const { where, value } of pages()) {
       const all = num(value, "confirmed") * num(value.upfront as JsonObject, "amount_xof");
       const running = RUNNING.includes(value.state as string);
-      const { buyers = 0, back_xof: back = 0 } = (value.if_cancelled ?? {}) as { buyers?: number; back_xof?: number };
+      const { buyers = 0, pieces = 0, back_xof: back = 0 } = (value.if_cancelled ?? {}) as Record<string, number>;
+      apart(where, value, buyers, pieces);
       expect("if_cancelled" in value, where).toBe(running);
       // Between its close and its decision, one of those who count may have their money already (T36).
       if (value.state === "verifying") {
-        expect(buyers, where).toBeLessThanOrEqual(num(value, "confirmed"));
-        if (buyers < num(value, "confirmed")) fewer += 1;
-      } else expect(buyers, where).toBe(running ? value.confirmed : 0);
-      expect(back, where).toBe(buyers * num(value.upfront as JsonObject, "amount_xof"));
+        expect(pieces, where).toBeLessThanOrEqual(num(value, "confirmed"));
+        if (pieces < num(value, "confirmed")) fewer += 1;
+      } else expect(pieces, where).toBe(running ? value.confirmed : 0);
+      expect(back, where).toBe(pieces * num(value.upfront as JsonObject, "amount_xof"));
       expect(value.back_xof, where).toBe(
         ["unsuccessful", "cancelled"].includes(value.state as string) ? all : undefined,
       );
+      expect("back_buyers" in value, where).toBe("back_xof" in value);
+      if ("back_xof" in value) apart(where, value, num(value, "back_buyers"), num(value, "confirmed"));
       const last = (value.decisions as JsonObject[])[0];
       const byMonBro = (value.cancelled as JsonObject | undefined)?.by === "mon_bro";
       expect("cancelled" in value, where).toBe(value.state === "cancelled");

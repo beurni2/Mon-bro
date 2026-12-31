@@ -172,6 +172,7 @@ export async function publishBranchCampaign(
         image_id: shown,
         simulated: deps.partner?.simulated ?? false,
         places: terms.places,
+        max_each: terms.maxEach,
         minimum: terms.minimum,
         warranty_months: terms.warrantyMonths,
         tiers: tx.json(terms.tiers.map(({ threshold, price }) => ({ threshold, price }))),

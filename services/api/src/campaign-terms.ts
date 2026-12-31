@@ -3,8 +3,10 @@
 // is said on its own field, in the order of the page's fields (the contract's CampaignTermsProblem), and a bound goes
 // with each kind that has one. The arithmetic of prices and the order of instants are the domain's
 // (@monbro/domain/money `scheduleProblems`, @monbro/domain/time `campaignTimeProblems`), asked last of terms with no
-// problem here, so nothing they refuse is ever published. A shop's first price is written from one buyer and holds up to
-// the second, which asks for more buyers than the minimum (ADR-085): so every price is one the plan can end at.
+// problem here, so nothing they refuse is ever published. Places, prices and the minimum count pieces, however many of
+// them one buyer takes (ADR-095). A shop sets no minimum any more: without one it's a single piece. Its first price is
+// written from one piece and holds up to the second, which asks for more pieces than the minimum (ADR-085): so every
+// price is one the plan can end at.
 //
 // Branch time is Africa/Ouagadougou, UTC+0 with no daylight saving time, so a branch's day is a UTC day of 24 hours.
 
@@ -19,6 +21,8 @@ export const LIMITS = {
   /** FQ141. */
   places_min: 2,
   places_max: 1_000,
+  /** FQ160. */
+  max_each: 50,
   /** FQ131. */
   tiers_min: 2,
   tiers_max: 4,
@@ -38,6 +42,9 @@ const DEPOSIT = { stepXof: 500, leastPercent: 20, mostPercent: 30, fromXof: 1_50
 /** How many times a plan's highest price its starting price may be (the founder's rule; FQ154). */
 export const STARTING_TIMES = 2;
 
+/** The most one buyer may owe for all their pieces: the largest amount there is (the contract's `amountXof`). */
+const MOST_OWED_XOF = 1_000_000_000;
+
 /** The longest warranty, in months: an offer's. */
 const WARRANTY_MONTHS = 60;
 
@@ -47,6 +54,9 @@ export const VERIFICATION_US = 600_000_000n;
 /** A draft as the phone holds it (the contract's CampaignTerms): anything may still be missing, or 0 as it's typed. */
 export interface Draft {
   readonly places?: number;
+  /** Absent: one piece for each buyer. */
+  readonly max_each?: number;
+  /** Absent: one piece, so the plan succeeds from the first. */
   readonly minimum?: number;
   readonly warranty_months?: number;
   readonly tiers?: readonly { readonly from?: number; readonly unit_xof?: number }[];
@@ -68,11 +78,14 @@ export interface Facts {
   readonly free: number;
   /** Whether the branch sells the product now, and Studio approved a photo of it (T65, T71; FQ67). */
   readonly product: "ready" | "no_photo" | "not_sold";
+  /** The most the partner pays a shop at once, in francs; null while it names none (FQ21). */
+  readonly mostAtOnceXof: number | null;
 }
 
 export type Field =
   | "product"
   | "places"
+  | "max_each"
   | "minimum"
   | "warranty_months"
   | "tiers"
@@ -114,13 +127,15 @@ export interface Yield {
 /** Terms with no problem, whole: what a publication writes. */
 export interface Terms {
   readonly places: number;
+  /** The most pieces one buyer may take. */
+  readonly maxEach: number;
   readonly minimum: number;
   readonly warrantyMonths: number;
   readonly tiers: readonly Tier[];
   /** The shop's price for one piece without the plan, which nobody pays here; null when it gave none (ADR-087). */
   readonly startingXof: number | null;
   readonly model: PaymentModel;
-  /** What each buyer pays online, before fees: the deposit, or the highest price. */
+  /** What's paid online for each piece, before fees: the deposit, or the highest price. */
   readonly upfrontXof: number;
   /** Null: as soon as it's published. */
   readonly opens: bigint | null;
@@ -239,23 +254,39 @@ export function judged(draft: Draft, facts: Facts): Judged {
     else if (places > LIMITS.places_max) add({ field: "places", problem: "too_high", most: LIMITS.places_max });
     else if (places > facts.free) add({ field: "places", problem: "not_enough_stock", most: facts.free });
   }
-  // What a number of buyers can't pass: the places asked for, as far as a plan may have them. Said with the units there
+  // What a number of pieces can't pass: the places asked for, as far as a plan may have them. Said with the units there
   // are, when they're fewer: that's what the places will become.
-  const buyers = within(places ?? LIMITS.places_max, LIMITS.places_min, LIMITS.places_max);
-  const mostBuyers = places === undefined ? buyers : within(facts.free, LIMITS.places_min, buyers);
+  const pieces = within(places ?? LIMITS.places_max, LIMITS.places_min, LIMITS.places_max);
+  const mostPieces = places === undefined ? pieces : within(facts.free, LIMITS.places_min, pieces);
 
-  // A second price asks for more buyers than the minimum (ADR-085), so the minimum leaves room for one.
-  const minimum = given("minimum", draft.minimum);
-  const minimumFits = minimum !== undefined && minimum >= 1 && minimum < buyers;
-  if (minimum !== undefined && !minimumFits)
+  // How many one buyer may take (FQ160): never so many that they'd owe more than an amount may be, at the first price;
+  // nor pay online more than the partner then pays a shop at once, since a sale's share is
+  // never cut in two (docs/plans/stage-4-payout-ceilings.md). One piece is always sold, as before several could be.
+  const maxEach = draft.max_each ?? 1;
+  const firstPrice = draft.tiers?.[0]?.unit_xof ?? 0;
+  const online = draft.upfront === "full" ? firstPrice : (draft.deposit_xof ?? 0);
+  /** How many pieces at `each` francs `most` francs pay for: always one, and any number while no price is typed. */
+  const paidFor = (most: number, each: number) => (each > 0 ? Math.max(1, whole(most, each)) : LIMITS.max_each);
+  const affordable = Math.min(
+    paidFor(MOST_OWED_XOF, firstPrice),
+    paidFor(facts.mostAtOnceXof ?? MOST_OWED_XOF, online),
+  );
+  if (maxEach < 1) add({ field: "max_each", problem: "too_low", least: 1 });
+  else if (maxEach > Math.min(LIMITS.max_each, pieces, affordable))
+    add({ field: "max_each", problem: "too_high", most: Math.min(LIMITS.max_each, mostPieces, affordable) });
+
+  // A second price asks for more pieces than the minimum (ADR-085), so the minimum leaves room for one.
+  const minimum = draft.minimum ?? 1;
+  const minimumFits = minimum >= 1 && minimum < pieces;
+  if (!minimumFits)
     add(
       minimum < 1
         ? { field: "minimum", problem: "too_low", least: 1 }
-        : { field: "minimum", problem: "too_high", most: mostBuyers - 1 },
+        : { field: "minimum", problem: "too_high", most: mostPieces - 1 },
     );
   // The least a price after the first may ask for: said once the minimum is one that stays right with the units there are.
-  const leastAfter = minimumFits && minimum < mostBuyers ? minimum + 1 : 1;
-  /** How many prices `count` places leave room for: the first, then one for each number of buyers above the minimum. */
+  const leastAfter = minimumFits && minimum < mostPieces ? minimum + 1 : 1;
+  /** How many prices `count` places leave room for: the first, then one for each number of pieces above the minimum. */
   const mostPrices = (count: number): number =>
     leastAfter === 1 ? LIMITS.tiers_max : Math.min(LIMITS.tiers_max, count - leastAfter + 2);
   const warrantyMonths = given("warranty_months", draft.warranty_months);
@@ -268,9 +299,9 @@ export function judged(draft: Draft, facts: Facts): Judged {
   const typed: { readonly from: number; readonly unit_xof: number }[] = [];
   if (tiers !== undefined) {
     if (tiers.length < LIMITS.tiers_min) add({ field: "tiers", problem: "too_low", least: LIMITS.tiers_min });
-    if (tiers.length > mostPrices(buyers)) add({ field: "tiers", problem: "too_high", most: mostPrices(mostBuyers) });
+    if (tiers.length > mostPrices(pieces)) add({ field: "tiers", problem: "too_high", most: mostPrices(mostPieces) });
     // Each row beside the last one that says as much: a row half typed says nothing of those after it. The first is
-    // from one buyer, whatever it says.
+    // from one piece, whatever it says.
     let last: { readonly from: number; readonly price: number } = { from: 0, price: Infinity };
     tiers.forEach((tier, at) => {
       const row = at + 1;
@@ -279,7 +310,7 @@ export function judged(draft: Draft, facts: Facts): Judged {
       if (from > 0) {
         if (row === 1 && from > 1) add({ field: "tiers", row, problem: "too_high", most: 1 });
         else if (from <= last.from) add({ field: "tiers", row, problem: "not_rising" });
-        else if (from > buyers) add({ field: "tiers", row, problem: "too_high", most: mostBuyers });
+        else if (from > pieces) add({ field: "tiers", row, problem: "too_high", most: mostPieces });
         else if (row > 1 && from < leastAfter) add({ field: "tiers", row, problem: "too_low", least: leastAfter });
       }
       if (price > 0 && price >= last.price) add({ field: "tiers", row, problem: "not_falling" });
@@ -294,9 +325,9 @@ export function judged(draft: Draft, facts: Facts): Judged {
       ? undefined
       : attainable({
           tiers: schedule.map(({ from, unit_xof }) => ({ threshold: from, price: unit_xof })),
-          capacity: buyers,
+          capacity: pieces,
           minimum,
-          allocated: buyers,
+          allocated: pieces,
         });
   const lowest = schedule?.at(-1)?.unit_xof;
 
@@ -406,7 +437,6 @@ export function judged(draft: Draft, facts: Facts): Judged {
   if (problems.length > 0) return rest;
   if (
     places === undefined ||
-    minimum === undefined ||
     warrantyMonths === undefined ||
     schedule === undefined ||
     paid === undefined ||
@@ -418,6 +448,7 @@ export function judged(draft: Draft, facts: Facts): Judged {
   }
   const terms: Terms = {
     places,
+    maxEach,
     minimum,
     warrantyMonths,
     tiers: schedule.map(({ from: threshold, unit_xof: price }) => ({ threshold, price })),

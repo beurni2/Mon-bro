@@ -200,6 +200,8 @@ function isPiece(said: readonly string[], place: number): boolean {
 /** « Le prix descend à 10 000 »: a price for more buyers than another's. */
 const LOWERED = /\b(?:baiss|descend|tomb|diminu|reduit|pass)\p{L}* a(?!\p{L})/u;
 const PEOPLE = String.raw`(?:acheteurs?|personnes?|pers|clients?|gens|participants?|membres?|inscrits)`;
+/** What a plan's prices count (ADR-095): « à 10 pièces » and « à 10 acheteurs » say one threshold. */
+const PIECES = "(?:pieces?|unites?)";
 const FIRST = /\b(?:au (?:debut|depart)|commencer?|premiere?s?|sinon)\b/u;
 /** « Prix de départ », « prix initial »: the price nobody pays (ADR-087) or the first one buyers do, so the shop says. */
 const STARTING =
@@ -213,7 +215,16 @@ const namesStarting = (text: string): boolean =>
 const FIRST_FEW = /\b(?:N premiere?s?|premiere?s? N|(?:jusqu a|avant|moins de) N)\b/u;
 const BETWEEN = /\b(?:entre N et N|N (?:a|jusqu a) N)\b/u;
 const FROM = new RegExp(
-  String.raw`\b(?:(?:a partir (?:de|d)|des) N|(?:a|quand|lorsque|lorsqu|si)(?: (?:on|nous|vous|il|ils|y|a|en|est|sont|sommes|etes|serez|atteint|arrive|les|qu|que))* N(?! (?:pieces?|unites?))|N ${PEOPLE}|N (?:et|ou) plus)\b`,
+  String.raw`\b(?:(?:a partir (?:de|d)|des) N|(?:a|quand|lorsque|lorsqu|si)(?: (?:on|nous|vous|il|ils|y|a|en|est|sont|sommes|etes|serez|atteint|arrive|les|qu|que))* N|N ${PEOPLE}|N(?: ${PIECES})? (?:et|ou) plus)\b`,
+  "u",
+);
+/**
+ * « 12 000 à 3 pièces chacun », « le client qui prend 3 pièces et plus »: a price for whoever takes several, which no plan
+ * has, or the plan's own from that many pieces: only the shop knows. So pieces, with a word for a person, a purchase, or
+ * the sum of several.
+ */
+const EACH_TAKES = new RegExp(
+  String.raw`(?=.*\bN ${PIECES}(?!\p{L}))(?=.*\b(?:${PEOPLE}|chacune?|chaque|commandes?|commandent|prennent|achetent)(?!\p{L}))`,
   "u",
 );
 /** « 12 000 pour 10 », « 15 000 avant »: a price for some buyers, when others are said too; alone, it may be anything. */
@@ -238,9 +249,10 @@ function tierOf({ value: price, said: all }: Quote): Tier | "unsure" {
   if (price === null || price > MOST.xof || numbers.length !== others.length + 1) return "unsure";
   if (!said.every((word, place) => isNumber(word) || PRICE_WORDS.has(word) || isPiece(said, place))) return "unsure";
   const shape = said.map((word) => (isNumber(word) ? (Number(word) === price ? "P" : "N") : word)).join(" ");
-  if (STARTING.test(shape)) return "unsure";
+  if (STARTING.test(shape) || EACH_TAKES.test(shape)) return "unsure";
   // « moins 2 000 », « plus de 10 », « jusqu'à 10 000 », « 2 par personne » say another thing than a price or a number.
-  if (/\bmoins\b(?! de N)|(?<!N (?:et|ou) )\bplus\b|\bjusqu a P\b|\bN\b.*\bpar\b/u.test(shape)) return "unsure";
+  if (/\bmoins\b(?! de N)|(?<!N (?:(?:pieces?|unites?) )?(?:et|ou) )\bplus\b|\bjusqu a P\b|\bN\b.*\bpar\b/u.test(shape))
+    return "unsure";
   const isFirst = FIRST.test(shape);
   const isFew = FIRST_FEW.test(shape);
   const isLoose = LOOSE.test(shape);
@@ -252,10 +264,11 @@ function tierOf({ value: price, said: all }: Quote): Tier | "unsure" {
     return isRange ? at(Math.max(1, one)) : "unsure";
   }
   if (one > MOST.count || one >= price) return "unsure";
-  // « Un matelas 2 personnes », « le Samsung A 14 »: a piece's own number, unless its words say from when.
+  // « Un matelas 2 personnes », « le Samsung A 14 », « le carton 12 000 à 10 pièces »: a piece's own number, unless its
+  // words say from when.
   const isNamed = said.some((word) => !isNumber(word) && !PRICE_WORDS.has(word));
   const isTold =
-    /\b(?:a partir d[eu]?|des|quand|lorsque|lorsqu|si)\b.* N\b|\bP a N\b|\bN (?:acheteurs?|et plus|ou plus)\b/u;
+    /\b(?:a partir d[eu]?|des|quand|lorsque|lorsqu|si)\b.* N\b|\bP a N\b(?! (?:pieces?|unites?)\b)|\bN (?:acheteurs?|(?:(?:pieces?|unites?) )?(?:et|ou) plus)\b/u;
   if (isNamed && !isTold.test(shape)) return "unsure";
   if (isFew) return /\b(?:partir|des)\b/u.test(shape) ? "unsure" : at(1);
   return !isFirst && (isLoose || FROM.test(shape)) ? at(Math.max(1, one)) : "unsure";

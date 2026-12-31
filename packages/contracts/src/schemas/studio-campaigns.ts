@@ -39,7 +39,7 @@ export const StudioCampaignStock = named(
   Type.Object({
     kept: count("Still set aside for the plan."),
     sold: count(
-      "Gone to a buyer's purchase, whatever became of it since (`pickups`). Fewer than its buyers when one's order ended before the purchase was made: a case, or a payment taken back.",
+      "Gone to a buyer's purchase, whatever became of it since (`pickups`). Fewer than `confirmed` when a buyer's order ended before the purchase was made: a case, or a payment taken back.",
     ),
     given_back: count(
       "No longer the plan's, back in the branch's stock, where they first make up what it lacks: nobody took them, or nobody buys them any more.",
@@ -54,20 +54,20 @@ export const StudioCampaignStock = named(
 
 export const StudioCampaignClose = named(
   "StudioCampaignClose",
-  "The plan's last instant and its decision (spec §12; T36): the places on its list, and what became of each. The plan's `confirmed`, `to_check` and `not_counted` add up to `listed`, at every moment. Absent before the close, and for a plan cancelled before it.",
+  "The plan's last instant and its decision (spec §12; T36): the places on its list, and what became of each, all counted in pieces (ADR-095). The plan's `confirmed`, `to_check` and `not_counted` add up to `listed`, at every moment. Absent before the close, and for a plan cancelled before it.",
   Type.Object({
-    listed: count("The places on the list at the last instant: paid, or being paid."),
+    listed: count("The pieces on the list at the last instant: paid, or being paid."),
     to_check: count(
-      "Of them, the payments not settled yet: the partner hasn't answered, or its answer is being looked at, as another sum (F13). `being_paid`, by another name. 0 once the plan is decided or cancelled.",
+      "Of them, those whose payment isn't settled yet: the partner hasn't answered, or its answer is being looked at, as another sum (F13). `being_paid`, by another name. 0 once the plan is decided or cancelled.",
     ),
     decided_at: opt(
       instant("When it was decided, for good (FQ137): `confirmed` is then how many counted. Absent until then."),
     ),
     not_counted: Type.Array(
-      Type.Object({ reason: ParticipationEnd, places: count("How many.") }, { description: "One reason." }),
+      Type.Object({ reason: ParticipationEnd, places: count("How many pieces.") }, { description: "One reason." }),
       {
         description:
-          "The places on the list that don't count, by reason, once each. Before the decision, those already known not to. The reasons it can be: `payment_failed`; `no_place`, paid after the close; `amount_mismatch`; `payment_taken_back`; `dispute`; `not_confirmed`, no answer when the plan was decided; `plan_cancelled`, no answer when it was cancelled. What becomes of the money of a payment that answers later is its own page's to say.",
+          "The pieces on the list that don't count, by reason, once each. Before the decision, those already known not to. The reasons it can be: `payment_failed`; `no_place`, paid after the close; `amount_mismatch`; `payment_taken_back`; `dispute`; `not_confirmed`, no answer when the plan was decided; `plan_cancelled`, no answer when it was cancelled. What becomes of the money of a payment that answers later is its own page's to say.",
       },
     ),
   }),
@@ -75,7 +75,7 @@ export const StudioCampaignClose = named(
 
 export const StudioCampaignPickups = named(
   "StudioCampaignPickups",
-  "What became of the purchases of a plan that succeeded (M16; spec §13): `to_hand_over`, `handed_over`, `not_supplied` and `ended` add up to its buyers. The purchases themselves are there a moment after the decision. Present with `successful` alone.",
+  "What became of the purchases of a plan that succeeded (M16; spec §13): one for each buyer, whatever their pieces. `to_hand_over`, `handed_over`, `not_supplied` and `ended` add up to its buyers. The purchases themselves are there a moment after the decision. Present with `successful` alone.",
   Type.Object({
     to_hand_over: count("Not collected yet, `late` and `on_hold` included."),
     handed_over: count("Collected, whatever became of its money since."),
@@ -109,7 +109,12 @@ export const StudioCampaign = named(
     if_cancelled: opt(CampaignIfCancelled),
     back_xof: opt(
       totalXof(
-        "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle.",
+        "With `unsuccessful` and `cancelled`: what the buyers of the `confirmed` pieces paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle.",
+      ),
+    ),
+    back_buyers: opt(
+      count(
+        "With `back_xof`: how many buyers it goes back to, fewer than its pieces when some took several (ADR-095).",
       ),
     ),
     unsettled: opt(

@@ -141,6 +141,7 @@ describe("what joining commits to (createCampaignQuote; B17; T33)", () => {
       terms_hash: hash,
       simulated: true,
       currency: "XOF",
+      quantity: 1,
       kind: "deposit",
       due_now_xof: 3_000,
       fees_now_xof: 0,
@@ -299,6 +300,7 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
       participation: {
         id: own["id"],
         campaign_id: planId,
+        quantity: 1,
         state: "paying",
         held_until: planning.now(5 * MINUTE),
         payment_id: own["payment_id"],
@@ -748,11 +750,11 @@ describe("the places that are paid (T28, T37)", () => {
     expect(await page(planId)).not.toHaveProperty("next");
     expect((await joining.quoted(planId, binta()))["provisional_xof"]).toBe(12_000);
     expect((await joining.mine(planId, awa()))["participation"]).toEqual({
-      ...{ id: own["id"], campaign_id: planId, state: "confirmed", payment_id: own["payment_id"] },
+      ...{ id: own["id"], campaign_id: planId, quantity: 1, state: "confirmed", payment_id: own["payment_id"] },
       ...{ payment_state: "confirmed", paid_xof: 3_000, fees_xof: 0, can_cancel: true, back_if_cancelled_xof: 3_000 },
       ...{ refund_owed_xof: 0, refunded_xof: 0 },
     });
-    expect((await shopPage(planId))["if_cancelled"]).toEqual({ buyers: 2, back_xof: 6_000 });
+    expect((await shopPage(planId))["if_cancelled"]).toEqual({ buyers: 2, pieces: 2, back_xof: 6_000 });
     // A paid place never lapses.
     kit.clock.advance(6 * MINUTE);
     expect(await numbers(planId)).toEqual([2, 0, 1]);

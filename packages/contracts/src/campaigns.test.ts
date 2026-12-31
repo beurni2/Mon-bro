@@ -39,6 +39,7 @@ const CARD = [
   "minimum",
   "provisional_xof",
   "maximum_xof",
+  "max_each",
   "lowest_xof",
   "starting_xof",
   "final_xof",
@@ -136,6 +137,7 @@ describe("who reads what (T7, T9, T10)", () => {
         "id",
         "campaign_id",
         "state",
+        "quantity",
         "ended_because",
         "held_until",
         "payment_id",
@@ -295,7 +297,8 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
         expect(["open", "verifying"], where).toContain(plan.state);
       if (place.state !== "counted") continue;
       expect(plan.state, where).toBe("successful");
-      const left = xof(plan, "final_xof") - xof(place, "paid_xof");
+      expect(xof(place, "quantity"), where).toBeLessThanOrEqual(xof(plan, "max_each"));
+      const left = xof(plan, "final_xof") * xof(place, "quantity") - xof(place, "paid_xof");
       if ("pickup_balance_xof" in place) expect(place.pickup_balance_xof, where).toBe(Math.max(0, left));
       // More than the difference, when the partner had taken more than it was asked.
       expect(place.refund_owed_xof, where).toBeGreaterThanOrEqual(Math.max(0, -left));

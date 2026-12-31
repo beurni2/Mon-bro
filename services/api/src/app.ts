@@ -70,6 +70,10 @@ function callerKind(op: Operation): Request {
 
 /** The operations whose body is another's, signed over its bytes: their handler reads it, once the signature holds (T56). */
 const RAW_BODY: ReadonlySet<string> = new Set(["receiveProviderEvent"]);
+/** The routes of the operations whose body may be left out (the contract's `optionalBody`). */
+const MAY_SEND_NO_BODY: ReadonlySet<string> = new Set(
+  OPERATIONS.filter((op) => op.optionalBody === true).map((op) => fastifyPath(op)),
+);
 
 /** Hands a body over as its bytes, whatever media type it names, or none. */
 function handOverBytes(app: FastifyInstance): void {
@@ -191,6 +195,11 @@ export function buildApp(deps: Deps, options: AppOptions = {}): FastifyInstance 
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
     reply.header("cache-control", NO_STORE);
+  });
+  // An operation whose body may be left out reads none as an empty one (the contract's `optionalBody`).
+  app.addHook("preValidation", (request, _reply, done) => {
+    if (request.body === undefined && MAY_SEND_NO_BODY.has(request.routeOptions.url ?? "")) request.body = {};
+    done();
   });
   // After the contract's validation: a text the contract takes may still hold U+0000, which
   // PostgreSQL's text can't store, so it's refused here as the request's fault, naming its field,

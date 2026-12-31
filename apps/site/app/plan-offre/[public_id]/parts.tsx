@@ -1,5 +1,5 @@
 // W01's parts (the founder's redesign of 29 December 2026; spec §10 to §13): the product, then the price in
-// large with what it can become, how many have paid, the prices from the plan's minimum, and its two dates; the
+// large with what it can become, how many pieces are reserved, each price and from how many, and its two dates; the
 // rest is in « Les conditions du plan ». The words are the app's own page's (B16). Each part renders only the
 // model's words (src/plan.ts).
 import type { ReactNode } from "react";
@@ -14,7 +14,7 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import { planPrice, takesPeople, type Plan, type PlanStep } from "../../../src/plan.ts";
+import { endedKey, isRunning, planPrice, takesPeople, type Plan, type PlanStep } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
 import { shortDays, shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
@@ -58,7 +58,12 @@ function Photos({ photos }: { readonly photos: Plan["photos"] }) {
 }
 
 export function Product({ plan }: { readonly plan: Plan }) {
-  const condition = t(`plan.condition.${plan.condition}`);
+  const facts = [
+    t(`plan.condition.${plan.condition}`),
+    ...(plan.warrantyMonths === null ? [] : [t("plan.warranty", { months: plan.warrantyMonths })]),
+    // Once it's over, nobody takes any more.
+    ...(plan.maxEach === null || !isRunning(plan.state) ? [] : [t("plan.maxEach", { count: plan.maxEach })]),
+  ];
   return (
     <div className="told">
       {plan.simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
@@ -70,11 +75,7 @@ export function Product({ plan }: { readonly plan: Plan }) {
           {t("plan.place", { shop: plan.shop.name, zone: plan.shop.zone })}
         </a>
       </p>
-      <p className="sub">
-        {plan.warrantyMonths === null
-          ? condition
-          : t("plan.facts", { condition, warranty: t("plan.warranty", { months: plan.warrantyMonths }) })}
-      </p>
+      <p className="sub">{facts.join(" · ")}</p>
     </div>
   );
 }
@@ -119,10 +120,11 @@ function priceExpected({ priceExpectedAt: at, closesAt, serverTime: now }: Plan)
   return sameDay ? t("plan.result", { when }) : t("plan.resultOn", { day: formatDay(at, { now }), when });
 }
 
-/** « Encore 3 acheteurs pour débloquer le plan. », then for the next price (T31), only while somebody can still
+/** « Encore 3 pièces pour débloquer le plan. », for a plan that has a minimum (ADR-095), then for the next price (T31), only while somebody can still
  * join; and the best price once it's there. */
 function StillNeeded({ plan }: { readonly plan: Plan }) {
-  const missing = plan.minimum - plan.confirmed;
+  // Without a minimum, the first piece unlocks nothing (ADR-095).
+  const missing = plan.minimum === 1 ? 0 : plan.minimum - plan.confirmed;
   if (!takesPeople(plan) && (missing > 0 || plan.next !== null)) return null;
   if (missing > 0)
     return <p className="sub">{t(missing === 1 ? "plan.unlockOne" : "plan.unlock", { count: missing })}</p>;
@@ -136,7 +138,7 @@ function StillNeeded({ plan }: { readonly plan: Plan }) {
   );
 }
 
-/** How many have paid out of the plan's places, and what they still miss. The bar adds nothing to the words. */
+/** How many pieces are reserved out of the plan's, and how many it still misses. The bar adds nothing to the words. */
 function Count({ plan }: { readonly plan: Plan }) {
   const { confirmed: count, places, minimum } = plan;
   return (
@@ -162,12 +164,12 @@ function Count({ plan }: { readonly plan: Plan }) {
 }
 
 function bandWords({ from, to }: PlanStep): ReactNode {
-  if (from === to) return from === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: from });
+  if (from === to) return from === 1 ? t("plan.piecesOne") : t("plan.pieces", { count: from });
   return <Said shown={t("plan.tierRange", { from, to })} spoken={t("plan.tierSpoken", { from, to })} />;
 }
 
-/** The prices from the plan's minimum to its last place (T31; ADR-085). « Prix actuel » only once the minimum has
- * paid, since before no price is anybody's yet; « Meilleur prix » on the last one; both when the price is there. */
+/** The prices of a piece, to the plan's last one (T31; ADR-085, ADR-095). « Prix actuel » only once the first is
+ * reserved, or as many as its minimum, since before no price is anybody's yet; « Meilleur prix » on the last one; both when the price is there. */
 export function Ladder({ plan }: { readonly plan: Plan }) {
   const { state, confirmed, minimum, steps } = plan;
   const counts = state !== "scheduled" && confirmed >= minimum;
@@ -236,11 +238,18 @@ function pickupWords(
     : t(both, { from, until: formatDateTime(pickup.until, { now }) });
 }
 
-/** What is paid online now, the same for everyone (T28, T32): « Acompte : 2 500 F CFA ». */
-function PaidNow({ payment }: { readonly payment: Plan["payment"] }) {
-  const { kind, nowXof, feesXof } = payment;
-  const words = (paid: string, fees: string) =>
-    t(`plan.upfront.${kind}`, { amount: feesXof === 0 ? paid : t("plan.withFees", { paid, fees }) });
+/** An amount of the plan's, which is one piece's: « 2 500 F CFA par pièce » where a buyer may take several. */
+const perPiece = ({ maxEach }: Plan, amount: string): string =>
+  maxEach === null ? amount : t("plan.each", { amount });
+
+/** What is paid online now, the same for everyone (T28, T32): « Acompte : 2 500 F CFA ». The fees are paid once,
+ * whatever the pieces. */
+function PaidNow({ plan }: { readonly plan: Plan }) {
+  const { kind, nowXof, feesXof } = plan.payment;
+  const words = (piece: string, fees: string) => {
+    const paid = perPiece(plan, piece);
+    return t(`plan.upfront.${kind}`, { amount: feesXof === 0 ? paid : t("plan.withFees", { paid, fees }) });
+  };
   return (
     <p className="paid-now">
       <Said
@@ -288,30 +297,31 @@ export function Terms({ plan }: { readonly plan: Plan }) {
   const falls = price !== null && price.lowestXof !== null;
   const canLeave = !over && Date.parse(plan.cancelBefore) > Date.parse(plan.serverTime);
   const rises = canLeave && plan.priceXof !== null && plan.priceXof < (plan.steps[0]?.priceXof ?? 0);
-  // Until enough have paid, the price is what that many bring.
+  // Until enough are reserved, the price is what that many bring.
   const from = price === null || price.provisional ? null : price.from;
   const paid = kind === "deposit" ? "plan.terms.deposit" : moves ? "plan.terms.full" : ("plan.terms.fullOne" as const);
+  const most = `plan.terms.maximum.${plan.maxEach === null ? "body" : "each"}${feesXof === 0 ? "" : "Fees"}` as const;
   return (
     <details className="terms">
       <summary>{t("plan.termsTitle")}</summary>
       <dl>
         <Term title={t("plan.terms.maximum.title")}>
           <p>
-            <Amount
-              words={(amount) =>
-                t(feesXof === 0 ? "plan.terms.maximum.body" : "plan.terms.maximum.bodyFees", { amount })
-              }
-              xof={plan.maximumXof}
-            />
+            <Amount words={(amount) => t(most, { amount })} xof={plan.maximumXof} />
           </p>
           {over ? null : (
             <p>
-              <Amount words={(amount) => t(paid, { amount })} xof={nowXof} />
+              <Amount words={(amount) => t(paid, { amount: perPiece(plan, amount) })} xof={nowXof} />
             </p>
           )}
           {feesXof === 0 || over ? null : (
             <p>
-              <Amount words={(amount) => t("plan.terms.total", { amount })} xof={totalXof} />
+              {plan.maxEach === null ? (
+                <Amount words={(amount) => t("plan.terms.total", { amount })} xof={totalXof} />
+              ) : (
+                // What several pieces come to is for the app to say: here, the part that doesn't grow with them.
+                <Amount words={(amount) => t("plan.terms.feesOnce", { amount })} xof={feesXof} />
+              )}
             </p>
           )}
           {feesXof === 0 ? null : <p>{t("plan.feesKept")}</p>}
@@ -352,7 +362,10 @@ export function Terms({ plan }: { readonly plan: Plan }) {
           {landmark === null ? null : <p>{landmark}</p>}
           {leftAtMostXof === null || kind === "full" ? null : (
             <p>
-              <Amount words={(most) => t("plan.terms.balance.most", { most })} xof={leftAtMostXof} />
+              <Amount
+                words={(left) => t("plan.terms.balance.most", { most: perPiece(plan, left) })}
+                xof={leftAtMostXof}
+              />
             </p>
           )}
         </Term>
@@ -389,7 +402,7 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
         <p className="price-now">
           <Price xof={plan.priceXof} />
         </p>
-        <p>{plan.confirmed === 1 ? t("plan.buyersOne") : t("plan.buyers", { count: plan.confirmed })}</p>
+        <p>{plan.confirmed === 1 ? t("plan.bookedOne") : t("plan.booked", { count: plan.confirmed })}</p>
         <p className="sub">{t("plan.fixed", { when: formatDateTime(plan.decidedAt, { now: plan.serverTime }) })}</p>
       </section>
     );
@@ -397,7 +410,7 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
   if (plan.state === "unsuccessful") {
     return (
       <section className="told">
-        <h2>{t("plan.failed")}</h2>
+        <h2>{t(endedKey(plan))}</h2>
         <p>
           {plan.confirmed === 0
             ? t("plan.failedNobody")
@@ -411,7 +424,7 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
   }
   return (
     <section className="told">
-      <h2>{t("plan.cancelled")}</h2>
+      <h2>{t(endedKey(plan))}</h2>
       {back}
     </section>
   );
@@ -453,7 +466,7 @@ export function PlanPage({ plan }: { readonly plan: Plan }) {
           {/* One price for all: it's the one in large. */}
           {plan.steps.length === 1 ? null : <Ladder plan={plan} />}
           <Dates plan={plan} />
-          {state === "verifying" ? null : <PaidNow payment={plan.payment} />}
+          {state === "verifying" ? null : <PaidNow plan={plan} />}
           {joins ? <p>{t("plan.join", { zone: plan.shop.zone })}</p> : null}
           <ShareButton label={t(joins && plan.next !== null ? "plan.shareLess" : "plan.share")} title={plan.title} />
           <Terms plan={plan} />

@@ -4,7 +4,7 @@
 import Schema from "typebox/schema";
 import { describe, expect, it } from "vitest";
 
-import { datesAgree, pricesAgree } from "./campaign-examples.testing.ts";
+import { apart, datesAgree, pricesAgree } from "./campaign-examples.testing.ts";
 import type { JsonObject } from "./document.ts";
 import { enumOf, fieldsOf, isObject, objects, schemas, values } from "./examples.testing.ts";
 import { BRANCH_CAMPAIGN_OPERATIONS } from "./operations/branch-campaigns.ts";
@@ -39,22 +39,23 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
         .map((field) => field.slice(schema.length + 1));
     const card = [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
+      "max_each",
       ...["provisional_xof", "maximum_xof", "starting_xof", "final_xof", "opens_at", "stops", "closes_at"],
     ];
     const terms = ["warranty_months", "tiers", "upfront", "closes_at", "cancel_before", "pickup"];
     const page = [
       ...["registration_id", "next", "result_expected_at", "if_cancelled", "decided_at"],
-      ...["back_xof", "result", "stopped", "cancelled", "at", "by", "reason", "server_time"],
+      ...["back_xof", "back_buyers", "result", "stopped", "cancelled", "at", "by", "reason", "server_time"],
     ];
     const pinned: [operation: string, schema: string, fields: string[]][] = [
       ["listBranchCampaigns", "BranchCampaignSummary", card],
       ["getBranchCampaign", "BranchCampaign", [...card, ...terms, ...page]],
-      ["getBranchCampaign", "CampaignIfCancelled", ["buyers", "back_xof"]],
+      ["getBranchCampaign", "CampaignIfCancelled", ["buyers", "pieces", "back_xof"]],
       [
         "getBranchCampaign",
         "CampaignResult",
         [
-          ...["final_xof", "buyers", "online_xof", "counter_xof", "left_to_collect_xof"],
+          ...["final_xof", "buyers", "pieces", "online_xof", "counter_xof", "left_to_collect_xof"],
           ...["to_hand_over", "handed_over", "late", "on_hold", "ended"],
         ],
       ],
@@ -66,7 +67,11 @@ describe("who reads a shop's plan (T9, T10, T13, T20)", () => {
           ...["terms_hash", "server_time"],
         ],
       ],
-      ["previewBranchCampaign", "CampaignWillSay", ["places", "minimum", "starting_xof", ...terms, "opens_at"]],
+      [
+        "previewBranchCampaign",
+        "CampaignWillSay",
+        ["places", "max_each", "minimum", "starting_xof", ...terms, "opens_at"],
+      ],
       [
         "getBranchCampaignReadiness",
         "CampaignReadiness",
@@ -140,19 +145,27 @@ describe("a shop's plan (M14, M15)", () => {
     }
   });
 
-  it("splits one final price, times its buyers, between what was paid online and the counter (T36, T38)", () => {
+  it("splits one final price, times its pieces, between what was paid online and the counter (T36, T38; ADR-095)", () => {
     const results = pages().filter(({ value }) => "result" in value);
     expect(results.length).toBeGreaterThan(3);
     for (const { where, value } of results) {
       const result = value.result as JsonObject;
-      expect([result.final_xof, result.buyers], where).toEqual([value.final_xof, value.confirmed]);
+      expect([result.final_xof, result.pieces], where).toEqual([value.final_xof, value.confirmed]);
+      apart(where, value, xof(result, "buyers"), xof(result, "pieces"));
       const upfront = value.upfront as JsonObject;
       const online = Math.min(xof(upfront, "amount_xof"), xof(result, "final_xof"));
       const counter = xof(result, "final_xof") - online;
-      // What ended without a sale is in no amount: its buyer's money went back.
-      const stand = xof(result, "to_hand_over") + xof(result, "handed_over");
-      expect([result.online_xof, result.counter_xof], where).toEqual([stand * online, stand * counter]);
-      expect(result.left_to_collect_xof, where).toBe(counter * xof(result, "to_hand_over"));
+      // What ended without a sale is in no amount: its buyer's money went back. Purchases are counted by their buyers,
+      // and amounts by the pieces of each.
+      const least = xof(result, "to_hand_over") + xof(result, "handed_over");
+      const sold = xof(result, "online_xof") / online;
+      expect([result.online_xof, result.counter_xof], where).toEqual([sold * online, sold * counter]);
+      expect(Number.isInteger(sold) && sold >= least && sold <= xof(result, "pieces"), where).toBe(true);
+      if (value.max_each === 1) expect(sold, where).toBe(least);
+      if (xof(result, "ended") === 0) expect(sold, where).toBe(result.pieces);
+      const left = counter === 0 ? 0 : xof(result, "left_to_collect_xof") / counter;
+      expect(result.left_to_collect_xof, where).toBe(left * counter);
+      if (counter > 0) apart(where, value, xof(result, "to_hand_over"), left);
       expect(xof(result, "to_hand_over") + xof(result, "handed_over") + xof(result, "ended"), where).toBe(
         result.buyers,
       );
@@ -173,12 +186,17 @@ describe("the amounts and dates of a shop's plan are its buyers' (T1, T31, T36, 
       const all = xof(value, "confirmed") * xof(value.upfront as JsonObject, "amount_xof");
       // Between its close and its decision, one of those who count may have their money already (T36).
       if ("if_cancelled" in value) {
-        const { buyers, back_xof: back } = value.if_cancelled as { buyers: number; back_xof: number };
-        expect(buyers, where).toBeLessThanOrEqual(xof(value, "confirmed"));
-        if (value.state !== "verifying") expect(buyers, where).toBe(value.confirmed);
-        expect(back, where).toBe(buyers * xof(value.upfront as JsonObject, "amount_xof"));
+        const { buyers, pieces, back_xof: back } = value.if_cancelled as Record<string, number>;
+        apart(where, value, buyers ?? -1, pieces ?? -1);
+        expect(pieces, where).toBeLessThanOrEqual(xof(value, "confirmed"));
+        if (value.state !== "verifying") expect(pieces, where).toBe(value.confirmed);
+        expect(back, where).toBe((pieces ?? -1) * xof(value.upfront as JsonObject, "amount_xof"));
       }
-      if ("back_xof" in value) expect(value.back_xof, where).toBe(all);
+      expect("back_buyers" in value, where).toBe("back_xof" in value);
+      if ("back_xof" in value) {
+        expect(value.back_xof, where).toBe(all);
+        apart(where, value, xof(value, "back_buyers"), xof(value, "confirmed"));
+      }
     }
   });
 
@@ -231,6 +249,14 @@ describe("whether the shop may publish (M13; spec §18; FQ146)", () => {
 });
 
 describe("a draft's check (M13; T31; spec §10.2)", () => {
+  it("asks for no minimum, and says how many pieces one buyer may take (ADR-095; FQ160)", () => {
+    const by = new Map(previews().map(({ where, value }) => [where.split("/")[1], value]));
+    const { max_each: each, minimum, tiers } = by.get("several_each")?.will_say as JsonObject;
+    expect([each, minimum, (tiers as JsonObject[])[0]?.from]).toEqual([3, 1, 1]);
+    expect(((by.get("empty")?.problems ?? []) as JsonObject[]).map(({ field }) => field)).not.toContain("minimum");
+    expect(by.get("too_many_each")?.problems).toEqual([{ field: "max_each", problem: "too_high", most: 30 }]);
+  });
+
   it("says what buyers will read, with the hash that publishes it, only when nothing is wrong", () => {
     for (const { where, value } of previews()) {
       const good = (value.problems as unknown[]).length === 0;

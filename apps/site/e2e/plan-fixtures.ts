@@ -149,7 +149,7 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     upfront: { kind: "full", amount_xof: 12_500, fees_xof: 150, total_xof: 12_650 },
   }),
   representative: planted(rice, photographed("representative")),
-  // Real money, a used product without a warranty, one buyer from a lower price, and leaving no longer possible.
+  // Real money, a used product without a warranty, one piece from a lower price, and leaving no longer possible.
   real: planted(fan, {
     simulated: false,
     product: { ...object(fan["product"]), condition: "used" },
@@ -158,11 +158,11 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     next: { missing: 1, unit_xof: 12_000 },
     cancel_before: "2026-12-03T09:00:00Z",
   }),
-  // The fan with nobody yet, and with one buyer missing for its minimum (spec §11).
+  // The fan with nobody yet, and with one piece missing for its minimum (spec §11).
   nobody: planted(example("first_buyers"), { confirmed: 0, next: { missing: 20, unit_xof: 12_000 } }),
   one_missing: planted(example("first_buyers"), { confirmed: 9, next: { missing: 11, unit_xof: 12_000 } }),
-  // One buyer is enough.
-  one_buyer: planted(example("first_buyers"), {
+  // One piece is enough.
+  one_piece: planted(example("first_buyers"), {
     minimum: 1,
     confirmed: 0,
     tiers: (fan["tiers"] as Body[]).map((tier, index) => (index === 0 ? { ...tier, from: 1 } : tier)),
@@ -256,6 +256,19 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     upfront: { kind: "deposit", amount_xof: 2_000, fees_xof: 50, total_xof: 2_050 },
   }),
   unsuccessful_empty: planted(example("unsuccessful"), { confirmed: 0 }),
+  // Up to three pieces each and no minimum (ADR-095): with the partner's fees, paid in full, and over before anybody
+  // reserved.
+  several_fees: planted(example("several_each"), { upfront: withFees }),
+  several_full: planted(example("several_each"), {
+    upfront: { kind: "full", amount_xof: 13_500, fees_xof: 0, total_xof: 13_500 },
+    balance: { now_xof: 0, most_xof: 0 },
+  }),
+  several_nobody: planted(example("unsuccessful"), {
+    confirmed: 0,
+    minimum: 1,
+    max_each: 3,
+    tiers: (example("unsuccessful")["tiers"] as Body[]).map((tier, at) => (at === 0 ? { ...tier, from: 1 } : tier)),
+  }),
   // Closed just before midnight: the price is expected the next day.
   midnight: planted(nobody, {
     state: "open",

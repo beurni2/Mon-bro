@@ -36,7 +36,7 @@ export type EndedBecause =
   | "not_supplied"
   | "dispute";
 
-/** What the buyer accepted (T59): one unit, at one branch. */
+/** What the buyer accepted (T59), at one branch: the amounts of all the pieces their place in a plan is for (ADR-095). */
 export interface OrderTerms {
   /** What makes it: the script `money`, or a place in a Plan d'offre (../campaign-join.ts). */
   readonly source: "simulation" | "campaign";

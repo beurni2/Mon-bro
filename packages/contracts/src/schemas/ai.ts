@@ -697,19 +697,30 @@ export const CampaignTermsHeard = named(
   "What the shop's last message says of its plan, for M13's fields (ai §10.1): each number, price and day read by the server in the shop's own words, never a value the model gave. A field the words don't speak of is absent, and one said beyond what a plan may be is given as it was said: `previewBranchCampaign` says so under its field, as if it had been typed. Never the product, the condition, the opening or the end of cancellations.",
   Type.Object({
     places: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Pièces pour ce plan »." })),
-    minimum: opt(Type.Integer({ minimum: 0, maximum: 100_000, description: "« Nombre minimum d’acheteurs »." })),
+    minimum: opt(
+      Type.Integer({
+        minimum: 0,
+        maximum: 100_000,
+        description: "« Il faut au moins 5 acheteurs »: heard, though a new plan needs none (ADR-095).",
+      }),
+    ),
     warranty_months: opt(Type.Integer({ minimum: 0, maximum: 1_000, description: "0 for no warranty." })),
     tiers: opt(
       Type.Array(
         Type.Object({
-          from: Type.Integer({ minimum: 0, maximum: 100_000, description: "From how many buyers." }),
+          from: Type.Integer({
+            minimum: 0,
+            maximum: 100_000,
+            description:
+              "From how many pieces: a shop that says « 10 acheteurs » or « 10 pièces » says the same threshold.",
+          }),
           unit_xof: amountXof("What everyone then pays."),
         }),
         {
           minItems: 1,
           maxItems: 10,
           description:
-            "The prices said, from the fewest buyers to the most, each number of buyers once. When there are two or more and the first is from 1 buyer, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number of buyers.",
+            "The prices said, from the fewest pieces to the most, each number once. When there are two or more and the first is from 1, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number.",
         },
       ),
     ),

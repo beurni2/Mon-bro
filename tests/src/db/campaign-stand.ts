@@ -99,13 +99,19 @@ export async function planned(tx: TransactionSql, change: Readonly<Record<string
   await published(tx, at, { simulated: true, ...change }, planId);
   return { ...at, planId };
 }
-/** Someone's place, taken at `from` with its five minutes; paid and confirmed at `paid` if given. Its id. */
-export async function placed(tx: TransactionSql, { planId }: Plan, from: string, paid?: string): Promise<string> {
+/** Someone's place, taken at `from` with its five minutes, for `pieces`; paid and confirmed at `paid` if given. Its id. */
+export async function placed(
+  tx: TransactionSql,
+  { planId }: Plan,
+  from: string,
+  paid?: string,
+  pieces = 1,
+): Promise<string> {
   const userId = id("usr");
   await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${userId}, 1, ${AT}, ${AT})`;
   // A quote lasts ten minutes, all before the close.
   const read = clock(from < close(-10 * MINUTE) ? from : close(-10 * MINUTE));
-  const place = await plantPlace(tx, { campaignId: planId, userId, partner: SIMULATED, read }, clock(from));
+  const place = await plantPlace(tx, { campaignId: planId, userId, partner: SIMULATED, read, pieces }, clock(from));
   if (paid !== undefined) await confirmPlace(tx, place.id, clock(paid));
   return place.id;
 }
@@ -113,7 +119,7 @@ export async function placed(tx: TransactionSql, { planId }: Plan, from: string,
 export const ends = (tx: TransactionSql, placeId: string, at: string, because: string) => tx`
   UPDATE app.participation SET ended_at = ${at}, ended_because = ${because}, updated_at = ${at}, version = version + 1
   WHERE id = ${placeId}`;
-/** The plan decided `at`: `confirmed` counted, at `price`, or too few. */
+/** The plan decided `at`: `confirmed` pieces counted, at `price`, or too few. */
 export const decided = (tx: TransactionSql, { planId }: Plan, at: string, confirmed: number, price: number | null) =>
   plantEnd(tx, {
     ...{ campaignId: planId, at },

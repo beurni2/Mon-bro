@@ -34,7 +34,7 @@ export const ERRORS = {
   ],
   STOCK_CONFLICT: [
     409,
-    "The movement or reservation would take more units than the line can give: nothing was moved (T22, T23). `available` is what it could take now: the free stock, or for a discrepancy the units on hand (spec §9).",
+    "The movement or reservation would take more units than the line can give: nothing was moved (T22, T23). `available` is what it could take now: the free stock, or for a discrepancy the units on hand (spec §9). For a Plan d’offre, how many pieces this buyer could take.",
   ],
   STATE_CONFLICT: [
     409,
@@ -216,7 +216,11 @@ export const ApiError = named(
     retry_after_seconds: opt(
       Type.Integer({ minimum: 1, maximum: 86_400, description: "With RATE_LIMITED: the seconds to wait." }),
     ),
-    available: opt(count("With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand.")),
+    available: opt(
+      count(
+        "With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand. Joining a Plan d’offre, how many pieces this buyer could take now, never more than it allows one buyer.",
+      ),
+    ),
     missing: opt(
       Type.Array(VerificationItem, { minItems: 1, description: "With VERIFICATION_INCOMPLETE: what's missing." }),
     ),

@@ -27,7 +27,7 @@ test("a Plan d'offre's link names its image, whole, without a price anywhere in 
   const words = await page
     .locator("head meta, head title")
     .evaluateAll((all) => all.map((one) => `${one.getAttribute("content") ?? ""} ${one.textContent}`).join("\n"));
-  expect(words).not.toMatch(/F\sCFA|acheteurs? confirmés?|\d\s?000/u);
+  expect(words).not.toMatch(/F\sCFA|pièces? réservées?|\d\s?000/u);
   // Where the service is down, there's no image to promise.
   // Nor where the shop's name can't be written: the price would have no shop.
   for (const id of ["refused", "unwritable"]) {
@@ -43,6 +43,7 @@ test("the image of each state: 1 200 by 630, light, made for this request and ke
     ["scheduled", "pas-encore-ouvert"],
     ["nobody", "aucun-acheteur"],
     ["deposit", "campagne"],
+    ["several_each", "plusieurs-pieces"],
     ["fees", "frais"],
     ["real", "argent-reel"],
     ["successful", "cloturee"],
@@ -75,7 +76,7 @@ test("the image of each state: 1 200 by 630, light, made for this request and ke
     headers: string[];
     values: string;
   }[];
-  expect(seen).toHaveLength(14);
+  expect(seen).toHaveLength(15);
   for (const { path, headers, values } of seen) {
     expect(path).toMatch(/^\/v1\/campaigns\/[a-z_]+$/u);
     expect(values).not.toContain(PLANTED);

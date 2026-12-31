@@ -552,12 +552,15 @@ const lostQuote = (quoteId: string) => ({
   ...{ quote_id: quoteId, terms_hash: "0".repeat(64), network_id: "reseau_a", accepts_maximum_xof: 1 },
   accepts_terms: true,
 });
+/** What a quote is asked for: that many pieces (ADR-095). */
+const quoting = (pieces: number) => () =>
+  Promise.resolve({ body: { quantity: pieces }, headers: keyed(false).headers });
 /**
  * « Payer » in the plan `which` (joinCampaign; B17), as each who signed in to the app sends what they were just quoted
- * there: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
+ * there, for one piece or `pieces`: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
  * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote.
  */
-function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "keyless" | "untold") {
+function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "keyless" | "untold", pieces?: number) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const { headers } = keyed(kind === "keyless");
     let body: Readonly<Record<string, unknown>> = lostQuote(unknownId("cqt"));
@@ -566,6 +569,7 @@ function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "ke
     const authorization = { authorization: `Bearer ${credentials.access}` };
     const asked = await inject({
       ...{ method: "POST", url: `${url}/quotes`, headers: { ...authorization, "idempotency-key": randomUUID() } },
+      ...(pieces === undefined ? {} : { payload: { quantity: pieces } }),
       as: { role, audience: "self" },
     });
     if (asked.statusCode === 201) {
@@ -17526,6 +17530,28 @@ export const MATRIX: readonly Row[] = [
         cells: joinerCells(self(201), self(409, "STATE_CONFLICT")),
       },
       {
+        name: "several pieces, where each may take three",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: quoting(3),
+        cells: joinerCells(self(201)),
+      },
+      {
+        name: "more pieces than each may take",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: quoting(4),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        // It says how many are left, one here, and nothing of who has the others (T24, T9).
+        name: "more pieces than are left",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: quoting(2),
+        cells: joinerCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
         name: "one that shop cancelled",
         database: "answers",
         params: buyersPlan("ended"),
@@ -17549,7 +17575,8 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // « Payer » (B17; T7, T9, T18, T32 to T34, T54): each one's own place and payment, never how many others are paying.
+    // « Payer » (B17; T7, T9, T18, T32 to T34, T54): each one's own place and payment. Nobody reads
+    // how many others are paying, but for how many pieces are left when that's fewer than they asked for (T24; ADR-095).
     operationId: "joinCampaign",
     states: [
       {
@@ -17582,6 +17609,13 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("joining"),
         request: joining("joining", "fresh"),
+        cells: joinerCells(self(202)),
+      },
+      {
+        name: "as they were quoted for several pieces",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: joining("several", "fresh", 3),
         cells: joinerCells(self(202)),
       },
       {

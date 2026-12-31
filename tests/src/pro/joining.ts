@@ -42,11 +42,15 @@ export class Joining {
     return idOf(await this.planning.published(at, { ...ahead(this.planning, 4), ...change }));
   }
 
-  quote(planId: string, who: Who, key: string | null = randomUUID()): Promise<LightMyRequestResponse> {
-    return call(this.kit, "POST", `/v1/campaigns/${planId}/quotes`, who?.access, { headers: keyed(key) });
+  /** For `pieces` of them; without a number, no body, as an app of before ADR-095 asks. */
+  quote(planId: string, who: Who, key: string | null = randomUUID(), pieces?: number): Promise<LightMyRequestResponse> {
+    return call(this.kit, "POST", `/v1/campaigns/${planId}/quotes`, who?.access, {
+      ...(pieces === undefined ? {} : { payload: { quantity: pieces } }),
+      headers: keyed(key),
+    });
   }
-  async quoted(planId: string, who: Who): Promise<Json> {
-    return made(await this.quote(planId, who));
+  async quoted(planId: string, who: Who, pieces?: number): Promise<Json> {
+    return made(await this.quote(planId, who, randomUUID(), pieces));
   }
 
   /** What B17 sends of a quote: its boxes ticked, its first network. */
@@ -68,8 +72,8 @@ export class Joining {
     });
   }
   /** A quote and « Payer »: the answer. */
-  async joins(planId: string, who: Person): Promise<Json> {
-    return joined(await this.pay(planId, who, this.accepts(await this.quoted(planId, who))));
+  async joins(planId: string, who: Person, pieces?: number): Promise<Json> {
+    return joined(await this.pay(planId, who, this.accepts(await this.quoted(planId, who, pieces))));
   }
 
   /** The plan and their own place, as `who` opens it (B16, B20). */

@@ -136,7 +136,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - unique buyer and zone; one active zone per branch;
     - one current quote per branch and variant;
     - one active membership per buyer and plan; member zones inside the plan's zones;
-    - one eligible seat per buyer and campaign, one unit per seat;
+    - one eligible seat per buyer and campaign, for up to as many units as its shop allows (ADR-095);
     - one threshold per edition;
     - a unique provider transaction id per account and environment;
     - at most one committed close per campaign;

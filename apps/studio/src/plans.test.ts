@@ -14,13 +14,13 @@ import { contractExample, contractExamples } from "./contract-examples.ts";
 import {
   actsOf,
   bandWords,
-  buyersWords,
   isBeforeEnd,
   isRunning,
   keptKey,
   moreGoesBack,
   pickPlan,
   pickPlanPage,
+  piecesWords,
   PLACE_ENDS,
   PLAN_ACTS,
   PLAN_STATES,
@@ -93,13 +93,16 @@ describe("what may be done with a plan", () => {
   });
 
   it("says beforehand what cancelling gives back, while it can be cancelled alone", () => {
-    expect(pickPlan(answer("running"))?.ifCancelled).toEqual({ buyers: 24, backXof: 72_000 });
+    expect(pickPlan(answer("running"))?.ifCancelled).toEqual({ buyers: 24, pieces: 24, backXof: 72_000 });
     expect(pickPlan(answer("collecting"))?.ifCancelled).toBeNull();
     expect(pickPlan(changed(answer("running"), "if_cancelled", undefined))).toBeNull();
     // One payment the partner gave back after the close: it counts for the price (T36), and brings its buyer nothing more.
-    const givenBack = changed(answer("verifying"), "if_cancelled", { buyers: 27, back_xof: 81_000 });
-    expect(pickPlan(givenBack)).toMatchObject({ confirmed: 28, ifCancelled: { buyers: 27, backXof: 81_000 } });
-    expect(pickPlan(changed(answer("cancelled"), "if_cancelled", { buyers: 1, back_xof: 0 }))).toBeNull();
+    const givenBack = changed(answer("verifying"), "if_cancelled", { buyers: 27, pieces: 27, back_xof: 81_000 });
+    expect(pickPlan(givenBack)).toMatchObject({
+      confirmed: 28,
+      ifCancelled: { buyers: 27, pieces: 27, backXof: 81_000 },
+    });
+    expect(pickPlan(changed(answer("cancelled"), "if_cancelled", { buyers: 1, pieces: 1, back_xof: 0 }))).toBeNull();
   });
 });
 
@@ -114,12 +117,14 @@ describe("the contract's words", () => {
       expect(Object.keys(words).sort(), name).toEqual([...values].sort());
     }
     expect(named("CampaignState")).toEqual([...PLAN_STATES].sort());
-    expect(Object.keys(strings.plans.state).sort()).toEqual([...PLAN_STATES, "full", "closed_to_new", "late"].sort());
+    expect(Object.keys(strings.plans.state).sort()).toEqual(
+      [...PLAN_STATES, "full", "closed_to_new", "late", "nobody"].sort(),
+    );
   });
 
   it("say why an open plan takes nobody new, whichever comes first, and a result that is late", () => {
     const said = (state: PlanState, more: object = {}) =>
-      planWords({ state, stops: [], free: 3, late: false, ...more });
+      planWords({ state, stops: [], free: 3, late: false, minimum: 10, ...more });
     expect(said("open")).toBe("En cours");
     expect(said("open", { free: 0 })).toBe("Complet pour le moment");
     expect(said("open", { free: 0, stops: ["stopped"] })).toBe("Fermé aux nouveaux acheteurs");
@@ -128,6 +133,9 @@ describe("the contract's words", () => {
     expect(said("verifying", { free: 0 })).toBe("Derniers paiements en vérification");
     expect(said("verifying", { free: 0, late: true })).toBe("Résultat en retard");
     expect(said("successful", { free: 0 })).toBe("Réussi");
+    // A plan that asked for no minimum missed none: nobody took part (ADR-095).
+    expect(said("unsuccessful", { free: 0 })).toBe("Minimum non atteint");
+    expect(said("unsuccessful", { free: 0, minimum: 1 })).toBe("Terminé sans acheteur");
   });
 });
 
@@ -390,8 +398,24 @@ describe("one plan", () => {
       ["verifying", "being_paid", 1],
       ["verifying", "free", 1],
       ["verifying", "close.listed", 31],
+      // One each: as many buyers as pieces.
       ["running", "if_cancelled.buyers", 23],
-      ["verifying", "if_cancelled.buyers", 29],
+      ["running", "if_cancelled.pieces", 23],
+      ["verifying", "if_cancelled.pieces", 29],
+      // Up to three each (ADR-095): 24 pieces are for eight buyers at least, and for 24 at most.
+      ["several_each", "max_each", 0],
+      ["several_each", "max_each", 31],
+      ["several_each", "max_each", undefined],
+      ["several_each", "if_cancelled.buyers", 7],
+      ["several_each", "if_cancelled.buyers", 25],
+      ["several_each", "if_cancelled.pieces", 23],
+      // What goes back is what was paid for the pieces, never for the buyers, nor more than was paid (T38, T39).
+      ["several_each", "if_cancelled.back_xof", 42_000],
+      ["running", "if_cancelled.back_xof", 72_001],
+      ["cancelled", "back_xof", 50_999],
+      ["cancelled", "back_xof", 54_000],
+      ["several_each_collecting", "pickups.handed_over", 7],
+      ["several_each_collecting", "pickups.handed_over", 29],
       ["unsuccessful", "tiers.0.current", true],
       ["cancelled", "tiers.1.current", true],
       ["fewer", "close.not_counted.0.reason", "bored"],
@@ -422,7 +446,12 @@ describe("one plan", () => {
     expect(pickPlan({ ...answer("running"), tiers: none }), "no price that holds").toBeNull();
     // The price that holds is the one for the payments confirmed (T36, T37), though the places add up.
     expect(
-      pickPlan({ ...answer("running"), confirmed: 18, free: 9, if_cancelled: { buyers: 18, back_xof: 54_000 } }),
+      pickPlan({
+        ...answer("running"),
+        confirmed: 18,
+        free: 9,
+        if_cancelled: { buyers: 18, pieces: 18, back_xof: 54_000 },
+      }),
     ).toBeNull();
     // More places on the last list than the plan has, though each is accounted for.
     const over = { listed: 31, to_check: 0, decided_at: "2026-12-04T18:11:00Z" };
@@ -449,7 +478,7 @@ describe("one plan", () => {
       tiers: prices,
       confirmed,
       free: places - confirmed - Number(running["being_paid"]),
-      if_cancelled: { buyers: confirmed, back_xof: confirmed * 3_000 },
+      if_cancelled: { buyers: confirmed, pieces: confirmed, back_xof: confirmed * 3_000 },
     });
     for (const confirmed of [0, minimum - 1, minimum]) {
       expect(pickPlan(few(confirmed, tiers(true)))?.prices, String(confirmed)).toMatchObject([
@@ -488,10 +517,34 @@ describe("one plan", () => {
     ]);
   });
 
-  it("says a band of buyers, and how many it takes", () => {
+  it("counts its pieces apart from its buyers, where one may take several (ADR-095)", () => {
+    expect(pickPlan(answer("running"))?.maxEach).toBe(1);
+    expect(pickPlan(answer("several_each"))).toMatchObject({
+      confirmed: 24,
+      beingPaid: 3,
+      free: 3,
+      minimum: 1,
+      maxEach: 3,
+      ifCancelled: { buyers: 14, pieces: 24, backXof: 72_000 },
+    });
+    // Thirty pieces for the seventeen who bought them.
+    expect(pickPlan(answer("several_each_collecting"))).toMatchObject({
+      confirmed: 30,
+      pickups: { toHandOver: 2, handedOver: 15 },
+      stock: { sold: 30 },
+    });
+    // The fewest and the most buyers so many pieces can have.
+    for (const buyers of [8, 24])
+      expect(pickPlan(changed(answer("several_each"), "if_cancelled.buyers", buyers)), String(buyers)).not.toBeNull();
+    // An API that says nothing of it sells one each.
+    const before = changed(changed(answer("running"), "max_each", undefined), "if_cancelled.pieces", undefined);
+    expect(pickPlan(before)).toMatchObject({ maxEach: 1, ifCancelled: { buyers: 24, pieces: 24 } });
+  });
+
+  it("says a band of pieces, and how many it takes", () => {
     const one = { from: 1, to: 9, priceXof: 15_000, current: false };
-    expect(bandWords(one)).toBe("1 à 9 acheteurs");
-    expect(bandWords({ ...one, from: 30, to: 30 })).toBe("30 acheteurs");
-    expect([buyersWords(1), buyersWords(20)]).toEqual(["1 acheteur", "20 acheteurs"]);
+    expect(bandWords(one)).toBe("1 à 9 pièces");
+    expect(bandWords({ ...one, from: 30, to: 30 })).toBe("30 pièces");
+    expect([piecesWords(1), piecesWords(20)]).toEqual(["1 pièce", "20 pièces"]);
   });
 });

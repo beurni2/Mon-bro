@@ -166,7 +166,7 @@ test("S06 / Suspension lifted: until when buyers may join again, or why the plan
   await page.goto(`${PLAN}/reprendre`);
   await expect(title(page)).toHaveText(RESUME);
   await expect(said(page)).toHaveText([
-    "De nouveaux acheteurs peuvent rejoindre ce plan tant qu’il reste des places, jusqu’à sa fin, le 4 décembre à 18 h.",
+    "De nouveaux acheteurs peuvent rejoindre ce plan tant qu’il reste des pièces, jusqu’à sa fin, le 4 décembre à 18 h.",
   ]);
   await expect(
     page.getByText("Ce motif reste dans Studio. Ni la boutique ni les acheteurs ne le verront.", { exact: true }),
@@ -216,7 +216,7 @@ test("S06 / Annulation: how many buyers get their money back and how much, then 
   await expect(title(page)).toHaveText(CANCEL);
   const what = part(page, "Ce qui se passe");
   await expect(what.locator(".facts > div")).toHaveText([
-    /^Acheteurs qui ont payé\s*24$/u,
+    /^Acheteurs à rembourser\s*24$/u,
     /^Argent qui revient aux acheteurs\s*72\s000\sF\sCFA$/u,
   ]);
   await expect(said(page)).toHaveText([
@@ -247,35 +247,53 @@ test("S06 / Annulation: how many buyers get their money back and how much, then 
   // Closed, its last payments being checked: it can still be cancelled, until its result is fixed.
   await mock(context, { getStudioCampaign: "example=late" });
   await page.goto(`${PLAN}/annuler`);
-  await expect(what.locator(".facts > div").first()).toHaveText(/^Acheteurs qui ont payé\s*28$/u);
+  await expect(what.locator(".facts > div").first()).toHaveText(/^Acheteurs à rembourser\s*28$/u);
   await expect(said(page)).toHaveCount(4);
   // The partner gave one of them their payment back since the close: they get nothing more.
   await mock(context, { getStudioCampaign: "example=web-plan-given-back" });
   await page.goto(`${PLAN}/annuler`);
   await expect(what.locator(".facts > div")).toHaveText([
-    /^Acheteurs qui ont payé\s*28$/u,
+    /^Acheteurs à rembourser\s*27$/u,
     /^Argent qui revient aux acheteurs\s*81\s000\sF\sCFA$/u,
   ]);
   await expect(said(page)).toHaveText([
     "C’est définitif : un plan annulé ne peut pas reprendre.",
-    "Le partenaire a déjà rendu son argent à un acheteur.",
-    "Chacun des autres récupère ce qu’il a payé pour le produit.",
+    "Le partenaire a déjà rendu l’argent d’une pièce.",
+    "Chaque autre acheteur récupère ce qu’il a payé pour le produit.",
     "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
     "Les pièces gardées pour ce plan reviennent dans le stock de la boutique.",
   ]);
   await shoot(page, "S06-annulation-deja-rendu", ["390", "1280"]);
   await mock(context, { getStudioCampaign: "example=web-plan-given-back-two" });
   await page.goto(`${PLAN}/annuler`);
-  await expect(said(page).nth(1)).toHaveText("Le partenaire a déjà rendu leur argent à 2 acheteurs.");
+  await expect(said(page).nth(1)).toHaveText("Le partenaire a déjà rendu l’argent de 2 pièces.");
   await mock(context, { getStudioCampaign: "example=web-plan-given-back-all" });
   await page.goto(`${PLAN}/annuler`);
   await expect(what.locator(".facts > div").last()).toHaveText(/^Argent qui revient aux acheteurs\s*0\sF\sCFA$/u);
   await expect(said(page)).toHaveText([
     "C’est définitif : un plan annulé ne peut pas reprendre.",
-    "Le partenaire a déjà rendu son argent à un acheteur.",
+    "Le partenaire a déjà rendu l’argent d’une pièce.",
     "Un paiement encore sans réponse, s’il est accepté, reviendra en entier.",
     "Les pièces gardées pour ce plan reviennent dans le stock de la boutique.",
   ]);
+  // Up to three pieces each: the buyers and what they bought, apart (ADR-095).
+  await mock(context, { getStudioCampaign: "example=several_each" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(what.locator(".facts > div")).toHaveText([
+    /^Acheteurs à rembourser\s*14$/u,
+    /^Pièces qu’ils ont payées\s*24$/u,
+    /^Argent qui revient aux acheteurs\s*72\s000\sF\sCFA$/u,
+  ]);
+  await accessible(page);
+  await shoot(page, "S06-annulation-plusieurs-pieces", ["390", "1280"]);
+  await mock(context, { getStudioCampaign: "example=web-plan-several-given-back" });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(what.locator(".facts > div")).toHaveText([
+    /^Acheteurs à rembourser\s*15$/u,
+    /^Pièces qu’ils ont payées\s*26$/u,
+    /^Argent qui revient aux acheteurs\s*78\s000\sF\sCFA$/u,
+  ]);
+  await expect(said(page).nth(1)).toHaveText("Le partenaire a déjà rendu l’argent de 2 pièces.");
   // One paying, nobody confirmed.
   await mock(context, { getStudioCampaign: "example=web-plan-first-paying" });
   await page.goto(`${PLAN}/annuler`);

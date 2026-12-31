@@ -123,10 +123,11 @@ const problemOf = (found: Problem): Record<string, unknown> => ({
 
 /** « Voici ce que l’acheteur verra. » (the contract's CampaignWillSay). */
 function willSay(terms: Terms, place: Place): Record<string, unknown> {
-  const { places, minimum, tiers } = terms;
+  const { places, maxEach, minimum, tiers } = terms;
   const prices = attainable({ tiers, capacity: places, minimum, allocated: places });
   return {
     places,
+    max_each: maxEach,
     minimum,
     warranty_months: terms.warrantyMonths,
     tiers: tiersOf(prices, places, prices[0].price),
@@ -150,6 +151,12 @@ export interface Previewed {
   readonly termsHash?: string;
 }
 
+/** The most `partner` pays a shop at once, on the network that pays least; null when it names no ceiling (FQ21). */
+function mostAtOnce(partner: Deps["partner"]): number | null {
+  const named = (partner?.payoutNetworks ?? []).flatMap(({ mostXof }) => (mostXof === null ? [] : [mostXof]));
+  return named.length === 0 ? null : Math.min(...named);
+}
+
 /**
  * `draft` for `sold` at this branch. The hash covers the product, by its version, its condition and the image shown
  * with it, and everything the preview says of the terms: an address that isn't open to the public names nothing else.
@@ -166,6 +173,7 @@ export function previewOf(
     hours: place.hours,
     free: sold.free,
     product: sold.standing,
+    mostAtOnceXof: mostAtOnce(deps.partner),
   });
   const simulated = deps.partner?.simulated ?? false;
   const view = {
