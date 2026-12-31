@@ -15,7 +15,8 @@ afterAll(() => sql.end({ timeout: 5 }));
 
 const AT = "2026-12-02T08:40:00Z";
 const LATER = "2026-12-02T09:40:00Z";
-const END = "2026-12-31T00:00:00Z";
+// An end still to come by the database's own clock, which `app.keep_invitation` reads: no test run gets there.
+const END = "2126-12-31T00:00:00Z";
 const CHECK = "23514";
 const REFUSED = "23000";
 const FOREIGN = "23503";
