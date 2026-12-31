@@ -131,6 +131,29 @@ describe("the Supabase storage adapter", () => {
     });
   });
 
+  it("signs a long list's reads in calls of at most 250, and fails whole when one does", async () => {
+    const paths = Array.from({ length: 501 }, (_, index) => `checked/upl_${String(index)}`);
+    const asked: string[][] = [];
+    const storage = (fails: boolean) =>
+      supabaseStorage({ base: BASE, secretKey: KEY }, (_url, init) => {
+        const { paths: some } = JSON.parse((init as { body: string }).body) as { paths: string[] };
+        asked.push(some);
+        if (fails && some.length === 1) return Promise.resolve(json(400, { statusCode: "404", error: "not_found" }));
+        const answer = some.map((path) => ({
+          error: null,
+          path,
+          signedURL: `/object/sign/monbro-private/${path}?token=${TOKEN}`,
+        }));
+        return Promise.resolve(json(200, answer));
+      });
+    const signed = await storage(false).signReads("monbro-private", paths, 3600);
+    expect(asked.map((some) => some.length)).toEqual([250, 250, 1]);
+    expect([...signed.keys()]).toEqual(paths);
+    await expect(storage(true).signReads("monbro-private", paths, 3600)).rejects.toMatchObject({
+      operation: "sign_read",
+    });
+  });
+
   it("asks Storage nothing when there's nothing to sign", async () => {
     const { seen, fetcher } = recording(() => json(200, []));
     expect(

@@ -14,10 +14,11 @@
 //
 // Locks, in T24's order: the variant, shared, or whole when this price may start following it, so that two first prices
 // don't both, and when a product is listed with a price or a count, so that no count or delivery passes beside it; the
-// pack, shared; the registration, made or whole; the count's line; the price; a new recording's upload; then the staff's
+// pack, shared; the registration, made or whole; the count's line; the price; the uploads of its details, a recording's
+// and its own photos'; then the staff's
 // grants, and the clock after them all (T1), by which all is judged and written. What the shop says of the product is
 // held by its registration, and its row last, as it ends. A registration made here keeps the time it was made at, just
-// before.
+// before. Its photos' public copies are queued after all this, their job rows last (ADR-104; ./branch-photo-jobs.ts).
 // What the shop is told of (requests, then prices asked for) comes in one order, as after every other command.
 
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -26,6 +27,7 @@ import { problem, type ErrorFacts } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import { atOneTime, comparedPacks, pricesHidden, type PricesHidden } from "./authz/prices.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import { lockQuotes, priceSaid, pricesSaid, say } from "./branch-prices.ts";
 import {
   addRegistration,
@@ -47,12 +49,14 @@ import { idempotencyKey, requestHash, runCommand, type Outcome } from "./command
 import { dailyPack, openDailyPack, priceOpenings, type PriceOpening } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
+import { photoList, signPrivatePhotos } from "./photos.ts";
 import {
   askedDetails,
   branchDetails,
   changeDetails,
   judgeDetails,
   ownDetails,
+  uploadsOf,
   type DetailsSave,
 } from "./product-details.ts";
 import type { Refused } from "./pro.ts";
@@ -151,6 +155,10 @@ function noPriceOf({ prices }: Said, { variantId, condition }: Product): { no_pr
 /** The shop's own details on the product, when it has some. */
 const detailsField = (own: Parameters<typeof branchDetails>[0] | undefined) =>
   own === undefined ? {} : { details: branchDetails(own) };
+
+/** The photos of a line's or a save's details, whose addresses are signed once the transaction is over (T14, T24). */
+const photosOn = (said: { readonly details?: unknown }): Record<string, unknown>[] =>
+  photoList((said.details as { readonly photos?: unknown } | undefined)?.photos);
 
 const hiddenReason = ({ prices }: Said) =>
   prices === null || prices.hidden === null ? {} : { prices_hidden_reason: prices.hidden };
@@ -264,9 +272,11 @@ export async function getBranchProduct(
         ...hiddenReason(said),
         server_time: contractInstant(now.epochMicroseconds),
       },
+      now,
     };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
+  await signPrivatePhotos(deps, answer.sheet.lines.flatMap(photosOn), answer.now);
   return send(reply, 200, "branch", "BranchProductSheet", answer.sheet);
 }
 
@@ -310,13 +320,14 @@ const moved = (param: "expected_version" | "price", version: number | undefined)
 
 /** What a save says against itself, before anything is looked up. */
 function contradiction({
+  condition,
   price,
   count,
   availability,
   details,
 }: Save): "price" | "availability" | "details.photo_upload_ids" | null {
-  // Not kept yet (docs/plans/stage-6-own-photos.md): refused, so no shop is told that its photos were saved.
-  if (details?.photo_upload_ids !== undefined) return "details.photo_upload_ids";
+  // Buyers find a product's own photos beside its price of the day, which one sold used never has (ADR-104).
+  if (condition === "used" && (details?.photo_upload_ids ?? []).length > 0) return "details.photo_upload_ids";
   if (count !== undefined && availability !== undefined) return "availability";
   const none = count?.counted_on_hand === 0 || availability === "unavailable";
   return price !== undefined && none ? "price" : null;
@@ -375,7 +386,7 @@ export async function saveBranchProduct(
     hash: requestHash(request.method, request.url, save),
     mayReplay,
   };
-  return runCommand(deps, reply, receipt, async (tx): Promise<Outcome> => {
+  const body = async (tx: Tx): Promise<Outcome> => {
     // The policy before any lock, so a caller it refuses holds nothing; again after the locks (T54).
     const first = await maySave(deps, tx, request, branchId, save, false);
     if ("refusal" in first) return first;
@@ -411,24 +422,21 @@ export async function saveBranchProduct(
     }
     const stock = count === undefined ? null : await lockLine(tx, line);
     const [quote] = price === undefined ? [] : await lockQuotes(tx, branchId, [variantId]);
-    // The branch before the recording, as `updateBranch` takes them: the price's row will ask for it, too late.
-    if (typeof words?.uploadId === "string") await tx`SELECT 1 FROM app.branch WHERE id = ${branchId} FOR KEY SHARE`;
-    await lockUploads(tx, first.merchantId, typeof words?.uploadId === "string" ? [words.uploadId] : []);
+    // What it says of the product now, which whoever changes it, or takes it off, holds the registration for.
+    const id = made ?? registered?.id ?? "";
+    const had = words === undefined ? undefined : (await ownDetails(tx, "registration_id", [id])).get(id);
+    const uploads = words === undefined ? [] : uploadsOf(words, had);
+    // The branch before the uploads, as `updateBranch` takes them: the price's row will ask for it, too late.
+    if (uploads.length > 0) await tx`SELECT 1 FROM app.branch WHERE id = ${branchId} FOR KEY SHARE`;
+    await lockUploads(tx, first.merchantId, uploads);
     const who = await maySave(deps, tx, request, branchId, save, true);
     if ("refusal" in who) return who;
     const by = { personId: who.person.userId, requestId: request.id, now: who.now };
 
-    const id = made ?? registered?.id ?? "";
     const judged =
       words === undefined
         ? undefined
-        : await judgeDetails(
-            tx,
-            words,
-            (await ownDetails(tx, "registration_id", [id])).get(id),
-            { personId: by.personId, branchId },
-            "details.recording_id",
-          );
+        : await judgeDetails(tx, words, had, { personId: by.personId, branchId }, "details");
     if (judged !== undefined && "refusal" in judged) return judged;
 
     let opens = false;
@@ -451,7 +459,7 @@ export async function saveBranchProduct(
       const next = { state: registered.state, availability, confirm };
       if (await changeRegistration(tx, registered, next, "branch_product.confirm", by)) admits = true;
     }
-    if (words !== undefined && judged?.change === true) await changeDetails(tx, "registration_id", id, words, by);
+    if (judged?.change === true) await changeDetails(tx, "registration_id", id, judged.to, by);
     if (count !== undefined && stock !== null) {
       const counted = await countLine(
         tx,
@@ -471,6 +479,8 @@ export async function saveBranchProduct(
       const change = { ...price, availability: "in_stock", variant_id: variantId } as const;
       await say(tx, branchId, [{ change, before: quote, catalogVersion }], by);
     }
+    // Its photos' public copies, made or removed by the worker (ADR-104): the last rows this locks.
+    if (judged?.change === true) await photosMoved(tx, { registrationIds: [id] }, who.now);
 
     const [row] = await registrationRows(tx, tx`p.id = ${id}`);
     if (row === undefined) throw new Error("branch-product-page: the product just saved went missing");
@@ -490,5 +500,11 @@ export async function saveBranchProduct(
         now: who.now,
       },
     };
+  };
+  // The photos' addresses are signed after the commit, for a replay too, and the receipt never keeps one (T13, T14).
+  return runCommand(deps, reply, receipt, body, async (answer) => {
+    const out = structuredClone(answer) as Record<string, unknown>;
+    await signPrivatePhotos(deps, photosOn(out));
+    return out;
   });
 }

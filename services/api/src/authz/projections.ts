@@ -403,7 +403,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "reservable",
       "details:ShopProductDetails",
     ],
-    ShopProductDetails: ["id", "note", "voice:ShopRecording"],
+    ShopProductDetails: ["id", "note", "voice:ShopRecording", "photos:StorefrontPhoto[]"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
     ShopRecording: ["seconds"],
     // What shops already list for a search in Trouve-moi ça (B05; ADR-094): the same prices, and of those above the
     // buyer's own a count and an amount alone. Never what the buyer would pay (T8).
@@ -1317,7 +1318,16 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "details:BranchProductDetails",
     ],
     // The shop's own words on it (ADR-092), with the recording's upload, which its page sends back to keep it.
-    BranchProductDetails: ["id", "note", "voice:BranchProductRecording", "saved_at", "taken_off_at"],
+    BranchProductDetails: [
+      "id",
+      "note",
+      "voice:BranchProductRecording",
+      "photos:BranchProductPhoto[]",
+      "saved_at",
+      "taken_off_at",
+    ],
+    // Its own photos of the product (ADR-104), each by its upload's id, which its page sends back to keep it.
+    BranchProductPhoto: ["upload_id", "url", "small_url", "url_expires_at", "width", "height"],
     BranchPresentation: ["id", "note", "voice:BranchProductRecording", "saved_at", "taken_off_at"],
     BranchProductRecording: ["recording_id", "seconds"],
     BranchProductStanding: ["id", "version", "state", "availability"],
@@ -2861,6 +2871,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "variant:CatalogVariantRef",
       "shop_note",
       "voice:ShopRecording",
+      "photos:PrivatePhoto[]",
       "saved_at",
       "shown",
       "hidden",

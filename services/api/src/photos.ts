@@ -136,7 +136,8 @@ export async function signPhotos(
 }
 
 /**
- * The contract's PrivatePhoto for each `{ id }` in `photos` (a request's, an offer's, a case's evidence), once the
+ * The contract's PrivatePhoto for each `{ id }` in `photos` (a request's, an offer's, a case's evidence), or its
+ * BranchProductPhoto for each `{ upload_id }` (a shop's own of a product, for its staff; ADR-104), once the
  * transaction is over with no lock held (T24): its two read URLs, an hour long (T14), signed in one call to Storage,
  * and until when they work, by the server's clock before the signature (`now`, or read here), less a margin.
  * `small_url` is the worker's small copy (T52), or the full one for a photo checked before there was any. Who may read
@@ -149,7 +150,8 @@ export async function signPrivatePhotos(
 ): Promise<void> {
   if (photos.length === 0) return;
   const at = now ?? (await deps.sql.begin((tx) => deps.clock.sample(tx)));
-  const ids = photos.map((photo) => photo["id"]).filter((id): id is string => typeof id === "string");
+  const idOf = (photo: Record<string, unknown>) => photo["id"] ?? photo["upload_id"];
+  const ids = photos.map(idOf).filter((id): id is string => typeof id === "string");
   const rows = await deps.sql.begin(
     (tx) => tx<{ id: string }[]>`SELECT id FROM app.upload WHERE id = ANY(${ids}) AND small_copy`,
   );
@@ -160,7 +162,8 @@ export async function signPrivatePhotos(
     at.epochMicroseconds + BigInt(PHOTO_URL_SECONDS - PRIVATE_PHOTO_MARGIN_SECONDS) * 1_000_000n,
   );
   for (const photo of photos) {
-    const id = typeof photo["id"] === "string" ? photo["id"] : "";
+    const named = idOf(photo);
+    const id = typeof named === "string" ? named : "";
     const url = signed.get(checkedPath(id));
     const smallUrl = small.has(id) ? signed.get(smallPath(id)) : url;
     if (url === undefined || smallUrl === undefined)

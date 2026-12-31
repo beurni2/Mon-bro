@@ -24,6 +24,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Person } from "./authz/actor.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import { versionOf, variantCard, type VersionJson } from "./catalog-entries.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
@@ -718,6 +719,9 @@ export async function updateBranchProducts(
     // A registration resumed or available again: the open requests the branch is admitted to now and
     // wasn't told of in their routing are told of it (T46), after the writes; the predicate decides which.
     if (moved) await nowCounted(tx, branchId, request.id, who.now);
+    // One taken out of the shop has its own photos no more: their public copies go (ADR-104), the job rows last.
+    const gone = body.changes.filter((change) => change.action === "remove").map((change) => change.registration_id);
+    if (gone.length > 0) await photosMoved(tx, { registrationIds: gone }, who.now);
     return batchAnswer(deps, tx, branchId, results, who.now);
   });
 }

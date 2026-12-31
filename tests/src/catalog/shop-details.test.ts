@@ -355,15 +355,6 @@ describe("a shop says something of a product (saveBranchProduct `details`; M07)"
     expect(await kept(at, rice)).toHaveLength(1);
   });
 
-  it("refuses the shop's own photos until the server keeps them (ADR-104), and saves nothing then", async () => {
-    const { at, rice, details } = await selling();
-    for (const photos of [["upl_a_photo_of_its_own"], []]) {
-      const answer = await saving(at, rice, { details: { note: "Autre chose.", photo_upload_ids: photos } });
-      expect(codeOf(answer)).toEqual([422, "INVALID_REQUEST", "details.photo_upload_ids"]);
-    }
-    expect(await kept(at, rice)).toMatchObject([{ id: details["id"], note: NOTE, ended: false }]);
-  });
-
   it("gives them to the version read, so the second of two pages open at once is told to read again", async () => {
     const at = await daily.shop([]);
     const rice = await daily.pack();

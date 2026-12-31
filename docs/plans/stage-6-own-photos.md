@@ -36,23 +36,33 @@ An offer and a shop's presentation keep the shapes they had: `ShopDetails`, `Bra
 - **No model sees them** (T63, T68): they're in no index, no prompt and no recognition, and they grant nothing (T65).
 - **What a photo shows isn't read:** a phone number on a sign or a face in the background is for a report to say, as on a shop's page (FQ89).
 
-## Until the server keeps them
+## Until the server kept them
 
-Between the two branches, `dev` has this contract without the server: `createUpload` refuses the purpose, INVALID_REQUEST naming `purpose` (a sales clerk, who may send no photo of any kind yet but an offer's, gets FORBIDDEN), and `saveBranchProduct` refuses `details.photo_upload_ids`, `[]` too, by its name, rather than answer « saved » and drop them.
+Between the two branches, `dev` had this contract without the server: `createUpload` refused the purpose and `saveBranchProduct` refused `details.photo_upload_ids`, `[]` too, by its name, rather than answer « saved » and drop them. The second branch takes both refusals away.
 
-Studio's page of these reports doesn't know photos yet: it can't read a report of photos alone, nor the list it's in. So the web lane's page goes to `dev` in the server's own pull request, never after it.
+Studio's page of these reports didn't know photos: it couldn't read a report of photos alone, nor the list it's in. So the web lane's page goes to `dev` in the server's own pull request, never after it (`docs/plans/stage-6-studio-shop-details.md`).
 
 ## Migration 0115
 
-The purpose among the uploads', the photos of each set with their place, and each photo's public copies. A saved photo counts as used (`app.upload_in_use`), so the daily removal of unused uploads never takes it (FQ40). It only adds, and the server before this one runs on it.
+- **The purpose** `product_photo` among the uploads', with a small copy as a shop's page's photos have.
+- **`app.product_details.photos`,** how many a set shows, none to three; and **`app.product_photo`,** each one's place in its set. The database checks at the end of the transaction that they agree. A photo is a ready upload of that purpose, of the product's own shop; on a registration of condition new; of one product, for good; and never one that Studio took off in every set that had it. Nothing here is rewritten or deleted.
+- **The public copies** keep their table, `app.branch_photo_copy`, their two sizes and their two jobs: a photo is on a shop's page or on its product. So its key to `app.branch_photo` alone becomes a check that the photo is one or the other.
+- A saved photo counts as used (`app.upload_in_use`), so the daily removal of unused uploads never takes it (FQ40).
 
-## Tests first
+It takes nothing away from what's stored, and the server before this one runs on it.
+
+## The worker
+
+`services/api/src/branch-photo-jobs.ts` makes and removes the copies of both kinds of photo with one reading of which are shown (`shopPhotos`): the ones a branch's page has, and the ones of a product's details that nobody ended or took off, on a registration that isn't removed; both only while the branch's page shows its photos. Whatever changes that answer sends the jobs at once, last in its own transaction (`photosMoved`): a save, a product taken out of the shop, a merge, Studio's decision on a report, a branch published, suspended or back. A product's photo is queued shown or not, and one taken away while its copy is being made is queued for removal: two changes committed at the same moment don't see each other, and the job looks again, under its lock. An hourly look catches whatever was missed, both ways.
+
+## Tests
 
 - `packages/contracts/src/contract.test.ts`: each answer's fields, whole; the offer's and the presentation's unchanged; the save's bounds.
-- `tests/src/db/`: three at most, one place each, no photo in two products, nothing rewritten; the server before this one.
-- `tests/src/catalog/shop-details.test.ts`: each save (photos alone, with words, reordered, one kept and one new, none, left out), each refusal with its `param` and nothing written, the same key again with addresses signed afresh, two people at once, a used product; once Studio took them off, the same ones with their photos left out or sent (nothing changes) and any other change (without them).
-- `tests/src/pro/`: the copies made, found by buyers, and removed: replaced, taken away, taken out of the shop, merged, suspended and back, hidden.
-- Studio's report and decision with photos, for each role; the same photo in a newer set.
+- `tests/src/db/product-photos.test.ts`: three at most, one place each, the shop's own and ready, new products alone, no photo in two products, none taken off, nothing rewritten; a public copy only of a photo that's shown somewhere; the server before this one.
+- `tests/src/catalog/product-photos.test.ts`: each save (photos alone, with words, reordered, one kept and one new, none, left out), each refusal with its `param` and nothing written, the same key again with addresses signed afresh, two people at once, a used product; once Studio took them off, the same ones with their photos left out or sent (nothing changes) and any other change (without them).
+- The same file: the copies made, found by buyers, and removed: replaced, taken away, taken out of the shop, merged, suspended and back, hidden.
+- The same file, for Studio: the report and its decision with photos; the same photo in a newer set; a decision that meets a save under way.
+- `services/api/src/authz/decide.test.ts`: who may send one, role by role.
 - The privacy matrix and world: a photo's id is its branch's staff's; its private address its readers' alone; buyers and guests get the public copies' addresses and nothing else (T9).
 
 ## Not in it

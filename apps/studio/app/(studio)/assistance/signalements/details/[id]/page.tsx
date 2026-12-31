@@ -1,7 +1,7 @@
 // S04 / Détails signalés: what a shop says of a product, or of itself on its page, reported, as support and admin
-// read it (ADR-092; spec §19; studio §8.4; T9, T13, T14): the product, or that it's the shop's own, and the branch;
-// what the shop wrote, quoted as evidence, and its recording, heard at the press (./recording.tsx); when the shop
-// added them and where they stand now; the report (why, its note, when it came), never who made it; then the
+// read it (ADR-092, ADR-104; spec §19; studio §8.4; T9, T13, T14): the product, or that it's the shop's own, and the branch;
+// what the shop wrote, quoted as evidence, its photos (./photos.tsx), and its recording, heard at the press
+// (./recording.tsx); when the shop added them and where they stand now; the report (why, its note, when it came), never who made it; then the
 // decision, ../../report-decision.tsx's, or the one recorded. A decision settles these details' other open reports
 // too (the contract's decideStudioDetailsReport). Only the fields shown reach the page (src/details-reports.ts
 // pickDetailsReport). The last refresh is the answer's `Date` header: a report carries no `server_time` (T52). The
@@ -14,12 +14,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { call, type DetailsReportBody } from "../../../../../../src/api.ts";
+import { storageOrigin } from "../../../../../../src/config.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import {
   detailsOutcomeWords,
   detailsReportHref,
   lengthWords,
   pickDetailsReport,
+  pickReportPhotos,
   saidInShort,
   standingWords,
   subjectWords,
@@ -36,6 +38,7 @@ import { Decided } from "../../decided.tsx";
 import { ReportFlow, type ReportRecord } from "../../report-decision.tsx";
 import { UNSENT } from "../../report-steps.ts";
 import { decisionStep } from "./actions.ts";
+import { Photos } from "./photos.tsx";
 import { Recording } from "./recording.tsx";
 
 export const metadata: Metadata = { title: t("details.report.pageTitle") };
@@ -114,6 +117,7 @@ export default async function DetailsReportPage({
   const when = (at: string) => formatDateTime(at, { now });
   const decision = report.decision;
   const said = saidInShort(report);
+  const photos = result.ok ? pickReportPhotos(result.data, storageOrigin()) : null;
   const title = t(decision === null ? "details.report.title" : "details.report.pageTitle");
   const record: ReportRecord = {
     head: (
@@ -134,6 +138,7 @@ export default async function DetailsReportPage({
       <section className="stack" aria-labelledby="said-title">
         <h2 id="said-title">{t("details.report.saidTitle")}</h2>
         {report.written === null ? null : <blockquote className="reported-text kept-text">{report.written}</blockquote>}
+        {report.photos === 0 ? null : <Photos count={report.photos} photos={photos} when={when} />}
         {report.voice === null ? null : <Recording report={report.id} length={lengthWords(report.voice)} />}
         <p className="secondary">{t("details.report.savedLine", { when: when(report.savedAt) })}</p>
         <p>{standingWords(report)}</p>
@@ -147,11 +152,11 @@ export default async function DetailsReportPage({
         <p className="secondary">{t("details.report.received", { when: when(report.receivedAt) })}</p>
       </section>
     ),
-    // Both, when there are both: the decision takes them together.
+    // Everything there is: the decision takes it together.
     quoted: (
       <>
         {said.words === null ? null : <span className="block">{said.words}</span>}
-        {said.voice === null ? null : <span className="block">{said.voice}</span>}
+        {said.beside === null ? null : <span className="block">{said.beside}</span>}
       </>
     ),
     decided:

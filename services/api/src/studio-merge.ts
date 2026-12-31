@@ -20,6 +20,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import { lockEntryAndFamily } from "./catalog-entries.ts";
 import {
   namedEntries,
@@ -488,6 +489,8 @@ export async function mergeVariants(deps: Deps, request: FastifyRequest, reply: 
     // an open request naming the duplicate, which it now reads as the target (`became`). The predicate
     // decides which.
     await dispatchNewlyAdmitted(tx, { branchIds: [...opened], entryIds: [source.id], requestId: request.id, now });
+    // A registration the merge ended has its own photos no more: their public copies go (ADR-104), the job rows last.
+    await photosMoved(tx, { registrationIds: moving.map((row) => row.id) }, now);
     const [name] = await tx<{ display_name: string | null }[]>`
       SELECT display_name FROM app.app_user WHERE id = ${operator.userId}
     `;

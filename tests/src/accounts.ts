@@ -54,9 +54,17 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
 }
 
-/** Removes the shops' own details `which` selects, with their reports (0108), once no offer has them. */
+/**
+ * Removes the shops' own details `which` selects, with their reports (0108), and their photos with those photos' public
+ * copies' records and jobs (0115), once no offer has them.
+ */
 async function removeDetails(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
-  await unkept(tx, ["product_details_report", "product_details"], async () => {
+  const tables = ["branch_photo_copy", "product_photo", "product_details_report", "product_details"];
+  await unkept(tx, tables, async () => {
+    const photos = tx`SELECT upload_id FROM app.product_photo WHERE details_id IN (${which})`;
+    await tx`DELETE FROM app.job WHERE kind IN ('branch_photo.derive', 'branch_photo.withdraw') AND subject_id IN (${photos})`;
+    await tx`DELETE FROM app.branch_photo_copy WHERE photo_id IN (${photos})`;
+    await tx`DELETE FROM app.product_photo WHERE details_id IN (${which})`;
     await tx`DELETE FROM app.product_details_report WHERE details_id IN (${which})`;
     await tx`DELETE FROM app.product_details WHERE id IN (${which})`;
   });

@@ -741,13 +741,13 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         if (!(await mayMove(tx, branchId))) return { refusal: "STATE_CONFLICT", facts: { param: "zone_id" } };
         localityId = locality;
       }
-      let saysAnew = false;
+      let saysAnew: Parameters<typeof changeDetails>[3] | undefined;
       if (said !== undefined) {
         const before = (await ownDetails(tx, "branch_id", [branchId])).get(branchId);
         const by = { personId: who.person.userId, branchId };
-        const judged = await judgeDetails(tx, said, before, by, "presentation.recording_id");
+        const judged = await judgeDetails(tx, said, before, by, "presentation");
         if ("refusal" in judged) return judged;
-        saysAnew = judged.change;
+        if (judged.change) saysAnew = judged.to;
       }
       let photosChanged = false;
       if (body.photo_upload_ids !== undefined) {
@@ -767,10 +767,10 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         (body.address !== undefined && body.address !== row.address) ||
         (body.landmark !== undefined && body.landmark !== row.landmark) ||
         (hours !== null && canonicalJson(hours) !== canonicalJson(row.hours));
-      if (said !== undefined && saysAnew)
-        await changeDetails(tx, "branch_id", branchId, said, { personId: who.person.userId, now: who.now });
+      if (saysAnew !== undefined)
+        await changeDetails(tx, "branch_id", branchId, saysAnew, { personId: who.person.userId, now: who.now });
       const shopChanged = moves || detailsChanged || photosChanged;
-      if (shopChanged || saysAnew) {
+      if (shopChanged || saysAnew !== undefined) {
         await tx`
           UPDATE app.branch
           SET name = COALESCE(${body.name ?? null}, name),
