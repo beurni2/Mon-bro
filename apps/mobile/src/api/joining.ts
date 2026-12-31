@@ -1,7 +1,7 @@
 // Joining a Plan d'offre (Stage 6, slices 3 and 4; B17; spec §11; T18, T28, T32 to T34, T38, T39, T44, T54;
 // docs/plans/stage-6-app-pay.md):
-// - `reviewPlace`: what a place commits to, as the server quotes it for this buyer, now, and the plan read right after.
-//   It holds nothing.
+// - `reviewPlace`: what a place commits to, as the server quotes it for this buyer, now, for the pieces they want, and the
+//   plan read right after. It holds nothing.
 // - `joinPlan`, « Payer »: what was read is what's accepted, once. The answer names a payment and confirms nothing
 //   (T34): the partner's page and the payment's own (src/payments/PaymentsFlow.tsx) follow.
 // Both answers stay in memory while the page is open (T14), and nothing of them is worked out here: each amount is the
@@ -10,7 +10,13 @@ import { commandHeaders } from "./commands.ts";
 import { planQuery, type TheirPlan } from "./plans.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
-import { isCampaignJoined, isCampaignQuote, type CampaignJoinedBody, type CampaignQuoteBody } from "./shapes.ts";
+import {
+  isCampaignJoined,
+  isCampaignQuote,
+  piecesOf,
+  type CampaignJoinedBody,
+  type CampaignQuoteBody,
+} from "./shapes.ts";
 
 export type PlaceQuote = {
   id: string;
@@ -18,6 +24,8 @@ export type PlaceQuote = {
   terms: string;
   simulated: boolean;
   shop: { name: string; zone: string };
+  /** How many pieces it's for: every amount under it is for all of them. */
+  quantity: number;
   kind: "deposit" | "full";
   /** Now for the product, its fees, and both together: what the partner asks for (T38). */
   due: number;
@@ -42,6 +50,7 @@ const quote = (body: CampaignQuoteBody): PlaceQuote => ({
   terms: body.terms_hash,
   simulated: body.simulated,
   shop: { name: body.shop.name, zone: body.shop.zone.name },
+  quantity: body.quantity,
   kind: body.kind,
   due: body.due_now_xof,
   fees: body.fees_now_xof,
@@ -63,15 +72,20 @@ export type Review = { quote: PlaceQuote; plan: TheirPlan };
 
 /** The plan is read once the quote has come: terms that moved between the two are refused by the server, where a plan
  * read before them would have shown others than the ones accepted (T33). */
-export async function reviewPlace(send: Send, planId: string, key: string): Promise<Fetched<Review>> {
-  const { data, at } = await quotePlace(send, planId, key);
+export async function reviewPlace(send: Send, planId: string, quantity: number, key: string): Promise<Fetched<Review>> {
+  const { data, at } = await quotePlace(send, planId, quantity, key);
   const { data: plan } = await planQuery(send, planId, true)();
   if (plan === null) throw new FailureError({ kind: "missing", param: null });
   return { data: { quote: data, plan }, at };
 }
 
 /** `POST /v1/campaigns/{campaign_id}/quotes`, under `key`. */
-export async function quotePlace(send: Send, planId: string, key: string): Promise<Fetched<PlaceQuote>> {
+export async function quotePlace(
+  send: Send,
+  planId: string,
+  quantity: number,
+  key: string,
+): Promise<Fetched<PlaceQuote>> {
   const answer: Fetched<CampaignQuoteBody> = await fetched(
     send,
     {
@@ -79,11 +93,13 @@ export async function quotePlace(send: Send, planId: string, key: string): Promi
       path: "/v1/campaigns/{campaign_id}/quotes",
       params: { campaign_id: planId },
       headers: commandHeaders(key),
+      body: { quantity },
     },
     isCampaignQuote,
   );
-  // Another plan's terms are never accepted as this one's.
-  if (answer.data.campaign_id !== planId) throw new FailureError({ kind: "unavailable" });
+  // Another plan's terms are never accepted as this one's, nor another number's amounts.
+  if (answer.data.campaign_id !== planId || answer.data.quantity !== quantity)
+    throw new FailureError({ kind: "unavailable" });
   return { data: quote(answer.data), at: answer.at };
 }
 
@@ -91,8 +107,9 @@ export async function quotePlace(send: Send, planId: string, key: string): Promi
 export type Joining = { quote: PlaceQuote; network: string };
 
 /** The payment a place is paid with. `toPay`: this press started it, and nothing was done on the partner's page yet, as
- * far as the server knows. One started from another phone may have been paid there (T35). */
-export type Joined = { paymentId: string; toPay: boolean };
+ * far as the server knows. One started from another phone may have been paid there (T35). `other`: how many pieces that
+ * one is for, when it isn't the number this press accepted, and whether the partner's word has reserved them (T34). */
+export type Joined = { paymentId: string; toPay: boolean; other: { pieces: number; reserved: boolean } | null };
 
 /** `POST /v1/campaigns/{campaign_id}/participations`, under `key`: the payment it started, or the one this buyer's
  * place already had, from any phone (F01). */
@@ -116,9 +133,13 @@ export async function joinPlan(send: Send, planId: string, { quote, network }: J
     isCampaignJoined,
   );
   const { participation: place, resumed } = answer.data;
-  if (place.campaign_id !== planId) throw new FailureError({ kind: "unavailable" });
+  const quantity = piecesOf(place);
+  const same = quantity === quote.quantity;
+  // Another plan's place isn't this one's, and a new one is for what was accepted.
+  if (place.campaign_id !== planId || (!resumed && !same)) throw new FailureError({ kind: "unavailable" });
   return {
     paymentId: place.payment_id,
     toPay: !resumed && place.state === "paying" && place.payment_state === "pending",
+    other: same ? null : { pieces: quantity, reserved: place.state === "confirmed" || place.state === "counted" },
   };
 }

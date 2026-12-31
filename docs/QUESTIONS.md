@@ -923,3 +923,12 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - a case about a purchase of several pieces gives back all of them or none (FQ128), even when one alone is faulty.
     - The other readings: no limit but the plan's pieces; a smaller one, five, as for a reservation (FQ115); a minimum the shop may still set, in its « plus d'options »; or a handover in several times.
     - Needed by: Stage 6.
+- **FQ162. How a buyer says how many pieces of a Plan d'offre they want, and what a shop's form no longer asks.**
+    - The founder asked for it on 30 December 2026 at 21:09 UTC (FQ160 has the server's part), chose « Count pieces » at 21:16 UTC, and approved the app's drawing at 21:27 UTC with two corrections: no minimum, and simpler words. The corrected drawing was shown to them the same evening, with the sentence: a plan goes ahead as soon as one piece is reserved, at the first price, and the shop can still cancel it.
+    - Defaults for the rest (ADR-098, `docs/plans/stage-6-app-plan-pieces.md`):
+        - the buyer's page opens on one piece, and the shop's form too, so that several is always someone's own choice;
+        - the number is chosen on the page that confirms, not on the plan's;
+        - how many are left is said only to a buyer who asked for more than that;
+        - the plan's page says pieces, and never how many buyers have them; the shop's says both.
+    - The other readings: a choice on the plan's own page; the number of buyers shown beside the pieces; a first number above one.
+    - Needed by: Stage 6.

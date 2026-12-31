@@ -173,7 +173,7 @@ export const keys = {
   /** Slice 5 (B04, B15): the plans the buyer takes part in that aren't decided yet. */
   myPlans: () => ["my-plans"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
-  placeQuote: (planId: string) => ["place-quote", planId] as const,
+  placeQuote: (planId: string, quantity: number) => ["place-quote", planId, quantity] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
   upload: (uploadId: string) => ["upload", uploadId] as const,
 };

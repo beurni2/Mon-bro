@@ -95,7 +95,7 @@ export const CardPrice = ({ price }: { price: PriceView }) => (
   </View>
 );
 
-/** « 5 sur 10 acheteurs confirmés », and its bar. `inCard`: a card is read as one, its count with the rest. */
+/** « 5 sur 10 pièces réservées », and its bar. `inCard`: a card is read as one, its count with the rest. */
 export function Progress({
   progress,
   next,
@@ -123,7 +123,7 @@ export function Progress({
   );
 }
 
-/** « Plus on est nombreux, moins on paie »: each step of a plan that succeeds, the best one on sunshine. */
+/** « Plus on en réserve, moins on paie »: each step of a plan that succeeds, the best one on sunshine. */
 export function Steps({
   tiers,
   title = tb("plan.tiersTitle"),
@@ -154,7 +154,7 @@ export function Steps({
           >
             <View style={stacked ? undefined : styles.fill}>
               <Txt variant={tier.best || tier.current ? "strong" : "body"}>
-                {tier.buyers}
+                {tier.pieces}
                 <Room />
               </Txt>
               {tier.mark ? <Txt variant="sub">{tier.mark}</Txt> : null}

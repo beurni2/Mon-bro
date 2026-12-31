@@ -678,7 +678,7 @@ describe("the plans they take part in (B04, B15)", () => {
     ];
     await open("/accueil");
     expect(plain(screen.getByTestId(`my-plan-${fan.id}`).props.accessibilityLabel)).toMatch(
-      /^Ventilateur sur pied 16 pouces.*Tu participes\. 18 acheteurs confirmés sur 30\. Fin le/u,
+      /^Ventilateur sur pied 16 pouces.*Tu participes\. 18 pièces réservées sur 30\. Fin le/u,
     );
     expect(screen.queryByTestId(`my-plan-${last.id}`)).toBeNull();
     await press("home-plans-all");
@@ -892,7 +892,7 @@ describe("the plans they take part in (B04, B15)", () => {
     await open(page(fan));
     await settle(3_000);
     const copy = phoneCopy("tag-ben");
-    expect(copy).toContain('"id":null,"state":"confirmed"');
+    expect(copy).toContain('"id":null,"quantity":null,"state":"confirmed"');
     expect(copy).toContain('"canLeave":false');
     for (const hidden of ["par_pl_1", "pay_pl_1", "P7QM-4TXD", '"paid":3000', '"back":3000'])
       expect(copy).not.toContain(hidden);

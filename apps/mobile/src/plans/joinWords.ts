@@ -1,5 +1,7 @@
 // « Confirmer ma participation » in the buyer's words (tu), as the founder's mockup of 29 December 2026 draws B17
 // (ADR-086; docs/plans/stage-6-app-redesign.md; ux §11; spec §11). The screen only draws what these give.
+// - How many, first, where a plan lets each buyer take several (ADR-098): every amount under it is the server's for all of
+//   them. Until it has answered for the number shown, no amount of another number is.
 // - What is paid now is alone and large; then the highest price of a plan that succeeds, and the most that's left to pay
 //   at the counter (T28, T39). Fees have a line of their own (T38). None is worked out here.
 // - The box names the maximum, and is never ticked for the buyer (T33). What changed since they read it is shown
@@ -32,12 +34,14 @@ export type JoinView = {
   simulated: boolean;
   entry: BuyerEntry;
   exact: string;
+  /** « Combien en veux-tu ? », and « 3 au maximum » or « Il n’en reste que 2. »; null in a plan of one each. */
+  pieces: { value: number; most: number; note: string } | null;
   /** What the partner asks for now; its parts when there are fees. */
   total: Said;
   /** What it was when the buyer last agreed; null when it hasn't changed. So is `mostWas`. */
   totalWas: Said | null;
   parts: AmountRow[];
-  /** « Prix maximum », « Reste à payer au maximum »; none when it's all paid online. */
+  /** « Prix maximum pour 2 », « Reste à payer au maximum »; none when it's all paid online. */
   rows: AmountRow[];
   /** « Le reste dépend du prix final. »; null when it's all paid online. */
   rest: string | null;
@@ -67,9 +71,12 @@ export type JoinView = {
 const said = (francs: number): Said => ({ text: formatAmount(francs), spoken: spokenAmount(francs) });
 /** « 14 000 F », on the rows under what is paid now, as the mockup writes them. */
 const short = (francs: number): Said => ({ text: formatAmountShort(francs), spoken: spokenAmount(francs) });
+/** An amount that's being asked for: the one read before was for another number. */
+const awaited = (): Said => ({ text: "…", spoken: tb("join.loading") });
 
 /** What the page says from the plan, as one text: with others, the terms aren't the ones quoted. */
-export const factsOf = ({ entry, minimum }: TheirPlan) => JSON.stringify([entry.title, entryLine(entry), minimum]);
+export const factsOf = ({ entry, minimum, maxEach }: TheirPlan) =>
+  JSON.stringify([entry.title, entryLine(entry), minimum, maxEach]);
 
 /** Whether whoever pays may still leave the plan, at a time of the server's. */
 export const leavesAt = ({ cancelBefore }: Pick<PlaceQuote, "cancelBefore">, at: number) =>
@@ -93,9 +100,24 @@ const termsOf = ({ quote, plan }: Review) =>
 /** What the buyer agrees to, as one text: ticked for what this page says, the box isn't for anything else (T33). The
  * price now isn't on it: it moves with each payment, and changes nothing that's agreed to. */
 export const agreedOf = (review: Review) => {
-  const { due, fees, total, maximum, balance } = review.quote;
-  return JSON.stringify([termsOf(review), due, fees, total, maximum, balance.most]);
+  const { quantity, due, fees, total, maximum, balance } = review.quote;
+  return JSON.stringify([termsOf(review), quantity, due, fees, total, maximum, balance.most]);
 };
+
+/** What was read `last`, with the amounts of `review`: a buyer who asks for another number has changed them, so only the
+ * plan's own terms can be found to have. */
+export const withAmountsOf = (last: Review, { quote }: Review): Review => ({
+  ...last,
+  quote: {
+    ...last.quote,
+    quantity: quote.quantity,
+    due: quote.due,
+    fees: quote.fees,
+    total: quote.total,
+    maximum: quote.maximum,
+    balance: quote.balance,
+  },
+});
 
 const changed = (what: "amount" | "terms") => ({
   title: tb(`join.changed.${what}.title`),
@@ -103,21 +125,36 @@ const changed = (what: "amount" | "terms") => ({
   accepted: tb(`join.changed.${what}.accepted`),
 });
 
+/** « Il n’en reste que 2. » */
+export const leftSaid = (count: number) =>
+  count === 1 ? tb("join.pieces.leftOne") : tb("join.pieces.left", { count });
+
+/** The place they already have here, for another number: reserved by the partner's word alone (T34). */
+export const alreadySaid = ({ pieces, reserved }: { pieces: number; reserved: boolean }) => {
+  const said = reserved ? ("reserved" as const) : ("already" as const);
+  return pieces === 1 ? tb(`join.${said}One`) : tb(`join.${said}`, { count: pieces });
+};
+
+/** How many the buyer asks for: `left`, when the shop has fewer left than it lets each one take. `counting`: what was read
+ * last isn't for them, or no longer holds, and its amounts are being asked for (T33, T38). */
+export type Wanted = { quantity: number; most: number; left: boolean; counting: boolean };
+
 /** `before`: what the buyer read last, or ticked. */
-export function joinViewOf(review: Review, before: Review, now: number): JoinView {
+export function joinViewOf(review: Review, before: Review, now: number, wanted: Wanted): JoinView {
   const { quote, plan } = review;
+  const known = !wanted.counting;
   const changedFrom = (amount: (one: PlaceQuote) => number, say = said) =>
-    amount(before.quote) === amount(quote) ? null : say(amount(before.quote));
+    !known || amount(before.quote) === amount(quote) ? null : say(amount(before.quote));
   const row = (id: AmountRow["id"], label: string | Said, amount: (one: PlaceQuote) => number): AmountRow => ({
     id,
     label: typeof label === "string" ? { text: label, spoken: label } : label,
-    amount: short(amount(quote)),
+    amount: known ? short(amount(quote)) : awaited(),
     was: changedFrom(amount, short),
   });
-  const accept = (amount: (francs: number) => string) => {
-    const most = amount(quote.maximum);
+  const accept = (say: (francs: number) => string, none: string) => {
+    const most = known ? say(quote.maximum) : none;
     return quote.fees > 0
-      ? tb("join.acceptFees", { amount: most, fees: amount(quote.fees) })
+      ? tb("join.acceptFees", { amount: most, fees: known ? say(quote.fees) : none })
       : tb("join.accept", { amount: most });
   };
   const mostWas = changedFrom((one) => one.maximum);
@@ -130,7 +167,15 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
     simulated: quote.simulated,
     entry: plan.entry,
     exact: entryLine(plan.entry),
-    total: said(quote.total),
+    pieces:
+      plan.maxEach > 1
+        ? {
+            value: wanted.quantity,
+            most: wanted.most,
+            note: wanted.left ? leftSaid(wanted.most) : tb("join.pieces.most", { count: wanted.most }),
+          }
+        : null,
+    total: known ? said(quote.total) : awaited(),
     totalWas: changedFrom((one) => one.total),
     parts:
       quote.fees > 0
@@ -141,7 +186,11 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
         : [],
     rows: deposit
       ? [
-          row("most", tb("plan.most"), (one) => one.maximum),
+          row(
+            "most",
+            wanted.quantity > 1 ? tb("join.mostFor", { count: wanted.quantity }) : tb("plan.most"),
+            (one) => one.maximum,
+          ),
           row("left", tb("join.leftMost"), (one) => one.balance.most),
         ]
       : [],
@@ -171,27 +220,30 @@ export function joinViewOf(review: Review, before: Review, now: number): JoinVie
       ...(quote.fees > 0 ? [{ text: tb("join.feesKept"), spoken: tb("join.feesKept") }] : []),
     ],
     changed:
-      agreedOf(before) === agreedOf(review) ? null : changed(termsOf(before) === termsOf(review) ? "amount" : "terms"),
+      !known || agreedOf(before) === agreedOf(review)
+        ? null
+        : changed(termsOf(before) === termsOf(review) ? "amount" : "terms"),
     accept: {
-      text: accept(formatAmount),
+      text: accept(formatAmount, awaited().text),
       spoken: [
-        `${accept(spokenAmount)} ${tb("join.conditions")}`,
+        `${accept(spokenAmount, awaited().spoken)} ${tb("join.conditions")}`,
         ...(mostWas ? [tb("join.was", { amount: mostWas.spoken })] : []),
       ].join(" "),
     },
     mostWas,
     collect: quote.outside ? tb("reserve.acceptZone", { zone: quote.shop.zone }) : null,
-    pay: payOf(quote),
+    pay: payOf(quote, known),
   };
 }
 
 /** « Payer mon acompte », as the founder's mockup has it, its amount large on the page and by ear; with fees, a deposit
  * isn't all that's taken, so the button says how much (T38, T48). */
-function payOf({ kind, fees, total }: PlaceQuote): Said {
+function payOf({ kind, fees, total }: PlaceQuote, known: boolean): Said {
   const words = (amount: string) => tb("join.pay", { amount });
+  const { text, spoken } = known ? said(total) : awaited();
   return kind === "deposit" && fees === 0
-    ? { text: tb("join.payDeposit"), spoken: `${tb("join.payDeposit")}, ${spokenAmount(total)}` }
-    : { text: words(formatAmount(total)), spoken: words(spokenAmount(total)) };
+    ? { text: tb("join.payDeposit"), spoken: `${tb("join.payDeposit")}, ${spoken}` }
+    : { text: words(text), spoken: words(spoken) };
 }
 
 /** What becomes of what is paid now. Fees, when there are any, aren't promised back (spec §13). */

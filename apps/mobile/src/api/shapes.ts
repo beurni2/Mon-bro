@@ -2398,6 +2398,7 @@ const isPaymentCore = (value: unknown): value is Fields =>
   typeof value.simulated === "boolean" &&
   value.currency === "XOF" &&
   isObject(value.for) &&
+  isQuantity(value.for.quantity) &&
   isVariantSummary(value.for.variant) &&
   isBranchRef(value.for.branch) &&
   isOptional(value.network, isText) &&
@@ -2500,6 +2501,7 @@ export const isBranchBlockedSalePage = (value: unknown): value is BranchBlockedS
       isText(one.reference) &&
       typeof one.simulated === "boolean" &&
       isText(one.product_title) &&
+      isQuantity(one.quantity) &&
       isWhole(one.amount_xof, 1) &&
       isOptional(one.collected_at, isInstant) &&
       isListOf(one.reasons, isText) &&
@@ -2513,7 +2515,11 @@ export const isBranchBlockedSalePage = (value: unknown): value is BranchBlockedS
 const isMoneyReference = (value: unknown) => typeof value === "string" && RESERVATION_REFERENCE.test(value);
 
 const isBranchCaseSale = (value: unknown) =>
-  isObject(value) && isText(value.sale_id) && isMoneyReference(value.reference) && isText(value.product_title);
+  isObject(value) &&
+  isText(value.sale_id) &&
+  isMoneyReference(value.reference) &&
+  isText(value.product_title) &&
+  isQuantity(value.quantity);
 
 const isBranchCasePayout = (value: unknown) =>
   isObject(value) && isText(value.payout_id) && isMoneyReference(value.reference) && isWhole(value.amount_xof, 1);
@@ -2724,6 +2730,14 @@ const UNDECIDED = ["scheduled", "open", "verifying"];
 const isCampaignProduct = (value: unknown) =>
   isObject(value) && isVariantSummary(value.variant) && oneOf("new", "used")(value.condition);
 
+/** The most pieces one buyer may take (ADR-095). An answer kept with its command from before that doesn't say it: one each
+ * (`atMostEach`). */
+const isMostEach = (value: unknown) => isOptional(value, (one) => isWhole(one, 1));
+export const atMostEach = ({ max_each }: { max_each?: number }): number => max_each ?? 1;
+/** How many pieces a place, a sale or a payment is for: the same. */
+const isQuantity = (value: unknown) => isOptional(value, (one) => isWhole(one, 1));
+export const piecesOf = ({ quantity }: { quantity?: number }): number => quantity ?? 1;
+
 /** A Plan d'offre as a line has it (B15; T28, T36 to T38, T44): one price at most, provisional or final, always
  * with its maximum and what is paid now, whose fees are apart. */
 export const isCampaignCard = (value: unknown): value is Record<string, unknown> => {
@@ -2741,8 +2755,10 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
     isRef(shop.zone) &&
     typeof value.full_for_now === "boolean" &&
     typeof value.suspended === "boolean" &&
+    isMostEach(value.max_each) &&
     isWhole(value.confirmed, 0) &&
     isWhole(value.places, value.confirmed as number) &&
+    ((value.max_each ?? 1) as number) <= (value.places as number) &&
     (value.state === "open"
       ? value.full_for_now || (value.confirmed as number) < (value.places as number)
       : !value.full_for_now) &&
@@ -2882,13 +2898,23 @@ export const isCampaign = (value: unknown): value is CampaignBody =>
   isPickupPlace(value.pickup.place) &&
   isInstant(value.server_time);
 
+/** A place in its plan: never more pieces than one buyer may take there, and paid for all of them or not at all, since
+ * what's left is worked out from how many (T38, T39). Nothing is paid before the partner says so, nor once it took the
+ * money back (T34). */
+const isPlaceOf = (place: ParticipationBody, plan: Pick<CampaignBody, "max_each" | "upfront">) =>
+  piecesOf(place) <= atMostEach(plan) &&
+  (place.paid_xof === 0 || place.paid_xof === plan.upfront.amount_xof * piecesOf(place));
+
 /** `GET /v1/me/campaigns/{campaign_id}`: the same plan, and whether its shop is outside the buyer's zones (T18). */
 export const isMyCampaign = (value: unknown): value is MyCampaignBody => {
   if (!isObject(value)) return false;
   const { campaign, participation } = value;
   return (
     isCampaign(campaign) &&
-    isOptional(participation, (one) => isParticipation(one) && one.campaign_id === campaign.id) &&
+    isOptional(
+      participation,
+      (one) => isParticipation(one) && one.campaign_id === campaign.id && isPlaceOf(one, campaign),
+    ) &&
     typeof value.outside_my_zones === "boolean"
   );
 };
@@ -2916,6 +2942,7 @@ export const isParticipation = (value: unknown): value is ParticipationBody =>
   isText(value.campaign_id) &&
   isText(value.state) &&
   isOptional(value.ended_because, isText) &&
+  isQuantity(value.quantity) &&
   isText(value.payment_id) &&
   isText(value.payment_state) &&
   isWhole(value.paid_xof, 0) &&
@@ -2945,7 +2972,8 @@ export const isMyParticipationPage = (value: unknown): value is MyParticipationP
       isObject(one) &&
       isCampaignCard(one.campaign) &&
       isParticipation(one.participation) &&
-      one.participation.campaign_id === one.campaign.id,
+      one.participation.campaign_id === one.campaign.id &&
+      isPlaceOf(one.participation, one.campaign as Pick<CampaignBody, "max_each" | "upfront">),
   ) &&
   isObject(value) &&
   isInstant(value.server_time);
@@ -2954,8 +2982,9 @@ export const isMyParticipationPage = (value: unknown): value is MyParticipationP
 export const isParticipationCancelled = (value: unknown): value is ParticipationCancelledBody =>
   isObject(value) && isParticipation(value.participation) && isInstant(value.server_time);
 
-/** `createCampaignQuote` (B17; T33, T38, T39): what joining commits to. What is paid now is the product's part and the
- * fees, apart; the rest is the price without it, now and at the maximum; and there's a network to pay with. */
+/** `createCampaignQuote` (B17; T33, T38, T39): what joining commits to, each sum for all its pieces. What is paid now is
+ * the product's part and the fees, apart; the rest is the price without it, now and at the maximum; and there's a network
+ * to pay with. */
 export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
   if (!isObject(value)) return false;
   const { shop, pickup, networks } = value;
@@ -2972,6 +3001,7 @@ export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
     isText(shop.public_id) &&
     isText(shop.name) &&
     isRef(shop.zone) &&
+    isWhole(value.quantity, 1) &&
     oneOf("deposit", "full")(kind) &&
     isWhole(most, 1) &&
     isWhole(now, 1) &&
@@ -3008,6 +3038,7 @@ export const isCampaignReadiness = (value: unknown): value is CampaignReadinessB
     isOptional(check_state, isCheckState) &&
     can_publish === (eligibility.status === "eligible" && (check_state === undefined || check_state === "approved")) &&
     isBounds(limits, "places_min", "places_max") &&
+    isWhole(limits.max_each, 1) &&
     isBounds(limits, "tiers_min", "tiers_max") &&
     isBounds(limits, "runs_days_min", "runs_days_max") &&
     isBounds(limits, "pickup_days_min", "pickup_days_max") &&
@@ -3049,6 +3080,8 @@ function isWillSay(value: unknown): boolean {
   const most = tiers[0]?.unit_xof ?? 0;
   return (
     isWhole(places, 2) &&
+    isWhole(value.max_each, 1) &&
+    (value.max_each as number) <= places &&
     isWhole(minimum, 1) &&
     minimum <= places &&
     isWhole(value.warranty_months, 0) &&
@@ -3124,6 +3157,8 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
     isCampaignProduct(value.product) &&
     (state === "open" || state === "scheduled" ? total === places : total <= (places as number) && free === 0) &&
     (undecided || being_paid === 0) &&
+    isMostEach(value.max_each) &&
+    ((value.max_each ?? 1) as number) <= (places as number) &&
     isWhole(minimum, 1) &&
     (minimum as number) <= (places as number) &&
     (state !== "successful" || (confirmed as number) >= (minimum as number)) &&
@@ -3144,21 +3179,33 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
 export const isBranchPlanPage = (value: unknown): value is BranchCampaignPageBody =>
   isPageOf(value, isBranchPlanCard) && isObject(value) && isInstant(value.server_time);
 
-/** How many buyers those pieces have (ADR-095): one at least for any piece, and never more than the pieces. */
-const areTheirBuyers = (buyers: unknown, pieces: unknown) =>
+/** How many buyers those pieces have (ADR-095): each has one at least, and no more than the plan lets one take. */
+const areTheirBuyers = (buyers: unknown, pieces: unknown, { max_each }: Record<string, unknown>) =>
   isWhole(pieces, 0) &&
   isWhole(buyers, 0) &&
   (buyers as number) <= (pieces as number) &&
-  (buyers === 0) === (pieces === 0);
+  (pieces as number) <= (buyers as number) * ((max_each ?? 1) as number);
+
+/** What went back is so many pieces' money. An answer kept from before ADR-095 doesn't say how many buyers had them: one
+ * piece each. */
+const isGivenBack = (plan: Record<string, unknown>, each: number) => {
+  const { back_xof, back_buyers, confirmed, max_each } = plan;
+  if (!isWhole(back_xof, 0) || (back_xof as number) % each !== 0) return false;
+  const pieces = (back_xof as number) / each;
+  return (
+    pieces <= (confirmed as number) &&
+    (back_buyers === undefined ? (max_each ?? 1) === 1 : areTheirBuyers(back_buyers, pieces, plan))
+  );
+};
 
 /** What a plan that succeeded brings (M15; T36, T38): one price for everyone who bought, the pieces its count decided it
  * by, each buyer's purchase handed over, to hand over or ended, and what's left at the counter within what the counter
  * brings. */
-const isPlanResult = (value: unknown, { final_xof, confirmed }: Record<string, unknown>) =>
+const isPlanResult = (value: unknown, plan: Record<string, unknown>) =>
   isObject(value) &&
-  value.final_xof === final_xof &&
-  value.pieces === confirmed &&
-  areTheirBuyers(value.buyers, value.pieces) &&
+  value.final_xof === plan.final_xof &&
+  value.pieces === plan.confirmed &&
+  areTheirBuyers(value.buyers, value.pieces, plan) &&
   [value.online_xof, value.counter_xof, value.left_to_collect_xof].every((one) => isWhole(one, 0)) &&
   (value.left_to_collect_xof as number) <= (value.counter_xof as number) &&
   [value.to_hand_over, value.handed_over, value.late, value.on_hold, value.ended].every((one) => isWhole(one, 0)) &&
@@ -3186,16 +3233,14 @@ export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
     isPickupPlace(value.pickup.place) &&
     (undecided
       ? isObject(stopped) &&
-        areTheirBuyers(stopped.buyers, stopped.pieces) &&
+        areTheirBuyers(stopped.buyers, stopped.pieces, value) &&
         (stopped.pieces === value.confirmed ||
           (state === "verifying" && (stopped.pieces as number) < (value.confirmed as number))) &&
         stopped.back_xof === (stopped.pieces as number) * (upfront.amount_xof as number)
       : stopped === undefined) &&
     (state === "unsuccessful" || state === "cancelled"
-      ? isWhole(value.back_xof, 0) &&
-        (value.back_xof as number) % (upfront.amount_xof as number) === 0 &&
-        (value.back_xof as number) <= (value.confirmed as number) * (upfront.amount_xof as number)
-      : value.back_xof === undefined) &&
+      ? isGivenBack(value, upfront.amount_xof as number)
+      : value.back_xof === undefined && value.back_buyers === undefined) &&
     (state === "successful" ? isPlanResult(value.result, value) : value.result === undefined) &&
     (state === "cancelled"
       ? isObject(cancelled) && isInstant(cancelled.at) && isText(cancelled.by) && isOptional(cancelled.reason, isText)

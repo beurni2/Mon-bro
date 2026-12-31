@@ -12,6 +12,7 @@ import type { ShopCase, ShopCaseKind, ShopCaseStep, ShopCaseSummary } from "../a
 import { tp } from "../copy/index.ts";
 import { shownReference, spokenReference } from "../ui/reference.ts";
 import type { Said } from "./counterWords.ts";
+import { soldTitle } from "./moneyWords.ts";
 import { hasCapability } from "./words.ts";
 
 type Key = Parameters<typeof tp>[0];
@@ -43,7 +44,11 @@ export const mayOpenCase = (capabilities: readonly string[]) => hasCapability(ca
 
 /** What it's about: the product and its sale, the payout, or the restriction. */
 function aboutOf({ sale, payout, kind }: ShopCaseSummary): { title: Said; line: Said | null } | null {
-  if (sale) return { title: plain(sale.title), line: referred("money.sale", sale.reference) };
+  if (sale)
+    return {
+      title: plain(soldTitle(sale)),
+      line: referred("money.sale", sale.reference),
+    };
   if (payout)
     return { title: summed("cases.payout", payout.amount), line: referred("cases.payoutReference", payout.reference) };
   return kind === "restriction" ? { title: plain(tp("cases.restriction")), line: null } : null;

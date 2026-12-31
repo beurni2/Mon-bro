@@ -8,22 +8,24 @@ import { tp } from "../src/copy/index.ts";
 import { editionView, heldView } from "../src/pro/planEdition.ts";
 import {
   dayLabel,
+  eachOf,
   endDays,
   errorsOf,
   firstDays,
-  firstRowWords,
   hasErrors,
   isDay,
   lastDays,
   NEW_PLAN,
   pageOf,
   pickupOf,
+  severalEach,
   standing,
   termsOf,
   type PlanFields,
 } from "../src/pro/planForm.ts";
 
 const limits: PlanLimits = {
+  maxEach: 50,
   tiersMin: 2,
   tiersMax: 4,
   runsDaysMin: 1,
@@ -42,7 +44,8 @@ const hours = WEEKDAYS.map((day) => ({ day, opens: "08:00", closes: "18:00" }));
 const fan: PlanFields = {
   warranty: "12",
   places: "30",
-  minimum: "5",
+  each: "1",
+  minimum: "",
   rows: [
     { from: "", price: "15 000" },
     { from: "10", price: "13500" },
@@ -69,12 +72,12 @@ const problem = (field: string, what: string, more: Partial<PlanProblem> = {}): 
   ...more,
 });
 const words = (problems: PlanProblem[], fields = fan, deposit: PlanCheck["deposit"] = null) =>
-  errorsOf(problems, { fields, zone: "Gounghin", deposit, now: NOW });
+  errorsOf(problems, { fields, zone: "Gounghin", deposit, maxEach: 50, now: NOW });
 
 test("what's typed goes as whole numbers and one instant; what's empty is left out, for the server to say", () => {
   expect(termsOf(fan, { from: "2026-12-05", until: "2026-12-11" })).toEqual({
     places: 30,
-    minimum: 5,
+    max_each: 1,
     warranty_months: 12,
     tiers: [
       { from: 1, unit_xof: 15_000 },
@@ -87,7 +90,10 @@ test("what's typed goes as whole numbers and one instant; what's empty is left o
     pickup_from: "2026-12-05",
     pickup_until: "2026-12-11",
   });
-  expect(termsOf(NEW_PLAN, NONE)).toEqual({ tiers: [{ from: 1 }, {}] });
+  expect(termsOf(NEW_PLAN, NONE)).toEqual({ max_each: 1, tiers: [{ from: 1 }, {}] });
+  // A plan is never sent with a minimum any more; one that was, and whose answer isn't known, goes again as it went (T54).
+  expect(termsOf(fan, NONE)).not.toHaveProperty("minimum");
+  expect(termsOf({ ...fan, minimum: "5" }, NONE)).toMatchObject({ minimum: 5 });
   // No warranty is a choice, not an empty field; and a deposit typed before « le prix maximum » doesn't go with it.
   expect(termsOf({ ...fan, warranty: "0", upfront: "full" }, NONE)).toMatchObject({
     warranty_months: 0,
@@ -99,13 +105,19 @@ test("what's typed goes as whole numbers and one instant; what's empty is left o
     expect(termsOf({ ...fan, ...half }, NONE)).not.toHaveProperty("closes_at");
 });
 
-test("the first price is said from the plan's minimum of buyers, and still goes as the first one (ADR-085)", () => {
-  const said = (minimum: string) => Object.values(firstRowWords(minimum)).map(plain);
-  expect(said("3")).toEqual(["À partir de 3", "Prix à partir de 3 acheteurs"]);
-  expect(said("1")).toEqual(["À partir de 1", "Prix à partir d’un acheteur"]);
-  for (const nothing of ["", "0"])
-    expect(said(nothing)).toEqual(["À partir du minimum", "Prix à partir du nombre minimum d’acheteurs"]);
-  expect(termsOf({ ...fan, minimum: "3" }, NONE).tiers?.[0]).toMatchObject({ from: 1 });
+test("« Maximum par acheteur » goes from one up to the plan's pieces, and never above what the server allows (ADR-098)", () => {
+  const each = (more: Partial<PlanFields>) => eachOf({ ...fan, ...more }, limits);
+  expect(each({ each: "3" })).toEqual({ value: 3, most: 30 });
+  expect(each({ places: "5" }).most).toBe(5);
+  expect(each({ places: "400" }).most).toBe(50);
+  // Before its pieces are typed, the server's most is all that's known.
+  expect(each({ places: "" }).most).toBe(50);
+  expect(each({ places: "0" }).most).toBe(1);
+  expect([severalEach({ each: "1" }), severalEach({ each: "" }), severalEach({ each: "2" })]).toEqual([
+    false,
+    false,
+    true,
+  ]);
 });
 
 test("the end and the days to collect are offered from the server's time and limits (T1; FQ133)", () => {
@@ -156,9 +168,6 @@ test("each refusal is said on its own field, with how far it may go", () => {
   expect(words([problem("places", "not_enough_stock", { most: 0 })]).places).toBe(
     tp("plans.errors.stockNone", { zone: "Gounghin" }),
   );
-  expect(words([problem("minimum", "too_high", { most: 30 })]).minimum).toBe(
-    tp("plans.errors.buyersMost", { count: "30" }),
-  );
   expect(words([problem("warranty_months", "missing")]).warranty).toBe(tp("plans.errors.warranty"));
   expect(words([problem("upfront", "full_only")]).upfront).toBe(tp("plans.errors.fullOnly"));
   expect(words([problem("upfront", "missing")]).upfront).toBe(tp("plans.errors.upfront"));
@@ -181,7 +190,7 @@ test("each refusal is said on its own field, with how far it may go", () => {
   expect(words([problem("places", "too_many_colours")]).places).toBe(tp("plans.errors.other"));
 });
 
-test("a price's refusal is on its buyers or on its price, and names the one before (T31)", () => {
+test("a price's refusal is on its pieces or on its price, and names the one before (T31)", () => {
   const { rows } = words([
     problem("tiers", "not_rising", { row: 3 }),
     problem("tiers", "not_falling", { row: 3 }),
@@ -195,75 +204,60 @@ test("a price's refusal is on its buyers or on its price, and names the one befo
       price: tp("plans.errors.notFalling", { amount: formatAmount(13_500) }),
     },
   ]);
-  // The one before the second is the first price, from the plan's minimum.
-  expect(words([problem("tiers", "not_rising", { row: 2 })]).rows[1]).toEqual({
-    from: tp("plans.errors.notRising", { count: "5" }),
-  });
+  // The one before the second is the first price, from one piece: the second takes more than that.
+  for (const one of [problem("tiers", "not_rising", { row: 2 }), problem("tiers", "too_low", { row: 2, least: 2 })])
+    expect(words([one]).rows[1]).toEqual({ from: tp("plans.errors.notRising", { count: "1" }) });
+  // Never more pieces than the plan has.
+  expect(plain(words([problem("tiers", "too_high", { row: 3, most: 20 })]).rows[2]?.from)).toBe(
+    "20 au plus : c’est le nombre de pièces.",
+  );
   const half = { ...fan, rows: [...fan.rows.slice(0, 1), { from: "10", price: "" }, { from: "", price: "" }] };
   expect(words([problem("tiers", "missing", { row: 2 }), problem("tiers", "missing", { row: 3 })], half).rows).toEqual([
     {},
     { price: tp("plans.errors.price") },
-    { from: tp("plans.errors.buyers"), price: tp("plans.errors.price") },
+    { from: tp("plans.errors.from"), price: tp("plans.errors.price") },
   ]);
-  // The first price is always for one buyer: only its sum can be missing.
+  // The first price is always from one piece: only its sum can be missing.
   const first = { ...fan, rows: [{ from: "", price: "" }, ...fan.rows.slice(1)] };
   expect(words([problem("tiers", "missing", { row: 1 })], first).rows[0]).toEqual({ price: tp("plans.errors.price") });
 });
 
-/** The founder's plan of 29 December 2026: 15 000 for one or two buyers, when it needs three. */
-const three: PlanFields = {
-  ...fan,
-  places: "10",
-  minimum: "3",
-  rows: [
-    { from: "", price: "15 000" },
-    { from: "3", price: "14 000" },
-    { from: "7", price: "13 000" },
-    { from: "10", price: "12 500" },
-  ],
-};
-
-test("a price for no more buyers than the minimum: the first one is theirs, whichever rows say it", () => {
-  const said =
-    "Il en faut plus que 3, votre minimum. Jusque-là, seul votre premier prix compte : corrigez-le si besoin.";
-  const { rows } = words([problem("tiers", "too_low", { row: 2, least: 4 })], three);
-  expect(rows.map((one) => one.from && plain(one.from))).toEqual([undefined, said, undefined, undefined]);
-  // The first price corrected, the row still asks for more buyers, and for less money.
-  const next = { ...three, rows: [{ from: "", price: "14 000" }, ...three.rows.slice(1)] };
-  const both = [problem("tiers", "too_low", { row: 2, least: 4 }), problem("tiers", "not_falling", { row: 2 })];
-  expect(plain(words(both, next).rows[1]?.from)).toBe(said);
-  expect(words(both, next).rows[1]?.price).toBe(tp("plans.errors.notFalling", { amount: formatAmount(14_000) }));
-  const two = [2, 3].map((row) => problem("tiers", "too_low", { row, least: 8 }));
-  expect(words(two, { ...three, minimum: "7" }).rows.filter((one) => one.from)).toHaveLength(2);
-});
-
-test("a minimum too high says why when it's the pieces, and how far when it's not", () => {
-  const minimum = (most: number, places = fan.places) =>
-    plain(words([problem("minimum", "too_high", { most })], { ...fan, places }).minimum);
-  expect(minimum(29)).toBe("29 au plus : le plan a 30 pièces, et son prix doit pouvoir baisser.");
-  // The pieces themselves are still the limit for the server of today.
-  expect(minimum(30)).toBe("30 au plus : c’est le nombre de pièces.");
-  // The stock, or the most any plan may have, comes first; or the pieces aren't typed.
-  expect(minimum(19)).toBe("19 au plus.");
-  expect(minimum(1_000, "")).toBe("1 000 au plus.");
+test("a maximum per buyer too high says why when it's the pieces, and how far when it's not", () => {
+  const each = (most: number, places = fan.places) =>
+    plain(words([problem("max_each", "too_high", { most })], { ...fan, places }).each);
+  expect(each(30)).toBe("30 au plus : c’est le nombre de pièces.");
+  expect(each(50, "400")).toBe("50 au plus.");
+  expect(each(50, "")).toBe("50 au plus.");
+  expect(each(3)).toBe("3 au plus : au-delà, le paiement serait trop élevé.");
+  expect(plain(words([problem("max_each", "too_low", { least: 1 })]).each)).toBe(tp("plans.errors.other"));
+  // With pieces that don't hold either, how many each may take is judged on what the plan could have: no other reason.
+  const both = words([problem("places", "too_high", { most: 12 }), problem("max_each", "too_high", { most: 12 })], {
+    ...fan,
+    places: "30",
+  });
+  expect(plain(both.each)).toBe("12 au plus.");
 });
 
 test("how many prices a plan may have is said on their table (T31)", () => {
   const table = (what: string, more: Partial<PlanProblem>) => plain(words([problem("tiers", what, more)]).table);
-  expect(table("too_high", { most: 2 })).toBe("2 prix au plus avec ce minimum. Retirez le dernier.");
+  expect(table("too_high", { most: 2 })).toBe("2 prix au plus pour ce nombre de pièces. Retirez le dernier.");
   expect(table("too_low", { least: 2 })).toBe("Il faut au moins 2 prix.");
   expect(table("missing", {})).toBe(plain(tp("plans.errors.table")));
 });
 
-test("a refusal about the minimum goes when the minimum or the pieces change", () => {
+test("a refusal about the maximum per buyer goes when it changes, or the pieces do", () => {
   const terms = termsOf(fan, { from: "2026-12-05", until: "2026-12-12" });
-  const answer = {
-    terms,
-    problems: [problem("minimum", "too_high", { most: 29 }), problem("tiers", "too_low", { row: 2, least: 11 })],
-  } as unknown as PlanCheck;
-  expect(standing(answer, terms)).toHaveLength(2);
-  expect(standing(answer, { ...terms, minimum: 4 })).toEqual([]);
-  expect(standing(answer, { ...terms, places: 40 })).toEqual([answer.problems[1]]);
+  const answer = { terms, problems: [problem("max_each", "too_high", { most: 30 })] } as unknown as PlanCheck;
+  expect(standing(answer, terms)).toHaveLength(1);
+  expect(standing(answer, { ...terms, max_each: 4 })).toEqual([]);
+  expect(standing(answer, { ...terms, places: 40 })).toEqual([]);
+  expect(standing(answer, { ...terms, warranty_months: 0 })).toHaveLength(1);
+  // Bounded by the pieces, the prices change nothing; bounded by what a buyer would pay, they do.
+  expect(standing(answer, { ...terms, deposit_xof: 2_500 })).toHaveLength(1);
+  const dear = { ...answer, problems: [problem("max_each", "too_high", { most: 2 })] };
+  expect(standing(dear, terms)).toHaveLength(1);
+  for (const change of [{ deposit_xof: 2_500 }, { upfront: "full" as const }, { tiers: [{ from: 1, unit_xof: 900 }] }])
+    expect(standing(dear, { ...terms, ...change })).toEqual([]);
 });
 
 test("half an end says which half is missing", () => {
@@ -295,12 +289,12 @@ test("a refusal goes as soon as what it was about changes, and only then", () =>
   // A deposit is judged by the lowest price: a price changed judges it afresh too.
   expect(left({ rows: fan.rows.slice(0, 2) })).toEqual(["places", "closes_at", "product"]);
   expect(left({ endDay: "2026-12-05" })).toEqual(["places", "tiers", "deposit_xof", "product"]);
-  expect(left({ warranty: "0", minimum: "3" })).toHaveLength(5);
+  expect(left({ warranty: "0", each: "3" })).toHaveLength(5);
 });
 
 test("each problem has its page, and one that no page asks about is on the last", () => {
   const on = (field: string) => pageOf(problem(field, "missing"));
-  expect(["product", "places", "minimum", "warranty_months"].map(on)).toEqual(Array(4).fill("pieces"));
+  expect(["product", "places", "max_each", "warranty_months"].map(on)).toEqual(Array(4).fill("pieces"));
   expect(["tiers", "upfront", "deposit_xof"].map(on)).toEqual(Array(3).fill("prices"));
   expect(["closes_at", "pickup_from", "pickup_until", "opens_at", "a_later_one"].map(on)).toEqual(
     Array(5).fill("publish"),
@@ -347,7 +341,7 @@ test("the starting price goes as typed, or not at all, and its refusal says whic
 test("whether a page has something to correct", () => {
   expect(hasErrors(words([]))).toBe(false);
   expect(hasErrors(words([problem("tiers", "not_falling", { row: 2 })]))).toBe(true);
-  expect(hasErrors(words([problem("minimum", "missing")]))).toBe(true);
+  expect(hasErrors(words([problem("max_each", "too_high", { most: 30 })]))).toBe(true);
   // The product's own trouble takes the page's place.
   expect(hasErrors(words([problem("product", "no_photo")]))).toBe(false);
 });
@@ -355,7 +349,7 @@ test("whether a page has something to correct", () => {
 const edition: PlanEdition = {
   hash: "0".repeat(64),
   places: 30,
-  minimum: 20,
+  each: 1,
   warrantyMonths: 12,
   start: null,
   highest: 15_000,
@@ -378,13 +372,17 @@ test("what's read before publishing is the server's reading: the end, the sums, 
   expect([plan.end.label, plain(plan.end.when.text)]).toEqual(["Fin du plan", "4 décembre à 18 h"]);
   expect(plan.fees).toBeNull();
   expect(plan.cancel).toBe(tp("plans.publish.cancel"));
-  expect(plain(plan.count)).toBe("Au moins 20 acheteurs, 30 places");
+  expect(plain(plan.count)).toBe("30 pièces, 1 par acheteur");
+  expect(plan.atOnce).toBe("Le plan a lieu dès la première pièce réservée.");
   expect(plain(plan.yields.text)).toContain("10 000 F CFA");
   expect(plain(plan.yields.text)).toContain("7 000 F CFA");
   // The partner's fees have their own line, never inside the deposit.
   const fees = readAs({ upfront: { kind: "deposit", amount: 3_000, fees: 100 } });
   expect([plain(fees.upfront.amount.text), plain(fees.fees?.amount.text)]).toEqual(["3 000 F CFA", "100 F CFA"]);
-  expect(plain(readAs({ minimum: 1 }).count)).toBe("Au moins 1 acheteur, 30 places");
+  // Several each: what's paid is said for each piece, and the fees once.
+  const several = readAs({ each: 3, upfront: { kind: "deposit", amount: 3_000, fees: 100 } });
+  expect(plain(several.count)).toBe("30 pièces, 3 par acheteur au maximum");
+  expect([several.upfront.label, several.fees?.label]).toEqual(["Acompte par pièce", "Frais, une seule fois"]);
   expect(readAs({ cancelBefore: "2026-12-04T17:00:00Z" }).cancel).toBe(
     tp("plans.publish.cancelUntil", { when: formatDateTime("2026-12-04T17:00:00Z", { now: NOW }) }),
   );
@@ -404,7 +402,12 @@ test("a plan sent and not answered is named by what the phone kept (T54)", () =>
     "4 décembre à 18 h",
   ]);
   expect(one.range?.text).toBe(
-    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000), count: fan.minimum }),
+    tp("plans.publish.range", { highest: formatAmount(15_000), lowest: formatAmount(10_000) }),
+  );
+  expect(one.minimum).toBeNull();
+  // One sent before a plan had no minimum goes again with it, so it's said (ADR-098).
+  expect(plain(heldView({ ...fan, minimum: "10" }, "Ventilateur", NOW).minimum)).toBe(
+    "Moins de 10 pièces réservées à la fin : le plan s’arrête et l’argent revient aux acheteurs.",
   );
   expect(heldView(NEW_PLAN, "", NOW)).toMatchObject({ range: null, end: null });
 });

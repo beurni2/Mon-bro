@@ -2640,6 +2640,7 @@ const paidFor = (id: string, title: string, shop: string, zone: string) => ({
   id: `pay_${id}`,
   simulated: true,
   entry: dayEntry(`var_${id}`, title),
+  quantity: 1,
   shop,
   zone,
   fees: 0,
@@ -2737,6 +2738,8 @@ export const labPayments = {
   /** Just started: the partner's page has something to do (B18). */
   toPay: { ...ricePage, payUrl: "https://exemple.invalid/paiement" },
   deposit: poloPage,
+  /** Two of them: every sum is for both. */
+  two: { ...poloPage, quantity: 2, amount: 2_000, taken: 2_000, finalPrice: 5_000, balance: 3_000 },
   /** Before the final price is known. */
   full: { ...paidPage, ...fanPaid, taken: 15_000 },
   /** Taken too late to have a place: all of it goes back. */
@@ -2988,6 +2991,7 @@ const firstFan = {
   id: "ord_ventilateur_1",
   reference: "V5KD-8HWN",
   title: "Ventilateur sur pied 16\u00A0pouces",
+  quantity: 1,
   amount: 10_000,
   collectedAt: "2026-12-05T11:00:00.000Z",
   caseId: null as string | null,
@@ -3045,6 +3049,14 @@ export const labMoney = {
     sales: [
       { ...firstFan, reasons: ["dispute" as const], caseId: "cas_shop_ventilateur" },
       { ...secondFan, reasons: ["partner_difference" as const] },
+    ],
+    serverTime: moneyReadAt,
+  },
+  /** Two pieces in one sale of a plan (ADR-098). */
+  blockedSeveral: {
+    sums: shopSums,
+    sales: [
+      { ...firstFan, quantity: 2, amount: 20_000, reasons: ["dispute" as const], caseId: "cas_shop_ventilateur" },
     ],
     serverTime: moneyReadAt,
   },
@@ -3107,7 +3119,7 @@ const caseHead = {
   state: "in_review" as const,
   simulated: true,
   problem: "defective" as const,
-  sale: { reference: firstFan.reference, title: firstFan.title },
+  sale: { reference: firstFan.reference, title: firstFan.title, quantity: 1 },
   payout: null,
   held: 10_000 as number | null,
   debt: null,
@@ -3163,7 +3175,7 @@ const owingCase = {
   ),
   id: "cas_shop_ventilateur_2",
   reference: "F3QC-7ZTM",
-  sale: { reference: secondFan.reference, title: secondFan.title },
+  sale: { reference: secondFan.reference, title: secondFan.title, quantity: 1 },
   debt: caseDebt,
   // Until that money is back.
   canAdd: true,
@@ -3234,7 +3246,7 @@ export const labShopCases = {
     kind: "sale" as const,
     state: "open" as const,
     problem: null,
-    sale: { reference: secondFan.reference, title: secondFan.title },
+    sale: { reference: secondFan.reference, title: secondFan.title, quantity: 1 },
     held: null,
     question: null,
     history: [{ kind: "opened" as const, at: moneyReadAt, text: caseOpened, photos: 0 }],
@@ -3270,7 +3282,7 @@ export const labShopCases = {
     kind: "payment_taken_back" as const,
     state: "open" as const,
     problem: null,
-    sale: { reference: "S3YN-5HGQ", title: "Polo homme · Taille M" },
+    sale: { reference: "S3YN-5HGQ", title: "Polo homme · Taille M", quantity: 2 },
     held: null,
     question: null,
     history: [{ kind: "opened" as const, at: "2026-12-05T08:00:00.000Z", text: null, photos: 0 }],
@@ -3297,7 +3309,7 @@ const planEntry = (id: string, title: string) => ({
   attributes: [],
   required: [],
 });
-/** Its steps, each from so many buyers; the one of the price now is marked, the first until enough have paid. */
+/** Its steps, each from so many pieces; the one of the price now is marked, the first until enough have paid. */
 const planTiers = (places: number, now: number | null, ...steps: [from: number, price: number][]) =>
   steps.map(([from, price], index) => ({
     from,
@@ -3337,6 +3349,7 @@ const labFan: TheirPlan = {
   confirmed: 17,
   places: 30,
   minimum: 10,
+  maxEach: 1,
   tiers: fanTiers(13_500),
   next: { missing: 3, price: 12_000 },
   opensAt: "2026-12-01T08:00:00Z",
@@ -3352,6 +3365,7 @@ const labFan: TheirPlan = {
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
 const labPlace: MyPlace = {
   id: "par_ventilateur",
+  quantity: 1,
   state: "paying",
   ended: null,
   paymentId: "pay_ventilateur",
@@ -3451,6 +3465,7 @@ const labQuote: PlaceQuote = {
   terms: "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
   simulated: true,
   shop: { name: "Boutique A", zone: "Gounghin" },
+  quantity: 1,
   kind: "deposit",
   due: 3_000,
   fees: 0,
@@ -3499,6 +3514,41 @@ export const labQuotes = {
     cancelBefore: labTele.cancelBefore,
     serverTime: labTele.serverTime,
   },
+  /** Two of the television, in the plan that lets each buyer take three. */
+  teleTwo: {
+    ...labQuote,
+    id: "cqt_tele_2",
+    shop: { name: "Debby Shop", zone: "Gounghin" },
+    quantity: 2,
+    due: 5_000,
+    total: 5_000,
+    maximum: 28_000,
+    balance: { now: 23_000, most: 23_000 },
+    pickup: labTele.pickup,
+    cancelBefore: labTele.cancelBefore,
+    serverTime: labTele.serverTime,
+  },
+};
+/** The same plan as shops write them since 30 December 2026: up to three pieces each, and no minimum. */
+const labSeveral: TheirPlan = {
+  ...labTele,
+  id: "pl_tele_plusieurs",
+  minimum: 1,
+  maxEach: 3,
+  confirmed: 5,
+  tiers: planTiers(10, 14_000, [1, 14_000], [7, 13_000], [10, 12_500]),
+  next: { missing: 2, price: 13_000 },
+};
+const labTwo: MyPlace = {
+  ...labPlace,
+  id: "par_tele_2",
+  quantity: 2,
+  paymentId: "pay_tele_2",
+  state: "confirmed",
+  checking: false,
+  settled: "confirmed",
+  paid: 5_000,
+  back: 5_000,
 };
 /** Four minutes after the fan's end; its result comes two minutes later. */
 const planOver = "2026-12-04T18:04:00Z";
@@ -3529,6 +3579,35 @@ export const labPlans = {
     tiers: teleTiers(12_500),
     next: null,
     balance: { now: 10_000, most: 11_500 },
+  },
+  /** Up to three each, and no minimum: five reserved, none yet, its end with none, a buyer of two, and what theirs came
+   * to. */
+  several: labSeveral,
+  severalNone: {
+    ...labSeveral,
+    confirmed: 0,
+    next: { missing: 7, price: 13_000 },
+  },
+  nobody: {
+    ...labSeveral,
+    ...planDecided,
+    state: "unsuccessful" as const,
+    confirmed: 0,
+    tiers: labSeveral.tiers.map((one) => ({ ...one, current: false })),
+    decidedAt: "2027-01-01T20:06:00Z",
+    serverTime: "2027-01-01T20:12:00Z",
+  },
+  two: { ...labSeveral, place: labTwo },
+  twoWon: {
+    ...labSeveral,
+    ...planDecided,
+    state: "successful" as const,
+    confirmed: 10,
+    finalPrice: 12_500,
+    tiers: planTiers(10, 12_500, [1, 14_000], [7, 13_000], [10, 12_500]),
+    decidedAt: "2027-01-01T20:06:00Z",
+    serverTime: "2027-01-01T20:12:00Z",
+    place: { ...labTwo, state: "counted" as const, canLeave: false, back: null, balance: 20_000, pickupId: "res_tele" },
   },
   below: labPlan({ confirmed: 4, next: { missing: 16, price: 12_000 } }),
   full: labPlan({
@@ -3760,6 +3839,14 @@ export const labPlanPickup = {
   readAt: labFanSold.serverTime,
   deposit: labFanSold,
   paidUp: { ...labFanSold, amountDue: 0, plan: { ...labFanSold.plan, paidOnline: 10_000 } },
+  /** Two of them: every sum is for both. */
+  two: {
+    ...labFanSold,
+    quantity: 2,
+    total: 20_000,
+    amountDue: 14_000,
+    plan: { ...labFanSold.plan, finalPrice: 20_000, paidOnline: 6_000 },
+  },
   lateAt: "2026-12-12T09:00:00.000Z",
   late: { ...labFanSold, serverTime: "2026-12-12T09:00:00.000Z", plan: { ...labFanSold.plan, late: true } },
   endedAt: "2026-12-08T11:00:00.000Z",
@@ -3787,7 +3874,7 @@ export const labPlanPickup = {
 };
 
 /** M13 · A shop writes the fan's plan on Tuesday 1 December (Stage 6, slice 7), as handoff 8's F12 to F14 draw it,
- * but for its minimum: its first price is from there, so the next one asks for more buyers (ADR-085). */
+ * but for the pieces: up to three each, and no minimum, as the founder's drawing of 30 December 2026 has it (ADR-098). */
 const editorLimits: PlanLimits = {
   tiersMin: 2,
   tiersMax: 4,
@@ -3797,11 +3884,13 @@ const editorLimits: PlanLimits = {
   pickupDaysMin: 3,
   pickupDaysMax: 14,
   pickupDaysUsual: 7,
+  maxEach: 50,
 };
 const editorFields: PlanFields = {
   warranty: "6",
   places: "30",
-  minimum: "5",
+  each: "3",
+  minimum: "",
   rows: [
     { from: "", price: "15 000" },
     { from: "10", price: "13 500" },
@@ -3829,7 +3918,7 @@ const editorProblem = (field: string, problem: string, more: Partial<PlanProblem
 const editorEdition: PlanEdition = {
   hash: "0".repeat(64),
   places: 30,
-  minimum: 5,
+  each: 3,
   warrantyMonths: 6,
   start: 18_000,
   highest: 15_000,
@@ -3847,7 +3936,7 @@ export const labEditor = {
   free: "38",
   limits: editorLimits,
   fields: editorFields,
-  /** A second price that isn't lower, a third for no more buyers, a starting price that isn't above the first, and a
+  /** A second price that isn't lower, a third for no more pieces, a starting price that isn't above the first, and a
    * deposit outside its sums. */
   wrong: {
     ...editorFields,
@@ -3866,13 +3955,15 @@ export const labEditor = {
     editorProblem("deposit_xof", "too_high", { most: 3_500 }),
   ],
   short: [editorProblem("places", "not_enough_stock", { most: 22 })],
+  /** Fewer pieces than each buyer may take. */
+  tooMany: { ...editorFields, places: "2" } satisfies PlanFields,
+  tooManyEach: [editorProblem("max_each", "too_high", { most: 2 })],
   /** Its terms in the shop's own words (slice 12), and what the server hears of them: the day has no one value. */
   words:
-    "30 pièces, au moins 5 acheteurs, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
+    "30 pièces, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
   said: {
     heard: {
       places: 30,
-      minimum: 5,
       warranty_months: 6,
       tiers: [
         { from: 1, unit_xof: 15_000 },
@@ -3903,7 +3994,7 @@ export const labEditor = {
 };
 
 /** Boutique A's own Plans d'offre (M14, M15): the fan's, in handoff 8's own figures, on the days that follow; then one that
- * missed its buyers and one that opens the next day, for Offres. */
+ * missed its minimum and one that opens the next day, for Offres. */
 const fanPlan: ShopPlan = {
   id: "pl_ventilateur",
   state: "open",
@@ -3915,6 +4006,7 @@ const fanPlan: ShopPlan = {
   free: 3,
   places: 30,
   minimum: 5,
+  maxEach: 1,
   price: 12_000,
   maximum: 15_000,
   finalPrice: null,
@@ -3948,9 +4040,30 @@ const fanSold: ShopPlan = {
   state: "successful",
   confirmed: 30,
   finalPrice: 10_000,
-  result: { online: 90_000, left: 210_000, toHandOver: 30, handedOver: 0, late: 0, onHold: 0, ended: 0 },
+  result: {
+    pieces: 30,
+    buyers: 30,
+    online: 90_000,
+    left: 210_000,
+    toHandOver: 30,
+    handedOver: 0,
+    late: 0,
+    onHold: 0,
+    ended: 0,
+  },
   serverTime: "2026-12-04T18:12:00Z",
 };
+/** As shops write them since 30 December 2026 (ADR-098). */
+const eachThree = {
+  minimum: 1,
+  maxEach: 3,
+  tiers: [
+    { from: 1, price: 15_000 },
+    { from: 10, price: 13_500 },
+    { from: 20, price: 12_000 },
+    { from: 30, price: 10_000 },
+  ],
+} satisfies Partial<ShopPlan>;
 export const labShopPlans = {
   running: fanPlan,
   full: {
@@ -3970,7 +4083,45 @@ export const labShopPlans = {
     next: { missing: 1, price: 10_000 },
     ifCancelled: { buyers: 29, back: 87_000 },
   },
-  /** Under the buyers it needs. */
+  /** Up to three pieces each, and no minimum: 24 pieces of 15 buyers, the first of them, nobody at the end, and what it
+   * sold. */
+  several: { ...fanPlan, ...eachThree, confirmed: 24, ifCancelled: { buyers: 15, back: 72_000 } },
+  severalNone: {
+    ...fanPlan,
+    ...eachThree,
+    confirmed: 0,
+    beingPaid: 0,
+    free: 30,
+    price: 15_000,
+    next: { missing: 10, price: 13_500 },
+    ifCancelled: { buyers: 0, back: 0 },
+    serverTime: "2026-12-01T11:00:00Z",
+  },
+  nobody: {
+    ...fanPlan,
+    ...fanOver,
+    ...eachThree,
+    state: "unsuccessful",
+    confirmed: 0,
+    back: { buyers: 0, back: 0 },
+    serverTime: "2026-12-04T18:12:00Z",
+  },
+  severalSold: {
+    ...fanSold,
+    ...eachThree,
+    result: {
+      pieces: 30,
+      buyers: 18,
+      online: 90_000,
+      left: 210_000,
+      toHandOver: 18,
+      handedOver: 0,
+      late: 0,
+      onHold: 0,
+      ended: 0,
+    },
+  },
+  /** Under the pieces it needs. */
   early: {
     ...fanPlan,
     confirmed: 4,
@@ -4013,7 +4164,17 @@ export const labShopPlans = {
   /** The day after the last one: two pieces nobody came for, one held by a customer's case, one not supplied. */
   exceptions: {
     ...fanSold,
-    result: { online: 87_000, left: 21_000, toHandOver: 3, handedOver: 26, late: 2, onHold: 1, ended: 1 },
+    result: {
+      pieces: 30,
+      buyers: 30,
+      online: 87_000,
+      left: 21_000,
+      toHandOver: 3,
+      handedOver: 26,
+      late: 2,
+      onHold: 1,
+      ended: 1,
+    },
     serverTime: "2026-12-12T09:00:00Z",
   },
   missed: {
@@ -4021,7 +4182,7 @@ export const labShopPlans = {
     ...fanOver,
     state: "unsuccessful",
     confirmed: 3,
-    back: 9_000,
+    back: { buyers: 3, back: 9_000 },
     serverTime: "2026-12-04T18:12:00Z",
   },
   cancelled: {
@@ -4029,7 +4190,7 @@ export const labShopPlans = {
     ...fanOver,
     state: "cancelled",
     confirmed: 17,
-    back: 51_000,
+    back: { buyers: 17, back: 51_000 },
     cancelled: { at: "2026-12-03T15:00:00Z", byShop: true, why: null },
     serverTime: "2026-12-03T15:05:00Z",
   },

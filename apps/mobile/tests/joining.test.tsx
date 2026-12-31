@@ -197,7 +197,7 @@ test("all of it paid online, with its fees on a line of their own and one way to
   expect(spoken("join-fees")).toBe("Frais, 150 francs CFA");
   expect(screen.getByText(tb("join.nothingLeft"))).toBeTruthy();
   expect([screen.queryByTestId("join-most"), screen.queryByTestId("join-left")]).toEqual([null, null]);
-  expect(screen.queryByText(/acheteurs à la fin/u)).toBeNull();
+  expect(screen.queryByText(/pièces réservées à la fin/u)).toBeNull();
   expect(spoken("join-accept")).toBe(
     "J’accepte de payer 15000 francs CFA au maximum, 150 francs CFA de frais, et les conditions du plan.",
   );

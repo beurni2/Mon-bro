@@ -2128,6 +2128,8 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
     { simulated: undefined },
     { collected_at: "hier" },
     { blocked_since: undefined },
+    { quantity: 0 },
+    { quantity: 1.5 },
   ])
     expect([bad, isBranchBlockedSalePage(one([{ ...sale, ...bad }]))]).toEqual([bad, false]);
   const paid = payouts.flatMap(({ items }) => items).find(({ state }) => state === "paid");
@@ -2738,6 +2740,7 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
             settled: ["pending", "to_verify"].includes(place.payment_state as string) ? null : place.payment_state,
             paid: place.paid_xof,
             id: place.id,
+            quantity: place.quantity,
             canLeave: place.can_cancel,
             balance: place.pickup_balance_xof ?? null,
             pickupId: place.reservation_id ?? null,
@@ -2774,6 +2777,25 @@ test("a place is a participant's only with its money confirmed; what isn't known
     { refund_owed_xof: -1 },
   ])
     expect([bad, isMyCampaign(with_(bad))]).toEqual([bad, false]);
+  // As many pieces as one buyer may take there, and paid for each of them: what's left is worked out from how many
+  // (ADR-095, T38).
+  const plan = mine.campaign as Body;
+  const each = (plan.upfront as Body).amount_xof as number;
+  const of = (max_each: number, more: Body) =>
+    isMyCampaign({ ...mine, campaign: { ...plan, max_each }, participation: { ...place, ...more } });
+  for (const [most, quantity, paid_xof, read] of [
+    [3, 1, each, true],
+    [3, 3, 3 * each, true],
+    [2, 3, 3 * each, false],
+    [3, 3, 2 * each, false],
+    [3, 2, 3 * each, false],
+    [3, 0, 0, false],
+  ] as const)
+    expect([most, quantity, paid_xof, of(most, { quantity, paid_xof })]).toEqual([most, quantity, paid_xof, read]);
+  // Nothing is paid before the partner says so, nor once it took the money back (T34).
+  expect(
+    of(3, { quantity: 3, state: "ended", ended_because: "payment_taken_back", payment_state: "reversed", paid_xof: 0 }),
+  ).toBe(true);
   const read = async (body: unknown) =>
     (
       await planQuery(
@@ -2814,6 +2836,9 @@ test("every example of the plans a buyer takes part in, and of leaving one, pass
     { participation: { ...(one.participation as Body), can_cancel: undefined } },
     { participation: { ...(one.participation as Body), back_if_cancelled_xof: 0 } },
     { participation: { ...(one.participation as Body), refund_state: 1 } },
+    // More pieces than its plan lets each take, or another sum paid than theirs, as on the plan's own page.
+    { participation: { ...(one.participation as Body), quantity: 51 } },
+    { participation: { ...(one.participation as Body), paid_xof: 1 } },
   ])
     expect([bad, isMyParticipationPage({ ...page, items: [{ ...one, ...bad }] })]).toEqual([bad, false]);
   expect(isMyParticipationPage({ ...page, server_time: undefined })).toBe(false);
@@ -2984,12 +3009,24 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { buyers, pieces: buyers - 1, back_xof: (buyers - 1) * each },
   ])
     expect([wrong, isBranchPlan({ ...checked, if_cancelled: wrong })]).toEqual([wrong, false]);
-  // Fewer buyers than pieces, once each may take several.
-  for (const some of [1, buyers - 1, buyers])
+  // Fewer buyers than pieces, once each may take several: never fewer than it takes at that many each.
+  for (const [some, most, read] of [
+    [1, buyers, true],
+    [buyers - 1, 2, true],
+    [buyers, 2, true],
+    [1, buyers - 1, false],
+    [buyers - 1, 1, false],
+    [buyers, 1, true],
+  ] as const)
     expect([
       some,
-      isBranchPlan({ ...checked, if_cancelled: { buyers: some, pieces: buyers, back_xof: buyers * each } }),
-    ]).toEqual([some, true]);
+      most,
+      isBranchPlan({
+        ...checked,
+        max_each: most,
+        if_cancelled: { buyers: some, pieces: buyers, back_xof: buyers * each },
+      }),
+    ]).toEqual([some, most, read]);
   const [few, paid] = [missed.confirmed as number, (missed.upfront as Body).amount_xof as number];
   expect(missed.back_xof).toBe(few * paid);
   for (const [back, read] of [
@@ -2998,7 +3035,27 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     [few * paid - 1, false],
     [(few + 1) * paid, false],
   ] as const)
-    expect([back, isBranchPlan({ ...missed, back_xof: back })]).toEqual([back, read]);
+    expect([back, isBranchPlan({ ...missed, max_each: undefined, back_xof: back, back_buyers: undefined })]).toEqual([
+      back,
+      read,
+    ]);
+  // Whose money it was: as many as could have had those pieces, and said once each may take several.
+  for (const [most, back, read] of [
+    [1, few, true],
+    [1, few - 1, false],
+    [few, 1, true],
+    [few, 0, false],
+    [few, few + 1, false],
+    [few, undefined, false],
+    [1, undefined, true],
+  ] as const)
+    expect([most, back, isBranchPlan({ ...missed, max_each: most, back_buyers: back })]).toEqual([most, back, read]);
+  expect(isBranchPlan({ ...open, back_buyers: 1 })).toBe(false);
+  // One buyer never takes more than there are.
+  expect([open.places, (open.places as number) + 1].map((most) => isBranchPlan({ ...open, max_each: most }))).toEqual([
+    true,
+    false,
+  ]);
   // A reason this version doesn't know still stops it.
   expect(isBranchPlan({ ...open, stops: ["another_word"] })).toBe(true);
   const result = sold.result as Body;
@@ -3008,6 +3065,7 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { result: { ...result, buyers: 29 } },
     { result: { ...result, pieces: 29 } },
     { result: { ...result, pieces: undefined } },
+    { max_each: 1 },
     { result: { ...result, buyers: 31, handed_over: 31 - (result.to_hand_over as number) } },
     { result: { ...result, buyers: 0, to_hand_over: 0, handed_over: 0, ended: 0, late: 0, on_hold: 0 } },
     { result: { ...result, handed_over: 1 } },
@@ -3046,6 +3104,8 @@ test("every example of a quote and of joining passes its guard, and one whose su
   for (const bad of [
     { terms_hash: "abc" },
     { simulated: undefined },
+    { quantity: undefined },
+    { quantity: 0 },
     { kind: "half" },
     // What the partner asks for is the deposit and its fees, never more (T38).
     { total_now_xof: 3_100 },
@@ -3071,10 +3131,12 @@ test("every example of a quote and of joining passes its guard, and one whose su
   const answering = (body: unknown) => () =>
     Promise.resolve({ kind: "ok" as const, status: 201, body, serverTime: null });
   const id = String(fan.campaign_id);
-  const read = await quotePlace(answering({ ...fan, members: ["SENTINEL"] }), id, "key");
+  const many = Number(fan.quantity);
+  const read = await quotePlace(answering({ ...fan, members: ["SENTINEL"] }), id, many, "key");
   expect(JSON.stringify(read)).not.toContain("SENTINEL");
-  // Another plan's terms, or another plan's place, are never this one's.
-  await expect(quotePlace(answering(fan), "pl_autre", "key")).rejects.toThrow();
+  // Another plan's terms, another number's amounts, or another plan's place, are never this one's.
+  await expect(quotePlace(answering(fan), "pl_autre", many, "key")).rejects.toThrow();
+  await expect(quotePlace(answering(fan), id, many + 1, "key")).rejects.toThrow();
   await expect(
     joinPlan(answering(joined[0]), "pl_autre", { quote: read.data, network: "net_a" }, "key"),
   ).rejects.toThrow();

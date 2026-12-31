@@ -1,5 +1,8 @@
 // « Vérifier et payer » (Stage 6, slice 3; B17; ux §11; spec §11; T1, T18, T19, T33, T38, T54;
 // docs/plans/stage-6-app-pay.md; src/screens/Join.tsx draws it).
+// - Where the plan lets each buyer take several, they say how many (ADR-098). The server is asked once the last press has
+//   rested, and nothing can be accepted until it has answered for that number. When fewer are left, the page goes down to
+//   them and says so, before « Payer » as after it.
 // - The plan says what's bought; the server's quote says every amount, where to collect and until when. The two are read
 //   together, the plan last, as the page opens, again when the buyer comes back to it, at the quote's last instant (T1),
 //   and when the plan is found to have changed: they hold nothing.
@@ -15,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, newCommand, useCommand } from "../api/commands.ts";
-import { joinPlan, reviewPlace, type Review } from "../api/joining.ts";
+import { joinPlan, reviewPlace, type Joined, type Review } from "../api/joining.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -31,10 +34,20 @@ import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { agreedOf, factsOf, joinViewOf, leavesAt } from "./joinWords.ts";
+import { agreedOf, alreadySaid, factsOf, joinViewOf, leavesAt, leftSaid, withAmountsOf } from "./joinWords.ts";
 import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
+
+/** How long the last press on « − » or « + » rests before the amounts are asked for. */
+const RESTS_MS = 400;
+
+/** How many are left, when that's fewer than were asked for and at least one. */
+function leftBy(error: unknown, wanted: number): number | null {
+  const failure = error === null ? null : failureOf(error);
+  const left = failure?.kind === "stockConflict" ? (failure.available ?? 0) : 0;
+  return left > 0 && left < wanted ? left : null;
+}
 
 /** Why nobody can join now, by what the quote was refused with; null for a read that may still succeed. */
 function endedBy(error: unknown): string | null {
@@ -42,18 +55,23 @@ function endedBy(error: unknown): string | null {
   const failure = failureOf(error);
   if (failure.kind === "missing") return tb("plan.gone");
   if (failure.kind === "stateConflict") return tb("join.closed");
+  if (failure.kind === "stockConflict" && (failure.available ?? 0) < 1) return tb("join.full");
   return failure.kind === "rule" && failure.code === "CAMPAIGN_FULL" ? tb("join.full") : null;
 }
 
-/** What was read last, and what was before it when it said something else. */
+/** What was read last, and what was before it when it said something else. Another number has other amounts because the
+ * buyer asked for it: then only the plan's terms may have changed. */
 function useChanges(review: Review | null) {
   const [read, setRead] = useState<{ last: Review; before: Review | null } | null>(null);
-  if (review && read?.last.quote.id !== review.quote.id)
-    setRead({
-      last: review,
-      before: read && agreedOf(read.last) !== agreedOf(review) ? read.last : (read?.before ?? null),
-    });
-  return read?.before ?? review;
+  if (review && read?.last.quote.id !== review.quote.id) setRead({ last: review, before: beforeOf(read, review) });
+  return { last: read?.last ?? review, before: read?.before ?? read?.last ?? review };
+}
+function beforeOf(read: { last: Review; before: Review | null } | null, review: Review): Review | null {
+  if (read === null) return null;
+  const { last, before } = read;
+  if (last.quote.quantity === review.quote.quantity) return agreedOf(last) === agreedOf(review) ? before : last;
+  const same = withAmountsOf(before ?? last, review);
+  return agreedOf(same) === agreedOf(review) ? null : same;
 }
 
 /** What came of a press that started nothing for sure. `wait`: the seconds the server holds every request for. `lost`: an
@@ -86,9 +104,38 @@ export function JoinScreen() {
   /** An answer to it was lost: the buyer may have paid from another phone since, so nothing opens by itself (T35). */
   const [lost, setLost] = useState(false);
   const [refused, setRefused] = useState<unknown>(null);
+  /** How many pieces they already have here, when « Payer » found another number than it accepted (T33). */
+  const [already, setAlready] = useState<Joined["other"]>(null);
   const open = plan !== null && canJoin(plan, planNow);
-  const queryKey = keys.placeQuote(planId);
-  const queryFn = () => reviewPlace(send, planId, newCommand().key);
+  /** What « − » and « + » say; and how many are left once the server has said that they're fewer, with the amounts read
+   * since. */
+  const [pieces, setPieces] = useState(1);
+  const [fewer, setFewer] = useState<{ left: number; since: Review["quote"] | null } | null>(null);
+  const remaining = fewer?.left ?? null;
+  /** « Payer » found fewer left than were accepted. */
+  const [short, setShort] = useState(false);
+  const each = plan?.maxEach ?? 1;
+  const most = Math.min(each, remaining ?? each);
+  const quantity = sent?.review.quote.quantity ?? Math.min(pieces, most);
+  /** The number the amounts are asked for. */
+  const [asked, setAsked] = useState(1);
+  const goDownTo = (left: number) => {
+    const count = Math.min(pieces, each, left);
+    setFewer({ left, since: null });
+    setPieces(count);
+    setAsked(count);
+  };
+  useEffect(() => {
+    if (asked === quantity) return;
+    const rest = setTimeout(() => {
+      setAsked(quantity);
+    }, RESTS_MS);
+    return () => {
+      clearTimeout(rest);
+    };
+  }, [asked, quantity]);
+  const queryKey = keys.placeQuote(planId, asked);
+  const queryFn = () => reviewPlace(send, planId, asked, newCommand().key);
   const query = useQuery({
     queryKey,
     queryFn,
@@ -97,11 +144,12 @@ export function JoinScreen() {
     gcTime: 0,
   });
   const read = query.data?.data ?? null;
-  const now = useServerNow(
+  const readNow = useServerNow(
     read?.quote.serverTime,
     query.dataUpdatedAt,
     read ? [read.quote.expiresAt, read.quote.cancelBefore] : [],
   );
+  const now = read ? readNow : planNow;
   // The plan as this page read it, for its own page and its conditions, unless they have it later.
   const at = query.data?.at ?? null;
   const holds = sent === null ? read : null;
@@ -121,27 +169,57 @@ export function JoinScreen() {
       leavesAt(read.quote, now) !== leavesAt(read.quote, Date.parse(read.quote.serverTime)) ||
       (plan !== null && factsOf(plan) !== factsOf(read.plan)));
   useReadAtEnd(client, queryKey, over ? 1 : 0, focused);
+  // Places nobody paid for come free again: how few are left goes with the amounts read just after it was said, and no
+  // longer once they're read again. Said while another page was over this one, it's still there on the way back.
+  if (fewer && (over || (read && read.quote.id !== fewer.since?.id && read.quote.quantity === fewer.since?.quantity))) {
+    setFewer(null);
+    setShort(false);
+  } else if (fewer && read && read.quote.id !== fewer.since?.id) setFewer({ ...fewer, since: read.quote });
   const latest = useChanges(read);
-  const review = sent?.review ?? read;
-  const before = sent?.review ?? latest;
+  // While it's asked again, for another number or after a refusal, the page stays as it was, without the amounts, and
+  // nothing of what was read before is offered.
+  const review = sent?.review ?? read ?? latest.last;
+  const before = sent?.review ?? latest.before;
   const quote = review?.quote ?? null;
+  const counting = quote !== null && (quote.quantity !== quantity || (sent === null && read === null));
   const [ticked, setTicked] = useState<string | null>(null);
   const [collects, setCollects] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
-  const failed = query.fetchStatus === "fetching" ? null : query.error;
+  const failed = asked !== quantity || query.fetchStatus === "fetching" ? null : query.error;
+  const left = leftBy(failed, asked);
+  if (left !== null && left !== remaining) goDownTo(left);
   const full = plan !== null && stageAt(plan, planNow, plan.serverTime) === "full";
   const closed = plan !== null && !open ? tb(full ? "join.full" : "join.closed") : null;
-  const ended = sent ? null : gone ? tb("plan.gone") : (closed ?? endedBy(refused ?? failed));
+  const ended = sent
+    ? null
+    : // The place they already have was never this press's: the plan's page says all of it.
+      already !== null
+      ? alreadySaid(already)
+      : gone
+        ? tb("plan.gone")
+        : (closed ?? endedBy(refused ?? failed));
   // What no longer holds and couldn't be read again shows nothing to accept.
-  const view = plan && review && before && !ended && !(over && failed) ? joinViewOf(review, before, now) : null;
+  const view =
+    plan && review && before && !ended && !((over || counting) && failed)
+      ? joinViewOf(review, before, now, { quantity, most, left: most < each, counting })
+      : null;
   const toCheck = view?.changed ? `${view.changed.title}. ${view.changed.body}` : null;
   useAnnounce(ended, ended ?? undefined, focused);
   useAnnounce(view?.changed && review ? agreedOf(review) : null, toCheck ?? undefined, focused);
+  // The amounts of a number just chosen are above the button that was pressed. How few are left, the stepper says.
+  const [chose, setChose] = useState(false);
+  useAnnounce(
+    chose && !counting && view ? String(quantity) : null,
+    view
+      ? [`${tb("join.now")}, ${view.total.spoken}`, short ? tb("join.pieces.check") : null].filter(Boolean).join(". ")
+      : undefined,
+    focused,
+  );
   const [told, setTold] = useState<Told | null>(null);
   /** How many presses started nothing: each has its words said. */
   const [presses, setPresses] = useState(0);
   useAnnounce(told ? String(presses) : null, told?.text, focused);
-  const left = useWaitDown(told, (waited) => {
+  const wait = useWaitDown(told, (waited) => {
     setTold((was) => (was === waited ? null : was));
   });
   const tell = (what: Told) => {
@@ -159,6 +237,13 @@ export function JoinScreen() {
     setTicked(null);
     setCollects(false);
   }
+  const onPieces = (count: number) => {
+    setPieces(count);
+    setTicked(null);
+    setShort(false);
+    setTold(null);
+    setChose(true);
+  };
   const [joined, setJoined] = useState<{ paymentId: string; opens: boolean } | null>(null);
   const inFront = useRef(focused);
   useEffect(() => {
@@ -170,13 +255,13 @@ export function JoinScreen() {
     if (joined.opens) awaitPartnerPage(client, joined.paymentId);
     router.replace({ pathname: "/paiements/[id]", params: { id: joined.paymentId } });
   }, [client, focused, joined, router]);
-  const accepted = sent !== null || (review !== null && ticked === agreedOf(review));
+  const accepted = sent !== null || (review !== null && !counting && ticked === agreedOf(review));
 
   async function pay() {
     const what = sent ?? (review && network !== null ? { review, network } : null);
     if (!what || busy) return;
-    if (left !== null) {
-      tell({ text: tooManyTitle(left), wait: left });
+    if (wait !== null) {
+      tell({ text: tooManyTitle(wait), wait });
       return;
     }
     const still = here();
@@ -188,9 +273,15 @@ export function JoinScreen() {
     try {
       const joining = { quote: what.review.quote, network: what.network };
       const key = command.key(`${joining.quote.id} ${joining.network}`);
-      const { paymentId, toPay } = await joinPlan(send, planId, joining, key);
+      const { paymentId, toPay, other } = await joinPlan(send, planId, joining, key);
       command.settle();
       void placeMoved(client, planId);
+      if (still() && other !== null) {
+        setBusy(false);
+        setSent(null);
+        setAlready(other);
+        return;
+      }
       if (still()) setJoined({ paymentId, opens: toPay && !lost && inFront.current });
     } catch (error) {
       command.settle(error);
@@ -207,6 +298,15 @@ export function JoinScreen() {
       setLost(false);
       if (endedBy(error) !== null) {
         setRefused(error);
+        return;
+      }
+      // Fewer are left than were accepted: the page goes down to them, and is read and ticked again. The server judges it
+      // only for a payment that never began, so it's said after a lost answer too.
+      const now = leftBy(error, what.review.quote.quantity);
+      if (now !== null) {
+        goDownTo(now);
+        setTicked(null);
+        setShort(true);
         return;
       }
       // After a lost answer, a refusal says nothing of that first try: it may have begun (T34, T35). Terms that moved do,
@@ -227,8 +327,9 @@ export function JoinScreen() {
   const waits = () => {
     if (!online) return tb("join.wait.offline");
     if (sent) return null;
-    if (over) return tb("join.loading");
+    if (over || counting) return tb("join.loading");
     if (network === null) return tb("join.wait.network");
+    if (short && remaining !== null && !accepted) return `${leftSaid(remaining)} ${tb("join.pieces.check")}`;
     if (toCheck && !accepted) return toCheck;
     if (quote?.outside && !(collects && accepted)) return tb("join.wait.boxes");
     return accepted ? null : tb("join.wait.box");
@@ -241,11 +342,14 @@ export function JoinScreen() {
         view || ended
           ? null
           : (stopped ??
-            stoppedOf(over ? { ...query, data: undefined } : query, online, () => {
+            stoppedOf(over || counting ? { ...query, data: undefined } : query, online, () => {
               readAgain(client, queryKey, queryFn);
             }) ?? { kind: "loading" })
       }
       ended={ended}
+      onPieces={onPieces}
+      inFront={focused}
+      held={counting || over}
       network={sent?.network ?? network}
       onNetwork={setPicked}
       collects={sent !== null || collects}
@@ -254,6 +358,7 @@ export function JoinScreen() {
       }}
       accepted={accepted}
       onAccept={() => {
+        setTold(null);
         setTicked(accepted || !review ? null : agreedOf(review));
       }}
       onTerms={() => {
@@ -262,7 +367,7 @@ export function JoinScreen() {
       waits={waits()}
       busy={busy}
       locked={sent !== null}
-      said={left === null ? (told?.text ?? null) : tooManyTitle(left)}
+      said={wait === null ? (told?.text ?? null) : tooManyTitle(wait)}
       onPay={() => void pay()}
     />
   );

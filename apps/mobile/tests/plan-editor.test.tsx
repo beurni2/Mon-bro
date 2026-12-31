@@ -108,13 +108,12 @@ async function pieces() {
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "5");
   await press("plan-next");
 }
 async function prices() {
-  // The first price is from the minimum typed on the page before.
-  expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 5");
-  expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir de 5.acheteurs/u);
+  // A plan starts from its first piece.
+  expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 1");
+  expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir d’une pièce/u);
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "13500");
@@ -141,7 +140,7 @@ async function written(first = from("pieces")) {
 }
 const TERMS = {
   places: 30,
-  minimum: 5,
+  max_each: 1,
   warranty_months: 12,
   tiers: [
     { from: 1, unit_xof: 15_000 },
@@ -170,7 +169,9 @@ test("from Offres: the product, three pages, and the plan is published as it was
   await press(`plan-product-${PRODUCT}`);
   expect(screen).toHavePathname("/pro/offres/creer/pieces");
   expect(says("38 libres en stock")).toBe(1);
-  expect(says(tp("plans.minimumHint"))).toBe(1);
+  // One each, unless the shop says more; and no minimum is asked for any more (ADR-098).
+  expect(spoken("plan-each")).toBe("Maximum par acheteur, 1. Chaque acheteur peut en prendre 1.");
+  expect(screen.queryByTestId("plan-minimum")).toBeNull();
   // No price yet: nothing is said of made-up money.
   expect(screen.queryByTestId("simulated")).toBeNull();
   await pieces();
@@ -182,10 +183,12 @@ test("from Offres: the product, three pages, and the plan is published as it was
   // What buyers will read, in the server's figures.
   // No starting price given: none is said.
   expect(screen.queryByTestId("plan-start")).toBeNull();
-  expect(spoken("plan-range")).toBe("15000 francs CFA dès 5 acheteurs. Peut encore baisser à 10000 francs CFA.");
+  expect(spoken("plan-range")).toBe("15000 francs CFA au maximum. Peut encore baisser à 10000 francs CFA.");
   expect(spoken("plan-upfront")).toBe("Acompte, 3000 francs CFA");
   expect(screen.queryByTestId("plan-fees")).toBeNull();
   expect(says(tp("plans.publish.cancel"))).toBe(1);
+  expect(says("30 pièces, 1 par acheteur")).toBe(1);
+  expect(says(tp("plans.publish.atOnce"))).toBe(1);
   expect(screen.getByText(/^Retrait du 12 décembre au 18 décembre à 18 h$/u)).toBeTruthy();
   expect(spoken("plan-yield")).toBe(
     "Au plus bas, 10000 francs CFA par pièce : 3000 francs CFA versés à la boutique, 7000 francs CFA au comptoir.",
@@ -267,7 +270,7 @@ test("a check never carries a key, and every call names its branch (T20)", async
   const checks = sent("POST", CHECKS);
   expect(checks.length).toBeGreaterThan(0);
   for (const one of checks) expect(one.key).toBeUndefined();
-  expect(checks.at(-1)?.body).toMatchObject({ registration_id: PRODUCT, terms: { places: 30, minimum: 5 } });
+  expect(checks.at(-1)?.body).toMatchObject({ registration_id: PRODUCT, terms: { places: 30, max_each: 1 } });
 });
 
 test("a check that fails says that what's typed stays on the page", async () => {
@@ -303,24 +306,21 @@ test("a page says what's wrong on it once left, on each field, and doesn't let g
   expect(says(tp("plans.errors.places"))).toBe(0);
   await press("plan-next");
   expect(screen).toHavePathname("/pro/offres/creer/pieces");
-  for (const one of ["warranty", "places", "minimum"] as const) expect(says(tp(`plans.errors.${one}`))).toBe(1);
+  for (const one of ["warranty", "places"] as const) expect(says(tp(`plans.errors.${one}`))).toBe(1);
   await type("plan-places", "60");
-  await type("plan-minimum", "80");
   // What was said of a field goes as it changes, before the server says more.
   expect(says(tp("plans.errors.places"))).toBe(0);
   await settle();
   expect(says(tp("plans.errors.stock", { count: "38", zone: "Gounghin" }))).toBe(1);
-  expect(says(tp("plans.errors.buyersFall", { count: "59", places: "60" }))).toBe(1);
   await press("plan-warranty");
   await press("plan-warranty-0");
   await type("plan-places", "38");
-  await type("plan-minimum", "2");
   // At once, without waiting for the typing to rest.
   await press("plan-next");
   expect(screen).toHavePathname("/pro/offres/creer/prix");
 });
 
-test("prices: two to four, each lower and for more buyers, and the deposit's own sums (T31; FQ131, FQ132)", async () => {
+test("prices: two to four, each lower and for more pieces, and the deposit's own sums (T31; FQ131, FQ132)", async () => {
   boutique();
   await open(from("pieces"));
   await pieces();
@@ -871,6 +871,59 @@ describe("the draft", () => {
     expect(screen.getByTestId("plan-price-1").props.value).toBe("15000");
   });
 
+  /** The phone's note as a version from before ADR-098 left it, then the app opened again. */
+  async function keptWithMinimum(minimum: string) {
+    await screen.unmount();
+    forgetPlans();
+    queryClient.clear();
+    const kept = note();
+    const one = kept?.drafts[`${BRANCH} ${PRODUCT}`];
+    if (!kept || !one) throw new Error("no draft kept");
+    Object.assign(one.fields, { minimum });
+    delete one.fields.each;
+    SecureStore.__items.set(NOTE, JSON.stringify(kept));
+    await open(from("pieces"));
+  }
+
+  test("one kept with a minimum has none any more: said on its first page, once, and never sent (ADR-098)", async () => {
+    boutique();
+    await written();
+    await keptWithMinimum("10");
+    expect(says(tp("plans.said.noMinimum"))).toBe(1);
+    expect(screen.getByTestId("plan-places").props.value).toBe("30");
+    expect(screen.getByTestId("plan-each-value")).toHaveTextContent("1");
+    await press("plan-next");
+    expect(screen.queryByTestId("plan-said")).toBeNull();
+    await press("plan-next");
+    await press("plan-send");
+    const [body] = sent("POST", PLANS).map((one) => one.body);
+    expect(body).toMatchObject({ terms: TERMS });
+    expect(JSON.stringify(body)).not.toContain("minimum");
+  });
+
+  test("one kept with no more than one piece as its minimum says nothing of it", async () => {
+    boutique();
+    await written();
+    await keptWithMinimum("1");
+    expect(screen.queryByTestId("plan-said")).toBeNull();
+  });
+
+  test("one sent with a minimum goes again as it was, and says it (T54, ADR-098)", async () => {
+    boutique();
+    await written();
+    reply(`POST ${PLANS}`, new Error("offline"));
+    await press("plan-send");
+    await keptWithMinimum("10");
+    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen.getByTestId("plan-held-one")).toHaveTextContent(/Moins de 10 pièces réservées à la fin/u);
+    reply(`POST ${PLANS}`, new Error("offline"));
+    await press("plan-send");
+    const [first, second] = sent("POST", PLANS);
+    expect(second?.key).toBe(first?.key);
+    const terms = (second?.body as { terms: Record<string, unknown> }).terms;
+    expect([terms.minimum, "max_each" in terms]).toEqual([10, false]);
+  });
+
   test("never goes into the cache, nor does its check (T9)", async () => {
     boutique();
     await written();
@@ -936,7 +989,6 @@ test("no answer to « Continuer »: the page stays as typed, says so, and « Ré
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "5");
   reply(`POST ${CHECKS}`, new Error("offline"), new Error("offline"), new Error("offline"), new Error("offline"));
   await fireEvent.press(screen.getByTestId("plan-next"));
   await settle(20_000);
@@ -963,7 +1015,6 @@ test("an answer that failed goes as the page changes, and « Réessayer » sends
   await press("plan-warranty");
   await press("plan-warranty-12");
   await type("plan-places", "30");
-  await type("plan-minimum", "5");
   await settle();
   reply(`POST ${CHECKS}`, ...Array.from({ length: 4 }, () => new Error("offline")));
   await type("plan-places", "31");
@@ -984,7 +1035,6 @@ test("« Continuer » left behind takes nobody anywhere", async () => {
   await press(`plan-product-${PRODUCT}`);
   await press("plan-warranty");
   await press("plan-warranty-12");
-  await type("plan-minimum", "5");
   await type("plan-places", "30");
   const wait = held();
   reply(`POST ${CHECKS}`, wait.reply);
@@ -1021,7 +1071,6 @@ test("a refused press puts the focus on the first field to correct, once the ans
   await open(from("pieces"));
   await press("plan-warranty");
   await press("plan-warranty-12");
-  await type("plan-minimum", "5");
   await type("plan-places", "30");
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
@@ -1066,22 +1115,22 @@ test("the plan to read is announced once, and so is its publication", async () =
   say.mockRestore();
 });
 
-test("a second price asks for more buyers than the minimum: its row says so, and takes the focus (ADR-085)", async () => {
+test("a second price is for more than one piece: its row says so, and takes the focus (T31)", async () => {
   boutique();
   await open(from("pieces"));
   await pieces();
   await type("plan-price-1", "15000");
-  await type("plan-from-2", "5");
+  await type("plan-from-2", "1");
   await type("plan-price-2", "13500");
   await press("plan-full-choice");
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
   await press("plan-next");
   expect(screen).toHavePathname("/pro/offres/creer/prix");
-  expect(says(tp("plans.errors.overMinimum", { count: "5" }))).toBe(1);
+  expect(says(tp("plans.errors.notRising", { count: "1" }))).toBe(1);
   expect(focus).toHaveBeenCalledTimes(1);
-  await type("plan-from-2", "6");
-  expect(says(tp("plans.errors.overMinimum", { count: "5" }))).toBe(0);
+  await type("plan-from-2", "2");
+  expect(says(tp("plans.errors.notRising", { count: "1" }))).toBe(0);
   await press("plan-next");
   expect(screen).toHavePathname("/pro/offres/creer/publier");
 });
@@ -1107,4 +1156,60 @@ test("the deposits a lowest price allows are offered for the prices typed, not f
   await settle();
   expect(says(hint)).toBe(0);
   await wait.release();
+});
+
+test("several pieces each: the shop says how many, up to its pieces, and reads what buyers will (T31; ADR-098)", async () => {
+  boutique();
+  const announced = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  await open(from("pieces"));
+  const button = (id: "less" | "more") => screen.getByTestId(`plan-each-${id}`);
+  // One at least: the button that would go below is held.
+  expect(button("less")).toBeDisabled();
+  announced.mockClear();
+  await press("plan-each-more");
+  await press("plan-each-more");
+  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("3");
+  expect(says("Chaque acheteur peut en prendre jusqu’à 3.")).toBe(1);
+  expect(announced.mock.calls.at(-1)?.[0]).toBe("3. Chaque acheteur peut en prendre jusqu’à 3.");
+  await press("plan-each-less");
+  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("2");
+  // Never more than the plan has.
+  await type("plan-places", "2");
+  expect(button("more")).toBeDisabled();
+  await type("plan-places", "30");
+  expect(button("more")).toBeEnabled();
+  await press("plan-each-more");
+  await pieces();
+  expect(draft()?.fields.each).toBe("3");
+  // What one buyer pays is then said for each piece.
+  await press("plan-deposit-choice");
+  expect(says(tp("plans.prices.amountEach"))).toBe(1);
+  await prices();
+  await days();
+  expect(says("30 pièces, 3 par acheteur au maximum")).toBe(1);
+  expect(spoken("plan-upfront")).toBe("Acompte par pièce, 3000 francs CFA");
+  await press("plan-send");
+  expect(sent("POST", PLANS)[0]?.body).toMatchObject({ terms: { ...TERMS, max_each: 3 } });
+  announced.mockRestore();
+});
+
+test("fewer pieces than a buyer may take: said on that number, which stays as chosen until the shop changes it", async () => {
+  boutique();
+  await open(from("pieces"));
+  await press("plan-warranty");
+  await press("plan-warranty-12");
+  for (let presses = 0; presses < 4; presses += 1) await press("plan-each-more");
+  await type("plan-places", "3");
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(plain(screen.getByTestId("plan-each-error").props.children)).toBe("3 au plus : c’est le nombre de pièces.");
+  expect(screen.getByTestId("plan-each").props.accessibilityHint).toBeTruthy();
+  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("5");
+  await press("plan-each-less");
+  // 4 is still one too many, by the server's new check.
+  expect(screen.getByTestId("plan-each-error")).toBeTruthy();
+  await press("plan-each-less");
+  expect(screen.queryByTestId("plan-each-error")).toBeNull();
+  await press("plan-next");
+  expect(screen).toHavePathname("/pro/offres/creer/prix");
 });

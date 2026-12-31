@@ -25,6 +25,8 @@ export type EditionView = {
   upfront: { label: string; amount: Said };
   fees: { label: string; amount: Said } | null;
   count: string;
+  /** It goes ahead from its first piece (ADR-098). */
+  atOnce: string;
   cancel: string;
   yields: Said;
 };
@@ -43,22 +45,17 @@ const endOf = (closesAt: string, now: string) => ({
   when: { text: formatDateTime(closesAt, { now }), spoken: formatFullDateTime(closesAt) },
 });
 
-/** What buyers read of its prices: « 14 000 F CFA dès 3 acheteurs. Peut encore baisser à 12 500 F CFA. » */
-const pricesSaid = (minimum: number, highest: number, lowest: number): Said =>
-  said((amount) => {
-    const sums = { highest: amount(highest), lowest: amount(lowest), count: grouped(minimum) };
-    return tp(
-      minimum === 1 ? "plans.publish.rangeOne" : lowest < highest ? "plans.publish.range" : "plans.publish.single",
-      sums,
-    );
-  });
+/** What buyers read of its prices: « 14 000 F CFA au maximum. Peut encore baisser à 12 500 F CFA. » */
+const pricesSaid = (highest: number, lowest: number): Said =>
+  said((amount) => tp("plans.publish.range", { highest: amount(highest), lowest: amount(lowest) }));
 
 /** `account`: « Réseau A · numéro se terminant par 42 », for whoever may read it; null for the others (FQ129). */
 export function editionView(
   edition: PlanEdition,
   { card, condition, account, now }: Pick<PlanCheck, "card" | "condition"> & { account: Said | null; now: string },
 ): EditionView {
-  const { start, highest, lowest, upfront, minimum, places, warrantyMonths, online, counter } = edition;
+  const { start, highest, lowest, upfront, each, places, warrantyMonths, online, counter } = edition;
+  const several = each > 1;
   const word = conditionWord(condition);
   const to = (way: keyof Said) =>
     account === null ? tp("plans.publish.toShop") : tp("plans.publish.toAccount", { account: account[way] });
@@ -75,16 +72,23 @@ export function editionView(
         ? tp("plans.publish.warranty", { condition: word, months: tp("leads.months", { count: warrantyMonths }) })
         : tp("plans.publish.noWarranty", { condition: word }),
     start: start === null ? null : sum(start),
-    range: pricesSaid(minimum, highest, lowest),
+    range: pricesSaid(highest, lowest),
     upfront: {
-      label: tp(upfront.kind === "deposit" ? "plans.publish.deposit" : "plans.publish.full"),
+      label:
+        upfront.kind === "deposit"
+          ? tp(several ? "plans.publish.depositEach" : "plans.publish.deposit")
+          : tp(several ? "plans.publish.fullEach" : "plans.publish.full"),
       amount: sum(upfront.amount),
     },
-    fees: upfront.fees > 0 ? { label: tp("plans.publish.fees"), amount: sum(upfront.fees) } : null,
-    count: tp(minimum === 1 ? "plans.publish.countOne" : "plans.publish.count", {
-      minimum: grouped(minimum),
+    fees:
+      upfront.fees > 0
+        ? { label: tp(several ? "plans.publish.feesOnce" : "plans.publish.fees"), amount: sum(upfront.fees) }
+        : null,
+    count: tp(several ? "plans.publish.count" : "plans.publish.countOne", {
+      each: grouped(each),
       places: grouped(places),
     }),
+    atOnce: tp("plans.publish.atOnce"),
     cancel:
       edition.cancelBefore === edition.closesAt
         ? tp("plans.publish.cancel")
@@ -103,7 +107,14 @@ export function editionView(
 }
 
 /** A plan sent, whose publication isn't known: which one, from what the phone kept of it (T54). */
-export type HeldView = { title: string; range: Said | null; places: string; end: EditionView["end"] | null };
+export type HeldView = {
+  title: string;
+  range: Said | null;
+  places: string;
+  /** One sent before a plan had none (ADR-098): it goes again with it. */
+  minimum: string | null;
+  end: EditionView["end"] | null;
+};
 
 export function heldView(fields: PlanFields, title: string, now: string): HeldView {
   const { places, minimum, closes_at } = termsOf(fields, { from: fields.pickupFrom, until: fields.pickupUntil });
@@ -111,8 +122,9 @@ export function heldView(fields: PlanFields, title: string, now: string): HeldVi
   const lowest = francsOf(fields.rows.at(-1)?.price ?? "");
   return {
     title,
-    range: minimum && highest && lowest ? pricesSaid(minimum, highest, lowest) : null,
+    range: highest && lowest ? pricesSaid(highest, lowest) : null,
     places: tp("plans.publish.pieces", { places: grouped(places ?? 0) }),
+    minimum: minimum !== undefined && minimum > 1 ? tp("plans.own.minimum", { count: grouped(minimum) }) : null,
     end: closes_at ? endOf(closes_at, now) : null,
   };
 }

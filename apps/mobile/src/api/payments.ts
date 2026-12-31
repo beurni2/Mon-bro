@@ -12,6 +12,7 @@ import {
   isPayment,
   isPaymentCheck,
   isPaymentPage,
+  piecesOf,
   PAYMENT_PROBLEMS,
   SHOP_PROBLEMS,
   PAYMENT_STATES,
@@ -40,6 +41,8 @@ export type MyPayment = {
   /** The simulated partner's money: said wherever it shows (T44). */
   simulated: boolean;
   entry: BuyerEntry;
+  /** How many pieces it's for: every amount of it is for all of them. */
+  quantity: number;
   shop: string;
   zone: string;
   /** Asked for the product; its fees apart (T38). */
@@ -110,6 +113,7 @@ const payment = (body: PaymentPageBody["items"][number] | PaymentBody): MyPaymen
   state: paymentState(body.state),
   simulated: body.simulated,
   entry: buyerVariant(body.for.variant),
+  quantity: piecesOf(body.for),
   shop: body.for.branch.name,
   zone: body.for.branch.zone.name,
   amount: body.amount_xof,

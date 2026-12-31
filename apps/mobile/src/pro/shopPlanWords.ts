@@ -60,14 +60,13 @@ const same = (text: string): Said => ({ text, spoken: text });
 const nowOf = (now: number) => ({ now: new Date(now).toISOString() });
 /** A Plan d'offre's own prices on its page: « 12 000 F », said whole (T48). Money paid and given back keep « F CFA ». */
 const planPrice = (francs: number): Said => ({ text: formatAmountShort(francs), spoken: spokenAmount(francs) });
-/** « 24/30 paiements confirmés » and its bar, « 24 paiements confirmés sur 30 » by ear. */
+/** « 24/30 pièces réservées » and its bar, « 24 pièces réservées sur 30 » by ear: those paid for (T30). */
 function progressOf({ confirmed, places }: Pick<ShopPlanCard, "confirmed" | "places">): ProgressView {
   const vars = { count: grouped(confirmed), places: grouped(places) };
-  const one = confirmed < 2;
   return {
     count: tp("plans.own.count", vars),
-    what: tp(one ? "plans.own.countWhatOne" : "plans.own.countWhat"),
-    spoken: tp(one ? "plans.own.countOneSpoken" : "plans.own.countSpoken", vars),
+    what: tp("plans.own.countWhat"),
+    spoken: tp(confirmed < 2 ? "plans.own.countOneSpoken" : "plans.own.countSpoken", vars),
     share: Math.min(1, confirmed / places),
   };
 }
@@ -78,15 +77,22 @@ const dated = (words: "plans.own.until" | "plans.own.opens", at: string, now: nu
 /** « Ouvre le jeudi 3 décembre à 8 h », until it opens. */
 const opensSaid = ({ opensAt }: ShopPlanCard, now: number): Said | null =>
   now < Date.parse(opensAt) ? dated("plans.own.opens", opensAt, now) : null;
-/** « Neuf » or « Noir · 40 cm · Neuf »: what its title doesn't say (T64). */
-const exactOf = ({ card, condition }: ShopPlanCard, warranty: string | null = null) =>
-  [cardLine(card), conditionWord(condition), warranty].filter(Boolean).join(" · ");
+/** « Neuf » or « Noir · 40 cm · Neuf · jusqu’à 3 par acheteur »: what its title doesn't say (T64). */
+const exactOf = ({ card, condition, maxEach }: ShopPlanCard, warranty: string | null = null) =>
+  [
+    cardLine(card),
+    conditionWord(condition),
+    warranty,
+    maxEach > 1 ? tp("plans.own.each", { count: grouped(maxEach) }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-/** `now`: the price reached, which its maximum goes with (T28); `from`: the one from its fewest buyers, its highest. */
+/** `now`: the price reached, which its maximum goes with (T28); `from`: the one from its first pieces, its highest. */
 type ShopPrice = { kind: "now" | "from" | "final"; label: string; amount: Said };
 
-/** What its first price is: from its fewest buyers, by its own steps. Offres' line has none, and a plan published before
- * ADR-085 may have a higher maximum: no number of buyers is said there. */
+/** What its first price is: « Maximum »; or, in a plan with a minimum, from the fewest pieces it needs, by its own steps.
+ * Offres' line has none, and one published before ADR-085 may have a higher maximum: no number is said there. */
 const fromLabel = ({ minimum, price, tiers }: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>) =>
   minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price
     ? tp("plans.own.price.from", { count: grouped(minimum) })
@@ -112,7 +118,7 @@ const mostOf = (plan: ShopPlanCard, price: ShopPrice | null): Said | null =>
       }
     : null;
 
-/** Its steps, from the fewest buyers it needs: « Dès 5 acheteurs · 15 000 F », where the price is now, and the best one.
+/** Its steps, from the fewest pieces it needs: « Dès 7 pièces · 13 000 F », where the price is now, and the best one.
  * One price alone has no steps. */
 function stepsOf({ tiers, minimum, confirmed }: ShopPlan): TierView[] {
   const steps = tiers
@@ -122,16 +128,16 @@ function stepsOf({ tiers, minimum, confirmed }: ShopPlan): TierView[] {
   return steps.map(({ from, price }, index) => {
     const current = confirmed >= from && confirmed < (steps[index + 1]?.from ?? Infinity);
     const best = index === steps.length - 1;
-    const buyers = tp(from === 1 ? "plans.own.stepOne" : "plans.own.step", { count: grouped(from) });
+    const pieces = tp(from === 1 ? "plans.own.stepOne" : "plans.own.step", { count: grouped(from) });
     const marks = [...(current ? [tp("plans.own.marks.current")] : []), ...(best ? [tp("plans.own.marks.best")] : [])];
     return {
       id: String(from),
-      buyers,
+      pieces,
       amount: formatAmountShort(price),
       current,
       best,
       mark: marks.length > 0 ? marks.join(" · ") : null,
-      spoken: [`${buyers}, ${spokenAmount(price)}`, ...marks].join(". "),
+      spoken: [`${pieces}, ${spokenAmount(price)}`, ...marks].join(". "),
     };
   });
 }
@@ -150,7 +156,7 @@ export type ShopPlanLine = {
   card: CardView;
   /** « En cours », « Réussi »: words, never a colour alone (T49). */
   state: string;
-  /** « Prix dès 3 acheteurs », « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
+  /** « Maximum », « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
   price: ShopPrice | null;
   most: Said | null;
   /** Null once its end has passed without a word from the server: those still paying aren't counted yet. */
@@ -165,7 +171,7 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
   const stage = shopStageAt(plan, now, readAt);
   const price = priceOf(plan, stage);
   const exact = exactOf(plan);
-  const state = tp(`plans.own.states.${stage}`);
+  const state = tp(`plans.own.states.${stage === "unsuccessful" && plan.minimum === 1 ? "nobody" : stage}`);
   const most = mostOf(plan, price);
   const progress = stage === "ended" ? null : progressOf(plan);
   const when = isLive(stage) ? (opensSaid(plan, now) ?? dated("plans.own.until", plan.closesAt, now)) : null;
@@ -204,20 +210,20 @@ export type ShopPlanView = {
   start: { label: string; amount: Said } | null;
   /** « Maximum : 15 000 F », under the price reached (T28). */
   most: Said | null;
-  /** « 24/30 paiements confirmés », its bar, and what brings the next price. */
+  /** « 24/30 pièces réservées », its bar, and what brings the next price. */
   progress: ProgressView | null;
   next: Said | null;
-  /** « 3 paiements en cours · 3 places libres »: apart from those confirmed (T37). */
+  /** « 3 pièces en cours de paiement · 3 pièces libres »: apart from those confirmed (T37). */
   others: Said | null;
-  /** « 30 acheteurs », once it's decided. */
+  /** « 30 acheteurs », or « 30 pièces, pour 18 acheteurs », once it's decided. */
   buyers: string | null;
   /** Its steps, while its price can still move. */
   steps: TierView[];
-  /** What each buyer pays now to take part (T38). */
+  /** What each buyer pays now to take part, for each piece where one may take several (T38). */
   upfront: Said | null;
   /** Until when buyers join it, and the days they collect. */
   dates: { id: "opens" | "until" | "pickup"; said: Said }[];
-  /** What too few buyers do, while there are too few. */
+  /** What too few pieces reserved do, in a plan with a minimum, while there are too few. */
   minimum: string | null;
   /** M15: « Déjà payé en ligne », « À encaisser au comptoir ». */
   rows: { id: "online" | "counter"; label: string; amount: Said }[];
@@ -288,7 +294,8 @@ function statusOf(plan: ShopPlan, stage: PlanStage, now: number, short: boolean)
     case "unsuccessful":
       return status(
         "info",
-        tp("plans.own.states.unsuccessful"),
+        // With no minimum to miss, nobody has paid: there's nothing else to say of it.
+        tp(plan.minimum === 1 ? "plans.own.ended" : "plans.own.states.unsuccessful"),
         [
           plan.confirmed === 0
             ? tp("plans.own.shortNone")
@@ -322,8 +329,7 @@ function statusOf(plan: ShopPlan, stage: PlanStage, now: number, short: boolean)
 
 /** « 51 000 F CFA reviennent à 17 acheteurs. »; null when nobody had paid. */
 function backSaid(
-  buyers: number,
-  back: number,
+  { buyers, back }: { buyers: number; back: number },
   words: {
     one: "plans.own.backToOne" | "plans.own.cancel.bodyOne";
     many: "plans.own.backTo" | "plans.own.cancel.body";
@@ -337,7 +343,7 @@ function backSaid(
 function cancelSaid({ ifCancelled, beingPaid, confirmed }: ShopPlan): Said | null {
   if (!ifCancelled) return null;
   const said =
-    backSaid(ifCancelled.buyers, ifCancelled.back, {
+    backSaid(ifCancelled, {
       one: "plans.own.cancel.bodyOne",
       many: "plans.own.cancel.body",
     }) ??
@@ -350,8 +356,8 @@ function cancelSaid({ ifCancelled, beingPaid, confirmed }: ShopPlan): Said | nul
 
 const note = (icon: ShopPlanView["notes"][number]["icon"], text: string) => ({ icon, said: same(text) });
 
-function notesOf(result: PlanResult, buyers: number): ShopPlanView["notes"] {
-  const { handedOver, late, onHold, ended } = result;
+/** Its purchases, one for each buyer. */
+function notesOf({ buyers, handedOver, late, onHold, ended }: PlanResult): ShopPlanView["notes"] {
   return [
     ...(handedOver > 0
       ? [
@@ -367,6 +373,12 @@ function notesOf(result: PlanResult, buyers: number): ShopPlanView["notes"] {
   ];
 }
 
+/** « 30 acheteurs »; where one may take several, « 30 pièces, pour 18 acheteurs ». */
+function boughtOf({ pieces, buyers }: PlanResult, several: boolean): string {
+  const who = counted(buyers, "plans.own.buyersOne", "plans.own.buyers");
+  return several ? counted(pieces, "plans.own.piecesOne", "plans.own.pieces", { buyers: who }) : who;
+}
+
 /** M14 and M15, at the server's time `now` (milliseconds). `may`: whoever may publish there may cancel one, and start
  * another; `counts`: whoever adjusts its stock is sent to it (T20). */
 export function shopPlanViewOf(
@@ -380,11 +392,16 @@ export function shopPlanViewOf(
   const price = priceOf(plan, stage);
   const { upfront, result, next } = plan;
   const missing = plan.minimum - plan.confirmed;
+  const several = plan.maxEach > 1;
   const paidNow = (amount: (francs: number) => string) => {
     const paid = amount(upfront.amount);
-    return `${tp(upfront.kind === "deposit" ? "plans.own.deposit" : "plans.own.inFull")} · ${
-      upfront.fees > 0 ? tp("plans.own.fees", { paid, fees: amount(upfront.fees) }) : paid
-    }`;
+    const label =
+      upfront.kind === "deposit"
+        ? tp(several ? "plans.own.depositEach" : "plans.own.deposit")
+        : tp(several ? "plans.own.inFullEach" : "plans.own.inFull");
+    // A buyer pays the fees once, whatever they take.
+    const fees = { paid, fees: amount(upfront.fees) };
+    return `${label} · ${upfront.fees > 0 ? tp(several ? "plans.own.feesOnce" : "plans.own.fees", fees) : paid}`;
   };
   const moving = price !== null && price.kind !== "final";
   const others = moving
@@ -397,11 +414,8 @@ export function shopPlanViewOf(
     : [];
   // Its price is set: nothing else on the page says why nobody more could join.
   const stopped = result ? stoppedSaid(plan) : null;
-  const back =
-    plan.back === null
-      ? null
-      : // Those it goes back to: one who counted can have their money already (T36).
-        backSaid(plan.back / plan.upfront.amount, plan.back, { one: "plans.own.backToOne", many: "plans.own.backTo" });
+  // Those it goes back to: one who counted can have their money already (T36).
+  const back = plan.back && backSaid(plan.back, { one: "plans.own.backToOne", many: "plans.own.backTo" });
   return {
     simulated: plan.simulated,
     card: {
@@ -423,7 +437,7 @@ export function shopPlanViewOf(
     most: mostOf(plan, price),
     progress: moving ? progressOf(plan) : null,
     others: others.length > 0 ? { text: others.join(" · "), spoken: others.join(". ") } : null,
-    buyers: result ? counted(plan.confirmed, "plans.own.buyersOne", "plans.own.buyers") : null,
+    buyers: result ? boughtOf(result, several) : null,
     steps: moving ? stepsOf(plan) : [],
     upfront: moving ? { text: paidNow(formatAmount), spoken: paidNow(spokenAmount) } : null,
     next:
@@ -462,7 +476,7 @@ export function shopPlanViewOf(
         ]
       : [],
     notes: [
-      ...(result ? notesOf(result, plan.confirmed) : []),
+      ...(result ? notesOf(result) : []),
       ...(back ? [{ icon: "refresh" as const, said: back }] : []),
       ...(stopped ? [note("info", stopped)] : []),
     ],
@@ -482,9 +496,17 @@ export const shopPlanNews = ({ status, price, progress, buyers }: ShopPlanView) 
     .join(". ");
 
 /** « Refaire un plan avec ces prix »: its terms as M13's fields hold them, but for its days, which are over. */
-export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, start, upfront }: ShopPlan): PlanFields {
-  // An older plan may have a price for fewer buyers than its minimum: nobody could pay it, and a new plan can't have one
-  // (ADR-085). The first left is from the minimum: its field isn't typed.
+export function fieldsOfPlan({
+  warrantyMonths,
+  places,
+  maxEach,
+  minimum,
+  tiers,
+  start,
+  upfront,
+}: ShopPlan): PlanFields {
+  // An older plan may have a price for fewer pieces than its minimum: nobody could pay it (ADR-085). A new plan has no
+  // minimum: the first price left is its first one, from one piece, whose field isn't typed (ADR-098).
   const rows = tiers
     .filter((_, index) => (tiers[index + 1]?.from ?? Infinity) > minimum)
     .map(({ from, price }, index) => ({ from: index === 0 ? "" : String(from), price: String(price) }));
@@ -492,7 +514,7 @@ export function fieldsOfPlan({ warrantyMonths, places, minimum, tiers, start, up
     ...NEW_PLAN,
     warranty: String(warrantyMonths),
     places: String(places),
-    minimum: String(minimum),
+    each: String(maxEach),
     // As many as the form opens with: the one that's missing is there to type.
     rows: [...rows, ...NEW_PLAN.rows.slice(rows.length)],
     starting: start === null ? "" : String(start),

@@ -50,12 +50,17 @@ const EVERYTHING: Heard = {
   pickup_until: "2026-12-11",
 };
 
+/** What was heard that has a field: a minimum has none any more (ADR-098). */
+const fieldsOf = (heard: Heard) =>
+  Object.keys(heard)
+    .filter((one) => one !== "minimum")
+    .sort();
+
 test("a whole plan said at once is typed for the shop, and reads back as the same terms", () => {
   const { patch, said } = fill(EVERYTHING);
   expect(patch).toMatchObject({
     warranty: "6",
     places: "30",
-    minimum: "10",
     rows: [
       { from: "", price: "15 000" },
       { from: "10", price: "13 500" },
@@ -67,10 +72,12 @@ test("a whole plan said at once is typed for the shop, and reads back as the sam
     pickupFrom: "2026-12-05",
     pickupUntil: "2026-12-11",
   });
+  // How many each buyer may take isn't something the words say: it stays as it was.
+  expect([patch.each, patch.minimum]).toEqual([undefined, undefined]);
   const fields = after(EVERYTHING);
   expect(termsOf(fields, { from: fields.pickupFrom, until: fields.pickupUntil })).toEqual({
     places: 30,
-    minimum: 10,
+    max_each: 1,
     warranty_months: 6,
     tiers: EVERYTHING.tiers,
     upfront: "deposit",
@@ -79,17 +86,17 @@ test("a whole plan said at once is typed for the shop, and reads back as the sam
     pickup_from: "2026-12-05",
     pickup_until: "2026-12-11",
   });
-  expect([...said.filled].sort()).toEqual(Object.keys(EVERYTHING).sort());
-  expect(said.left).toEqual([]);
+  expect([...said.filled].sort()).toEqual(fieldsOf(EVERYTHING));
+  expect([said.left, said.minimum]).toEqual([[], true]);
 });
 
 test("a field the words don't speak of keeps what it had, and nothing is made up (T67)", () => {
   expect(fill({ places: 30 }, typed)).toEqual({
     patch: { places: "30" },
-    said: { filled: ["places"], left: [], seen: [] },
+    said: { filled: ["places"], left: [], minimum: false, seen: [] },
     gone: [],
   });
-  expect(fill({}, typed)).toEqual({ patch: {}, said: { filled: [], left: [], seen: [] }, gone: [] });
+  expect(fill({}, typed)).toEqual({ patch: {}, said: { filled: [], left: [], minimum: false, seen: [] }, gone: [] });
   // No deposit is written for a shop that didn't say how much.
   expect(fill({ upfront: "deposit" }).patch).toEqual({ upfront: "deposit" });
   // Everything paid now: the deposit typed before goes with it.
@@ -119,58 +126,52 @@ test("prices said with a « prix de départ » are left to the shop: that name i
   expect(said("30 pièces, 18 000 au départ, 15 000 à partir de 10").said.filled).toEqual(["places", "tiers"]);
 });
 
-test("a first price said from the plan's minimum is its first price: nobody buys below it (ADR-085)", () => {
+test("a plan has no minimum any more: one that's said is answered on the first page, and its price is the first one (ADR-098)", () => {
   const rows = (heard: Heard, fields = NEW_PLAN) => after(heard, fields).rows;
   const tiers = [
     { from: 3, unit_xof: 14_000 },
     { from: 7, unit_xof: 13_000 },
   ];
-  const three = [
+  // « 3 au minimum, 14 000 à partir de 3 »: that's the price the plan starts at.
+  expect(rows({ minimum: 3, tiers })).toEqual([
     { from: "", price: "14 000" },
     { from: "7", price: "13 000" },
-  ];
-  // The minimum is said with it, or typed already. With none typed yet, one said from fewer buyers holds there too.
-  expect(rows({ minimum: 3, tiers })).toEqual(three);
-  expect(rows({ tiers }, { ...NEW_PLAN, minimum: "3" })).toEqual(three);
-  expect(rows({ tiers }, { ...NEW_PLAN, minimum: "5" })).toEqual(three);
-  // It takes the place of the first price typed, and the others stay: they weren't said.
-  const twenty = { ...typed, minimum: "10", rows: [...typed.rows.slice(0, 1), ...typed.rows.slice(2)] };
-  const more = { ...twenty, rows: [...twenty.rows, { from: "30", price: "10 000" }] };
-  expect(
-    rows(
-      {
-        tiers: [
-          { from: 10, unit_xof: 14_500 },
-          { from: 20, unit_xof: 11_500 },
-        ],
-      },
-      more,
-    ),
-  ).toEqual([
-    { from: "", price: "14 500" },
-    { from: "20", price: "11 500" },
-    { from: "30", price: "10 000" },
   ]);
-  // A row already typed from the minimum is the same price.
-  expect(rows({ tiers: [{ from: 10, unit_xof: 14_500 }] }, { ...typed, minimum: "10" })).toEqual([
-    { from: "", price: "14 500" },
-    { from: "20", price: "12 000" },
+  // With no minimum said, 14 000 is a later price, and the first one is left to type.
+  expect(rows({ tiers })).toEqual([
+    { from: "", price: "" },
+    { from: "3", price: "14 000" },
+    { from: "7", price: "13 000" },
   ]);
-  // From fewer buyers than the minimum, it never takes the place of a first price typed: the server says why it can't be.
-  expect(rows({ tiers: [{ from: 10, unit_xof: 13_500 }] }, { ...twenty, minimum: "20" })).toEqual([
-    { from: "", price: "15 000" },
-    { from: "10", price: "13 500" },
-    { from: "20", price: "12 000" },
-  ]);
-  // Above the minimum, or with none known, it's a later price, and the first is left to type.
-  for (const minimum of ["2", ""])
-    expect(rows({ tiers }, { ...NEW_PLAN, minimum })[0]).toEqual({ from: "", price: "" });
-  // Said from the first buyer too, both are kept: the server says which one nobody could pay.
+  // Said from the first piece too, each keeps its place.
   expect(rows({ minimum: 3, tiers: [{ from: 1, unit_xof: 15_000 }, ...tiers] })).toEqual([
     { from: "", price: "15 000" },
     { from: "3", price: "14 000" },
     { from: "7", price: "13 000" },
   ]);
+  // From fewer pieces than the minimum said, it's the first price only while the page has none.
+  expect(rows({ minimum: 5, tiers })).toEqual([
+    { from: "", price: "14 000" },
+    { from: "7", price: "13 000" },
+  ]);
+  expect(rows({ minimum: 12, tiers: [{ from: 10, unit_xof: 13_000 }] }, typed)).toEqual([
+    { from: "", price: "15 000" },
+    { from: "10", price: "13 000" },
+    { from: "20", price: "12 000" },
+  ]);
+  // Said clearly or not, it's answered once, on the first page, until the shop has gone past it.
+  const line = "Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.";
+  for (const { said } of [fill({ minimum: 10 }), fillOf({ heard: {}, unsure: ["minimum"] }, NEW_PLAN)]) {
+    expect([said.filled, said.left]).toEqual([[], []]);
+    expect(plain(saidOn(said, "pieces"))).toBe(line);
+    expect([saidOn(said, "prices"), saidOn(said, "publish")]).toEqual([null, null]);
+    expect(saidOn({ ...said, seen: ["pieces"] }, "pieces")).toBeNull();
+    const later = fill({ places: 30 });
+    expect(plain(saidOn(joinSaid(said, later), "pieces"))).toBe(
+      `Rempli d’après vos mots : pièces. À vérifier. ${line}`,
+    );
+    expect(joinSaid({ ...said, seen: ["pieces"] }, later).minimum).toBe(false);
+  }
 });
 
 test("prices said from the first buyer on are all the plan's; one alone, or others, join the page's, each in its place", () => {
@@ -240,7 +241,6 @@ test("what a field can't hold, or that has no one value, is left to the shop by 
     return said.left;
   };
   expect(left({ places: 100_000 })).toEqual(["places"]);
-  expect(left({ minimum: 100_000 })).toEqual(["minimum"]);
   expect(left({ warranty_months: 61 })).toEqual(["warranty_months"]);
   expect(left({ tiers: [{ from: 1, unit_xof: 1_000_000_000 }] })).toEqual(["tiers"]);
   expect(left({ tiers: [{ from: 0, unit_xof: 1_000 }] })).toEqual(["tiers"]);
@@ -253,6 +253,7 @@ test("what a field can't hold, or that has no one value, is left to the shop by 
   expect(fill({ places: 30 }, NEW_PLAN, ["tiers", "closes_on"]).said).toEqual({
     filled: ["places"],
     left: ["tiers", "closes_on"],
+    minimum: false,
     seen: [],
   });
   // A name the app doesn't know yet says nothing.
@@ -275,7 +276,7 @@ test("whatever the contract allows is written, or left by name: the draft never 
     changePlan("tag", "brn_1", "bpr_1", typed);
     changePlan("tag", "brn_1", "bpr_1", patch);
     expect(planDraft("brn_1", "bpr_1").fields).toEqual({ ...typed, ...patch });
-    expect([...said.filled, ...said.left].sort()).toEqual(Object.keys(heard).sort());
+    expect([...said.filled, ...said.left].sort()).toEqual(fieldsOf(heard));
   }
   forgetPlans();
 });
@@ -300,7 +301,7 @@ test("each page says what the words filled there and what they left, the first p
   };
   const { said } = fill(heard, NEW_PLAN, ["tiers", "closes_time"]);
   expect(plain(saidOn(said, "pieces"))).toBe(
-    "Rempli d’après vos mots : garantie, pièces, minimum d’acheteurs, acompte, jour de fin et jours de retrait. À vérifier. À préciser vous-même : prix et heure de fin.",
+    "Rempli d’après vos mots : garantie, pièces, acompte, jour de fin et jours de retrait. À vérifier. À préciser vous-même : prix et heure de fin. Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.",
   );
   expect(plain(saidOn(said, "prices"))).toBe(
     "Rempli d’après vos mots : acompte. À vérifier. À préciser vous-même : prix.",
@@ -320,9 +321,10 @@ test("each page says what the words filled there and what they left, the first p
 });
 
 test("every field the contract names has its page and its word", () => {
-  for (const field of openapi.components.schemas.CampaignTermsHeardField.enum as SaidField[])
-    expect(saidOn({ filled: [field], left: [], seen: [] }, "pieces")).not.toMatch(/plans\.said/u);
-  expect(fill(EVERYTHING).said.filled).toHaveLength(openapi.components.schemas.CampaignTermsHeardField.enum.length);
+  const named = openapi.components.schemas.CampaignTermsHeardField.enum.filter((one) => one !== "minimum");
+  for (const field of named as SaidField[])
+    expect(saidOn({ filled: [field], left: [], minimum: false, seen: [] }, "pieces")).not.toMatch(/plans\.said/u);
+  expect(fill(EVERYTHING).said.filled).toHaveLength(named.length);
 });
 
 test("the days to collect are named apart when only one of them was understood", () => {
@@ -339,11 +341,13 @@ test("later words join what earlier ones did on the pages not seen yet, and only
   expect(joinSaid(first, last)).toEqual({
     filled: ["closes_on", "closes_time"],
     left: ["places", "tiers"],
+    minimum: false,
     seen: [],
   });
   expect(joinSaid({ ...first, seen: ["prices", "publish"] }, last)).toEqual({
     filled: ["closes_on"],
     left: ["places"],
+    minimum: false,
     seen: [],
   });
 });

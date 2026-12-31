@@ -33,6 +33,10 @@ const withReference = (key: "money.sale" | "money.toReturnWith", reference: stri
   spoken: tp(key, { reference: spokenReference(reference) }),
 });
 
+/** What was sold, with how many above one: « Ventilateur sur pied 16 pouces · 2 pièces ». */
+export const soldTitle = ({ title, quantity }: { title: string; quantity: number }) =>
+  quantity > 1 ? tp("money.pieces", { title, count: quantity }) : title;
+
 /** What blocks every sale, said once whatever says it twice. */
 const wideOf = (holds: readonly WideHold[]) => [...new Set(holds.map((one) => tp(`money.wide.${one ?? "other"}`)))];
 
@@ -120,7 +124,7 @@ const reasonOf = (reason: HoldReason) =>
 /** `said`: what the page says once for every sale. */
 const saleOf = (one: BlockedSale, now: string, said: readonly string[]): BlockedSaleView => ({
   id: one.id,
-  title: one.title,
+  title: soldTitle(one),
   amount: amountOf(one.amount),
   collected:
     one.collectedAt === null

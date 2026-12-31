@@ -1076,6 +1076,9 @@
     "reference": "design/reference/screens/B23-retrait-d-un-plan.png"
   },
   {
+    "id": "B23-retrait-de-deux-pieces"
+  },
+  {
     "id": "B23-rien-a-payer"
   },
   {
@@ -1274,6 +1277,9 @@
   {
     "id": "B28-confirme",
     "reference": "design/reference/screens/B28-confirme.png"
+  },
+  {
+    "id": "B28-deux-pieces"
   },
   {
     "id": "B28-remboursement-partiel",
@@ -1627,6 +1633,15 @@
     "id": "B16-meilleur-prix"
   },
   {
+    "id": "B16-plusieurs-par-personne"
+  },
+  {
+    "id": "B16-aucune-piece-reservee"
+  },
+  {
+    "id": "B16-termine-sans-paiement"
+  },
+  {
     "id": "B16-complet"
   },
   {
@@ -1669,11 +1684,23 @@
     "id": "B16-conditions"
   },
   {
+    "id": "B16-conditions-plusieurs"
+  },
+  {
     "id": "B16-conditions-paiement-integral"
   },
   {
     "id": "B17-acompte-consentement-a-donner",
     "reference": "design/reference/screens/B17-acompte-consentement-a-donner.png"
+  },
+  {
+    "id": "B17-plusieurs-pieces"
+  },
+  {
+    "id": "B17-montants-demandes"
+  },
+  {
+    "id": "B17-moins-de-pieces"
   },
   {
     "id": "B17-acompte-consentement-accepte",
@@ -1745,6 +1772,9 @@
     "id": "B20-paiement-integral-confirme"
   },
   {
+    "id": "B20-deux-pieces"
+  },
+  {
     "id": "B20-paiement-echoue"
   },
   {
@@ -1775,6 +1805,9 @@
   {
     "id": "B21-prix-final-acompte",
     "reference": "design/reference/screens/B21-prix-final-acompte.png"
+  },
+  {
+    "id": "B21-deux-pieces"
   },
   {
     "id": "B21-prix-final-remboursement-en-cours",
@@ -2662,6 +2695,9 @@
     "id": "M13-pieces-insuffisantes"
   },
   {
+    "id": "M13-maximum-a-corriger"
+  },
+  {
     "id": "M13-paliers-et-paiement",
     "reference": "design/reference/screens/M13-paliers-et-paiement.png"
   },
@@ -2696,6 +2732,12 @@
   {
     "id": "M14-en-cours",
     "reference": "design/reference/screens/M14-en-cours.png"
+  },
+  {
+    "id": "M14-plusieurs-par-acheteur"
+  },
+  {
+    "id": "M14-aucune-reservation"
   },
   {
     "id": "M14-complet"
@@ -2739,6 +2781,12 @@
   {
     "id": "M15-reussi",
     "reference": "design/reference/screens/M15-reussi.png"
+  },
+  {
+    "id": "M15-reussi-plusieurs"
+  },
+  {
+    "id": "M15-termine-sans-paiement"
   },
   {
     "id": "M15-exceptions"
@@ -2810,6 +2858,9 @@
   {
     "id": "M18-bloque",
     "reference": "design/reference/screens/M18-bloque.png"
+  },
+  {
+    "id": "M18-bloque-plusieurs-pieces"
   },
   {
     "id": "M18-bloque-toutes-les-ventes"
@@ -3020,6 +3071,9 @@
   {
     "id": "M17-retrait-acompte",
     "reference": "design/reference/screens/M17-retrait-acompte.png"
+  },
+  {
+    "id": "M17-retrait-deux-pieces"
   },
   {
     "id": "M17-retrait-prepaye"

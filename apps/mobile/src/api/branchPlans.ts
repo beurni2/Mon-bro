@@ -14,6 +14,7 @@ import { ownCard, type OwnCard } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
+  atMostEach,
   isBranchCampaign,
   isBranchPlan,
   isBranchPlanPage,
@@ -30,6 +31,8 @@ import {
 /** What a shop decides of a plan, as typed: anything may be missing. */
 export type PlanTerms = CampaignTermsBody;
 export type PlanLimits = {
+  /** The most pieces one buyer may take, whatever the plan's (ADR-095). */
+  maxEach: number;
   tiersMin: number;
   tiersMax: number;
   runsDaysMin: number;
@@ -62,7 +65,8 @@ export type PlanProblem = {
 export type PlanEdition = {
   hash: string;
   places: number;
-  minimum: number;
+  /** The most pieces one buyer may take. */
+  each: number;
   warrantyMonths: number;
   /** « Prix de départ »: the shop's price without the plan, which nobody pays; null when it gave none (ADR-087). */
   start: number | null;
@@ -120,6 +124,7 @@ export const readinessQuery = (send: Send, branchId: string) => async (): Promis
       waits: waitsOf(data),
       missing: [...data.eligibility.missing],
       limits: {
+        maxEach: limits.max_each,
         tiersMin: limits.tiers_min,
         tiersMax: limits.tiers_max,
         runsDaysMin: limits.runs_days_min,
@@ -143,7 +148,7 @@ function editionOf({ will_say, terms_hash, yields }: CampaignPreviewBody): PlanE
   return {
     hash: terms_hash,
     places: will_say.places,
-    minimum: will_say.minimum,
+    each: will_say.max_each,
     warrantyMonths: will_say.warranty_months,
     start: will_say.starting_xof ?? null,
     highest: highest.unit_xof,
@@ -244,11 +249,14 @@ export type ShopPlanCard = {
   simulated: boolean;
   card: OwnCard;
   condition: "new" | "used";
-  /** Paid, being paid and free: three figures, never one for another (T37). */
+  /** Pieces paid, being paid and free: three figures, never one for another (T37). */
   confirmed: number;
   beingPaid: number;
   free: number;
   places: number;
+  /** The most pieces one buyer may take (ADR-095). */
+  maxEach: number;
+  /** The fewest pieces it needs: 1, but for one published before ADR-098. */
   minimum: number;
   /** « Prix provisoire »; null once it's decided or cancelled. */
   price: number | null;
@@ -262,6 +270,9 @@ export type ShopPlanCard = {
 };
 /** What a plan that succeeded brings, as of the read: what ended without a sale is in no amount. */
 export type PlanResult = {
+  /** The pieces its count decided it by, and the buyers who have them. What follows is counted by buyer. */
+  pieces: number;
+  buyers: number;
   online: number;
   /** « À encaisser au comptoir », now. */
   left: number;
@@ -284,8 +295,8 @@ export type ShopPlan = ShopPlanCard & {
   resultAt: string;
   /** What cancelling now gives back, together; null once it can't be. */
   ifCancelled: { buyers: number; back: number } | null;
-  /** What goes back to the buyers of one that stopped. */
-  back: number | null;
+  /** What goes back, and to how many buyers, for one that stopped. */
+  back: { buyers: number; back: number } | null;
   result: PlanResult | null;
   /** Why Mon Bro stopped new places, in its own words to the shop: said once it's over too. */
   stoppedWhy: string | null;
@@ -305,6 +316,7 @@ function planCardOf(body: BranchCampaignPageBody["items"][number]): ShopPlanCard
     beingPaid: body.being_paid,
     free: body.free,
     places: body.places,
+    maxEach: atMostEach(body),
     minimum: body.minimum,
     price: body.provisional_xof ?? null,
     maximum: body.maximum_xof,
@@ -314,6 +326,10 @@ function planCardOf(body: BranchCampaignPageBody["items"][number]): ShopPlanCard
     stops: [...body.stops],
   };
 }
+
+/** A cancellation's answer from before ADR-095 doesn't count the buyers: they had one piece each. */
+const backOf = ({ back_xof, back_buyers, upfront }: BranchCampaignBody): ShopPlan["back"] =>
+  back_xof === undefined ? null : { buyers: back_buyers ?? back_xof / upfront.amount_xof, back: back_xof };
 
 function shopPlanOf(body: BranchCampaignBody): ShopPlan {
   const { upfront, pickup, next, if_cancelled: ifCancelled, result, stopped, cancelled } = body;
@@ -328,9 +344,11 @@ function shopPlanOf(body: BranchCampaignBody): ShopPlan {
     next: next ? { missing: next.missing, price: next.unit_xof } : null,
     resultAt: body.result_expected_at,
     ifCancelled: ifCancelled ? { buyers: ifCancelled.buyers, back: ifCancelled.back_xof } : null,
-    back: body.back_xof ?? null,
+    back: backOf(body),
     result: result
       ? {
+          pieces: result.pieces,
+          buyers: result.buyers,
           online: result.online_xof,
           left: result.left_to_collect_xof,
           toHandOver: result.to_hand_over,

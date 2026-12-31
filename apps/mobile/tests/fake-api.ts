@@ -265,7 +265,7 @@ export const world: {
   /** Slice 7 (M13): what the shop may publish, and what it published. */
   planDesk: FakePlanDesk;
   /** Slice 3 (B17): the quotes made, by their id, and how many networks the partner takes payments from. */
-  placeQuotes: Map<string, { plan: string; expiresAt: string }>;
+  placeQuotes: Map<string, { plan: string; expiresAt: string; quantity: number }>;
   networks: number;
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
@@ -4040,9 +4040,14 @@ export type FakePlan = {
   full: boolean;
   suspended: boolean;
   confirmed: number;
+  /** Pieces it needs; 1 in one published since ADR-095. */
   minimum: number;
+  /** The most pieces one buyer may take; 1 without it. */
+  maxEach?: number;
+  /** How many are left for one more buyer, when that isn't the places less those reserved. */
+  left?: number;
   address?: string;
-  /** From how many buyers, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
+  /** From how many pieces, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
    * plan's places. */
   steps: [from: number, price: number][];
   /** How many it takes, when the last price comes before the last place. */
@@ -4063,6 +4068,8 @@ export type FakePlan = {
     state: "paying" | "checking" | "confirmed" | "counted" | "ended";
     ended?: string;
     payment: string;
+    /** How many pieces it's for; 1 without it. */
+    quantity?: number;
     quote?: string;
     refund?: { state: string; amount: number };
     /** False for a moment after the decision: the purchase isn't there yet. */
@@ -4111,7 +4118,7 @@ function planStateOf(plan: FakePlan) {
   return now < Date.parse(plan.opensAt) ? "scheduled" : "open";
 }
 
-/** How many buyers its price is for: the fewest it needs, until more have paid. */
+/** How many pieces its price is for: the fewest it needs, until more are reserved. */
 const reachedOf = ({ steps, confirmed }: FakePlan) => Math.max(steps[0]?.[0] ?? 1, confirmed);
 function planPriceOf(plan: FakePlan) {
   const reached = reachedOf(plan);
@@ -4133,6 +4140,7 @@ function planCardBody(plan: FakePlan) {
     confirmed: plan.confirmed,
     places: plan.places ?? plan.steps.at(-1)?.[0] ?? 0,
     minimum: plan.minimum,
+    max_each: plan.maxEach ?? 1,
     ...(plan.ended ? {} : { provisional_xof: unit }),
     ...(plan.ended === "successful" ? { final_xof: unit } : {}),
     maximum_xof: plan.steps[0]?.[1] ?? 0,
@@ -4190,38 +4198,54 @@ function planBody(plan: FakePlan) {
 }
 
 const TERMS_HASH = "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20";
+const leftIn = (plan: FakePlan) => plan.left ?? (plan.places ?? plan.steps.at(-1)?.[0] ?? 0) - plan.confirmed;
+/** Why that many can't be taken now: more than the plan lets one take, or than are left. */
+function tooMany(plan: FakePlan, quantity: number): Response | null {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (plan.maxEach ?? 1))
+    return refusal(422, "INVALID_REQUEST", { param: "quantity" });
+  const available = leftIn(plan);
+  if (plan.full || available < 1) return refusal(409, "CAMPAIGN_FULL");
+  return available < quantity ? refusal(409, "STOCK_CONFLICT", { available }) : null;
+}
 /** What joining commits to now (`createCampaignQuote`, B17): good for ten minutes, or until the plan's end. */
-function placeQuote(id: string): Response {
+function placeQuote(id: string, body: unknown): Response {
   const plan = world.plans.find((one) => one.id === id);
   if (!plan) return refusal(404, "NOT_FOUND");
   if (planStateOf(plan) !== "open" || plan.suspended || placeStands(plan)) return refusal(409, "STATE_CONFLICT");
-  if (plan.full) return refusal(409, "CAMPAIGN_FULL");
-  const body = planBody(plan);
+  const { quantity = 1 } = (body ?? {}) as { quantity?: number };
+  const refused = tooMany(plan, quantity);
+  if (refused) return refused;
+  const said = planBody(plan);
   const now = Date.parse(world.priceTime);
   const quote = `cqt_${String(world.placeQuotes.size + 1)}`;
   const expiresAt = new Date(Math.min(now + 600_000, Date.parse(plan.closesAt))).toISOString();
-  world.placeQuotes.set(quote, { plan: plan.id, expiresAt });
+  world.placeQuotes.set(quote, { plan: plan.id, expiresAt, quantity });
   return json(201, {
     id: quote,
     campaign_id: plan.id,
-    shop: body.shop,
+    quantity,
+    shop: said.shop,
     terms_hash: plan.terms ?? TERMS_HASH,
     simulated: true,
     currency: "XOF",
     kind: plan.upfront.kind,
-    due_now_xof: plan.upfront.amount,
+    due_now_xof: plan.upfront.amount * quantity,
+    // However many are taken.
     fees_now_xof: plan.fees ?? 0,
-    total_now_xof: plan.upfront.amount + (plan.fees ?? 0),
-    provisional_xof: body.provisional_xof,
-    maximum_xof: body.maximum_xof,
-    balance: body.balance,
+    total_now_xof: plan.upfront.amount * quantity + (plan.fees ?? 0),
+    provisional_xof: (said.provisional_xof ?? 0) * quantity,
+    maximum_xof: said.maximum_xof * quantity,
+    balance: said.balance && {
+      now_xof: said.balance.now_xof * quantity,
+      most_xof: said.balance.most_xof * quantity,
+    },
     networks: [
       { id: "net_a", name: "Réseau A" },
       { id: "net_b", name: "Réseau B" },
     ].slice(0, world.networks),
-    pickup: body.pickup,
+    pickup: said.pickup,
     outside_my_zones: !world.profile.zones.some((zone) => zone.id === plan.zone.id),
-    cancel_before: body.cancel_before,
+    cancel_before: said.cancel_before,
     expires_at: expiresAt,
     server_time: world.priceTime,
     ...plantedInPlan,
@@ -4237,7 +4261,9 @@ const placeStands = (plan: FakePlan) =>
 /** What a plan that succeeded leaves its buyer: the price less what was paid, and the purchase it made. */
 const pickupOfPlan = (plan: FakePlan, paid: number) => {
   return {
-    ...(plan.place?.collected ? {} : { pickup_balance_xof: Math.max(0, planPriceOf(plan) - paid) }),
+    ...(plan.place?.collected
+      ? {}
+      : { pickup_balance_xof: Math.max(0, planPriceOf(plan) * (plan.place?.quantity ?? 1) - paid) }),
     ...(plan.place?.made === false ? {} : { purchase_id: `pur_${plan.id}`, reservation_id: `res_${plan.id}` }),
   };
 };
@@ -4254,9 +4280,9 @@ function leaveAnswer(id: string): Response {
   if (!mayLeave(plan)) return refusal(409, "STATE_CONFLICT");
   const paid = paymentOf(plan);
   const refund = paid?.state === "confirmed" ? { refund: { state: "due", amount: paid.amount } } : {};
-  if (plan.place.state === "confirmed") plan.confirmed -= 1;
-  const { id: own, payment } = plan.place;
-  plan.place = { ...(own ? { id: own } : {}), state: "ended", ended: "buyer_cancelled", payment, ...refund };
+  if (plan.place.state === "confirmed") plan.confirmed -= plan.place.quantity ?? 1;
+  const { id: own, payment, quantity = 1 } = plan.place;
+  plan.place = { ...(own ? { id: own } : {}), quantity, state: "ended", ended: "buyer_cancelled", payment, ...refund };
   // Nothing more is to be done on the partner's page.
   if (paid) delete paid.payUrl;
   return json(201, { participation: participationBody(plan), server_time: world.priceTime });
@@ -4277,6 +4303,7 @@ function participationBody(plan: FakePlan) {
     campaign_id: plan.id,
     state,
     ...(ended === undefined ? {} : { ended_because: ended }),
+    quantity: plan.place.quantity ?? 1,
     ...(state === "paying" ? { held_until: new Date(Date.parse(paid.startedAt) + 300_000).toISOString() } : {}),
     payment_id: paid.id,
     payment_state: paid.state,
@@ -4309,10 +4336,11 @@ function joinAnswer(id: string, body: unknown): Response {
       Date.parse(world.priceTime) >= Date.parse(quote.expiresAt)
     )
       return refusal(409, "QUOTE_STALE");
-    if (plan.full) return refusal(409, "CAMPAIGN_FULL");
+    const refused = tooMany(plan, quote.quantity);
+    if (refused) return refused;
     const outside = !world.profile.zones.some((zone) => zone.id === plan.zone.id);
     const wrong =
-      sent.accepts_maximum_xof !== plan.steps[0]?.[1]
+      sent.accepts_maximum_xof !== (plan.steps[0]?.[1] ?? 0) * quote.quantity
         ? "accepts_maximum_xof"
         : sent.accepts_terms !== true
           ? "accepts_terms"
@@ -4330,20 +4358,21 @@ function joinAnswer(id: string, body: unknown): Response {
       entry: plan.entry,
       shop: plan.shop,
       zone: plan.zone,
-      amount: plan.upfront.amount,
+      amount: plan.upfront.amount * quote.quantity,
+      quantity: quote.quantity,
       fees: plan.fees ?? 0,
       startedAt: world.priceTime,
       plan: plan.id,
     });
     const again = plan.place ? { id: `par_${plan.id}_${String(world.payments.length)}` } : {};
-    plan.place = { ...again, state: "paying", payment, quote: String(sent.quote_id) };
+    plan.place = { ...again, state: "paying", payment, quantity: quote.quantity, quote: String(sent.quote_id) };
   }
   return json(202, { participation: participationBody(plan), resumed, server_time: world.priceTime });
 }
 
 function plansAnswer(method: string, path: string, query: URLSearchParams, body: unknown): Response | null {
   const quoted = /^\/v1\/campaigns\/([^/]+)\/quotes$/.exec(path);
-  if (method === "POST" && quoted) return placeQuote(decodeURIComponent(quoted[1] ?? ""));
+  if (method === "POST" && quoted) return placeQuote(decodeURIComponent(quoted[1] ?? ""), body);
   const joined = /^\/v1\/campaigns\/([^/]+)\/participations$/.exec(path);
   if (method === "POST" && joined) return joinAnswer(decodeURIComponent(joined[1] ?? ""), body);
   const left = /^\/v1\/participations\/([^/]+)\/cancellation$/.exec(path);
@@ -4755,6 +4784,8 @@ export type FakePayment = {
   entry: Entry;
   shop: string;
   zone: Place;
+  /** How many pieces it's for; 1 without it. */
+  quantity?: number;
   amount: number;
   fees?: number;
   taken?: number;
@@ -4791,6 +4822,7 @@ function paymentBody(one: FakePayment) {
       variant: cardOfEntry(one.entry),
       catalog_version: 1,
       condition: "new",
+      quantity: one.quantity ?? 1,
       branch: { id: `bra_${slug(one.shop)}`, merchant_id: `mer_${slug(one.shop)}`, name: one.shop, zone: one.zone },
       ...planted,
     },
@@ -4893,6 +4925,7 @@ export type FakeMoney = {
     id: string;
     reference: string;
     title: string;
+    quantity?: number;
     amount: number;
     collectedAt?: string;
     reasons: string[];
@@ -5052,11 +5085,13 @@ function moneyAnswer(method: string, path: string, query: URLSearchParams): Resp
       }));
     return json(200, { ...paged(items, query), server_time });
   }
-  const items = sales.map(({ id, reference, title, amount, collectedAt, reasons, caseId }) => ({
+  const items = sales.map(({ id, reference, title, quantity, amount, collectedAt, reasons, caseId }) => ({
     sale_id: id,
     reference,
     simulated,
     product_title: title,
+    // As a server from before several pieces per buyer answers, unless a test says how many.
+    ...(quantity === undefined ? {} : { quantity }),
     amount_xof: amount,
     ...(collectedAt ? { collected_at: collectedAt } : {}),
     reasons,
@@ -6784,9 +6819,11 @@ export const PLAN_LIMITS = {
   pickup_days_min: 3,
   pickup_days_max: 14,
   pickup_days_usual: 7,
+  max_each: 50,
 };
 type SentPlan = {
   places?: number;
+  max_each?: number;
   minimum?: number;
   warranty_months?: number;
   tiers?: { from?: number; unit_xof?: number }[];
@@ -6804,14 +6841,17 @@ const inDays = (at: string, days: number) => new Date(Date.parse(at) + days * DA
 function planProblems(terms: SentPlan, free: number, hours: readonly { day: string }[] | null) {
   const found: Record<string, unknown>[] = [];
   const say = (field: string, problem: string, more: object = {}) => found.push({ field, problem, ...more });
-  const { places = 0, minimum = 0, tiers = [], closes_at, pickup_from, pickup_until } = terms;
+  const { places = 0, max_each = 1, minimum = 1, tiers = [], closes_at, pickup_from, pickup_until } = terms;
   const most = places || PLAN_LIMITS.places_max;
   if (!places) say("places", "missing");
   else if (places < PLAN_LIMITS.places_min) say("places", "too_low", { least: PLAN_LIMITS.places_min });
   else if (places > PLAN_LIMITS.places_max) say("places", "too_high", { most: PLAN_LIMITS.places_max });
   else if (places > free) say("places", "not_enough_stock", { most: free });
-  if (!minimum) say("minimum", "missing");
-  else if (minimum >= most) say("minimum", "too_high", { most: most - 1 });
+  // One each without it, and at least one piece reserved (ADR-095).
+  const mostEach = Math.min(PLAN_LIMITS.max_each, most);
+  if (max_each < 1) say("max_each", "too_low", { least: 1 });
+  else if (max_each > mostEach) say("max_each", "too_high", { most: mostEach });
+  if (minimum >= most) say("minimum", "too_high", { most: most - 1 });
   if (terms.warranty_months === undefined) say("warranty_months", "missing");
   tiers.forEach(({ from, unit_xof }, index) => {
     const row = index + 1;
@@ -6820,8 +6860,7 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     else if (from > most) say("tiers", "too_high", { row, most });
     else if (before?.from && from <= before.from) say("tiers", "not_rising", { row });
     // The first price is the one from the minimum (ADR-085).
-    else if (row > 1 && minimum > 0 && minimum < most && from <= minimum)
-      say("tiers", "too_low", { row, least: minimum + 1 });
+    else if (row > 1 && minimum < most && from <= minimum) say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
   });
   const highest = tiers[0]?.unit_xof;
@@ -6910,7 +6949,8 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
       ? {
           will_say: {
             places: terms.places,
-            minimum: terms.minimum,
+            minimum: terms.minimum ?? 1,
+            max_each: terms.max_each ?? 1,
             warranty_months: terms.warranty_months,
             ...(terms.starting_xof === undefined ? {} : { starting_xof: terms.starting_xof }),
             tiers: steps.map((one, index) => ({
@@ -6952,7 +6992,7 @@ const hashOf = (text: string) => {
 
 /** What a line of Offres has of a plan (`BranchCampaignSummary`). */
 const PLAN_CARD =
-  "id state simulated currency product confirmed being_paid free places minimum provisional_xof maximum_xof final_xof opens_at stops closes_at".split(
+  "id state simulated currency product confirmed being_paid free places minimum max_each provisional_xof maximum_xof final_xof opens_at stops closes_at".split(
     " ",
   );
 const planCard = (plan: Record<string, unknown>) =>
@@ -6975,7 +7015,7 @@ function ownPlansAnswer(method: string, path: string): Response | null {
   const plan = own.find(({ id }) => id === planId);
   if (!plan) return refusal(404, "NOT_FOUND");
   if (!act) return json(200, { ...plan, ...now });
-  const back = plan.if_cancelled as { back_xof: number } | undefined;
+  const back = plan.if_cancelled as { back_xof: number; buyers: number } | undefined;
   if (!back) return refusal(409, "STATE_CONFLICT");
   Object.assign(plan, {
     state: "cancelled",
@@ -6984,6 +7024,7 @@ function ownPlansAnswer(method: string, path: string): Response | null {
     stops: [],
     tiers: (plan.tiers as Record<string, unknown>[]).map((tier) => ({ ...tier, current: false })),
     back_xof: back.back_xof,
+    back_buyers: back.buyers,
     cancelled: { at: world.priceTime, by: "shop" },
   });
   for (const gone of ["if_cancelled", "provisional_xof", "next"]) Reflect.deleteProperty(plan, gone);

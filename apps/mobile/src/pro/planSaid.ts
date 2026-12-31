@@ -4,7 +4,7 @@
 //   had: the server never learns what the pages hold. Nothing is judged here: what a plan may be stays the server's
 //   check of the terms (src/pro/planForm.ts).
 // - What was said without one value, or that a field can't hold, is never dropped in silence: it's `left`, for the shop
-//   to write.
+//   to write. A minimum of buyers has no field any more (ADR-098): the first page says that the plan has none.
 // - `saidOn`, the line that says both, on each page until the shop has gone past it.
 import type { CampaignGuidanceBody } from "../api/shapes.ts";
 import { tp } from "../copy/index.ts";
@@ -14,15 +14,19 @@ import { isDay, NEW_PLAN, type PlanFields, type PlanPage, type PlanRow } from ".
 import { timeWord } from "./words.ts";
 
 type Heard = CampaignGuidanceBody["heard"];
-export type SaidField = keyof Heard;
-/** `seen`: the pages the shop has gone past since. */
-export type PlanSaid = { filled: readonly SaidField[]; left: readonly SaidField[]; seen: readonly PlanPage[] };
+export type SaidField = Exclude<keyof Heard, "minimum">;
+/** `minimum`: they asked for one. `seen`: the pages the shop has gone past since. */
+export type PlanSaid = {
+  filled: readonly SaidField[];
+  left: readonly SaidField[];
+  minimum: boolean;
+  seen: readonly PlanPage[];
+};
 
 /** The pages' own order, which the line follows. */
 const PAGE_OF: Record<SaidField, PlanPage> = {
   warranty_months: "pieces",
   places: "pieces",
-  minimum: "pieces",
   tiers: "prices",
   upfront: "prices",
   deposit_xof: "prices",
@@ -33,7 +37,7 @@ const PAGE_OF: Record<SaidField, PlanPage> = {
 };
 const FIELDS = Object.keys(PAGE_OF) as SaidField[];
 
-/** What the fields take (src/screens/PlanEditor.tsx): five digits of pieces or buyers, nine of francs. */
+/** What the fields take (src/screens/PlanEditor.tsx): five digits of pieces, nine of francs. */
 const MOST_COUNT = 99_999;
 const MOST_FRANCS = 999_999_999;
 /** The most prices a draft keeps (src/pro/planDrafts.ts). */
@@ -44,21 +48,21 @@ const countOf = (value: number, most = MOST_COUNT) => (value <= most ? String(va
 const francsOf = (value: number) => (value <= MOST_FRANCS ? grouped(value).replace(/\s/gu, " ") : null);
 
 /** The prices said, with those of the page they join: all of them when there are two or more and the first is from one
- * buyer, else each in place of the one already there for its number of buyers. The plan's first price is the one said from
- * one buyer, « au début »; or from its `minimum`, where it starts (ADR-085); or, while the page has none, the one that
- * holds there. Null when the page can't hold one. */
-function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], minimum: string): PlanRow[] | null {
+ * piece, else each in place of the one already there for its number of pieces. The plan's first price is the one said from
+ * one piece, « au début »; or from the `minimum` the shop asked for, where it had its first price start; or, while the
+ * page has none, the one that holds there. Null when the page can't hold one. */
+function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], minimum: number): PlanRow[] | null {
   const said = tiers.flatMap(({ from, unit_xof }) => {
-    const buyers = from < 1 ? null : countOf(from);
+    const pieces = from < 1 ? null : countOf(from);
     const price = francsOf(unit_xof);
-    return buyers === null || price === null ? [] : [{ from: buyers, price }];
+    return pieces === null || price === null ? [] : [{ from: pieces, price }];
   });
   if (said.length < tiers.length) return null;
   const typed = rows[0]?.price ?? "";
   const highest =
     said.find((one) => one.from === "1") ??
-    said.find((one) => Number(one.from) === Number(minimum)) ??
-    (typed === "" ? said.filter((one) => Number(one.from) < Number(minimum)).at(-1) : undefined);
+    said.find((one) => Number(one.from) === minimum) ??
+    (typed === "" ? said.filter((one) => Number(one.from) < minimum).at(-1) : undefined);
   const lower = said.filter((one) => one !== highest);
   const whole = said.length > 1 && said[0]?.from === "1";
   const kept = whole
@@ -68,7 +72,7 @@ function rowsOf(tiers: NonNullable<Heard["tiers"]>, rows: readonly PlanRow[], mi
         .filter(
           (row) => (row.from !== "" || row.price !== "") && !said.some((one) => Number(one.from) === Number(row.from)),
         );
-  // A price whose number of buyers isn't written yet stays last.
+  // A price whose number of pieces isn't written yet stays last.
   const place = ({ from }: PlanRow) => (from === "" ? Number.MAX_SAFE_INTEGER : Number(from));
   const all = [
     { from: "", price: highest?.price ?? typed },
@@ -108,11 +112,9 @@ export function fillOf(
   };
   const { places, minimum, warranty_months, tiers, upfront, deposit_xof, closes_on, closes_time } = heard;
   if (places !== undefined) write("places", countOf(places), (typed) => (patch.places = typed));
-  if (minimum !== undefined) write("minimum", countOf(minimum), (typed) => (patch.minimum = typed));
   if (warranty_months !== undefined)
     write("warranty_months", countOf(warranty_months, MOST_WARRANTY), (typed) => (patch.warranty = typed));
-  if (tiers !== undefined)
-    write("tiers", rowsOf(tiers, fields.rows, patch.minimum ?? fields.minimum), (rows) => (patch.rows = rows));
+  if (tiers !== undefined) write("tiers", rowsOf(tiers, fields.rows, minimum ?? 1), (rows) => (patch.rows = rows));
   if (upfront !== undefined)
     write("upfront", upfront, (chosen) => {
       patch.upfront = chosen;
@@ -139,6 +141,7 @@ export function fillOf(
     said: {
       filled: FIELDS.filter((field) => filled.has(field)),
       left: FIELDS.filter((field) => spoken(field) && !filled.has(field)),
+      minimum: minimum !== undefined || unsure.includes("minimum"),
       seen: [],
     },
   };
@@ -167,7 +170,8 @@ export function joinSaid(before: PlanSaid | null, { said: last, gone }: Pick<Pla
   const still = (field: SaidField) => !before?.seen.includes(PAGE_OF[field]) && !spoken.includes(field);
   const join = (which: "filled" | "left") =>
     FIELDS.filter((field) => last[which].includes(field) || (before?.[which].includes(field) && still(field)));
-  return { filled: join("filled"), left: join("left"), seen: [] };
+  const minimum = last.minimum || (before?.minimum === true && !before.seen.includes("pieces"));
+  return { filled: join("filled"), left: join("left"), minimum, seen: [] };
 }
 
 /** What a page says of the shop's words, or null: the first of all of them, each other page of its own fields. */
@@ -179,6 +183,7 @@ export function saidOn(said: PlanSaid | null, page: PlanPage): string | null {
   const lines = [
     ...(filled.length > 0 ? [tp("plans.said.filled", { list: named(filled) })] : []),
     ...(left.length > 0 ? [tp("plans.said.left", { list: named(left) })] : []),
+    ...(said.minimum && page === "pieces" ? [tp("plans.said.noMinimum")] : []),
   ];
   return lines.length > 0 ? lines.join(" ") : null;
 }
