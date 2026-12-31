@@ -225,13 +225,15 @@ function Item({
   const priced = line ? line.price : lines.find((one) => one.price)?.price && { version: 0 };
 
   function save() {
-    // While it records, only « Arrêter » ends it: saving would send the page without what's being said.
-    if (sheet === undefined || flying.current || voice.recording) return;
+    // While it records, only « Arrêter » ends it: saving would send the page without what's being said. Nor without a
+    // photo the phone is still copying.
+    if (sheet === undefined || flying.current || voice.recording || photos.picking) return;
     const turn = attempt + 1;
     setAttempt(turn);
     setRefusal(null);
     setStopped(null);
     voice.leaves();
+    photos.leaves();
     const amount = priced && units !== 0 && priceText.trim() !== "" ? priceOf(priceText) : null;
     const recount =
       counts &&
@@ -240,10 +242,12 @@ function Item({
       (counted === null || counted !== unitsOf(shown.count));
     // As the server keeps it, so what's compared with it is what it would hold.
     const note = tidyNote(noteText);
+    // Only one sold new has photos, whatever was picked before a rereading left « Neuf ».
+    const pictured = line?.condition === "new" && photos.changed;
     const renoted = typed.note !== null && note !== (own?.note ?? "");
     // The words Mon Bro took off, typed again alone, change nothing for the server: buyers still wouldn't read them.
     const off = line?.details?.takenOffAt === undefined ? undefined : line.details;
-    const again = renoted && off?.note === note && !off.voice && !voice.fresh && !photos.changed;
+    const again = renoted && off?.note === note && !off.voice && !voice.fresh && !pictured;
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
@@ -252,7 +256,7 @@ function Item({
       ...(again ? { note: tp("products.page.details.sameWords") } : {}),
     };
     setErrors(wrong);
-    if (photos.tooMany(turn) || line === null || Object.keys(wrong).length > 0) return;
+    if ((pictured && photos.tooMany(turn)) || line === null || Object.keys(wrong).length > 0) return;
     const said: ProductSave = {
       variant_id: sheet.variant.id,
       condition: line.condition,
@@ -266,7 +270,7 @@ function Item({
       ...(!recount && stands !== null && stands !== line.registration?.availability ? { availability: stands } : {}),
     };
     // What's told of the product goes whole, or not at all: what's left out of it is taken away.
-    void post(said, renoted || voice.changed || photos.changed ? note : null, turn);
+    void post(said, renoted || voice.changed || pictured ? note : null, turn);
   }
 
   /** Pressed, a save goes on though the page is left, as an offer's photos do; another branch chosen stops it (T20). */
@@ -279,7 +283,15 @@ function Item({
       let body = said;
       if (told !== null) {
         // Both at once: the recording is read before the page can be left, which takes it off the phone.
-        const [recording, pictures] = await Promise.all([voice.toSend(), photos.toSend(turn)]);
+        // One that fails waits for the other: nothing of this save is still on its way when the next is pressed (T54).
+        const none: Awaited<ReturnType<typeof photos.toSend>> = {};
+        const [spoken, drawn] = await Promise.allSettled([
+          voice.toSend(),
+          said.condition === "new" ? photos.toSend(turn) : none,
+        ]);
+        if (spoken.status === "rejected") throw spoken.reason;
+        if (drawn.status === "rejected") throw drawn.reason;
+        const [recording, pictures] = [spoken.value, drawn.value];
         if (recording === null || pictures === null) return;
         body = {
           ...said,
@@ -452,6 +464,7 @@ function Item({
           photos.clear();
           setRead((held) => held && { sheet: held.sheet, receivedAt: held.receivedAt });
         }
+        if (value !== "new") photos.clear();
         setPressed(value);
         setErrors({});
         setRefusal(null);

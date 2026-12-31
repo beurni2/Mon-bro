@@ -741,7 +741,7 @@ test("a buyer reports what a shop says, once, and is thanked (spec §19)", async
   twoShops();
   await open(`/prix-du-jour/${TCL.id}`);
   const report = `${says("maison_awa")}-report`;
-  expect(label(report)).toBe("Signaler ce que dit Maison Awa · Gounghin");
+  expect(label(report)).toBe("Signaler les détails de Maison Awa · Gounghin");
   await press(report);
   await press(`${report}-reason-abusive`);
   await press(`${report}-send`);

@@ -176,6 +176,24 @@ test("the server's refusal of one photo is said under them, and only that one go
   expect(details().at(-1)).toEqual({ photo_upload_ids: ["upl_2"] });
 });
 
+test("a photo the server is still checking stays, and the next press says no more of it", async () => {
+  await openProduct();
+  await pick("face");
+  reply(
+    `POST ${SAVES}`,
+    () => Promise.resolve(refusal(409, "MEDIA_NOT_READY", { param: "details.photo_upload_ids.0" })),
+    () => Promise.reject(new TypeError("Network request failed")),
+  );
+  await press("products-save", 3_000);
+  expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.slow"));
+  expect(shown()).toBe(1);
+  await press("products-save", 3_000);
+  expect(screen.queryByTestId("products-own-error")).toBeNull();
+  await press("products-save", 3_000);
+  expect(details().at(-1)).toEqual({ photo_upload_ids: ["upl_1"] });
+  expect(uploads()).toHaveLength(1);
+});
+
 test("the page left, its photos go; left once saved, they're sent first", async () => {
   await openProduct();
   await pick("face");
@@ -214,6 +232,70 @@ test("a used one has none, and what was picked for a new one goes when used is c
   expect(copies()).toEqual([]);
   await press("products-condition-new");
   expect(shown()).toBe(1);
+});
+
+test("« Neuf » gone from the page at a rereading takes its photos: the used one is saved without them", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+  // From the search: it opens on the one condition sold.
+  await open(PAGE);
+  await pick("un");
+  world.products.set(BRANCH, [registered(BRANCH, TCL, { version: 9 }), registered(BRANCH, TCL, { condition: "used" })]);
+  await press("products-save");
+  expect(screen.queryByTestId("products-own-photos")).toBeNull();
+  await press("products-condition-used");
+  expect(copies()).toEqual([]);
+  await fireEvent.changeText(screen.getByTestId("products-note"), "Très bon état.");
+  await press("products-save");
+  expect(sent("POST", SAVES).at(-1)?.body).toMatchObject({ condition: "used", details: { note: "Très bon état." } });
+  expect(details().at(-1)).toEqual({ note: "Très bon état." });
+});
+
+test("a photo the phone is still copying: nothing else is picked, and nothing saved without it", async () => {
+  await openProduct();
+  const queue = jest.requireMock<{ __queue: unknown[] }>("expo-image-picker").__queue;
+  nextPhoto({ name: "face.jpg" });
+  const picked = queue.pop();
+  let arrive: () => void = () => undefined;
+  queue.push(
+    new Promise((resolve) => {
+      arrive = () => {
+        resolve(picked);
+      };
+    }),
+  );
+  await press("products-own-gallery");
+  expect(screen.getByTestId("products-own-camera")).toBeDisabled();
+  await press("products-save");
+  expect(sent("POST", SAVES)).toEqual([]);
+  await act(() => {
+    arrive();
+  });
+  await settle();
+  expect(shown()).toBe(1);
+  await press("products-save", 3_000);
+  expect(details()).toEqual([{ photo_upload_ids: ["upl_1"] }]);
+});
+
+test("the recording that can't go waits for the photo on its way: pressed again, the photo goes once", async () => {
+  await openProduct();
+  await press("products-voice-record");
+  await press("products-voice-stop");
+  await pick("face");
+  const slow = held();
+  reply("POST /v1/uploads", slow.reply);
+  reply(`POST /v1/branches/${BRANCH}/recordings`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("products-save", 3_000);
+  // Still on its way: nothing can be changed, and a press does nothing.
+  expect(screen.getByTestId("products-own-remove-1")).toBeDisabled();
+  await press("products-save");
+  expect(uploads()).toHaveLength(1);
+  await act(slow.release);
+  await settle(5_000);
+  expect(details()).toEqual([]);
+  await press("products-save", 5_000);
+  expect(uploads()).toHaveLength(1);
+  expect(details()).toEqual([{ recording_id: "rec_2", photo_upload_ids: ["upl_1"] }]);
 });
 
 test("a colleague's photo since, and these are one too many: said under them, and nothing goes", async () => {

@@ -1681,7 +1681,7 @@
     "gone": "Ce message n’est plus disponible.",
     "report": {
       "action": "Signaler",
-      "actionSpoken": "Signaler ce que dit {shop}",
+      "actionSpoken": "Signaler les détails de {shop}",
       "title": "Signaler ces détails",
       "question": "Pourquoi signales-tu ces détails ?",
       "private": "La boutique ne saura pas que tu les as signalés.",

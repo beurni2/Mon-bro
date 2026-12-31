@@ -26,6 +26,8 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
   const [error, setError] = useState<AttachError | "tooMany" | null>(null);
   /** The save that a photo stopped, by its press: brought into view, as the button is in the bar. */
   const [stopped, setStopped] = useState<number | null>(null);
+  /** The phone is still copying the one picked: nothing else is picked, and nothing saved without it. */
+  const [picking, setPicking] = useState(false);
   const held = useRef<readonly LocalFile[]>([]);
   const closed = useRef(false);
   const sending = useRef(false);
@@ -59,8 +61,13 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
   }
 
   async function pick(source: "gallery" | "camera") {
+    if (picking) return;
     const since = turn.current;
+    // The same refusal twice is said twice.
+    setError(null);
+    setPicking(true);
     const result = await pickPhoto(source).catch(() => ({ kind: "refused", reason: "unreadable" }) as const);
+    setPicking(false);
     const here = !closed.current && since === turn.current;
     if (result.kind === "picked") {
       if (!here) {
@@ -143,6 +150,7 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
     full,
     error,
     stopped,
+    picking,
     onGallery: () => void pick("gallery"),
     onCamera: () => void pick("camera"),
   };
@@ -152,7 +160,13 @@ export function useOwnPhotos(merchantId: string, own: readonly OwnPhoto[], onTou
     toSend,
     /** A save would change what buyers see. */
     changed,
-    /** More than a product takes: some picked before new or used was chosen, or a colleague's since. */
+    picking,
+    /** A save is on its way: what stopped the last one is no longer said. */
+    leaves: () => {
+      setError(null);
+      setStopped(null);
+    },
+    /** More than a product takes: a colleague added one since. */
     tooMany: (attempt: number) => {
       if (items.length <= MOST_OWN_PHOTOS) return false;
       setError("tooMany");

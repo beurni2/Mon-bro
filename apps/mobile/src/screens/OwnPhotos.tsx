@@ -22,6 +22,8 @@ export type OwnPhotosView = {
   error: AttachError | "tooMany" | null;
   /** The save it stopped, by its press. */
   stopped: number | null;
+  /** The phone is copying the one just picked. */
+  picking: boolean;
   onGallery: () => void;
   onCamera: () => void;
 };
@@ -32,10 +34,12 @@ export function OwnPhotos({
   full,
   error,
   stopped,
+  picking,
   onGallery,
   onCamera,
-  held,
+  held: holds,
 }: OwnPhotosView & { held: boolean }) {
+  const held = holds || picking;
   const problem = useRef<ComponentRef<typeof View>>(null);
   useBroughtUp(stopped, problem);
   const words = error === null ? "" : error === "tooMany" ? tp("products.page.own.tooMany") : photoErrorWords(error);

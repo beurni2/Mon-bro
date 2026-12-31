@@ -1156,6 +1156,7 @@ const ownPhotos = (count = 0, more: Partial<OwnPhotosView> = {}): OwnPhotosView 
   full: count >= 3,
   error: null,
   stopped: null,
+  picking: false,
   onGallery: noop,
   onCamera: noop,
   ...more,

@@ -5686,7 +5686,9 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
   const priced = (world.prices.get(branchId) ?? []).find((one) => one.entry.id === entry.id);
   if (sent.price && (priced?.version ?? 0) !== sent.price.expected_version) return old(priced?.version, "price");
   if (sent.count && (line?.version ?? 0) !== sent.count.expected_version) return old(line?.version, "count");
-  const unkept = sent.details && detailsRefused(branchId, sent.details, detailsAt(branchId, entry.id, sent.condition));
+  const unkept =
+    sent.details &&
+    detailsRefused(branchId, sent.details, detailsAt(branchId, entry.id, sent.condition), "details", sent.condition);
   if (unkept) return unkept;
   if (sent.details) keepDetails(branchId, entry.id, sent.condition, sent.details);
   if (sent.count) {
@@ -5765,12 +5767,14 @@ function detailsRefused(
   sent: SentDetails,
   had: OwnDetailsHeld | undefined,
   of: "details" | "presentation" = "details",
+  condition = "none",
 ): Response | null {
   if (sent.note !== undefined && (holdsLink(sent.note) || (of === "presentation" && givesPhoneNumber(sent.note))))
     return refusal(422, "INVALID_REQUEST", { param: `${of}.note` });
   const kept = had?.taken_off_at === undefined ? (had?.photos ?? []).map((one) => one.upload_id) : [];
   const photos = sent.photo_upload_ids ?? [];
-  if (photos.length > 3) return refusal(422, "INVALID_REQUEST", { param: `${of}.photo_upload_ids` });
+  if (photos.length > (condition === "new" ? 3 : 0))
+    return refusal(422, "INVALID_REQUEST", { param: `${of}.photo_upload_ids` });
   for (const [at, id] of photos.entries()) {
     if (kept.includes(id)) continue;
     const photo = world.uploads.get(id);
