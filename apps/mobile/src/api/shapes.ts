@@ -2501,6 +2501,7 @@ export const isBranchBlockedSalePage = (value: unknown): value is BranchBlockedS
       isText(one.reference) &&
       typeof one.simulated === "boolean" &&
       isText(one.product_title) &&
+      isQuantity(one.quantity) &&
       isWhole(one.amount_xof, 1) &&
       isOptional(one.collected_at, isInstant) &&
       isListOf(one.reasons, isText) &&
@@ -2900,7 +2901,7 @@ export const isCampaign = (value: unknown): value is CampaignBody =>
 /** A place in its plan: never more pieces than one buyer may take there, and paid for all of them or not at all, since
  * what's left is worked out from how many (T38, T39). Nothing is paid before the partner says so, nor once it took the
  * money back (T34). */
-const isPlaceOf = (place: ParticipationBody, plan: CampaignBody) =>
+const isPlaceOf = (place: ParticipationBody, plan: Pick<CampaignBody, "max_each" | "upfront">) =>
   piecesOf(place) <= atMostEach(plan) &&
   (place.paid_xof === 0 || place.paid_xof === plan.upfront.amount_xof * piecesOf(place));
 
@@ -2971,7 +2972,8 @@ export const isMyParticipationPage = (value: unknown): value is MyParticipationP
       isObject(one) &&
       isCampaignCard(one.campaign) &&
       isParticipation(one.participation) &&
-      one.participation.campaign_id === one.campaign.id,
+      one.participation.campaign_id === one.campaign.id &&
+      isPlaceOf(one.participation, one.campaign as Pick<CampaignBody, "max_each" | "upfront">),
   ) &&
   isObject(value) &&
   isInstant(value.server_time);

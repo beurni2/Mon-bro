@@ -4,6 +4,7 @@
 // - every amount is the server's for the number shown, and none of another number is on the page meanwhile (T38);
 // - the box is ticked for what is read: another number, or fewer left, is ticked again (T33);
 // - one place and one payment, whatever the number: then every page says how many it's for (T32, T49).
+import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
 import { AccessibilityInfo } from "react-native";
 import { onlineManager } from "@tanstack/react-query";
@@ -91,6 +92,12 @@ async function pass(ms: number) {
 async function tap(testID: string) {
   await fireEvent.press(screen.getByTestId(testID));
   await settle(0);
+}
+async function back() {
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
 }
 async function accept() {
   await press("join-network-net_a");
@@ -184,25 +191,21 @@ test("there and back to one: ticked again all the same (T33)", async () => {
 
 test("an answer for another number is never read as this one's (T38)", async () => {
   const fan = several();
+  let first: object = {};
+  reply(`POST /v1/campaigns/${fan.id}/quotes`, async (next) => {
+    first = (await next().json()) as object;
+    return json(201, first);
+  });
   await open(fan);
-  const wrong = () => Promise.resolve(json(201, { ...quoteFor(fan, 1), id: "cqt_9" }));
+  expect(spoken("join-total")).toBe("À payer maintenant, 3000 francs CFA");
+  // Whole and valid, but for one piece.
+  const wrong = () => Promise.resolve(json(201, { ...first, id: "cqt_9" }));
   reply(`POST /v1/campaigns/${fan.id}/quotes`, wrong, wrong, wrong, wrong);
   await press("join-pieces-more");
   await settle(20_000);
   expect(screen.queryByTestId("join-pay")).toBeNull();
   expect(screen.getByTestId("day-retry")).toBeTruthy();
 });
-
-/** What the fake server said of one piece, for an answer about another number. */
-function quoteFor(plan: FakePlan, quantity: number) {
-  return {
-    id: "cqt_1",
-    campaign_id: plan.id,
-    quantity,
-    shop: { public_id: "boutique-a", name: "Boutique A", zone: gounghin },
-    terms_hash: "0".repeat(64),
-  };
-}
 
 test("fewer left than asked for: the number goes down to them, and says so (T23)", async () => {
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
@@ -342,14 +345,143 @@ test("how few are left is forgotten once the page is read again: another number 
   fan.left = 17;
   await press("join-conditions");
   expect(screen).toHavePathname(`${page(fan)}/conditions`);
-  await act(() => {
-    void testRouter.back();
-  });
-  await settle();
+  await back();
   expect(screen).toHavePathname(`${page(fan)}/payer`);
   expect(spoken("join-pieces")).toBe("Combien en veux-tu ?, 2. 3 au maximum");
   await press("join-pieces-more");
   expect([value(), spoken("join-total")]).toEqual(["3", "À payer maintenant, 9000 francs CFA"]);
+});
+
+test("fewer left, found while the conditions are read: said on the way back, and nothing by ear meanwhile (T23)", async () => {
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  const fan = several({ left: 2 });
+  await open(fan);
+  const slow = held();
+  reply(`POST /v1/campaigns/${fan.id}/quotes`, slow.reply);
+  await tap("join-pieces-more");
+  await tap("join-pieces-more");
+  await settle();
+  await press("join-conditions");
+  expect(screen).toHavePathname(`${page(fan)}/conditions`);
+  said.mockClear();
+  await slow.release();
+  await settle();
+  expect(said.mock.calls.map(([text]) => plain(text)).filter((text) => /reste|payer/u.test(text))).toEqual([]);
+  await back();
+  expect([value(), spoken("join-pieces")]).toEqual(["2", "Combien en veux-tu ?, 2. Il n’en reste que 2."]);
+  expect(said.mock.calls.map(([text]) => plain(text))).toEqual([
+    "2. Il n’en reste que 2.",
+    "À payer maintenant, 6000 francs CFA",
+  ]);
+  said.mockRestore();
+});
+
+test("« Payer » refused for fewer left while another page is over it: said on the way back, and ticked again (T23, T33)", async () => {
+  const fan = several();
+  await open(fan);
+  await tap("join-pieces-more");
+  await press("join-pieces-more");
+  await accept();
+  fan.left = 2;
+  const slow = held();
+  reply(`POST /v1/campaigns/${fan.id}/participations`, slow.reply);
+  await tap("join-pay");
+  await act(() => {
+    router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: fan.id } });
+  });
+  expect(screen).toHavePathname(`${page(fan)}/conditions`);
+  await slow.release();
+  await settle();
+  expect(world.payments).toHaveLength(0);
+  await back();
+  expect(screen).toHavePathname(`${page(fan)}/payer`);
+  expect([value(), ticked("join-accept")]).toEqual(["2", false]);
+  expect(waits()).toBe("Il n’en reste que 2. Vérifie les montants, puis coche de nouveau la case.");
+});
+
+test.each([
+  [
+    "the server refused what was read",
+    async (fan: FakePlan) => {
+      await accept();
+      reply(`POST /v1/campaigns/${fan.id}/participations`, refusal(409, "QUOTE_STALE"));
+      await press("join-pay");
+    },
+  ],
+  [
+    "the connection came back",
+    async () => {
+      for (const online of [false, true]) {
+        await act(() => {
+          onlineManager.setOnline(online);
+        });
+        await settle();
+      }
+    },
+  ],
+])("nor once the amounts are read again because %s (T23)", async (_, again) => {
+  const fan = several({ left: 2 });
+  await open(fan);
+  await tap("join-pieces-more");
+  await tap("join-pieces-more");
+  await settle();
+  await settle();
+  expect(spoken("join-pieces")).toBe("Combien en veux-tu ?, 2. Il n’en reste que 2.");
+  fan.left = 17;
+  await again(fan);
+  await settle();
+  expect(asked(fan)).toEqual([1, 3, 2, 2]);
+  expect(spoken("join-pieces")).toBe("Combien en veux-tu ?, 2. 3 au maximum");
+  expect(screen.getByTestId("join-pieces-more")).toBeEnabled();
+});
+
+test("one less after « Il n’en reste que 2 »: still said, since only those two were left (T23)", async () => {
+  const fan = several({ left: 2 });
+  await open(fan);
+  await tap("join-pieces-more");
+  await tap("join-pieces-more");
+  await settle();
+  await settle();
+  await press("join-pieces-less");
+  expect([value(), spoken("join-pieces")]).toEqual(["1", "Combien en veux-tu ?, 1. Il n’en reste que 2."]);
+  await press("join-pieces-more");
+  expect(value()).toBe("2");
+  expect(isHeld(screen.getByTestId("join-pieces-more"))).toBe(true);
+});
+
+test("a refusal for a number no longer wanted changes nothing: the one on the page is asked for (T23)", async () => {
+  const fan = several({ left: 1 });
+  await open(fan);
+  const slow = held("answer");
+  reply(`POST /v1/campaigns/${fan.id}/quotes`, slow.reply);
+  await tap("join-pieces-more");
+  await tap("join-pieces-more");
+  await settle();
+  await tap("join-pieces-less");
+  await slow.release();
+  await settle(0);
+  expect(value()).toBe("2");
+  await settle();
+  await settle();
+  expect(asked(fan)).toEqual([1, 3, 2, 1]);
+  expect(spoken("join-pieces")).toBe("Combien en veux-tu ?, 1. Il n’en reste qu’une.");
+});
+
+test("a new place for another number than was accepted is never opened as this one's (T33)", async () => {
+  const fan = several();
+  await open(fan);
+  await press("join-pieces-more");
+  await accept();
+  reply(`POST /v1/campaigns/${fan.id}/participations`, async (next) => {
+    const answer = (await next().json()) as { participation: object };
+    return json(202, { ...answer, participation: { ...answer.participation, quantity: 3 } });
+  });
+  await press("join-pay");
+  expect(joins(fan)).toHaveLength(1);
+  expect(screen).toHavePathname(`${page(fan)}/payer`);
+  // Nor told as a place they had before: the answer can't be read, and nobody knows what began (T34).
+  expect(screen.queryByTestId("join-ended")).toBeNull();
+  expect(screen.getByTestId("join-said")).toHaveTextContent(plain(tb("payments.unsure")));
 });
 
 test("nor is it still said once the amounts are past their last instant (T1, T23)", async () => {
@@ -418,6 +550,8 @@ test("« + » then « − » over amounts past their last instant: they're asked
     onlineManager.setOnline(false);
   });
   await pass(610_000);
+  // Nothing of what was read holds: there's nothing to agree to, nor to go back on.
+  expect([isHeld(screen.getByTestId("join-accept")), isHeld(pay())]).toEqual([true, true]);
   await tap("join-pieces-more");
   await tap("join-pieces-less");
   expect(isHeld(pay())).toBe(true);
@@ -435,11 +569,14 @@ test("« + » then « − » over amounts past their last instant: they're asked
 });
 
 test.each([
-  [1, "Tu as déjà commencé à payer 1 pièce de ce plan."],
-  [3, "Tu as déjà commencé à payer 3 pièces de ce plan."],
-])(
-  "a place of %i begun on another phone: its payment doesn't open as if it were this one's (T33, T35)",
-  async (count, words) => {
+  [1, "paying", "Tu as déjà commencé à payer 1 pièce de ce plan."],
+  [3, "paying", "Tu as déjà commencé à payer 3 pièces de ce plan."],
+  // Paid by the partner's word: no longer only begun (T34).
+  [1, "confirmed", "Tu as déjà réservé 1 pièce de ce plan."],
+  [3, "confirmed", "Tu as déjà réservé 3 pièces de ce plan."],
+] as const)(
+  "a place of %i, %s on another phone: its payment doesn't open as if it were this one's (T33, T34, T35)",
+  async (count, state, words) => {
     const fan = several();
     await open(fan);
     await press("join-pieces-more");
@@ -448,7 +585,7 @@ test.each([
       id: "pay_other",
       reference: "P7QM-4TXD",
       kind: "deposit",
-      state: "pending",
+      state: state === "paying" ? "pending" : "confirmed",
       simulated: true,
       entry: fan.entry,
       shop: fan.shop,
@@ -458,7 +595,7 @@ test.each([
       startedAt: world.priceTime,
       plan: fan.id,
     });
-    fan.place = { state: "paying", payment: "pay_other", quantity: count, quote: "cqt_autre" };
+    fan.place = { state, payment: "pay_other", quantity: count, quote: "cqt_autre" };
     await press("join-pay");
     expect(screen).toHavePathname(`${page(fan)}/payer`);
     expect(screen.getByTestId("join-ended")).toBeTruthy();

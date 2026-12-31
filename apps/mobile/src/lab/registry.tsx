@@ -2917,7 +2917,7 @@ const join = (
       })
     }
     onPieces={noop}
-    counting={false}
+    held={false}
     stopped={null}
     ended={null}
     network="net_a"
@@ -4210,7 +4210,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-acompte-consentement-a-donner": () => join(labPlans.tele, labQuotes.tele, { waits: tb("join.wait.box") }),
   "B17-plusieurs-pieces": () => join(labPlans.several, labQuotes.teleTwo, { accepted: true }),
   "B17-montants-demandes": () =>
-    join(labPlans.several, labQuotes.teleTwo, { counting: true, waits: tb("join.loading") }, labQuotes.teleTwo, {
+    join(labPlans.several, labQuotes.teleTwo, { held: true, waits: tb("join.loading") }, labQuotes.teleTwo, {
       quantity: 3,
     }),
   "B17-moins-de-pieces": () =>
@@ -5075,6 +5075,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M18-service-indisponible": () => money(labMoney.drawn, { stale: { ...moneyStale, failed: true } }),
   "M18-actualisation": () => money(labMoney.drawn, { refreshing: labMoney.now }),
   "M18-bloque": () => blockedMoney(labMoney.blocked),
+  "M18-bloque-plusieurs-pieces": () => blockedMoney(labMoney.blockedSeveral),
   "M18-bloque-toutes-les-ventes": () => blockedMoney(labMoney.blockedAll),
   "M18-aucune-vente-bloquee": () => blockedMoney(labMoney.blockedNone),
   "M18-compte-de-versement": () => account(labAccount.verified),

@@ -108,8 +108,8 @@ export type Joining = { quote: PlaceQuote; network: string };
 
 /** The payment a place is paid with. `toPay`: this press started it, and nothing was done on the partner's page yet, as
  * far as the server knows. One started from another phone may have been paid there (T35). `other`: how many pieces that
- * one is for, when it isn't the number this press accepted. */
-export type Joined = { paymentId: string; toPay: boolean; other: number | null };
+ * one is for, when it isn't the number this press accepted, and whether the partner's word has reserved them (T34). */
+export type Joined = { paymentId: string; toPay: boolean; other: { pieces: number; reserved: boolean } | null };
 
 /** `POST /v1/campaigns/{campaign_id}/participations`, under `key`: the payment it started, or the one this buyer's
  * place already had, from any phone (F01). */
@@ -140,6 +140,6 @@ export async function joinPlan(send: Send, planId: string, { quote, network }: J
   return {
     paymentId: place.payment_id,
     toPay: !resumed && place.state === "paying" && place.payment_state === "pending",
-    other: same ? null : quantity,
+    other: same ? null : { pieces: quantity, reserved: place.state === "confirmed" || place.state === "counted" },
   };
 }

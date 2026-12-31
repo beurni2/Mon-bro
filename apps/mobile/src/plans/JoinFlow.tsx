@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, newCommand, useCommand } from "../api/commands.ts";
-import { joinPlan, reviewPlace, type Review } from "../api/joining.ts";
+import { joinPlan, reviewPlace, type Joined, type Review } from "../api/joining.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -34,7 +34,7 @@ import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { agreedOf, factsOf, joinViewOf, leavesAt, leftSaid, withAmountsOf } from "./joinWords.ts";
+import { agreedOf, alreadySaid, factsOf, joinViewOf, leavesAt, leftSaid, withAmountsOf } from "./joinWords.ts";
 import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
@@ -105,11 +105,13 @@ export function JoinScreen() {
   const [lost, setLost] = useState(false);
   const [refused, setRefused] = useState<unknown>(null);
   /** How many pieces they already have here, when « Payer » found another number than it accepted (T33). */
-  const [already, setAlready] = useState<number | null>(null);
+  const [already, setAlready] = useState<Joined["other"]>(null);
   const open = plan !== null && canJoin(plan, planNow);
-  /** What « − » and « + » say, and how many are left once the server has said that they're fewer. */
+  /** What « − » and « + » say; and how many are left once the server has said that they're fewer, with the amounts read
+   * since. */
   const [pieces, setPieces] = useState(1);
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const [fewer, setFewer] = useState<{ left: number; since: Review["quote"] | null } | null>(null);
+  const remaining = fewer?.left ?? null;
   /** « Payer » found fewer left than were accepted. */
   const [short, setShort] = useState(false);
   const each = plan?.maxEach ?? 1;
@@ -118,21 +120,11 @@ export function JoinScreen() {
   /** The number the amounts are asked for. */
   const [asked, setAsked] = useState(1);
   const goDownTo = (left: number) => {
-    const fewer = Math.min(pieces, each, left);
-    setRemaining(left);
-    setPieces(fewer);
-    setAsked(fewer);
+    const count = Math.min(pieces, each, left);
+    setFewer({ left, since: null });
+    setPieces(count);
+    setAsked(count);
   };
-  // Places nobody paid for come free again: how few are left is said of what was read last, never of what is read next.
-  const forgetLeft = () => {
-    setRemaining(null);
-    setShort(false);
-  };
-  const [inFrontNow, setInFrontNow] = useState(focused);
-  if (inFrontNow !== focused) {
-    setInFrontNow(focused);
-    if (focused) forgetLeft();
-  }
   useEffect(() => {
     if (asked === quantity) return;
     const rest = setTimeout(() => {
@@ -177,7 +169,12 @@ export function JoinScreen() {
       leavesAt(read.quote, now) !== leavesAt(read.quote, Date.parse(read.quote.serverTime)) ||
       (plan !== null && factsOf(plan) !== factsOf(read.plan)));
   useReadAtEnd(client, queryKey, over ? 1 : 0, focused);
-  if (over && remaining !== null) forgetLeft();
+  // Places nobody paid for come free again: how few are left goes with the amounts read just after it was said, and no
+  // longer once they're read again. Said while another page was over this one, it's still there on the way back.
+  if (fewer && (over || (read && read.quote.id !== fewer.since?.id && read.quote.quantity === fewer.since?.quantity))) {
+    setFewer(null);
+    setShort(false);
+  } else if (fewer && read && read.quote.id !== fewer.since?.id) setFewer({ ...fewer, since: read.quote });
   const latest = useChanges(read);
   // While it's asked again, for another number or after a refusal, the page stays as it was, without the amounts, and
   // nothing of what was read before is offered.
@@ -197,7 +194,7 @@ export function JoinScreen() {
     ? null
     : // The place they already have was never this press's: the plan's page says all of it.
       already !== null
-      ? tb(already === 1 ? "join.alreadyOne" : "join.already", { count: already })
+      ? alreadySaid(already)
       : gone
         ? tb("plan.gone")
         : (closed ?? endedBy(refused ?? failed));
@@ -305,9 +302,9 @@ export function JoinScreen() {
       }
       // Fewer are left than were accepted: the page goes down to them, and is read and ticked again. The server judges it
       // only for a payment that never began, so it's said after a lost answer too.
-      const fewer = leftBy(error, what.review.quote.quantity);
-      if (fewer !== null) {
-        goDownTo(fewer);
+      const now = leftBy(error, what.review.quote.quantity);
+      if (now !== null) {
+        goDownTo(now);
         setTicked(null);
         setShort(true);
         return;
@@ -351,7 +348,8 @@ export function JoinScreen() {
       }
       ended={ended}
       onPieces={onPieces}
-      counting={counting}
+      inFront={focused}
+      held={counting || over}
       network={sent?.network ?? network}
       onNetwork={setPicked}
       collects={sent !== null || collects}

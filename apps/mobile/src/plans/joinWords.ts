@@ -129,6 +129,12 @@ const changed = (what: "amount" | "terms") => ({
 export const leftSaid = (count: number) =>
   count === 1 ? tb("join.pieces.leftOne") : tb("join.pieces.left", { count });
 
+/** The place they already have here, for another number: reserved by the partner's word alone (T34). */
+export const alreadySaid = ({ pieces, reserved }: { pieces: number; reserved: boolean }) => {
+  const said = reserved ? ("reserved" as const) : ("already" as const);
+  return pieces === 1 ? tb(`join.${said}One`) : tb(`join.${said}`, { count: pieces });
+};
+
 /** How many the buyer asks for: `left`, when the shop has fewer left than it lets each one take. `counting`: what was read
  * last isn't for them, or no longer holds, and its amounts are being asked for (T33, T38). */
 export type Wanted = { quantity: number; most: number; left: boolean; counting: boolean };

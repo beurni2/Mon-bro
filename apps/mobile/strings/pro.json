@@ -1799,6 +1799,7 @@
     "others": "Vos autres ventes sont versées normalement.",
     "noneBlocked": "Aucune vente n’est bloquée.",
     "sale": "Vente {reference}",
+    "pieces": "{title} · {count} pièces",
     "collected": "Retiré {when}",
     "notCollected": "Pas encore retiré",
     "wide": {
@@ -1887,7 +1888,6 @@
     "gone": "Ce dossier n’est plus disponible pour votre boutique.",
     "see": "Voir le dossier",
     "case": "Dossier {reference}",
-    "pieces": "{title} · {count} pièces",
     "payout": "Versement de {amount}",
     "payoutReference": "Versement {reference}",
     "restriction": "Restriction de la boutique",

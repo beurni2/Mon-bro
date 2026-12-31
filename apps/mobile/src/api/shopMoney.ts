@@ -10,6 +10,7 @@ import {
   isBranchBlockedSalePage,
   isBranchFinances,
   isBranchPayoutPage,
+  piecesOf,
   WIDE_HOLDS,
   type BranchBlockedSalePageBody,
   type BranchFinancesBody,
@@ -51,6 +52,8 @@ export type BlockedSale = {
   id: string;
   reference: string;
   title: string;
+  /** How many pieces the amount is for. */
+  quantity: number;
   amount: number;
   collectedAt: string | null;
   reasons: HoldReason[];
@@ -167,6 +170,7 @@ export const blockedMoneyQuery = (send: Send, branchId: string) => async (): Pro
         id: one.sale_id,
         reference: one.reference,
         title: one.product_title,
+        quantity: piecesOf(one),
         amount: one.amount_xof,
         collectedAt: one.collected_at ?? null,
         reasons: one.reasons.map((reason) => known(HOLD_REASONS, reason)),

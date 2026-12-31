@@ -4925,6 +4925,7 @@ export type FakeMoney = {
     id: string;
     reference: string;
     title: string;
+    quantity?: number;
     amount: number;
     collectedAt?: string;
     reasons: string[];
@@ -5084,11 +5085,13 @@ function moneyAnswer(method: string, path: string, query: URLSearchParams): Resp
       }));
     return json(200, { ...paged(items, query), server_time });
   }
-  const items = sales.map(({ id, reference, title, amount, collectedAt, reasons, caseId }) => ({
+  const items = sales.map(({ id, reference, title, quantity, amount, collectedAt, reasons, caseId }) => ({
     sale_id: id,
     reference,
     simulated,
     product_title: title,
+    // As a server from before several pieces per buyer answers, unless a test says how many.
+    ...(quantity === undefined ? {} : { quantity }),
     amount_xof: amount,
     ...(collectedAt ? { collected_at: collectedAt } : {}),
     reasons,

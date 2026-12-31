@@ -250,6 +250,8 @@
     "closed": "Tu ne peux pas participer à ce plan maintenant.",
     "already": "Tu as déjà commencé à payer {count} pièces de ce plan.",
     "alreadyOne": "Tu as déjà commencé à payer 1 pièce de ce plan.",
+    "reserved": "Tu as déjà réservé {count} pièces de ce plan.",
+    "reservedOne": "Tu as déjà réservé 1 pièce de ce plan.",
     "back": "Revenir au plan"
   },
   "plan": {

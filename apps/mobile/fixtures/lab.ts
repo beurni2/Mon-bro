@@ -2991,6 +2991,7 @@ const firstFan = {
   id: "ord_ventilateur_1",
   reference: "V5KD-8HWN",
   title: "Ventilateur sur pied 16\u00A0pouces",
+  quantity: 1,
   amount: 10_000,
   collectedAt: "2026-12-05T11:00:00.000Z",
   caseId: null as string | null,
@@ -3048,6 +3049,14 @@ export const labMoney = {
     sales: [
       { ...firstFan, reasons: ["dispute" as const], caseId: "cas_shop_ventilateur" },
       { ...secondFan, reasons: ["partner_difference" as const] },
+    ],
+    serverTime: moneyReadAt,
+  },
+  /** Two pieces in one sale of a plan (ADR-098). */
+  blockedSeveral: {
+    sums: shopSums,
+    sales: [
+      { ...firstFan, quantity: 2, amount: 20_000, reasons: ["dispute" as const], caseId: "cas_shop_ventilateur" },
     ],
     serverTime: moneyReadAt,
   },

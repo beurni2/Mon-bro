@@ -58,8 +58,11 @@ export type JoinProps = {
   /** Nobody can join now, in a sentence; the plan's page says more. */
   ended: string | null;
   onPieces: (count: number) => void;
-  /** The amounts for the number shown are being asked for: there's nothing to accept yet. */
-  counting: boolean;
+  /** Its page is in front: what moved under another one is said on the way back. */
+  inFront?: boolean;
+  /** The amounts are being asked for, for another number or because those read no longer hold: there's nothing to accept
+   * yet. */
+  held: boolean;
   network: string | null;
   onNetwork: (id: string) => void;
   collects: boolean;
@@ -139,6 +142,7 @@ export function Join(props: JoinProps) {
               less={tb("join.pieces.less")}
               more={tb("join.pieces.more")}
               disabled={props.locked}
+              inFront={props.inFront}
               testID="join-pieces"
             />
           ) : null}
@@ -233,7 +237,7 @@ export function Join(props: JoinProps) {
               spoken={view.accept.spoken}
               checked={props.accepted}
               onPress={props.onAccept}
-              disabled={props.locked || props.counting}
+              disabled={props.locked || props.held}
               testID="join-accept"
             >
               <Txt variant="strong">

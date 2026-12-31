@@ -2128,6 +2128,8 @@ test("a shop's money is read as the contract gives it: whole sums as sent, a pay
     { simulated: undefined },
     { collected_at: "hier" },
     { blocked_since: undefined },
+    { quantity: 0 },
+    { quantity: 1.5 },
   ])
     expect([bad, isBranchBlockedSalePage(one([{ ...sale, ...bad }]))]).toEqual([bad, false]);
   const paid = payouts.flatMap(({ items }) => items).find(({ state }) => state === "paid");
@@ -2834,6 +2836,9 @@ test("every example of the plans a buyer takes part in, and of leaving one, pass
     { participation: { ...(one.participation as Body), can_cancel: undefined } },
     { participation: { ...(one.participation as Body), back_if_cancelled_xof: 0 } },
     { participation: { ...(one.participation as Body), refund_state: 1 } },
+    // More pieces than its plan lets each take, or another sum paid than theirs, as on the plan's own page.
+    { participation: { ...(one.participation as Body), quantity: 51 } },
+    { participation: { ...(one.participation as Body), paid_xof: 1 } },
   ])
     expect([bad, isMyParticipationPage({ ...page, items: [{ ...one, ...bad }] })]).toEqual([bad, false]);
   expect(isMyParticipationPage({ ...page, server_time: undefined })).toBe(false);

@@ -8,7 +8,7 @@
 //   account's anywhere (T9, T13, T14).
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, testRouter, within } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -71,7 +71,7 @@ const some: FakeMoney = {
       reasons: ["dispute"],
       caseId: "cas_shop_1",
     },
-    { id: "ord_2", reference: "H6WN-2PQD", title: FAN, amount: 10_000, reasons: ["partner_difference"] },
+    { id: "ord_2", reference: "H6WN-2PQD", title: FAN, quantity: 2, amount: 10_000, reasons: ["partner_difference"] },
   ],
 };
 
@@ -165,6 +165,9 @@ test("« Bloqué » opens each sale and why, and offers no way into a case yet (
   expect(screen.getByTestId("blocked-ord_1")).toHaveTextContent(new RegExp(tp("money.reasons.dispute"), "u"));
   expect(screen.getByTestId("blocked-ord_1")).toHaveTextContent(/Retiré.*5 décembre/u);
   expect(screen.getByTestId("blocked-ord_2")).toHaveTextContent(/Pas encore retiré/u);
+  // The sum is for both pieces; one alone says no number (T38, T49).
+  expect(within(screen.getByTestId("blocked-ord_2")).getByText(`${FAN} · 2 pièces`)).toBeTruthy();
+  expect(within(screen.getByTestId("blocked-ord_1")).getByText(FAN)).toBeTruthy();
   expect(screen.getByTestId("simulated")).toBeTruthy();
   expect(screen.queryAllByRole("button").filter((one) => one.props.testID !== "pro-switch")).toEqual([]);
   await act(() => {

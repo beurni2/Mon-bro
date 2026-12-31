@@ -25,6 +25,8 @@ type Props = {
   more: string;
   /** Nothing can change now. */
   disabled?: boolean | undefined;
+  /** Its page is in front. A number that changed under another page is said once the reader is back (src/ui/a11y.ts). */
+  inFront?: boolean | undefined;
   /** What's to correct, with the form's count of presses: it takes the focus when it's the first one refused. */
   error?: string | undefined;
   attempt?: number | undefined;
@@ -42,6 +44,7 @@ export function Stepper({
   less,
   more,
   disabled = false,
+  inFront = true,
   error,
   attempt = 0,
   focusOnError = false,
@@ -52,10 +55,10 @@ export function Stepper({
   useFocusOnAttempt(attempt, focusOnError, words);
   const said = useRef(value);
   useEffect(() => {
-    if (said.current === value) return;
+    if (!inFront || said.current === value) return;
     said.current = value;
     AccessibilityInfo.announceForAccessibility(aloud(`${String(value)}. ${note}`));
-  }, [value, note]);
+  }, [inFront, value, note]);
   const press = (to: number, held: boolean, spoken: string, id: string) => (
     <Pressable
       onPress={() => {

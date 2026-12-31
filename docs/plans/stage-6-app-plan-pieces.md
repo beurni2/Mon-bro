@@ -27,6 +27,7 @@ T31 to T39, T43, T47 to T54, T67; FQ160 and ADR-095 (the server's rules), **FQ16
 - **Its plan** (M14, M15) counts pieces: reserved, being paid, free. What goes back and what's left to hand over is counted in
   buyers, since each has one place, one code and one handover: « 30 pièces, pour 18 acheteurs ».
 - **The counter** (M17) reads « quantité 2 » and collects one sum for both.
+- **Its money** (M18 / Bloqué) names a blocked sale's pieces, « Ventilateur sur pied 16 pouces · 2 pièces », as « Assistance » does.
 
 ## The buyer
 
@@ -45,12 +46,13 @@ T31 to T39, T43, T47 to T54, T67; FQ160 and ADR-095 (the server's rules), **FQ16
 2. Until it answers for that number, nothing can be ticked or paid. Its answer for another number is refused.
 3. A new number takes the tick back: what was accepted was another amount (T33).
 4. **When fewer are left** than were chosen, the server says how many (T24). The page goes down to them, says « Il n’en reste que 2. »,
-   and reads the amounts again; found at « Payer », it says to check them and tick again. Read again later, the page no longer says it:
-   places nobody paid for come free. Nothing else ever shows how many are left.
+   and reads the amounts again; found at « Payer », it says to check them and tick again. It goes with the amounts read just after:
+   once those are read again, whatever the reason, the page no longer says it, since places nobody paid for come free. Found
+   while another page is over this one, it's shown and said on the way back. Nothing else ever shows how many are left.
 5. **« Payer »** sends the quote that was read, whatever the page shows. An answer that was lost is sent again, the same (T54). Refused,
    its amounts leave the page, and nothing can be ticked or paid until new ones are read.
-   A place begun on another phone for another number is said (« Tu as déjà commencé à payer 3 pièces de ce plan. »), and its payment
-   is opened from the plan's page.
+   A place begun on another phone for another number is said (« Tu as déjà commencé à payer 3 pièces de ce plan. », or « Tu as
+   déjà réservé 3 pièces de ce plan. » once the partner has confirmed it, T34), and its payment is opened from the plan's page.
 6. What else moved in the plan meanwhile is shown as before, each amount with what it was: a number chosen by the buyer isn't such a
    change, and is never shown as one.
 
@@ -75,16 +77,16 @@ the plan counts. The plan's public page says the same sentences.
 ## Tests
 
 - `tests/plan-pieces.test.tsx`, new: choosing, quick presses, another number's answer refused, fewer left before and at « Payer », and
-  forgotten once read again, amounts refused or past their last instant, a place begun on another phone, a lost answer, no connection,
+  forgotten once read again, found while another page is over it, amounts refused or past their last instant, a place begun on another phone, a lost answer, no connection,
   and two pieces on every page after.
 - `tests/plan-form.test.ts`, `tests/plan-editor.test.tsx`, `tests/plan-said.test.ts`, `tests/plan-guide.test.tsx`: the shop's form, its refusals, a
   draft from before, a minimum said.
 - `tests/plan-words.test.ts`, `tests/shop-plan-words.test.ts`, `tests/outcome.test.tsx`, `tests/participation.test.tsx`, `tests/paying.test.tsx`,
-  `tests/shop-plan.test.tsx`: pieces counted, with and without a minimum.
+  `tests/shop-plan.test.tsx`: pieces counted, with and without a minimum. `tests/shop-money.test.tsx`: a blocked sale's pieces.
 - `tests/api-shapes.test.ts`: an answer whose figures don't hold is refused. `tests/screens.test.tsx`: every new state, at 390 and 320 points
   and at 200 %.
 
 ## Screens
 
-In `design/reference/INVENTORY.md`: 17 new states of B16, B17, B20, B21, B23, B28, M13, M14, M15 and M17, built from components after the
+In `design/reference/INVENTORY.md`: 18 new states of B16, B17, B20, B21, B23, B28, M13, M14, M15, M17 and M18, built from components after the
 approved drawing.
