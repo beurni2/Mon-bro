@@ -23,7 +23,7 @@ import {
   version,
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
-import { currency, moneyReference, PartnerReply, simulated } from "./payments.ts";
+import { currency, moneyReference, PartnerReply, piecesOfASale, simulated } from "./payments.ts";
 import { PayoutHolder, PayoutState, saleReference } from "./shop-money.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
 import { about, HoldReason, MoneyEvent, NextSending, NO_TRACE, PartnerWord, YourPart } from "./studio-payments.ts";
@@ -116,6 +116,7 @@ export const StudioPayoutSale = named(
     reference: saleReference(),
     payment_id: id("The payment it was paid with (S09)."),
     product_title: Type.String({ description: "As accepted (T59)." }),
+    quantity: opt(piecesOfASale()),
     amount_xof: amountXof("The shop's share of it, in this payout.", 1),
     collected_at: instant("When it was handed over."),
   }),
@@ -214,6 +215,7 @@ export const StudioHeldSale = named(
     payment_id: id("The payment it was paid with (S09)."),
     branch: BranchRef,
     product_title: Type.String({ description: "As accepted (T59)." }),
+    quantity: opt(piecesOfASale()),
     amount_xof: amountXof("The shop's share of it.", 1),
     state: Type.Enum(["waiting", "held"], {
       description:

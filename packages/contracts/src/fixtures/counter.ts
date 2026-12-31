@@ -345,6 +345,7 @@ export const COUNTER_EXAMPLES: Record<string, Examples> = {
             state: "collected",
             branch: branches.boutiqueAGounghin,
             title: ecranorCard.title,
+            quantity: 1,
             total_xof: 165_000,
             handed_over_at: HANDED_OVER,
             on_hold: false,

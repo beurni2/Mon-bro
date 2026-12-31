@@ -19,7 +19,7 @@ import {
   totalXof,
 } from "../common.ts";
 import { named, opt } from "../registry.ts";
-import { currency, moneyReference, simulated } from "./payments.ts";
+import { currency, moneyReference, piecesOfASale, simulated } from "./payments.ts";
 
 export const saleReference = () =>
   moneyReference("The sale's own reference (« Vente V5KD-8HWN »): never the payment's, nor a pickup code.");
@@ -111,6 +111,7 @@ export const BranchBlockedSale = named(
     reference: saleReference(),
     simulated: simulated(),
     product_title: Type.String({ description: "As accepted (T59)." }),
+    quantity: opt(piecesOfASale()),
     amount_xof: amountXof("The shop's share of it.", 1),
     collected_at: opt(instant("When it was handed over. Absent before.")),
     reasons: Type.Array(BranchHoldReason, { minItems: 1, uniqueItems: true }),
@@ -171,6 +172,7 @@ export const BranchPayoutSale = named(
     sale_id: id(),
     reference: saleReference(),
     product_title: Type.String({ description: "As accepted (T59)." }),
+    quantity: opt(piecesOfASale()),
     amount_xof: amountXof("Its share in this payout.", 1),
     collected_at: instant("When it was handed over."),
   }),

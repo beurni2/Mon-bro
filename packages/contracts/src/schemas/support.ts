@@ -33,7 +33,7 @@ import {
   ReportReason,
   Requirement,
 } from "./intents.ts";
-import { moneyReference, PaymentProblem, PaymentState, Refund, simulated } from "./payments.ts";
+import { moneyReference, PaymentProblem, PaymentState, piecesOfASale, Refund, simulated } from "./payments.ts";
 import { BranchCaseAppealView, BranchCasePayout, BranchCaseQuestion, BranchCaseSale } from "./shop-cases.ts";
 import { CorrectionOption, CorrectionWait, StudioCorrection } from "./studio-corrections.ts";
 import { HoldReason, StudioPaidOrder, YourPart } from "./studio-payments.ts";
@@ -499,6 +499,7 @@ export const StudioSupportSubject = named(
     id: id(),
     reference: opt(reference("The reservation's or purchase's reference; a request's, its reference (FQ48).")),
     title: Type.String({ description: "The product's title." }),
+    quantity: opt(piecesOfASale()),
     branch: opt(BranchRef),
     reservation_state: opt(ReservationState),
     purchase_state: opt(PurchaseState),

@@ -2050,6 +2050,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "id",
         "reference",
         "title",
+        "quantity",
         "branch",
         "reservation_state",
         "purchase_state",

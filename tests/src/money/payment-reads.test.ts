@@ -508,6 +508,12 @@ describe("a payment, for finance and administration (S09)", () => {
       });
       for (const absent of ["order", "account_reference", "kind", "amount_xof", "fees_xof", "started_at"])
         expect(seen).not.toHaveProperty(absent);
+      // Found by its reference, it names no product, and so no number of pieces.
+      const { items } = (await search(world, finance, String(seen["reference"]))) as {
+        readonly items: Record<string, unknown>[];
+      };
+      expect(items).toMatchObject([{ id: unasked?.id, received_xof: 15_000 }]);
+      for (const absent of ["product_title", "quantity", "branch"]) expect(items[0]).not.toHaveProperty(absent);
       const before = world.asked.length;
       const asks = await answered(
         world,

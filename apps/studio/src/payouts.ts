@@ -18,6 +18,7 @@ import {
   pickStep,
   pickWord,
   REPLIES,
+  soldOf,
   stepWords,
   type CaseAbout,
   type HoldReason,
@@ -41,6 +42,7 @@ import {
   oneOf,
   ours,
   pickPage,
+  pieces,
   record,
   text,
   theirs,
@@ -171,7 +173,7 @@ function pickSale(value: unknown): PaidSale {
   return {
     reference: must(sale["reference"], ours),
     paymentId: must(sale["payment_id"], idOf),
-    product: must(sale["product_title"], text),
+    product: soldOf(must(sale["product_title"], text), may(sale["quantity"], pieces)),
     amountXof: must(sale["amount_xof"], amount),
     collectedAt: must(sale["collected_at"], instant),
   };
@@ -365,7 +367,7 @@ function pickHeldSale(value: unknown): HeldSale {
     simulated: must(sale["simulated"], flag),
     paymentId: must(sale["payment_id"], idOf),
     place: pickPlace(sale["branch"]),
-    product: must(sale["product_title"], text),
+    product: soldOf(must(sale["product_title"], text), may(sale["quantity"], pieces)),
     amountXof: must(sale["amount_xof"], amount),
     state: must(sale["state"], oneOf(HELD_STATES)),
     since: must(sale["since"], instant),

@@ -5,7 +5,7 @@
 // Over the routes, with the simulated partner and the worker's own jobs. What a buyer of one piece meets is the other
 // files', which say the same as before it.
 import { randomUUID } from "node:crypto";
-import type { PartnerAdapter } from "@monbro/api/testing";
+import { ensurePayouts, type PartnerAdapter } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Counter, idOf, keyed, made, type Person } from "../counter/counter.ts";
@@ -560,10 +560,24 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     const toMonBro = answered(await call(kit, "GET", `/v1/studio/payments/${its.paymentId}`, admin.access));
     for (const page of [await paying.payment(its.paymentId, its.who), toMonBro["order"]])
       expect(page).toMatchObject({ for: { quantity: 2 }, final_price_xof: 30_000 });
+    // Its money is blocked meanwhile: the shop and Mon Bro read it as one sale of two pieces.
+    const held = answered(await call(kit, "GET", "/v1/studio/held-sales?state=held&limit=100", admin.access));
+    const both = { quantity: 2, amount_xof: 6_000 };
+    expect(held["items"]).toContainEqual(expect.objectContaining({ ...both, payment_id: its.paymentId }));
+    const blocked = (await shopReads("blocked-sales?limit=100"))["items"];
+    expect(blocked).toContainEqual(expect.objectContaining({ ...both, reasons: ["dispute"] }));
     made(await decide());
     expect(await paying.works("campaign.purchase", reservationId)).toBe("ended");
     expect(await line()).toEqual([onHand, free + 2, reserved - 2, pooled]);
     expect(await taking.booked(its)).toEqual(["cancelled", "dispute", ["6000 dispute"]]);
+    // One refund for both: Mon Bro's list, its page and a payment found by its reference say so.
+    const list = answered(await call(kit, "GET", "/v1/studio/refunds?limit=100", admin.access));
+    const refund = (list["items"] as Json[]).find((one_) => one_["payment_id"] === its.paymentId) ?? {};
+    const page = answered(await call(kit, "GET", `/v1/studio/refunds/${idOf(refund)}`, admin.access));
+    expect([refund, page]).toMatchObject([both, { ...both, final_price_xof: 30_000 }]);
+    const sought = { payload: { reference: refund["payment_reference"] } };
+    const found = answered(await call(kit, "POST", "/v1/studio/payment-searches", admin.access, sought));
+    expect(found["items"]).toMatchObject([{ ...both, id: its.paymentId }]);
   });
 
   it("frees all its units for the others waiting, at a shop short of them (spec §9)", async () => {
@@ -613,6 +627,8 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
       receipt: { quantity: 2, total_xof: 30_000, paid_at_counter_xof: 24_000, paid_online_xof: 6_000 },
     });
     expect(await line()).toEqual([onHand - 2, free, reserved - 2, expect.any(Number)]);
+    const mine = answered(await call(kit, "GET", "/v1/me/purchases", its.who.access));
+    expect(mine["items"]).toMatchObject([{ id: purchaseId, quantity: 2, total_xof: 30_000 }]);
     // The shop's share is what both pieces were paid online, two days later (T42; FQ125).
     const { waiting_xof: waited, ready_xof: ready } = await shopReads("finances");
     kit.clock.advance(48 * 60 * MINUTE);
@@ -620,6 +636,17 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     expect(await shopReads("finances")).toMatchObject({
       ...{ waiting_xof: Number(waited) - 6_000, ready_xof: Number(ready) + 6_000 },
     });
+    // The payout that carries it says it's of two pieces, to the shop and to Mon Bro.
+    await ensurePayouts(paying.worker);
+    await paying.works("payouts.prepare", "daily");
+    const [payout] = (await shopReads("payouts?state=preparing"))["items"] as Json[];
+    const admin = await operator(kit, "admin");
+    const path = `/v1/studio/payouts/${idOf(payout ?? {})}`;
+    for (const page of [
+      await shopReads(`payouts/${idOf(payout ?? {})}`),
+      answered(await call(kit, "GET", path, admin.access)),
+    ])
+      expect(page["lines"]).toContainEqual(expect.objectContaining({ quantity: 2, amount_xof: 6_000 }));
     expect(await result(planId)).toMatchObject({
       ...{ buyers: 2, pieces: 3, online_xof: 9_000, counter_xof: 36_000, left_to_collect_xof: 12_000 },
       ...{ to_hand_over: 1, handed_over: 1, ended: 0 },

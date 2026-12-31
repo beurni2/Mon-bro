@@ -24,6 +24,9 @@ export const amount = (value: unknown): number | null =>
 /** An amount that may be below 0: a balance, or what one side has more or less than the other. */
 export const signed = (value: unknown): number | null => (Number.isSafeInteger(value) ? (value as number) : null);
 export const count = amount;
+/** How many pieces of something: one at least. */
+export const pieces = (value: unknown): number | null =>
+  Number.isSafeInteger(value) && (value as number) >= 1 ? (value as number) : null;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
 /** A day in Ouagadougou as the contract writes it ("2026-12-07"), a real one. */
 export function dayOf(value: unknown): string | null {

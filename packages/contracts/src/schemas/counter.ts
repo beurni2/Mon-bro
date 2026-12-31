@@ -25,7 +25,7 @@ import {
 import { named, opt, tagged } from "../registry.ts";
 import { CampaignSummary } from "./campaigns.ts";
 import { OfferFee, OfferProduct } from "./intents.ts";
-import { simulated } from "./payments.ts";
+import { piecesOfASale, simulated } from "./payments.ts";
 import { countUntil, StorefrontPrice } from "./prices.ts";
 import { PickupPlace, PublicStorefront } from "./pro.ts";
 
@@ -469,6 +469,7 @@ export const PurchaseSummary = named(
     state: PurchaseState,
     branch: BranchRef,
     title: Type.String({ description: "The product's title, as reserved." }),
+    quantity: opt(piecesOfASale()),
     total_xof: amountXof("The accepted total; a plan's final price, for all its pieces."),
     handed_over_at: opt(instant("When it was handed over.")),
     on_hold: Type.Boolean(),

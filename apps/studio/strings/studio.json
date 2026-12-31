@@ -2265,6 +2265,7 @@
   "payments": {
     "title": "Paiements",
     "simulation": "Simulation — aucun argent réel",
+    "several": "{product} · quantité {count}",
     "search": {
       "label": "Référence",
       "submit": "Rechercher",

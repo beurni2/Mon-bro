@@ -319,6 +319,7 @@ export async function searchStudioPayments(
                 kind: row.order.payment_model,
                 amount_xof: row.order.due_now_xof,
                 product_title: row.order.product.title,
+                quantity: row.order.quantity,
                 branch: branchOf(row.order),
                 started_at: instantOf(row.started_us),
               }),
