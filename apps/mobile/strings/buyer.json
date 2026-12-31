@@ -317,7 +317,7 @@
     "count": "{count} sur {places}",
     "countWhat": "pièces réservées",
     "countShort": "{count}/{places} pièces réservées",
-    "nextPrice": "{amount} à {count} pièces",
+    "nextPrice": "{amount} à {count} pièces",
     "nextPriceSpoken": "{amount} à {count} pièces réservées",
     "countSpoken": "{count} pièces réservées sur {places}",
     "countOneSpoken": "{count} pièce réservée sur {places}",

@@ -12,3 +12,5 @@ Branch `app/st6-home-plan`, from `main` at `d61dde6cc`. ADR-106. B04.
 **States:** `B04-plan-en-cours` (one of theirs, then another), `B04-bons-plans-des-zones` (neither theirs). At 320 points, and at 200 % with the product over the words.
 
 **Tests:** `tests/plan-words.test.ts` « Accueil's card … », `tests/api-shapes.test.ts` « a card's next price … », `tests/around.test.tsx`, `tests/participation.test.tsx`.
+
+**Review:** one fresh review of `4f77c2e`: none must fix, seven points. Corrected: the pill's words broken at 320 points; the partner's fees seen and heard once (T38); a next price under the lowest refused; the count tested from the answer to the page, and a Lab plan without it; stale words (T49, `theme.ts`, two comments); the pill's test name. Answered: « Prix maximum » doesn't add « par pièce », the words of the plan's own page.

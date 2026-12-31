@@ -56,7 +56,7 @@ export function HomePlan({ plan, onOpen }: { plan: HomePlanView; onOpen: (id: st
         ) : null}
         {plan.over ? <Txt variant="strong">{plan.over}</Txt> : null}
         {price?.next ? (
-          <View style={[styles.fitted, styles.next]} testID="plan-next">
+          <View style={[styles.fitted, styles.next]} testID="home-plan-next">
             <Txt variant="strong">
               {price.next}
               <Room />
@@ -93,12 +93,12 @@ const styles = StyleSheet.create({
   over: { gap: 12 },
   pressed: { opacity: 0.7 },
   words: { gap: 10 },
-  wide: { flex: 1.2, minWidth: 150 },
+  wide: { flex: 1.2, minWidth: 154 },
   photo: { flex: 1 },
   // The picture's name, a step over a card's own.
   name: { fontSize: 23, lineHeight: 28 },
   fitted: { alignSelf: "flex-start" },
-  // As the picture has it; at large text its words take two lines.
-  next: { backgroundColor: color.sunshine, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 4 },
+  // On one line at 320 points, as the picture has it; how low the price can go, with no count, takes two.
+  next: { backgroundColor: color.sunshine, borderRadius: 18, paddingHorizontal: 8, paddingVertical: 4 },
   count: { gap: 6 },
 });

@@ -2626,13 +2626,14 @@ test("a card's next price, when it's said, is under the maximum and within its p
   const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
   const [left, most] = [(line.places as number) - (line.confirmed as number), line.maximum_xof as number];
   const listed = (next: unknown) => isCampaignPage({ ...page, items: [{ ...line, next }] });
-  expect([undefined, { missing: left, unit_xof: most - 1 }].map(listed)).toEqual([true, true]);
+  expect([undefined, { missing: left, unit_xof: line.lowest_xof }].map(listed)).toEqual([true, true]);
   const wrong = [
     null,
     {},
     { missing: 0, unit_xof: 1 },
     { missing: left + 1, unit_xof: 1 },
     { missing: 1, unit_xof: most },
+    { missing: 1, unit_xof: (line.lowest_xof as number) - 1 },
   ];
   expect(wrong.map(listed)).toEqual(wrong.map(() => false));
 });

@@ -116,6 +116,16 @@ describe("Accueil: others of their zones after theirs (B04)", () => {
     expect(sent("GET", "/v1/campaigns")).toHaveLength(0);
   });
 
+  test("each says its next price: with the pieces it takes from a server that gives them, how low it can go otherwise (ADR-106)", async () => {
+    offered({ closesAt: day(11), nextOnLine: { missing: 3, unit_xof: 12_000 } });
+    offered({ closesAt: day(12) });
+    await open("/accueil");
+    const [first, second] = screen.getAllByTestId("home-plan-next");
+    expect(first).toHaveTextContent(/^12 000 F à 20 pièces/u);
+    expect(second).toHaveTextContent(/^Peut encore baisser à 10 000 F/u);
+    expect(screen.getAllByTestId("plan-count")[0]).toHaveTextContent(/^17\/30 pièces réservées/u);
+  });
+
   test("in none: two of their zones, the way to the rest, and what's paid now on each", async () => {
     offered({ closesAt: day(12) });
     offered({ closesAt: day(11) });

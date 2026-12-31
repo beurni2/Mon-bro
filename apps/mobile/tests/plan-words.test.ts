@@ -369,11 +369,17 @@ test("Accueil's card: the price of one piece, the next with the pieces it takes,
   // Until enough are reserved, a plan with a minimum names its price by them; a stopped one promises nothing lower.
   expect(at(labPlans.tele).said?.[1]).toBe("Prix maximum, dès 3 pièces réservées");
   expect(at({ ...lower, suspended: true }).said?.[2]).toBeNull();
+  // The partner's fees are seen and heard once (T38).
+  const fees = { kind: "deposit" as const, amount: 2_500, fees: 100, total: 2_600 };
+  for (const one of [labPlans.several, { ...labPlans.several, suspended: true }, lower]) {
+    const view = at({ ...one, upfront: fees });
+    expect([view.said?.join(" "), view.spoken].map((text) => text?.split("frais à part").length)).toEqual([2, 2]);
+  }
   // Once its end has passed no price is said, whatever the phone's copy holds (T1).
   expect(at(lower, true, lower.closesAt)).toMatchObject({ price: null, over: "Ce plan est terminé" });
 });
 
-test("a plan they take part in says where they stand, never its price (B04)", () => {
+test("a plan they take part in says where they stand, never its price (B15)", () => {
   const mine = (state: "confirmed" | "paying", checking: boolean) =>
     myPlanOf({ plan: labPlans.joined, place: { state, checking } }, NOW, labPlans.now);
   expect(mine("confirmed", false).stands).toBe("Tu participes");

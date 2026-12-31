@@ -4083,6 +4083,8 @@ function listedAnswer(method: string, path: string, body: unknown): Response | n
 // `getMyCampaign`): those of the zones asked, open or about to, the soonest to close first; the price of the
 // step the count has reached (T30); each state by the server's time (T1), no price once it's decided (T37).
 export type FakePlan = {
+  /** Its next price on a line too, from a server that says it there (ADR-106). */
+  nextOnLine?: { missing: number; unit_xof: number };
   id: string;
   entry: Entry;
   shop: string;
@@ -4197,6 +4199,7 @@ export function planCardBody(plan: FakePlan) {
     ...(plan.ended === "successful" ? { final_xof: unit } : {}),
     maximum_xof: plan.steps[0]?.[1] ?? 0,
     lowest_xof: plan.steps.at(-1)?.[1] ?? 0,
+    ...(plan.nextOnLine ? { next: plan.nextOnLine } : {}),
     upfront: {
       kind: plan.upfront.kind,
       amount_xof: plan.upfront.amount,

@@ -378,7 +378,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (ux §03, §22, §23)
 - **T49. Meaning never rides on colour alone.**
     - Price type, payment status, selection, availability and errors always carry words, with an icon where it helps. Each stays meaningful in grayscale.
-    - Sunshine marks a Plan d'offre and its best price, and is no longer behind every provisional price (ADR-086). Pale coral marks buyer-authored Plans d'achat and interest. Forest is the action colour.
+    - Sunshine marks a Plan d'offre and its best price, on Accueil its next price and its bar (ADR-106), and is no longer behind every provisional price (ADR-086). Pale coral marks buyer-authored Plans d'achat and interest. Forest is the action colour.
     - Coral #E05C48 never carries text at body size: its contrast is under 4.5:1 on every surface.
     - Text and background pairs meet the contrasts the UI/UX spec verified.
 

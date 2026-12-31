@@ -2865,7 +2865,8 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
         isWhole(one.missing, 1) &&
         (value.confirmed as number) + (one.missing as number) <= (value.places as number) &&
         isWhole(one.unit_xof, 1) &&
-        (one.unit_xof as number) < (value.maximum_xof as number),
+        (one.unit_xof as number) < (value.maximum_xof as number) &&
+        (value.lowest_xof === undefined || (one.unit_xof as number) >= (value.lowest_xof as number)),
     ) &&
     (upfront.kind === "full"
       ? upfront.amount_xof === value.maximum_xof

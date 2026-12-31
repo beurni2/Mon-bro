@@ -153,7 +153,7 @@ function priceOf(
   now: number,
   stage: PlanStage,
   inCard: boolean,
-  /** For several pieces of theirs, the sums around it are for all of them: this one is said to be for one. */
+  /** Said to be for one piece: on Accueil, and where the sums around it are for several of theirs. */
   each = false,
 ): PriceView {
   const { start, maximum, lowest, minimum } = plan;
@@ -535,6 +535,8 @@ export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs =
   const stage = stageAt(plan, now, readAt);
   const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage, false, true) : null;
   const next = price && nextStep(plan, plan.price, stage, price);
+  // The partner's fees come on top: with the maximum once it's said, here until then (T38).
+  const apart = plan.upfront.fees > 0 && !price?.most ? tb("plan.lowerFees") : "";
   const over = price ? null : tb(stage === "verifying" ? "plan.verifying.title" : "plan.ended");
   const progress = progressOf(plan);
   const exact = entryLine(plan.entry);
@@ -547,7 +549,7 @@ export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs =
     shop,
     stands,
     price: price && {
-      label: price.label,
+      label: `${price.label}${apart}`,
       amount: price.amount.text,
       next: next?.text ?? null,
       most: price.most?.text ?? null,
@@ -560,7 +562,7 @@ export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs =
       plan.entry.title,
       exact,
       shop,
-      price && `${price.label}, ${price.amount.spoken}`,
+      price && `${price.label}, ${price.amount.spoken}${price.lower ? apart : ""}`,
       next?.spoken,
       price?.most?.spoken,
       over,
