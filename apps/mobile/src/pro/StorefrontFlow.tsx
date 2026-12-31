@@ -30,8 +30,10 @@ import { useOnline } from "../api/online.ts";
 import { branchQuery, updateBranch, type BranchChange, type OwnBranch } from "../api/pro.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import { FailureError } from "../api/query.ts";
+import { hearDetails } from "../api/shopDetails.ts";
 import { previewKey, previewQuery } from "../api/storefront.ts";
 import { tp } from "../copy/index.ts";
+import { useSound } from "../requests/sound.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
@@ -98,7 +100,7 @@ export function useGate(
 
 /** The branch, read afresh each time a form opens (`refetchOnMount: "always"`), from the phone's copy
  * offline. */
-function useBranch(branchId: string) {
+export function useBranch(branchId: string) {
   const send = useApi();
   const branch = useQuery({
     queryKey: keys.branch(branchId),
@@ -110,14 +112,14 @@ function useBranch(branchId: string) {
 }
 
 /** What stands over the form while the branch it starts from can't be read again (T52). */
-const useStale = (branch: ReturnType<typeof useBranch>) =>
+export const useStale = (branch: ReturnType<typeof useBranch>) =>
   staleOf(branch.data?.at ?? null, useOnline(), [branch], () => void branch.refetch());
 
 /** What the form starts from: the branch once read afresh, or offline the phone's copy. Frozen once
  * set, so a later read doesn't move what the person is changing under them; but a newer copy whose
  * fields this form shows are the same (the hours saved from the fiche, say) becomes the start, so its
  * version is the one sent. */
-function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: OwnBranch) => boolean) {
+export function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBranch, b: OwnBranch) => boolean) {
   const online = useOnline();
   const [start, setStart] = useState<OwnBranch | null>(null);
   const fresh = branch.isFetchedAfterMount && !branch.isFetching && !branch.isError;
@@ -138,14 +140,23 @@ export const typedKey = (branchId: string) => keys.branch(branchId, "fiche-typed
 type TypedWeek = { groups: Group[]; over: OwnBranch["hours"] };
 export const typedWeekKey = (branchId: string) => keys.branch(branchId, "hours-typed");
 
+/** « Photo et présentation » left before its save was known to be done, for the fiche under it to say: kept the same way. */
+export const unsureKey = (branchId: string) => keys.branch(branchId, "presentation-unsure");
+
 /** What a conflict comes to: saved already, worth sending again at the new version, or a refusal to
  * say, with the form now starting from the server's copy. */
 type Conflict = "saved" | "again" | { said: string };
 
 /** A save's end and its refusals, shared by the fiche and the hours. `done` leaves the page, only while it's the one in
  * front: an answer that lands after the person went back never closes the page they're on by then. What was typed, kept
- * under `typed`, has then done its work, whenever the answer comes; but not what another visit typed since. */
-function useSave(branchId: string, typed: QueryKey, done: () => void) {
+ * under `typed`, has then done its work, whenever the answer comes; but not what another visit typed since. `aside`: saved
+ * with the page still open under another tab. `lost`: the page was left and it isn't known to be saved. */
+export function useSave(
+  branchId: string,
+  typed: QueryKey,
+  done: () => void,
+  { aside, lost }: { aside?: (now: OwnBranch) => void; lost?: () => void } = {},
+) {
   const send = useApi();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -160,20 +171,32 @@ function useSave(branchId: string, typed: QueryKey, done: () => void) {
       front.current = false;
     };
   }, [focused]);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   /** Saved, now or by an earlier try: the branch's name shows in Espace Pro's header and lists
    * (`GET /v1/me/pro`), its public projection in the preview. */
-  function landed(sent: unknown) {
+  function landed(sent: unknown, now: OwnBranch) {
     void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
     client.removeQueries({ queryKey: previewKey(branchId), exact: true });
     if (client.getQueryData(typed) === sent) client.removeQueries({ queryKey: typed, exact: true });
     if (front.current) done();
+    else if (open.current) aside?.(now);
   }
 
+  /** `change`: what to send, or how to make it ready first, files gone up: null when one couldn't, said by its page. */
   async function save(
     version: number,
-    change: BranchChange,
-    handlers: { conflict: (now: OwnBranch) => Conflict; field: (failure: Failure) => boolean | string },
+    change: BranchChange | (() => Promise<BranchChange | null>),
+    handlers: {
+      conflict: (now: OwnBranch, change: BranchChange) => Conflict;
+      field: (failure: Failure) => boolean | string;
+    },
   ) {
     if (flying.current) return;
     const sent = client.getQueryData(typed);
@@ -181,14 +204,24 @@ function useSave(branchId: string, typed: QueryKey, done: () => void) {
     setBusy(true);
     setStopped(null);
     setRefusal(undefined);
+    let sure = false;
     try {
+      let ready: BranchChange | null;
+      try {
+        ready = typeof change === "function" ? await change() : change;
+      } catch (error) {
+        refused(failureOf(error), handlers.field);
+        return;
+      }
+      if (ready === null) return;
       let at = version;
       // Two tries at most: the second only when a conflict touched nothing this form shows.
       for (let tries = 1; tries <= 2; tries += 1) {
         try {
-          const answer = await updateBranch(send, branchId, at, change);
+          const answer = await updateBranch(send, branchId, at, ready);
           client.setQueryData(keys.branch(branchId), answer);
-          landed(sent);
+          sure = true;
+          landed(sent, answer.data);
           return;
         } catch (error) {
           const failure = failureOf(error);
@@ -209,9 +242,10 @@ function useSave(branchId: string, typed: QueryKey, done: () => void) {
               return null;
             });
           if (!now) return;
-          const said = handlers.conflict(now.data);
+          const said = handlers.conflict(now.data, ready);
           if (said === "saved") {
-            landed(sent);
+            sure = true;
+            landed(sent, now.data);
             return;
           }
           if (said === "again" && tries < 2) {
@@ -225,22 +259,33 @@ function useSave(branchId: string, typed: QueryKey, done: () => void) {
     } finally {
       flying.current = false;
       setBusy(false);
+      // Nobody is there to read why.
+      if (!open.current && !sure) lost?.();
     }
   }
 
   function refused(failure: Failure, field: (failure: Failure) => boolean | string) {
     if (failure.kind === "offline" || failure.kind === "unavailable") setStopped(failure.kind);
-    else if (failure.kind === "forbidden" || failure.kind === "missing") {
+    else if (failure.kind === "forbidden" || (failure.kind === "missing" && field(failure) !== true)) {
       // The right or the branch is gone: Espace Pro is read again, and the gate shows where it stands.
       void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
       setRefusal(tp(failure.kind === "forbidden" ? "register.errors.forbidden" : "register.errors.gone"));
-    } else {
+    } else if (failure.kind !== "missing") {
       const placed = field(failure);
       if (placed === false) setRefusal(tp("register.errors.invalid"));
       else if (typeof placed === "string") setRefusal(placed);
     }
   }
-  return { busy, stopped, refusal, save };
+  return {
+    busy,
+    stopped,
+    refusal,
+    save,
+    /** What « Réessayer » would send isn't what the page says any more. */
+    settle: () => {
+      setStopped(null);
+    },
+  };
 }
 
 export function FicheFlow() {
@@ -271,6 +316,7 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
     router.back();
   };
   const { busy, stopped, refusal, save } = useSave(branchId, typedKey(branchId), leave);
+  const unsure = useQuery({ queryKey: unsureKey(branchId), queryFn: () => false, enabled: false }).data === true;
   /** What was typed is what the fiche holds by now: an earlier save whose answer was lost. Nothing is
    * kept or said for it. */
   const settled =
@@ -377,6 +423,10 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
       onHours={() => {
         router.push("/pro/boutique/horaires");
       }}
+      onPresentation={() => {
+        router.push("/pro/boutique/presentation");
+      }}
+      unsure={unsure}
       onPreview={() => {
         router.push("/pro/boutique/apercu");
       }}
@@ -539,6 +589,7 @@ function Preview({ context, active }: { context: ProContextState; active: Branch
   });
   useLost(preview.error);
   const online = useOnline();
+  const sound = useSound();
   const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
   const read = preview.data;
   if (!read)
@@ -546,12 +597,38 @@ function Preview({ context, active }: { context: ProContextState; active: Branch
       <ProWaiting header={header} testID="preview-waiting" stopped={stopOf(preview, () => void preview.refetch())} />
     );
   const front = read.data.storefront;
+  // One that welcomes no buyer for now shows neither, on its page either (FQ42; the founder's §13).
+  const shut = read.data.published && front.standing === "closed";
+  const details = shut ? undefined : front.details;
+  const says = details
+    ? {
+        note: details.note === undefined ? null : { text: details.note, spoken: details.note },
+        voice: details.voice
+          ? {
+              label: tp("products.page.details.voice"),
+              stopSpoken: tp("products.page.details.stopVoice"),
+              seconds: details.voice.seconds,
+              heard: sound.heard?.id === details.id ? sound.heard : null,
+              failed:
+                sound.failed?.id === details.id
+                  ? tp(`products.page.details.${sound.failed.gone ? "gone" : "unheard"}`)
+                  : null,
+              onPress: () => {
+                sound.press(details.id, () => hearDetails(send, details.id));
+              },
+            }
+          : null,
+      }
+    : null;
   const names = new Map((categories.data?.data.items ?? []).map((one) => [one.id, one.name]));
   return (
     <StorefrontPreview
       header={header}
       stale={staleOf(read.at, online, [preview], () => void preview.refetch())}
       published={read.data.published}
+      // Its address is signed afresh at each reading: drawn once this one is in, so it comes down once (T52).
+      photo={shut || !preview.isFetchedAfterMount ? null : read.data.photo}
+      says={says}
       name={front.name}
       zone={front.zone.name}
       city={front.locality.name}

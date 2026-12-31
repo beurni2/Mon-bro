@@ -12,7 +12,7 @@
 // - Whoever may not count the stock says « En stock » or « Stock épuisé » (FQ35). A paused product, one Studio archived
 //   and a condition it no longer lists take nothing: the page says which, and leads to what can be done.
 // - What the shop tells the buyers besides is optional too (ADR-092): a few written words, and its voice
-//   (src/pro/ownVoice.ts), whose recording goes up at the save, just before it, and never on its own.
+//   (src/pro/voiceBox.ts), whose recording goes up at the save, just before it, and never on its own.
 // - Offline nothing is sent (T52), and a save whose answer was lost keeps its key for the next press (T54).
 import { formatAmount } from "@monbro/domain/format";
 import { holdsLink, holdsPhoneNumber, tidyNote } from "@monbro/domain/text";
@@ -24,6 +24,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { shownDetails } from "../api/shopDetails.ts";
 import {
   branchProductQuery,
   saveProduct,
@@ -32,18 +33,14 @@ import {
   type OwnSheetLine,
   type ProductSave,
 } from "../api/products.ts";
-import { hearDetails } from "../api/shopDetails.ts";
-import { sendRecording } from "../api/uploads.ts";
 import { tp } from "../copy/index.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
 import { ProductPage, type ProductPageProps } from "../screens/MyProducts.tsx";
 import type { Stopped } from "../screens/Register.tsx";
-import { useSound } from "../requests/sound.ts";
 import { priceOf } from "./amounts.ts";
 import { grouped } from "./catalogWords.ts";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
-import { MOST_SECONDS, useOwnVoice, type OwnTake } from "./ownVoice.ts";
 import {
   applyProduct,
   cardOf,
@@ -62,6 +59,7 @@ import {
 import { conditionWord, exactLine } from "./productWords.ts";
 import { countHint, isOut, noPriceWords, priceHint } from "./shelfWords.ts";
 import { unitsOf } from "./StockFlow.tsx";
+import { useVoiceBox } from "./voiceBox.ts";
 import { hasCapability } from "./words.ts";
 
 type Stands = "available" | "unavailable";
@@ -85,10 +83,6 @@ export function ProductsItem() {
   if (opened !== branchId || !mayRegister(context.active) || id === "") return <Redirect href={HOME} />;
   return <Item key={`${id}:${etat}`} context={context} active={context.active} variantId={id} wanted={etat} />;
 }
-
-/** What the shop tells of it, as buyers have it: once taken off by Mon Bro, nothing. */
-const shownDetails = (line: OwnSheetLine | null) =>
-  line?.details?.takenOffAt === undefined ? line?.details : undefined;
 
 /** The boxes as the server had them. One said out of stock shows none left, whatever was counted before. A price withdrawn
  * by Mon Bro, or said unavailable on the price list, isn't given again for the shop. */
@@ -134,10 +128,6 @@ function Item({
   const [pressed, setPressed] = useState<Condition | null>(null);
   const [typed, setTyped] = useState<Typed>(UNTOUCHED);
   const [errors, setErrors] = useState<{ condition?: string; price?: string; count?: string; note?: string }>({});
-  const voice = useOwnVoice();
-  const sound = useSound();
-  /** The recording couldn't go: refused, so it's gone from the page, or still being checked. */
-  const [unsentVoice, setUnsentVoice] = useState<"refusedFile" | "checking" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -177,6 +167,11 @@ function Item({
   const already = wanted === "" && sold.length === 1 ? sold[0]?.condition : undefined;
   const condition = pressed ?? lines.find((one) => one.condition === wanted)?.condition ?? only ?? already ?? null;
   const line = lines.find((held) => held.condition === condition) ?? null;
+  /** What buyers read and hear of it now; taken off by Mon Bro, nothing: the page starts empty. */
+  const own = shownDetails(line?.details);
+  const voice = useVoiceBox(branchId, own, () => {
+    setStopped(null);
+  });
   const now = useServerNow(
     sheet?.serverTime,
     read?.receivedAt ?? 0,
@@ -202,8 +197,6 @@ function Item({
   const pressedStands = emptied ? "unavailable" : (typed.stands ?? (line ? standing(line) : null));
   const stands = counts ? (counted === null ? null : counted === 0 ? "unavailable" : "available") : pressedStands;
   const units = counts ? counted : stands === "unavailable" ? 0 : null;
-  /** What buyers read and hear of it now; taken off by Mon Bro, nothing: the page starts empty. */
-  const own = shownDetails(line);
   const noteText = typed.note ?? own?.note ?? "";
   /** What became of the price and the stock while something else was typed there, once read again. */
   const { before = {} } = read ?? {};
@@ -219,7 +212,7 @@ function Item({
     ...(typed.price === null ? {} : { price: shown.price }),
     ...(typed.count === null ? {} : { count: shown.count }),
     ...(typed.note === null ? {} : { note: own?.note ?? "" }),
-    ...(voice.change === null ? {} : { voice: own?.voice?.recordingId ?? null }),
+    ...(voice.touched ? { voice: own?.voice?.recordingId ?? null } : {}),
     ...before,
   });
   // Before new or used is chosen, a price can be typed as soon as one of them takes one.
@@ -231,8 +224,7 @@ function Item({
     setAttempt((n) => n + 1);
     setRefusal(null);
     setStopped(null);
-    setUnsentVoice(null);
-    sound.stop();
+    voice.leaves();
     const amount = priced && units !== 0 && priceText.trim() !== "" ? priceOf(priceText) : null;
     const recount =
       counts &&
@@ -244,13 +236,13 @@ function Item({
     const renoted = typed.note !== null && note !== (own?.note ?? "");
     // The words Mon Bro took off, typed again alone, change nothing for the server: buyers still wouldn't read them.
     const off = line?.details?.takenOffAt === undefined ? undefined : line.details;
-    const again = renoted && off?.note === note && !off.voice && (voice.change === null || voice.change === "removed");
+    const again = renoted && off?.note === note && !off.voice && !voice.fresh;
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
       ...(recount && counted === null ? { count: tp("stock.errors.counted") } : {}),
       ...(renoted && holdsLink(note) ? { note: tp("products.page.details.address") } : {}),
-      ...(again ? { note: tp("products.page.details.again") } : {}),
+      ...(again ? { note: tp("products.page.details.sameWords") } : {}),
     };
     setErrors(wrong);
     if (line === null || Object.keys(wrong).length > 0) return;
@@ -267,49 +259,23 @@ function Item({
       ...(!recount && stands !== null && stands !== line.registration?.availability ? { availability: stands } : {}),
     };
     // What's told of the product goes whole, or not at all: what's left out of it is taken away.
-    const revoiced = voice.change === "removed" ? own?.voice !== undefined : voice.change !== null;
-    const told =
-      renoted || revoiced ? { note, kept: voice.change === null ? (own?.voice?.recordingId ?? null) : null } : null;
-    void post(said, told);
-  }
-
-  /** The recording on its way up, once: its id, or null when it couldn't go, said under it (T14, T54). */
-  async function sendVoice(take: OwnTake): Promise<string | null> {
-    try {
-      const sent = await sendRecording(send, take.file, branchId, take.progress);
-      if (sent.kind === "ready") return sent.uploadId;
-      if (sent.kind === "slow") {
-        setUnsentVoice("checking");
-        return null;
-      }
-    } catch (error) {
-      if (failureOf(error).kind !== "invalid") throw error;
-    }
-    refuseVoice();
-    return null;
-  }
-
-  /** Not a sound the server takes, or no longer there: only another recording can go. */
-  function refuseVoice() {
-    voice.reset();
-    setUnsentVoice("refusedFile");
+    void post(said, renoted || voice.changed ? note : null);
   }
 
   /** Pressed, a save goes on though the page is left, as an offer's photos do; another branch chosen stops it (T20). */
-  async function post(said: ProductSave, told: { note: string; kept: string | null } | null) {
+  async function post(said: ProductSave, told: string | null) {
     const chosen = context.chosen();
     let sure = false;
     flying.current = true;
     setBusy(true);
     try {
       let body = said;
-      if (told) {
-        const recordingId =
-          voice.change !== null && voice.change !== "removed" ? await sendVoice(voice.change) : told.kept;
-        if (recordingId === null && voice.change !== null && voice.change !== "removed") return;
+      if (told !== null) {
+        const recording = await voice.toSend();
+        if (recording === null) return;
         body = {
           ...said,
-          details: { ...(told.note ? { note: told.note } : {}), ...(recordingId ? { recording_id: recordingId } : {}) },
+          details: { ...(told ? { note: told } : {}), ...(recording.id ? { recording_id: recording.id } : {}) },
         };
       }
       const since = context.chosen();
@@ -325,7 +291,7 @@ function Item({
         text: tp(body.expected_version === 0 ? "products.page.added" : "products.page.saved", { title }),
       });
       // Saved: its copy on the phone goes now.
-      voice.reset();
+      voice.clear();
       setDone(true);
     } catch (error) {
       command.settle(error);
@@ -350,7 +316,7 @@ function Item({
           break;
         default:
           if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
-            setUnsentVoice("checking");
+            voice.stillChecking();
             break;
           }
           if (failure.kind === "invalid" && failure.param === "details.note") {
@@ -358,7 +324,7 @@ function Item({
             break;
           }
           if (failure.kind === "missing" && failure.param === "details.recording_id") {
-            refuseVoice();
+            voice.refuse();
             break;
           }
           setRefusal(refusedPro(failure.kind));
@@ -374,15 +340,6 @@ function Item({
     }
   }
 
-  /** The message as the page has it: recorded here, or the one buyers hear. */
-  const kept =
-    voice.change === "removed"
-      ? null
-      : voice.change
-        ? { id: voice.change.file.key, from: voice.change.file.uri, seconds: voice.change.seconds }
-        : own?.voice
-          ? { id: own.id, from: () => hearDetails(send, own.id), seconds: own.voice.seconds }
-          : null;
   const change = (next: Partial<Typed>, box: keyof typeof errors) => {
     setTyped((held) => ({ ...held, ...next }));
     setErrors((held) => Object.fromEntries(Object.entries(held).filter(([one]) => one !== box)));
@@ -451,44 +408,7 @@ function Item({
           phone: holdsPhoneNumber(noteText),
           error: errors.note,
         },
-        voice: {
-          kept: kept && {
-            label: tp("products.page.details.voice"),
-            stopSpoken: tp("products.page.details.stopVoice"),
-            seconds: kept.seconds,
-            heard: sound.heard?.id === kept.id ? sound.heard : null,
-            failed:
-              sound.failed?.id === kept.id
-                ? tp(`products.page.details.${sound.failed.gone ? "gone" : "unheard"}`)
-                : null,
-            onPress: () => {
-              sound.press(kept.id, kept.from);
-            },
-          },
-          recording: voice.recording,
-          most: MOST_SECONDS,
-          removed: voice.change === "removed" && own?.voice !== undefined,
-          trouble:
-            unsentVoice !== null
-              ? tp(`products.page.details.${unsentVoice}`)
-              : voice.trouble && tp(`products.page.details.${voice.trouble}`),
-          stopped: unsentVoice === null ? null : attempt,
-          onSettings: voice.trouble === "refused" ? voice.openSettings : null,
-          onRecord: () => {
-            sound.stop();
-            setUnsentVoice(null);
-            // What « Réessayer » would send isn't what the page says any more.
-            setStopped(null);
-            voice.start();
-          },
-          onStop: voice.stop,
-          onRemove: () => {
-            sound.stop();
-            setUnsentVoice(null);
-            setStopped(null);
-            voice.remove(own?.voice !== undefined);
-          },
-        },
+        voice: voice.view(attempt),
       };
   const ahead = counts && typed.count !== null && counted !== null;
   const short = ahead ? (line?.stock?.reserved ?? 0) - counted : counts ? (line?.stock?.missing ?? 0) : 0;
@@ -505,9 +425,7 @@ function Item({
         // What was typed before new or used was chosen is for the one chosen; past that, each has its own.
         if (condition !== null && value !== condition) {
           setTyped(UNTOUCHED);
-          sound.stop();
-          voice.reset();
-          setUnsentVoice(null);
+          voice.clear();
           setRead((held) => held && { sheet: held.sheet, receivedAt: held.receivedAt });
         }
         setPressed(value);

@@ -1,7 +1,7 @@
 // A branch's public storefront, read from the server's own public projection (`PublicStorefront`, the
 // contract's; T9). The app keeps no list of public fields of its own that could drift from W03's: each
 // screen shows what `publicFront` takes of the answer, and the cache keeps it in memory only
-// (src/api/keys.ts). Its photos are read for B31 alone (`shopOf`): F42 draws none.
+// (src/api/keys.ts). Its photos are read for B31 (`shopOf`), and the first for the shop's own page about itself.
 // - M20 / Aperçu public (`GET /v1/branches/{id}/storefront-preview`, `StorefrontPreview`): what guests
 //   will see of a branch, for whoever holds `manage_branches` there
 //   (docs/plans/stage-1-app-pro-storefront.md).
@@ -16,11 +16,13 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Ratings } from "./receipt.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
+import { shopDetails, type ShopDetails } from "./shopDetails.ts";
 import { nowPrice, type NowPrice } from "./shops.ts";
 import {
   isCampaignCard,
   isPublicPhoto,
   isPublicStorefront,
+  isShopDetails,
   isStorefrontPreview,
   isStorefrontReviews,
   type PreviewBody,
@@ -42,10 +44,12 @@ export type PublicFront = {
   hours: { day: PreviewBody["storefront"]["hours"][number]["day"]; opens: string; closes: string }[];
   category_ids: string[];
   standing: Standing;
+  /** What the shop tells of itself, in its own words. */
+  details?: ShopDetails;
 };
 
-/** The preview as the screen shows it. */
-export type OwnPreview = { storefront: PublicFront; published: boolean };
+/** The preview as the screen shows it. `photo`: the shop's first, signed for an hour, so in memory alone (T14). */
+export type OwnPreview = { storefront: PublicFront; published: boolean; photo: string | null };
 
 /** The projection, field by field (a whitelist: a field the server adds later never reaches a screen). */
 const publicFront = (front: PreviewBody["storefront"]): PublicFront => ({
@@ -59,10 +63,16 @@ const publicFront = (front: PreviewBody["storefront"]): PublicFront => ({
   hours: front.hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
   category_ids: [...front.category_ids],
   standing: front.standing,
+  // One this version can't read is left out, and the page stays.
+  ...shopDetails(isShopDetails(front.presentation) ? front.presentation : undefined),
 });
 
 export const ownPreview = (answer: Fetched<PreviewBody>): Fetched<OwnPreview> => ({
-  data: { storefront: publicFront(answer.data.storefront), published: answer.data.published },
+  data: {
+    storefront: publicFront(answer.data.storefront),
+    published: answer.data.published,
+    photo: answer.data.storefront.photos.find(isPublicPhoto)?.url ?? null,
+  },
   at: answer.at,
 });
 

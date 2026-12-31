@@ -1464,3 +1464,17 @@ Alternatives:
 Consequences: Studio's QR package (`qrcode`) enters the site too, and the API's `sharp`, which Next already carried: a picture with a photograph in it must stay light enough for WhatsApp to show. Five sentences leave the site's copy and the page is shorter in every state. A printed code can't be changed once the site moves to its own domain (FQ165). A shop's kinds, its own words, its products without a price and its visits come with the api lane's contract; so does Studio's review of price drops. To undo: the page's parts and copy alone; the link stays the same.
 Links: W03; spec §18, §21; ux §21, §27; T1, T2, T4, T7, T9, T15, T16, T28, T47, T48, T50 to T52, T63, T71; FQ15, FQ42, FQ44, FQ165; ADR-086, ADR-088; `docs/plans/stage-6-web-boutiques.md`.
 Update 2026-12-31 (`web/st6-boutique-voice`): the page says what the shop says of itself, its words and its recording (ADR-099), under its address. ADR-092 keeps a shop's words on a product off public web pages; these are about the shop, made for its page. The recording is still no public file: the site asks for its address at the press, and keeps nothing. The page also says, from the browser, that someone opened it, and nothing of who, for the totals its shop reads.
+
+## ADR-102 · A shop's photo, words and voice are one page of its fiche, made of the pieces a product already has · 2026-12-31 · app lane
+Context: the founder's « Mes boutiques » (31 December 2026) lists what a shop may change of its public page: its name, its photo, a description, its phone, its hours, its address and « Optional boutique voice presentation », with « no additional storefront builder ». Espace Pro had the name, the address and the hours. It took a photo at the registration only, so an approved shop couldn't change the one buyers now know it by (ADR-100), though the server lets it. They refused the phone for now.
+Decision:
+- **One page, « Photo et présentation »,** reached from the fiche, saved by one button. The hours already have a page of their own, for the same reason: one thing at a time.
+- **The words and the voice are a product's,** the same box, the same recorder and the same limits (ADR-092), shared by `src/pro/voiceBox.ts` and `src/screens/OwnDetails.tsx`. A phone number is refused here, where a product's note only warns.
+- **The photo is the shop's first,** which stands for its logo; another takes its place and the others stay.
+- **On the shop's page** the words are in quotation marks, with no title, under its address and hours, as on the public page. A closed shop shows none of it.
+Alternatives:
+- **Everything on the fiche:** six things under one button, and a conflict on the name would hold up a photo.
+- **A logo beside the photos:** a second picture to choose, to check and to explain.
+- **Several photos at once:** the page would become the storefront builder the founder doesn't want.
+Consequences: the photo and the words are public as soon as they're saved, as a shop's photos already are (FQ89); buyers may report the words and the voice, and Studio may take them off. No new package and no new screen id: states of M20 and B31. To undo: take the link off the fiche and `says` off the shop's page; what shops wrote stays on the server.
+Links: B31, M07, M20; spec §18, §19; T9, T13, T14, T20, T47 to T54, T61, T63, T73; FQ89, FQ157, FQ163, FQ164, FQ166; ADR-092, ADR-099, ADR-100, ADR-101; `docs/plans/stage-6-app-shop-presentation.md`.

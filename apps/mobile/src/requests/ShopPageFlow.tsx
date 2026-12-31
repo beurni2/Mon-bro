@@ -11,6 +11,8 @@
 // one opens its page in Le Prix du Jour, where others say theirs or where it's asked for.
 // Its Plans d'offre (Stage 6, slice 11) come with it too, a section apart (T66): each opens its own page, and leaves at
 // its end. Others pay meanwhile, so while there's one the page is read again as a plan's is.
+// What the shop tells of itself (docs/plans/stage-6-app-shop-presentation.md) stands under its address and hours: its voice is asked for
+// at the press alone (T14, T52), and anyone signed in may report it.
 // « Suivre la boutique » follows it (ADR-100; src/shops/following.ts), « Partager » sends its public page's address.
 // « Changer de succursale » opens another branch over this one, naming the branch it came from (`de`),
 // so Android's Back leads there (F57's note), and choosing the branch under this one goes back to it.
@@ -21,8 +23,10 @@ import { useState } from "react";
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { hearDetails } from "../api/shopDetails.ts";
 import { recordVisit } from "../api/shops.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
+import { tb } from "../copy/index.ts";
 import { counts } from "../daily/dayWords.ts";
 import { useReadAtEnd } from "../daily/read.ts";
 import { sawPrice } from "../daily/seen.ts";
@@ -35,9 +39,12 @@ import { canShare, shareShop } from "../shops/share.ts";
 import { useFollow } from "../shops/following.ts";
 import { useVisit } from "../shops/visit.ts";
 import { useServerNow } from "./CompareFlow.tsx";
+import { useDetailsReport } from "./detailsReport.ts";
 import { atShop, toPrices } from "./open.ts";
 import { refreshedOf } from "./pickupWords.ts";
+import { shopSays } from "./shopSays.ts";
 import { newestLine, reviewViewOf, shopViewOf } from "./shopWords.ts";
+import { useSound } from "./sound.ts";
 
 export function ShopPageScreen() {
   // A new account signed in from the heart is asked its preferences, as from a pack's page.
@@ -71,6 +78,12 @@ export function ShopPageScreen() {
   const [allPlans, setAllPlans] = useState(false);
 
   const shop = page.data?.data ?? null;
+  const sound = useSound();
+  const told = shop?.front.details;
+  const reportOf = useDetailsReport(told ? [told.id] : [], {
+    next: `/boutique/${publicId}`,
+    onRefused: () => void client.invalidateQueries({ queryKey: keys.shop(publicId), exact: true }),
+  });
   const { follow, stop } = useFollow(publicId, shop?.front.name ?? "");
   const gone = publicId === "" || page.data?.data === null;
   useVisit(publicId, shop !== null && online, "page");
@@ -180,6 +193,16 @@ export function ShopPageScreen() {
       }
       stale={old ?? aged}
       follow={follow}
+      says={shopSays(told, {
+        shop: shop ? tb("daily.place", { shop: shop.front.name, zone: shop.front.zone.name }) : "",
+        sound,
+        // Gone, or changed: the page keeps saying so, and its next visit reads it again.
+        hear: (id) =>
+          hearDetails(send, id, () => {
+            void client.invalidateQueries({ queryKey: keys.shop(publicId), exact: true, refetchType: "none" });
+          }),
+        reportOf,
+      })}
       stop={stop}
       changed={changed}
       reviews={reviewsProps}

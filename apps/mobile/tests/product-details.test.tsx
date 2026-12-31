@@ -620,7 +620,7 @@ test("the words Mon Bro took off, typed again, aren't sent as if buyers would re
   await openTold({ id: "det_awa", note: TOLD.note, taken_off_at: "2026-12-09T08:00:00.000Z" });
   await fireEvent.changeText(screen.getByTestId("products-note"), `${TOLD.note} `);
   await press("products-save");
-  expect(screen.getByText(tp("products.page.details.again"))).toBeOnTheScreen();
+  expect(screen.getByText(tp("products.page.details.sameWords"))).toBeOnTheScreen();
   expect(saves()).toEqual([]);
   // With a recording beside them it's a change, and it goes.
   await record();

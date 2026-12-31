@@ -1670,6 +1670,7 @@
   },
   "shopSays": {
     "title": "Détails de la boutique",
+    "quoted": "« {note} »",
     "listen": "Écouter la boutique",
     "listenTo": "Écouter {shop}",
     "stop": "Arrêter {shop}",
