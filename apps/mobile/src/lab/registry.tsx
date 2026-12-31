@@ -56,11 +56,41 @@ import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches, type SearchesProps } from "../screens/Searches.tsx";
-import { ContactWarning, NoneEligible, Preview, Published, ZonesForm, type PreviewProps } from "../screens/Publish.tsx";
+import {
+  ContactWarning,
+  CountStop,
+  Published,
+  PublishStop,
+  retried,
+  ZonesForm,
+  type Count,
+  type PublishStopped,
+} from "../screens/Publish.tsx";
+import {
+  AskForm,
+  ListedOne,
+  ListedPage,
+  SentPage,
+  type AskFormProps,
+  type ListedPageProps,
+  type ListedStopped,
+} from "../screens/Listed.tsx";
+import {
+  askedOf,
+  listedViewOf,
+  missingOf,
+  movedOf,
+  requestViewOf,
+  sentLine,
+  totalFor,
+  type Reached,
+} from "../requests/listedWords.ts";
+import { confirmedWhen } from "../daily/dayWords.ts";
+import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import { AddZones, ManageAsk, type AddZonesProps, type RequestManage } from "../screens/Manage.tsx";
 import { EditBlocked, EditDoneScreen, EditLeave, EditReview, type EditReviewProps } from "../screens/Edit.tsx";
 import { changeOf } from "../requests/edit.ts";
-import type { Terms } from "../requests/terms.ts";
+import { budgetGrouped, wantedProduct, type ComposeProduct, type Terms } from "../requests/terms.ts";
 import { Request, RequestWaiting } from "../screens/Request.tsx";
 import {
   CompareOffers,
@@ -187,17 +217,11 @@ import { compareOf, isHistory, place, stateAt, type RequestFacts } from "../requ
 import type { TheirOffer } from "../api/matches.ts";
 import type { PublicReview, Shop } from "../api/storefront.ts";
 import type { IntentBody } from "../api/shapes.ts";
-import {
-  ComposeForm,
-  ComposeResume,
-  ComposeWaiting,
-  type ComposeFormProps,
-  type ComposeStopped,
-} from "../screens/Compose.tsx";
+import { ComposeForm, ComposeWaiting, type ComposeFormProps, type ComposeStopped } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, photosWords, shownPhotos, type FindResultsProps } from "../screens/Find.tsx";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tooManyTitle } from "../screens/failures.ts";
-import { FindGuided, GuideNote, type GuidedView, type TapStop } from "../screens/Guided.tsx";
+import { FindGuided, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
 import { ProGuidedSearch, proVoiceFrame } from "../screens/ProGuided.tsx";
 import {
@@ -323,6 +347,7 @@ import {
   labGuide,
   labLeads,
   labMerchant,
+  labListed,
   labMine,
   labOffers,
   labPlanSales,
@@ -345,7 +370,16 @@ import {
   sentLineOf,
   waitingOf as askersWaiting,
 } from "../pro/askedWords.ts";
-import { conversable, leadCardOf, leadPageOf, leadReportWords, reportable, shortCardOf } from "../pro/leadWords.ts";
+import {
+  toAdd,
+  conversable,
+  leadCardOf,
+  leadPageOf,
+  leadReportWords,
+  reportable,
+  shortCardOf,
+  unlisted,
+} from "../pro/leadWords.ts";
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation, TheirReservation } from "../api/reservations.ts";
@@ -825,6 +859,7 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
       onList={noop}
       // The dock and the link as LeadPage gives them (src/pro/LeadsFlow.tsx).
       onOffer={offer ? noop : undefined}
+      add={toAdd(lead) ? { onAdd: noop, onReread: noop } : undefined}
       onThread={conversable(lead) ? noop : undefined}
     />,
   );
@@ -877,6 +912,7 @@ const offerCompose = (
       // As ComposeForm gives them (src/pro/OffersFlow.tsx): nothing of them on a revision.
       onDescribe={guide || revising ? undefined : noop}
       onThread={revising ? undefined : noop}
+      onAdd={!revising && unlisted(lead) ? noop : undefined}
       report={revising ? null : leadReport(lead, report)}
     />,
   );
@@ -1843,35 +1879,169 @@ const zonesForm = (props: Partial<ComponentProps<typeof ZonesForm>>) => (
     {...props}
   />
 );
-const publishPreview = (props: Partial<PreviewProps>) => (
-  <Preview
-    onBack={noop}
-    product={labCompose.family}
-    schema={labCompose.open}
-    terms={labCompose.terms}
-    zones={labPublish.defaults.map((zone) => zone.name)}
-    count={{ kind: "read", eligible: 3 }}
-    onRetryCount={noop}
-    serverTime={labPublish.serverTime}
-    onEdit={noop}
-    onZones={noop}
-    onPublish={noop}
-    busy={false}
-    onRetry={noop}
-    {...props}
-  />
-);
 const published = (twice: boolean) => (
   <Published
     onBack={noop}
     twice={twice}
     product={labCompose.family}
+    line={sentLine(labMine.intent.condition, labMine.intent.quantity)}
     eligible={labMine.intent.eligible_branches}
     zones={labMine.intent.zones.map((zone) => zone.name)}
-    createdAt={labMine.intent.created_at}
     expiresAt={labMine.intent.expires_at}
     serverTime={labPublish.serverTime}
     onSee={noop}
+  />
+);
+/** Trouve-moi ça's pages as the founder approved them on 30 December 2026 (ADR-097; src/screens/Listed.tsx), for Ben's
+ * television; each state's change on top. */
+const askForm = (props: Partial<AskFormProps> = {}) => (
+  <AskForm
+    onBack={noop}
+    words={labListed.words}
+    onWords={noop}
+    price={budgetGrouped(String(labListed.price))}
+    onPrice={noop}
+    priceHint={null}
+    refused={{ words: null, price: null }}
+    attempt={0}
+    zones={labListed.zones}
+    onZones={noop}
+    onGo={noop}
+    voice={null}
+    autoFocus={false}
+    {...props}
+  />
+);
+const listedPage = (props: Partial<ListedPageProps> = {}) => (
+  <ListedPage
+    onBack={noop}
+    asked={askedOf(labListed.words, labListed.price, 1)}
+    onEdit={noop}
+    stopped={null}
+    items={[]}
+    capped={null}
+    onOpen={noop}
+    ask={null}
+    {...props}
+  />
+);
+const listedItems = (items: typeof labListed.items, quantity = 1) =>
+  items.map((one) => listedViewOf(one, quantity, Date.parse(labListed.now)));
+const listedStopped = (stopped: ListedStopped) => listedPage({ stopped });
+/** The request that may follow, with nothing at Ben's price. */
+type ListedAsking = {
+  product?: ComposeProduct;
+  terms?: Terms;
+  /** Shops list it above his price. */
+  above?: boolean;
+  chosenCategory?: string;
+  reached?: Reached | null;
+  matches?: readonly ComposeProduct[];
+  choosing?: boolean;
+  needs?: boolean;
+  count?: Count;
+  stopped?: PublishStopped;
+  held?: boolean;
+};
+const listedAsking = ({
+  product = labCompose.family,
+  terms = plainTerms,
+  above = false,
+  chosenCategory,
+  reached = { count: 3, category: null, picked: false },
+  matches = labListed.matches,
+  choosing = false,
+  needs = false,
+  count,
+  stopped,
+  held = false,
+}: ListedAsking) =>
+  listedPage({
+    asked: askedOf(product.kind === "wanted" ? product.title : labListed.words, labListed.price, 1),
+    ask: {
+      ...missingOf(above ? labListed.above : null, 1, reached?.count === 0),
+      request: requestViewOf({
+        product,
+        schema: product.kind === "wanted" ? [] : labCompose.open,
+        terms,
+        above,
+        dearer: above && product.kind !== "wanted",
+        categories: fixtures.categories,
+        chosenCategory: chosenCategory ?? null,
+        reached,
+        matches,
+        choosing,
+      }),
+      needs,
+      counting: count?.kind === "loading",
+      notice: stopped ? (
+        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} />
+      ) : count && count.kind !== "loading" ? (
+        <CountStop count={count} onRetry={noop} onZones={noop} />
+      ) : null,
+      send: {
+        label: tb(needs ? "listed.complete" : "listed.send"),
+        onPress: noop,
+        disabled:
+          !needs &&
+          (reached === null || reached.count === 0 || stopped?.kind === "rateLimited" || retried(stopped ?? null)),
+        busy: false,
+      },
+      onZones: reached?.count === 0 ? noop : null,
+      other: tb(above ? "listed.otherPrice" : "listed.otherSearch"),
+      held,
+      onPrecise: noop,
+      onCategory: noop,
+      onProduct: noop,
+      onProducts: noop,
+    },
+  });
+/** A product the catalog doesn't know, in the buyer's own words. */
+const listedWanted = (more: ListedAsking) =>
+  listedAsking({ product: wantedProduct(labListed.wanted), matches: [], reached: null, ...more });
+const [listedFirst] = labListed.items;
+/** What the page says beside the price: none to reserve, several asked for, the price it had when the buyer found it. */
+type ListedOneMore = { reservable?: boolean; quantity?: number; before?: number };
+const listedOne = ({ reservable = true, quantity = 1, before }: ListedOneMore = {}, online = true) => {
+  if (!listedFirst) return <></>;
+  const { entry, price } = listedFirst;
+  const when = confirmedWhen(price.confirmedAt, Date.parse(labListed.now));
+  return (
+    <ListedOne
+      onBack={noop}
+      one={{
+        entry,
+        amount: { text: formatAmount(price.amount), spoken: spokenAmount(price.amount) },
+        total: totalFor(quantity, price.amount * quantity),
+        moved: movedOf(before, price.amount),
+        says: {
+          text: tb("daily.confirmed", { when: when.text }),
+          spoken: tb("daily.confirmed", { when: when.spoken }),
+        },
+        shop: { name: price.shop.name, zone: price.shop.zone },
+        told: saidBy("det_listed", `${price.shop.name} · ${price.shop.zone}`, {}) ?? null,
+        reservable,
+      }}
+      stopped={null}
+      onShop={noop}
+      onReserve={online ? noop : null}
+    />
+  );
+};
+/** A request with no answer, as it went. */
+const listedSent = (stopped: PublishStopped | null) => (
+  <SentPage
+    onBack={noop}
+    asked={askedOf(labListed.words, labListed.price, 1)}
+    sent={{
+      title: labCompose.family.title,
+      line: sentLine(preciseTerms.condition, 1),
+      description: labCompose.terms.description,
+    }}
+    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} />}
+    waiting={stopped?.kind === "rateLimited"}
+    busy={stopped === null}
+    onAgain={noop}
   />
 );
 /** B08 · Recherches for Ben (built from components); handoff 2's F06 with none. */
@@ -3280,26 +3450,89 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       },
     });
   },
+  "B05-que-cherches-tu": () => askForm({ words: "", price: "" }),
+  "B05-que-cherches-tu-rempli": () => askForm(),
+  "B05-que-cherches-tu-a-corriger": () =>
+    askForm({
+      words: "",
+      price: "",
+      refused: { words: tb("listed.noWords"), price: tb("listed.noPrice") },
+      attempt: 1,
+    }),
+  "B05-que-cherches-tu-sans-zone": () => askForm({ zones: [] }),
+  "B05-trouve": () => listedPage({ items: listedItems(labListed.items) }),
+  "B05-trouve-bas": () => atEnd(listedPage({ items: listedItems(labListed.items) })),
+  "B05-trouve-pour-deux": () =>
+    listedPage({
+      asked: askedOf(labListed.words, 2 * labListed.price, 2),
+      items: listedItems(labListed.two, 2),
+    }),
+  "B05-un-produit": () => listedOne(),
+  "B05-un-produit-bas": () => atEnd(listedOne()),
+  "B05-un-produit-chez-la-boutique": () => atEnd(listedOne({ reservable: false })),
+  "B05-un-produit-pour-deux": () => listedOne({ quantity: 2, before: labListed.price - 5_000 }),
+  "B05-un-produit-hors-ligne": () => atEnd(listedOne({}, false)),
+  "B05-prix-parti": () => (
+    <ListedOne onBack={noop} one={null} stopped={{ kind: "gone", onBack: noop }} onShop={noop} onReserve={null} />
+  ),
+  "B05-pas-a-ton-prix": () => listedAsking({ above: true }),
+  "B05-pas-a-ton-prix-bas": () => atEnd(listedAsking({ above: true })),
+  "B05-aucune-boutique-ne-l-affiche": () => listedAsking({}),
+  "B05-autre-produit": () => atEnd(listedAsking({ choosing: true })),
+  "B05-boutiques-du-rayon": () =>
+    listedAsking({ reached: { count: 5, category: "Électronique", picked: false }, matches: [labCompose.family] }),
+  "B05-aucune-boutique": () => listedAsking({ reached: { count: 0, category: null, picked: false } }),
+  "B05-a-quelles-boutiques": () => listedWanted({}),
+  "B05-rayon-choisi": () =>
+    listedWanted({
+      chosenCategory: "cat_electromenager",
+      reached: { count: 5, category: "Électroménager", picked: true },
+    }),
+  "B05-rayon-choisi-bas": () =>
+    atEnd(
+      listedWanted({
+        chosenCategory: "cat_electromenager",
+        reached: { count: 5, category: "Électroménager", picked: true },
+      }),
+    ),
+  "B05-rayon-sans-boutique": () =>
+    listedWanted({
+      chosenCategory: "cat_energie",
+      reached: { count: 0, category: "Énergie solaire", picked: true },
+    }),
+  "B05-demande-invite": () => listedAsking({ reached: { count: null, category: null, picked: false } }),
+  "B05-demande-precisee": () =>
+    listedAsking({ terms: { ...preciseTerms, description: labCompose.terms.description, photoId: "med_lab" } }),
+  "B05-demande-precisee-bas": () =>
+    atEnd(listedAsking({ terms: { ...preciseTerms, description: labCompose.terms.description, photoId: "med_lab" } })),
+  "B05-demande-a-completer": () => listedAsking({ product: labCompose.sizeAsked, reached: null, needs: true }),
+  "B05-comptage": () => listedAsking({ reached: null, count: { kind: "loading" } }),
+  "B05-comptage-trop-d-essais": () => listedAsking({ reached: null, count: { kind: "rateLimited", wait: 42 } }),
+  // The server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`): the way is to the
+  // zones, where the buyer takes it off.
+  "B05-zone-fermee": () => listedAsking({ reached: null, count: { kind: "zoneClosed" } }),
+  "B05-recherche-en-cours": () => listedStopped({ kind: "loading" }),
+  "B05-recherche-hors-ligne": () => listedStopped({ kind: "offline", onRetry: noop }),
+  "B05-recherche-impossible": () => listedStopped({ kind: "failed", onRetry: noop }),
+  "B05-trop-de-recherches": () => listedStopped({ kind: "limited", title: tooManyTitle(42), onRetry: noop }),
+  "B05-recherche-sans-zone": () => listedStopped({ kind: "noZones", onZones: noop }),
+  "B05-envoi-impossible": () => listedAsking({ stopped: { kind: "offline" } }),
+  "B05-envoi-non-confirme": () => listedSent({ kind: "lost" }),
+  "B05-nouvel-envoi": () => listedSent(null),
+  "B05-envoi-trop-d-essais": () => listedAsking({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
+  // Guided by the buyer's words (Stage 2A): the products to choose from, a family's models, and nothing found.
   "B05-resultats": () => findResults({}),
   "B05-resultats-bas": () => atEnd(findResults({})),
   "B05-modele-a-preciser": () => findFamily(),
   "B05-modele-a-preciser-bas": () => atEnd(findFamily()),
   "B05-aucun-resultat": () => findResults({ words: labFind.noneWords, results: [], counts: null, onSuggest: noop }),
-  "B05-aucun-resultat-invite": () => findResults({ words: labFind.noneWords, results: [], counts: null }),
   "B05-brouillon-hors-ligne": () =>
     findResults({ results: null, counts: null, stopped: { kind: "offline", keptAt: labFind.keptAt } }),
-  "B05-recherche-invite": () => findResults({ counts: null }),
-  "B05-chargement": () => findResults({ results: null, counts: null, loading: true }),
-  "B05-erreur": () => findResults({ results: null, counts: null, stopped: { kind: "failed" } }),
   "B05-analyse-en-cours": () => guided({ kind: "waiting" }),
   "B05-question": () => guided({ kind: "question", question: labGuide.question, turn: 3 }),
   "B05-corriger-l-extraction": () => guided(guideReview),
   "B05-corriger-l-extraction-bas": () => atEnd(guided(guideReview)),
   "B05-analyse-interrompue": () => guided({ kind: "interrupted", offline: false }),
-  "B05-remplir-moi-meme": () =>
-    findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="manual" />, onSuggest: noop }),
-  "B05-guidage-indisponible": () =>
-    findResults({ words: labGuide.words.slice(0, 100), guide: <GuideNote kind="unavailable" />, onSuggest: noop }),
   "B05-session-expiree": () =>
     guided({ kind: "expired", canContinue: true, rows: labGuide.rows.map((row) => ({ ...row, pending: false })) }),
   // Reprise draws the question where Ben left it, as part 1's F08 draws it (the same as F02).
@@ -3307,7 +3540,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-guidage-trop-d-essais": () => guided({ kind: "limited", wait: labGuide.wait }),
   // A tap past the limit (RATE_LIMITED): the server's wait, above the values.
   "B05-choix-trop-d-essais": () => guided(guideReview, { tapStop: { kind: "limited", wait: labGuide.wait } }),
-  "B05-micro": () => findResults({ words: labGuide.words, voice: voiceSlot({ kind: "ready" }) }),
+  "B05-micro": () => askForm({ words: "", price: "", voice: voiceSlot({ kind: "ready" }) }),
   "B05-media-refuse": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "ready" }, true) }),
   "B05-consentement": () => voiceStep({ kind: "consent", version: 1, busy: false, failed: false }),
   "B05-enregistrement": () => voiceStep({ kind: "recording", left: 18, starting: false }),
@@ -3317,34 +3550,30 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-enregistrement-interrompu": () => voiceStep({ kind: "interrupted" }),
   "B05-transcription-impossible": () => voiceStep({ kind: "failed", retry: true, why: "transcription" }),
   "B05-voix-indisponible": () => guided({ kind: "describe" }, { voice: voiceSlot({ kind: "held", why: "offline" }) }),
-  "B06-etape-1": () => compose({ terms: plainTerms }),
-  "B06-etape-1-bas": () => atEnd(compose({ terms: plainTerms })),
-  "B06-precisions-ajoutees": () => atEnd(compose({ terms: preciseTerms })),
   "B06-precisions": () => compose({ terms: preciseTerms, precise: true }),
   "B06-precisions-bas": () => atEnd(compose({ terms: preciseTerms, precise: true })),
-  "B06-quantite-modifiee": () => compose({ terms: { ...plainTerms, quantity: "2" } }),
-  "B06-montant-invalide": () => compose({ terms: { ...plainTerms, budget: "0" }, problems: ["budget"] }),
-  "B06-photo-a-renvoyer": () => atEnd(compose({ photo: { kind: "failed" } })),
-  "B06-brouillon-enregistre": () => (
-    <ComposeResume
-      onBack={noop}
-      chosen={{ kind: "family", id: labCompose.family.id, title: labCompose.family.title, version: 1 }}
-      terms={labCompose.terms}
-      keptAt={labCompose.keptAt}
-      now={labCompose.now}
-      onContinue={noop}
-      onDelete={noop}
-    />
-  ),
-  "B06-modele": () => compose({ product: labCompose.model, terms: { ...plainTerms, entryId: labCompose.model.id } }),
+  "B06-quantite-modifiee": () => compose({ precise: true, terms: { ...plainTerms, quantity: "2" } }),
+  "B06-montant-invalide": () => compose({ precise: true, terms: { ...plainTerms, budget: "0" }, problems: ["budget"] }),
+  "B06-photo-a-renvoyer": () => atEnd(compose({ precise: true, photo: { kind: "failed" } })),
+  "B06-produit-ecrit": () =>
+    compose({
+      precise: true,
+      product: wantedProduct(labListed.wanted),
+      open: [],
+      terms: plainTerms,
+      onChangeProduct: undefined,
+    }),
+  "B06-modele": () =>
+    compose({ precise: true, product: labCompose.model, terms: { ...plainTerms, entryId: labCompose.model.id } }),
   "B06-photo-envoyee": () => atEnd(compose({ precise: true, photo: { kind: "sent" } })),
   "B06-invite": () => atEnd(compose({ precise: true, photo: { kind: "guest" } })),
   "B06-chargement": () => composeWaiting({ kind: "loading" }),
   "B06-erreur": () => composeWaiting({ kind: "failed" }),
   "B06-produit-retire": () => composeWaiting({ kind: "gone" }),
-  "B06-photo-en-verification": () => atEnd(compose({ photo: { kind: "checking" } })),
+  "B06-photo-en-verification": () => atEnd(compose({ precise: true, photo: { kind: "checking" } })),
   "B06-taille-a-choisir": () =>
     compose({
+      precise: true,
       product: labCompose.sizeAsked,
       open: labCompose.sizeOpen,
       terms: { ...plainTerms, entryId: labCompose.sizeAsked.id },
@@ -3354,17 +3583,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B07-zones-par-defaut": () => zonesForm({}),
   "B07-zones-ajoutees": () => zonesForm({ extra: labPublish.added }),
   "B07-ajouter-des-zones": () => zonesForm({ search: "Ouaga" }),
-  "B07-comptage": () => atEnd(publishPreview({ count: { kind: "loading" } })),
-  "B07-comptage-trop-d-essais": () => atEnd(publishPreview({ count: { kind: "rateLimited", wait: 42 } })),
-  // The server doesn't say which zone closed (ZONE_NOT_ACTIVE names only `zone_ids`): the way is to the
-  // zones, where the buyer takes it off.
-  "B07-zone-fermee": () => atEnd(publishPreview({ count: { kind: "zoneClosed" } })),
-  "B07-aucune-boutique": () => <NoneEligible onBack={noop} onEdit={noop} onZones={noop} onKeep={noop} />,
-  "B07-apercu-boutique": () => publishPreview({}),
-  "B07-apercu-boutique-bas": () => atEnd(publishPreview({})),
-  "B07-publication-impossible": () => publishPreview({ stopped: { kind: "offline" } }),
-  "B07-publication-non-confirmee": () => publishPreview({ stopped: { kind: "lost" } }),
-  "B07-trop-d-essais": () => publishPreview({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
   "B07-coordonnees-detectees": () => (
     <ContactWarning
       onBack={noop}
@@ -3542,6 +3760,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       })}
     </WithTabs>
   ),
+  // In the buyer's own words, for a product the catalog doesn't know (ADR-094).
+  "B08-modifier-produit-ecrit": () => (
+    <WithTabs active="recherches">
+      {compose({ edit: { nothing: true }, product: wantedProduct(labListed.wanted), open: [], terms: plainTerms })}
+    </WithTabs>
+  ),
+  "B08-demande-au-rayon": () =>
+    request({
+      product: { kind: "wanted", title: labListed.wanted, archived: false },
+      category: { id: "cat_electromenager", name: "Électroménager" },
+      eligible_branches: 5,
+      description: labListed.wanted,
+    }),
   "B08-verifier-modifications": () => editReview(editMaterial),
   "B08-verifier-budget": () => editReview({ ...editBase, budget: "120000" }, { lower: true }),
   "B08-modification-coordonnees": () => editReview({ ...editBase, description: labPublish.contact }, { contact: true }),
@@ -4095,6 +4326,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />
     </>
   ),
+  // A request sent to its category's shops, and one from a buyer who wants less than what's listed (ADR-094).
+  "M05-produit-a-ajouter": () => leadPage(labLeads.only, null),
+  "M05-produit-a-ajouter-bas": () => atEnd(leadPage(labLeads.only, null)),
+  "M05-hors-catalogue": () =>
+    offerCompose(newFields(labLeads.wanted.matches, unlisted(labLeads.wanted)), {}, undefined, {
+      lead: labLeads.wanted,
+    }),
+  "M05-cherche-moins-cher": () =>
+    offerCompose(newFields(labLeads.cheaper.matches), {}, undefined, { lead: labLeads.cheaper }),
+  "M05-liste-moins-cher": () => leadsList(labLeads.listCheaper),
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
   "M05-a-reconfirmer-bas": () => atEnd(leadPage(labLeads.reconfirm, labLeads.offerToReconfirm)),
   "M05-expiree": () => leadPage(labLeads.expired, null),

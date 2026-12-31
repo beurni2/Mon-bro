@@ -40,8 +40,6 @@ import type {
   CampaignQuote,
   CampaignReadiness,
   CampaignTerms,
-  CatalogCounts,
-  CatalogCountsRequest,
   CatalogEntry,
   CatalogEntryPage,
   CatalogProposal,
@@ -77,6 +75,8 @@ import type {
   IntentRevision,
   Lead,
   LeadPage,
+  ListedProducts,
+  ListedSearch,
   LocalityList,
   Me,
   MyReview,
@@ -198,8 +198,6 @@ export type BranchProductSavedBody = Static<typeof BranchProductSaved>;
 export type BranchProductBatchBody = Static<typeof BranchProductBatch>;
 export type CatalogEntryBody = Static<typeof CatalogEntry>;
 export type CatalogEntryPageBody = Static<typeof CatalogEntryPage>;
-export type CatalogCountsBody = Static<typeof CatalogCounts>;
-export type CatalogCountsRequestBody = Static<typeof CatalogCountsRequest>;
 export type CategorySchemaBody = Static<typeof CategorySchema>;
 export type BuyerUploadBody = Static<typeof BuyerUpload>;
 export type IntentPreviewRequestBody = Static<typeof IntentPreviewRequest>;
@@ -261,6 +259,8 @@ export type BranchDashboardBody = Static<typeof BranchDashboard>;
 /** Stage 3, slice 4a (B10, B11): the packs Le Prix du Jour follows, and one's prices. */
 export type DailyProductPageBody = Static<typeof DailyProductPage>;
 export type DailyPriceComparisonBody = Static<typeof DailyPriceComparison>;
+export type ListedSearchBody = Static<typeof ListedSearch>;
+export type ListedProductsBody = Static<typeof ListedProducts>;
 /** Slice 5 (B12, B08): a price asked for with its private answers, the list, and how many shops it reaches. */
 export type PriceInquiryBody = Static<typeof PriceInquiry>;
 export type PriceInquiryPageBody = Static<typeof PriceInquiryPage>;
@@ -1170,13 +1170,6 @@ export const isCampaignGuidance = (value: unknown): value is CampaignGuidanceBod
 export const isCatalogEntryPage = (value: unknown): value is CatalogEntryPageBody =>
   isPageOf(value, isCatalogEntry) && isWhole((value as Fields).total, 0);
 
-/** `POST /v1/catalog/counts` (B05): per entry, the branches in the buyer's zones that registered
- * it, a count naming no branch (T73). */
-export const isCatalogCounts = (value: unknown): value is CatalogCountsBody =>
-  isObject(value) &&
-  isListOf(value.items, (one) => isObject(one) && isText(one.entry_id) && isWhole(one.registrations, 0)) &&
-  isInstant(value.server_time);
-
 /** A branch's registration of a variant in one condition (cat §5.1). */
 export const isBranchProduct = (value: unknown): value is BranchProductBody =>
   isObject(value) &&
@@ -1354,10 +1347,13 @@ export const isBuyerUpload = (value: unknown): value is BuyerUploadBody =>
 
 // Stage 2, part 4c: Trouve-moi ça's requests (B07, B08).
 
-/** `POST /v1/intent-previews` (B07): how many branches the draft would reach now, naming none
- * (T65, T73), with the server's time. */
+/** `POST /v1/intent-previews`: how many branches the draft would reach now, naming none (T65, T73), with the
+ * server's time; and, when no shop has the product, the category whose shops could be asked instead (ADR-094). */
 export const isIntentPreview = (value: unknown): value is IntentPreviewBody =>
-  isObject(value) && isWhole(value.eligible_branches, 0) && isInstant(value.server_time);
+  isObject(value) &&
+  isWhole(value.eligible_branches, 0) &&
+  isOptional(value.category, (one) => isRef(one) && isWhole((one as Fields).eligible_branches, 1)) &&
+  isInstant(value.server_time);
 
 const INTENT_STATES = ["active", "reserved", "closed", "expired", "fulfilled", "removed"];
 const isIntentState = (value: unknown) => typeof value === "string" && INTENT_STATES.includes(value);
@@ -1439,7 +1435,8 @@ export const isIntent = (value: unknown): value is IntentBody =>
   isInstant(value.expires_at) &&
   isInstant(value.created_at) &&
   isInstant(value.updated_at) &&
-  isInstant(value.server_time);
+  isInstant(value.server_time) &&
+  isOptional(value.category, isRef);
 
 /** `PATCH /v1/intents/{id}` (B08, part 4e): the request after an edit, whether it made a new
  * revision, and the offers it names to reconfirm or withdrawn (FQ69). */
@@ -1516,7 +1513,9 @@ const isLeadBase = (value: Fields) =>
   isInstant(value.expires_at) &&
   isInstant(value.received_at) &&
   isListOf(value.requirements, isRequirement) &&
-  isListOf(value.matches, isLeadMatch);
+  isListOf(value.matches, isLeadMatch) &&
+  isOptional(value.category, isRef) &&
+  isOptional(value.wants_cheaper, (one) => typeof one === "boolean");
 
 const isLeadSummary = (value: unknown) =>
   isObject(value) &&
@@ -2196,6 +2195,33 @@ export const isDailyPriceComparison = (value: unknown): value is DailyPriceCompa
     amounts.every((amount, index) => index === 0 || amount >= (amounts[index - 1] ?? 0))
   );
 };
+
+/** A product a shop lists now, at its price, with the total of as many as asked (ADR-094). */
+const isListedPrice = (value: unknown) =>
+  isObject(value) &&
+  isVariantSummary(value.variant) &&
+  isDailyPrice(value.price) &&
+  isWhole(value.total_xof, 1) &&
+  (value.total_xof as number) % (value.price as { amount_xof: number }).amount_xof === 0;
+
+/** `POST /v1/listed-product-searches` (B05): what shops list at the buyer's price or below, how many above it, and what a
+ * request could name when there's none. Never a list and what a request could name at once. */
+export const isListedProducts = (value: unknown): value is ListedProductsBody =>
+  isObject(value) &&
+  isListOf(value.items, isListedPrice) &&
+  isWhole(value.count, (value.items as unknown[]).length) &&
+  isOptional(
+    value.above,
+    (above) => isObject(above) && isWhole(above.count, 1) && isWhole(above.lowest_total_xof, 1),
+  ) &&
+  typeof value.in_catalog === "boolean" &&
+  isListOf(value.matches, isCatalogEntry) &&
+  (value.count === 0 || (value.matches as unknown[]).length === 0) &&
+  // What was counted holds until an instant (T2); with nothing counted, there's none.
+  (value.count === 0 && value.above === undefined
+    ? value.counted_until === undefined
+    : isInstant(value.counted_until)) &&
+  isInstant(value.server_time);
 
 /** A price asked for (B12): the pack, the zones, until when shops may answer, and whether one did. */
 const isPriceAsked = (value: unknown): value is Record<string, unknown> =>

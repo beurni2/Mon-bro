@@ -237,11 +237,11 @@ test("Espace Pro ended by the server: asked to sign in to come back to it, and M
 test("the words typed in Trouve-moi ça go with the session, and closing the page keeps none of them", async () => {
   await open("/accueil");
   await go("/trouve-moi-ca");
-  await fireEvent.changeText(screen.getByTestId("find-words"), "machine à coudre");
+  await fireEvent.changeText(screen.getByTestId("ask-words"), "machine à coudre");
   await settle();
   await endedByServer();
   expect(path()).toBe("/trouve-moi-ca");
-  expect(screen.getByTestId("find-words").props.value).toBe("");
+  expect(screen.getByTestId("ask-words").props.value).toBe("");
   expect(drawn()).not.toContain("machine à coudre");
   // Neither on the phone nor in memory, as a draft of the session that's over.
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
@@ -261,9 +261,9 @@ test("signing in again from there comes back to the tab, and what that session l
     await saveDraft(tag, draft());
     await queryClient.invalidateQueries({ queryKey: keys.findDraft(tag) });
   });
-  await go("/trouve-moi-ca/apercu");
+  await go("/trouve-moi-ca/resultats");
   const answer = late("POST /v1/intents");
-  await press("preview-publish");
+  await press("listed-send");
   expect(sent("POST", "/v1/intents")).toHaveLength(1);
   await act(() => {
     router.dismissAll();
@@ -369,9 +369,9 @@ function late(at: string) {
 async function publishing() {
   await saveDraft(TAG, draft());
   await open("/accueil");
-  await go("/trouve-moi-ca/apercu");
+  await go("/trouve-moi-ca/resultats");
   const answer = late("POST /v1/intents");
-  await press("preview-publish");
+  await press("listed-send");
   expect(sent("POST", "/v1/intents")).toHaveLength(1);
   return answer;
 }
@@ -404,7 +404,7 @@ test("a publication answered once its page was left opens over nothing: the requ
   expect(screen.getByTestId("mine-int_1")).toBeTruthy();
 });
 
-test("a publication answered one step back in the same search is told: Recherche publiée, over Recherches", async () => {
+test("a publication answered one step back in the same search is told: Demande envoyée, over Recherches", async () => {
   const answer = await publishing();
   await act(() => {
     router.replace("/trouve-moi-ca/composer");
@@ -435,10 +435,10 @@ test("a new search begun since: the late answer opens nothing over it, and its w
     router.dismissAll();
   });
   await go("/trouve-moi-ca");
-  await fireEvent.changeText(screen.getByTestId("find-words"), "machine à coudre");
+  await fireEvent.changeText(screen.getByTestId("ask-words"), "machine à coudre");
   await answer();
   expect(path()).toBe("/trouve-moi-ca");
-  expect(screen.getByTestId("find-words").props.value).toBe("machine à coudre");
+  expect(screen.getByTestId("ask-words").props.value).toBe("machine à coudre");
 });
 
 test("a draft changed since its publication went stays, once that publication is answered", async () => {
@@ -462,7 +462,7 @@ test("a draft changed since its publication went stays, once that publication is
 test("a publication with no answer, its session ended: the draft isn't written again", async () => {
   await saveDraft(TAG, draft());
   await open("/accueil");
-  await go("/trouve-moi-ca/apercu");
+  await go("/trouve-moi-ca/resultats");
   let lose: () => void = () => undefined;
   reply(
     "POST /v1/intents",
@@ -472,7 +472,7 @@ test("a publication with no answer, its session ended: the draft isn't written a
       };
     }),
   );
-  await press("preview-publish");
+  await press("listed-send");
   await endedByServer();
   await act(async () => {
     lose();
@@ -485,7 +485,7 @@ test("a publication with no answer, its session ended: the draft isn't written a
 test("a product gone from the catalog, said once the page was left: nothing opens", async () => {
   await saveDraft(TAG, draft());
   await open("/accueil");
-  await go("/trouve-moi-ca/apercu");
+  await go("/trouve-moi-ca/resultats");
   let refuse: () => void = () => undefined;
   reply(
     "POST /v1/intents",
@@ -495,7 +495,7 @@ test("a product gone from the catalog, said once the page was left: nothing open
       };
     }),
   );
-  await press("preview-publish");
+  await press("listed-send");
   await act(() => {
     router.dismissAll();
   });

@@ -99,6 +99,8 @@ export type ComposeView = {
   /** The branch's products that match, a choice when several; `says`, « Neuf · 15 disponibles »: the
    * condition, and the units free here for the one chosen, once counted and read. */
   matches: (MatchView & { says: string })[];
+  /** Whether the shop says which one: there are several, or the only one may not be what's asked for. */
+  choose: boolean;
   /** What the chosen product's stock asks first: none counted, none read, or a product that isn't marked
    * available in Mes produits, which no offer leaves without (T22). */
   stockNote: string | null;
@@ -153,6 +155,8 @@ export type ComposeProps = {
   offline: boolean;
   /** « Décrire mon offre avec mes mots »: the guidance, only when asked for (ADR-067). */
   onDescribe?: (() => void) | undefined;
+  /** The branch isn't known to have the product asked for (ADR-094): its way to add it. */
+  onAdd?: (() => void) | undefined;
   guide?: ComposeGuide | undefined;
   /** « Conversation avec l’acheteur »: the branch may write first, or the thread exists. */
   onThread?: (() => void) | undefined;
@@ -221,6 +225,7 @@ function RefusedProposal({
 /** The branch's product the offer is for; a choice when several matched. */
 function MatchChoice({
   matches,
+  choose,
   chosen,
   onChoose,
   error,
@@ -228,23 +233,23 @@ function MatchChoice({
   attempt,
 }: {
   matches: ComposeView["matches"];
+  choose: boolean;
   chosen: string | null;
   onChoose: (registration: string) => void;
   error?: string | undefined;
   first: boolean;
   attempt: number;
 }) {
-  const several = matches.length > 1;
   return (
     <View style={styles.product} testID="offer-matches">
-      {several ? (
+      {choose ? (
         <GroupTitle variant="strong" error={error} first={first} attempt={attempt}>
           {tp("offers.compose.choose")}
         </GroupTitle>
       ) : null}
       {matches.map((match) => (
         <View key={match.registration} style={styles.product} testID={`offer-match-${match.registration}`}>
-          {several ? (
+          {choose ? (
             <RadioRow
               label={match.title}
               line={[match.line, match.says].filter(Boolean).join(" · ")}
@@ -449,6 +454,7 @@ export function OfferCompose(props: ComposeProps) {
       {registrationCard ?? (
         <MatchChoice
           matches={view.matches}
+          choose={view.choose}
           chosen={fields.registration}
           onChoose={(registration) => {
             props.onChange({ registration });
@@ -466,6 +472,12 @@ export function OfferCompose(props: ComposeProps) {
           first={first === "registration"}
           attempt={attempt}
         />
+      ) : null}
+      {props.onAdd ? (
+        <View style={styles.product} testID="offer-add">
+          <Txt>{tp("leads.addOther")}</Txt>
+          <Link label={tp("leads.add")} role="button" onPress={props.onAdd} testID="lead-add" />
+        </View>
       ) : null}
       {view.stockNote ? (
         <Txt variant="sub" testID="offer-stock-note">

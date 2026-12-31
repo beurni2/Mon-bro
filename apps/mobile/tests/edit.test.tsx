@@ -12,7 +12,9 @@
 // - part 4g: "Changer de produit" opens B05 inside the edit, nothing of it in Trouve-moi ça's draft
 //   (T66); the form rebuilt on the product chosen, answers kept where it takes them; one PATCH with
 //   the product, its version and the requirements whole; an archived product's request changes its
-//   product the same way; a product archived meanwhile saves nothing.
+//   product the same way; a product archived meanwhile saves nothing;
+// - a request in the buyer's own words (ADR-094): its words said, nothing of a catalog asked, and only
+//   what changed sent; « Changer de produit » gives it a product of the catalog.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
@@ -103,6 +105,48 @@ async function save() {
   await fireEvent.press(screen.getByTestId("edit-save"));
   await settle();
 }
+
+/** A request in the buyer's own words, sent to its category's shops (ADR-094). */
+const WORDS = "Moulin à maïs électrique";
+const inWords = () =>
+  published({
+    product: { kind: "wanted", title: WORDS, archived: false },
+    requirements: [],
+    category: { id: "cat_menager", name: "Électroménager" },
+  });
+
+test("a request in the buyer's own words: its form asks nothing of a catalog, and only what changed goes (ADR-094)", async () => {
+  signIn();
+  inWords();
+  await startEdit();
+  expect(within(screen.getByTestId("compose-product")).getByText(WORDS)).toBeTruthy();
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/catalog/entries/"))).toEqual([]);
+  await openPrecisions();
+  expect(screen.queryByText("Résolution")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("compose-budget"), "150000");
+  await toReview();
+  await save();
+  expect(edits()).toHaveLength(1);
+  expect(lastEdit()).toEqual({ max_total_xof: 150_000 });
+  expect(sent("POST", "/v1/listed-product-searches")).toEqual([]);
+});
+
+test("a request in the buyer's own words takes a product of the catalog by « Changer de produit »", async () => {
+  signIn();
+  inWords();
+  await startEdit();
+  await fireEvent.press(screen.getByTestId("compose-change"));
+  await fireEvent.changeText(await screen.findByTestId("find-words"), "smart tv");
+  await fireEvent(screen.getByTestId("find-words"), "submitEditing");
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`find-choose-${HISENSE.id}`));
+  await settle();
+  expect(within(await screen.findByTestId("compose-product")).getByText(HISENSE.title)).toBeTruthy();
+  await toReview();
+  await save();
+  expect(lastEdit()).toMatchObject({ product: { entry_id: HISENSE.id, version: 1 } });
+  expect(lastEdit()).not.toHaveProperty("wanted");
+});
 
 test("the form opens on the request's terms, budget included; nothing changed sends nothing", async () => {
   signIn();

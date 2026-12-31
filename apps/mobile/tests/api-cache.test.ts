@@ -154,11 +154,11 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     keys.entry("var-1"),
     // Slice 3b: one proposal read alone, memory only (src/api/proposals.ts).
     keys.merchant("m-1", "proposal", "cpr-1"),
-    // Slice 4a: Trouve-moi ça's search, a family, the counts and the draft, memory only
-    // (src/api/requests.ts, src/requests/draft.ts).
+    // Slice 4a: Trouve-moi ça's catalog, a family, what shops list and the draft, memory only
+    // (src/api/requests.ts, src/api/listed.ts, src/requests/draft.ts).
     keys.findSearch("téléviseur 43"),
     keys.family("fam-1"),
-    keys.counts("zone-1", "fam-1,var-1"),
+    keys.listed("mark-1"),
     keys.findDraft("tag-a"),
     // Slice 4b: the composer's entry, its category's schema and the buyer's own photo upload,
     // memory only (src/api/requests.ts, src/api/uploads.ts; T14).

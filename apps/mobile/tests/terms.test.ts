@@ -12,7 +12,6 @@ import {
   budgetEdited,
   budgetGrouped,
   budgetText,
-  budgetWritten,
   conditionsOf,
   countText,
   descriptionOf,
@@ -180,8 +179,6 @@ test("the budget is whole F CFA as typed, grouped, at least 1 and at most a bill
   expect(budgetEdited("150\u202f000", "150\u202f0000")).toBe("1500000");
   expect(budgetGrouped("150000")).toBe("150\u202f000");
   expect(budgetGrouped("1000000000")).toBe("1 000 000 000");
-  expect(budgetWritten("150000")).toBe("150 000 F CFA");
-  expect(budgetWritten("")).toBeNull();
   expect(problemsOf(filled())).toEqual([]);
   expect(problemsOf(filled({ budget: "" }))).toEqual(["budget"]);
   expect(problemsOf(filled({ budget: "0" }))).toEqual(["budget"]);

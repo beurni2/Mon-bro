@@ -64,6 +64,7 @@ import {
   waitingWords,
   type GuidedField,
 } from "./offerGuided.ts";
+import { unlisted } from "./leadWords.ts";
 import {
   checkOffer,
   composeOf,
@@ -180,7 +181,13 @@ export function useOffer(branchId: string, offerId: string, enabled: boolean) {
 
 /** The form's first values: the draft kept for this lead (and this version of the offer), else the
  * offer's own terms, or a fresh form's; `stale`, a draft kept for another version, to drop. */
-function openingOf(branchId: string, intentId: string, sent: OwnOffer | null, matches: readonly OwnMatch[]) {
+function openingOf(
+  branchId: string,
+  intentId: string,
+  sent: OwnOffer | null,
+  matches: readonly OwnMatch[],
+  choose = false,
+) {
   const base: DraftBase = sent ? { offer: sent.id, version: sent.version } : null;
   const kept = keptOffer(branchId, intentId, base);
   const fits =
@@ -189,7 +196,7 @@ function openingOf(branchId: string, intentId: string, sent: OwnOffer | null, ma
     (kept.registration === null || matches.some((one) => one.registration === kept.registration));
   return {
     base,
-    initial: fits ? kept : sent ? fieldsFromOffer(sent, matches) : newFields(matches),
+    initial: fits ? kept : sent ? fieldsFromOffer(sent, matches) : newFields(matches, choose),
     staleDraft: kept === "stale",
   };
 }
@@ -208,6 +215,7 @@ export function AnswerForm({
   onHold,
   onClosed,
   onThread,
+  onAdd,
   report,
 }: {
   branchId: string;
@@ -221,6 +229,8 @@ export function AnswerForm({
   /** The lead takes no offer any more: the words its page says in the form's place. */
   onClosed: (words: string | undefined) => void;
   onThread: (() => void) | undefined;
+  /** To add the product asked for, when the branch isn't known to have it. */
+  onAdd: (() => void) | undefined;
   report: ReportItemView | null;
 }) {
   return (
@@ -230,12 +240,13 @@ export function AnswerForm({
       lead={lead}
       leadAt={leadAt}
       offer={null}
-      {...openingOf(branchId, lead.id, null, lead.matches)}
+      {...openingOf(branchId, lead.id, null, lead.matches, unlisted(lead))}
       refreshLead={refreshLead}
       refreshOffer={() => undefined}
       onHold={onHold}
       onClosed={onClosed}
       onThread={onThread}
+      onAdd={onAdd}
       report={report}
     />
   );
@@ -315,6 +326,7 @@ function ComposeForm({
   onHold,
   onClosed,
   onThread,
+  onAdd,
   report,
 }: {
   branchId: string;
@@ -338,6 +350,7 @@ function ComposeForm({
   onClosed?: ((words: string | undefined) => void) | undefined;
   /** The conversation with the buyer and the request's report, at the foot of a new offer's form. */
   onThread?: (() => void) | undefined;
+  onAdd?: (() => void) | undefined;
   report?: ReportItemView | null | undefined;
 }) {
   const context = useProContext();
@@ -456,7 +469,7 @@ function ComposeForm({
   // no more, is looked at again, its availability ticked afresh (T22, T65), and said once something is
   // typed. A send on its way or of unknown end keeps what it sent (T54).
   const [asked, setAsked] = useState(lead.revision);
-  const registration = registrationOf(lead.matches, fields.registration);
+  const registration = registrationOf(lead.matches, fields.registration, offer === null && unlisted(lead));
   if (!held && (lead.revision !== asked || registration !== fields.registration)) {
     setAsked(lead.revision);
     setFields({ ...fields, registration, confirmed: false });
@@ -836,6 +849,7 @@ function ComposeForm({
               }
         }
         onThread={onThread}
+        onAdd={onAdd}
         report={report}
       />
     </>

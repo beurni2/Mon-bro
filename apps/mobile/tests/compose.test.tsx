@@ -1,13 +1,13 @@
 // B06 · the composer as a buyer uses it (docs/plans/stage-2-app-requests.md, part 4b), over Expo
 // Router's testing library and the fake API in tests/fake-api.ts:
 // - the entry the draft names is read again, then its category's schema; what the product fixes is
-//   one line under its title; the page asks the quantity, the condition, the budget and what the
-//   catalog must know, and keeps the rest behind « Ajouter une précision »
-//   (docs/plans/simple-publish.md): every other attribute "Je ne sais pas" until the buyer picks,
-//   "Obligatoire" only on a family; once some are given, a line says which;
-// - "Continuer" refuses an empty budget, a decimal amount and a required attribute left unanswered,
+//   one line under its title; the page asks the quantity, the condition, the price and what the
+//   catalog must know, then the rest: every other attribute "Je ne sais pas" until the buyer picks,
+//   "Obligatoire" only on a family;
+// - « Valider » refuses an empty price, a decimal amount and a required attribute left unanswered,
 //   the first refused taking the focus on each press, takes a request without a description (FQ106),
-//   and sends nothing to any shop; the budget is in no request at all (T8);
+//   and goes back to the results, sending nothing to any shop: the price goes with the search of what
+//   the shops list, and nowhere else (T8);
 // - « Choisir un modèle précis » opens the family's models and comes back with the one chosen, the
 //   answers kept, no save still waiting putting the family back;
 // - the draft keeps every field across a restart, per account, kept half a second after a change
@@ -17,9 +17,10 @@
 //   arrives after leaving isn't kept; a failed send keeps the other fields and goes again under the
 //   same key; one still checked says so; an upload the server no longer has asks for the photo
 //   again; a guest adds none;
-// - "Reprends ta recherche" resumes or deletes the draft; a product no longer in the catalog says so.
+// - a product in the buyer's own words asks what a request asks, and nothing of a catalog;
+// - a product no longer in the catalog says so.
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { formatAmount, spokenAmount } from "@monbro/domain/format";
+import { formatAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { TextInput } from "react-native";
@@ -28,7 +29,7 @@ import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
 import { SAVE_MS } from "../src/requests/ComposeFlow.tsx";
 import { saveDraft, type FindDraft } from "../src/requests/draft.ts";
-import type { Terms } from "../src/requests/terms.ts";
+import { WANTED, type Terms } from "../src/requests/terms.ts";
 import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
@@ -108,13 +109,14 @@ const kept = async () => {
   return raw === null ? null : (JSON.parse(raw) as { tag: string; draft: FindDraft });
 };
 
-/** Every request the app sent, but the composer's reads, the buyer's own photo and profile, and
- * B07's count (a read that names no shop and reaches none, without the budget): a request, a quote
- * or an offer is none. */
+/** Every request the app sent, but the composer's reads, the buyer's own photo and profile, the
+ * results' search of what the shops list and their count of the shops a request would reach (two reads
+ * that reach none): a request, a quote or an offer is none. */
 const shopFacing = () =>
   world.calls.filter(
     (call) =>
       call.path !== "/v1/intent-previews" &&
+      call.path !== "/v1/listed-product-searches" &&
       !call.path.startsWith("/v1/catalog/entries/") &&
       !call.path.startsWith("/v1/categories/") &&
       !call.path.startsWith("/v1/me/uploads") &&
@@ -133,13 +135,18 @@ const readyNow = (id: string) => {
 const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
 const focused = () => focus.mock.contexts.map((input) => (input as { props: { testID?: string } }).props.testID);
 
-/** « Ajouter une précision », or « Modifier mes précisions »: the optional part opened. */
-async function openPrecisions() {
-  await fireEvent.press(await screen.findByTestId("compose-precise"));
-  expect(screen.getByTestId("compose-precisions")).toBeTruthy();
+/** The page read, with its optional part: open from the start. */
+async function precisions() {
+  expect(await screen.findByTestId("compose-precisions")).toBeTruthy();
 }
 
-test("a family's composer asks what a shop needs, and keeps the rest behind Ajouter une précision", async () => {
+/** « Valider » taken: the results, for the terms kept. */
+async function onResults() {
+  expect(await screen.findByTestId("listed-none")).toBeTruthy();
+  expect(screen.queryByTestId("compose")).toBeNull();
+}
+
+test("a family's details ask what a shop needs first, then the rest", async () => {
   signIn();
   await openWith();
   expect(await screen.findByTestId("compose")).toBeTruthy();
@@ -155,16 +162,13 @@ test("a family's composer asks what a shop needs, and keeps the rest behind Ajou
   // The budget with its lock, once.
   const budget = within(screen.getByTestId("compose-budget-private"));
   expect(budget.getByTestId("compose-budget")).toBeTruthy();
-  expect(screen.getAllByText(tb("compose.budgetPrivate"))).toHaveLength(1);
-  // The rest waits: no question, no description, no photo, and nothing said of them.
-  expect(screen.queryByTestId("compose-open-resolution")).toBeNull();
-  expect(screen.queryByTestId("compose-description")).toBeNull();
-  expect(screen.queryByTestId("compose-photo-add")).toBeNull();
-  expect(screen.queryByTestId("compose-precisions-said")).toBeNull();
-  expect(screen.getByRole("button", { name: tb("compose.precisions.add") })).toBeTruthy();
-
-  await openPrecisions();
+  expect(screen.getAllByText(tb("listed.private"))).toHaveLength(1);
+  // The rest is there: the page was opened to say more.
+  await precisions();
   expect(screen.queryByTestId("compose-precise")).toBeNull();
+  expect(screen.queryByTestId("compose-precisions-said")).toBeNull();
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('"compose-budget"')).toBeLessThan(tree.indexOf('"compose-open-resolution"'));
   // The schema's other attributes: "Je ne sais pas" first and chosen; no feature the family fixes.
   expect(screen.queryByTestId("compose-open-smart_tv")).toBeNull();
   expect(screen.getByText("Résolution")).toBeTruthy();
@@ -181,7 +185,7 @@ test("a family's composer asks what a shop needs, and keeps the rest behind Ajou
   expect(shopFacing()).toEqual([]);
 });
 
-test("the precisions a draft holds are said on one line, and Modifier mes précisions opens them", async () => {
+test("what a draft holds is there to change", async () => {
   signIn();
   await openWith({
     terms: terms({
@@ -190,17 +194,7 @@ test("the precisions a draft holds are said on one line, and Modifier mes préci
       alternatives: false,
     }),
   });
-  const line = await screen.findByTestId("compose-precisions-said");
-  expect(line.props.children).toBe(
-    [
-      "Résolution 4K",
-      tb("compose.precisions.preferred"),
-      tb("compose.precisions.exactOnly"),
-      tb("compose.precisions.description"),
-    ].join(" · "),
-  );
-  expect(screen.getByRole("button", { name: tb("compose.precisions.change") })).toBeTruthy();
-  await openPrecisions();
+  await precisions();
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
   expect(checked("compose-warranty-preferred")).toBe(true);
   expect(checked("compose-alternatives")).toBe(false);
@@ -210,7 +204,7 @@ test("the precisions a draft holds are said on one line, and Modifier mes préci
 test("a value picked is a preference until marked Obligatoire, and Je ne sais pas takes it back", async () => {
   signIn();
   await openWith();
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-open-resolution-uhd_4k"));
   expect(checked("compose-open-resolution-required")).toBe(false);
   expect(screen.queryByTestId("compose-open-resolution-hint")).toBeNull();
@@ -241,7 +235,7 @@ test("a model: its brand and what it states fixed, preferences only, the conditi
   expect(product.queryByText(/pouces|Wi-Fi ·|Toutes marques/u)).toBeNull();
   // A model is the exact one: no other to choose from it.
   expect(screen.queryByTestId("compose-choose-model")).toBeNull();
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-open-resolution-full_hd"));
   expect(screen.queryByTestId("compose-open-resolution-required")).toBeNull();
   expect(screen.getByTestId("compose-condition-new")).toBeTruthy();
@@ -249,7 +243,7 @@ test("a model: its brand and what it states fixed, preferences only, the conditi
   expect(screen.queryByTestId("compose-condition-either")).toBeNull();
 });
 
-test("Continuer refuses an empty budget, not an empty description, then opens the check page and sends nothing", async () => {
+test("Valider refuses an empty price, not an empty description, then goes back to the results and sends nothing", async () => {
   signIn();
   await openWith({ terms: terms({ description: "", budget: "" }) });
   focus.mockClear();
@@ -257,8 +251,7 @@ test("Continuer refuses an empty budget, not an empty description, then opens th
   await settle();
   expect(screen.getByText(tb("compose.budgetZero"))).toBeTruthy();
   expect(screen.getByTestId("compose")).toBeTruthy();
-  // No description is no refusal (FQ106): the optional part stays closed.
-  expect(screen.queryByTestId("compose-precisions")).toBeNull();
+  // No description is no refusal (FQ106).
   expect(focused()).toEqual(["compose-budget"]);
   // A decimal amount is refused as such, never joined to the whole part.
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "150 000,50 F CFA");
@@ -273,12 +266,13 @@ test("Continuer refuses an empty budget, not an empty description, then opens th
   expect(screen.queryByText(tb("compose.budgetZero"))).toBeNull();
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  // B07's check page, signed in (tests/publish.test.tsx).
-  expect(await screen.findByTestId("preview")).toBeTruthy();
+  await onResults();
   expect((await kept())?.draft.terms).toMatchObject({ description: "", budget: "150000" });
   expect(shopFacing().filter((call) => call.method !== "GET")).toEqual([]);
-  // The budget is in no request the app sent (T8).
-  expect(JSON.stringify(world.calls)).not.toContain("150000");
+  // The price goes with the search of what the shops list, and in nothing else the app sent (T8).
+  const priced = world.calls.filter((call) => JSON.stringify(call).includes("150000"));
+  expect(priced.length).toBeGreaterThan(0);
+  expect(new Set(priced.map((call) => call.path))).toEqual(new Set(["/v1/listed-product-searches"]));
 });
 
 test("the budget follows its quantity only in words: Le montant ne change pas automatiquement (F08)", async () => {
@@ -315,11 +309,11 @@ test("a family's required attribute it doesn't state is asked, with no Je ne sai
   await openWith({ terms: terms() });
   const size = await screen.findByTestId("compose-open-ecran_pouces-value");
   expect(screen.queryByTestId("compose-open-ecran_pouces-required")).toBeNull();
-  // Asked on the page itself, before the quantity, never among the precisions.
+  // Asked first, before the quantity, never among the rest.
   const tree = JSON.stringify(screen.toJSON());
   expect(tree.indexOf('"compose-open-ecran_pouces"')).toBeGreaterThan(-1);
   expect(tree.indexOf('"compose-open-ecran_pouces"')).toBeLessThan(tree.indexOf('"compose-quantity"'));
-  expect(screen.queryByTestId("compose-open-resolution")).toBeNull();
+  expect(tree.indexOf('"compose-quantity"')).toBeLessThan(tree.indexOf('"compose-open-resolution"'));
   focus.mockClear();
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
@@ -329,7 +323,7 @@ test("a family's required attribute it doesn't state is asked, with no Je ne sai
   await fireEvent.changeText(size, "50");
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(await screen.findByTestId("preview")).toBeTruthy();
+  await onResults();
   expect((await kept())?.draft.terms?.answers).toEqual({ ecran_pouces: { value: "50", required: false } });
 });
 
@@ -342,7 +336,7 @@ test("the first refused takes the focus in the screen's order: a required value 
   // The schema lists the weight before the size, which the screen asks first.
   world.schemas = { cat_tv: { ...TV_SCHEMA, attributes: [...TV_SCHEMA.attributes].reverse() } };
   await openWith({ terms: terms() });
-  await openPrecisions();
+  await precisions();
   await fireEvent.changeText(screen.getByTestId("compose-open-poids-value"), "lourd");
   focus.mockClear();
   await fireEvent.press(screen.getByTestId("compose-next"));
@@ -352,14 +346,13 @@ test("the first refused takes the focus in the screen's order: a required value 
   expect(focused()).toEqual(["compose-open-ecran_pouces-value"]);
 });
 
-test("a precision refused by Continuer is shown, the draft's weight opened and focused", async () => {
+test("a precision refused by Valider is shown and focused", async () => {
   signIn();
   await openWith({ terms: terms({ answers: { poids: { value: "lourd", required: false } } }) });
-  expect(await screen.findByTestId("compose-precise")).toBeTruthy();
+  await precisions();
   focus.mockClear();
   await fireEvent.press(screen.getByTestId("compose-next"));
   await settle();
-  expect(screen.getByTestId("compose-precisions")).toBeTruthy();
   expect(screen.getByText(tb("compose.numberInvalid"))).toBeTruthy();
   expect(focused()).toEqual(["compose-open-poids-value"]);
   expect(screen.getByTestId("compose")).toBeTruthy();
@@ -398,15 +391,15 @@ test("Choisir un modèle précis comes back with the model, its answers kept, wh
     chosen: { kind: "variant", id: HISENSE.id },
     terms: { budget: "120000", description: "Un téléviseur pour le salon.", entryId: HISENSE.id, answers },
   });
-  // The answers the model still asks for stay said, none of them required of a model (cat §8.1).
-  expect(String(screen.getByTestId("compose-precisions-said").props.children)).toMatch(/4K.*Poids.*Description/u);
-  await openPrecisions();
+  // The answers the model still asks for stay, none of them required of a model (cat §8.1).
+  await precisions();
+  expect(screen.getByTestId("compose-open-poids-value").props.value).toBe("9");
   expect(checked("compose-open-resolution-uhd_4k")).toBe(true);
   expect(screen.queryByTestId("compose-open-resolution-required")).toBeNull();
-  // One composer, and no page of models behind it: Back is the search.
+  // One page of details, and no page of models behind it: Back is the search.
   expect(await pressBack()).toBe(true);
   await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await screen.findByTestId("ask")).toBeTruthy();
   expect(screen.queryByTestId("compose")).toBeNull();
 });
 
@@ -415,7 +408,7 @@ test("a photo the server has while the model just chosen is still read is kept w
   await openWith({ terms: terms() });
   nextPhoto({ name: "tele.jpg" });
   world.verdicts = ["processing"];
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(screen.getByTestId("compose-photo-sending")).toBeTruthy();
@@ -451,11 +444,7 @@ test("Garder toutes les marques, on the models' page, leaves the request as it w
 test("an answer the category's schema no longer takes is Je ne sais pas again", async () => {
   signIn();
   await openWith({ terms: terms({ answers: { resolution: { value: "8k", required: true } } }) });
-  // Not among the precisions said, nor picked once they're open.
-  expect((await screen.findByTestId("compose-precisions-said")).props.children).toBe(
-    tb("compose.precisions.description"),
-  );
-  await openPrecisions();
+  await precisions();
   expect(checked("compose-open-resolution-unknown")).toBe(true);
   expect(screen.queryByTestId("compose-open-resolution-required")).toBeNull();
 });
@@ -465,7 +454,7 @@ test("the draft keeps every field across a restart, for this account alone", asy
   await openWith();
   await fireEvent.changeText(await screen.findByTestId("compose-quantity"), "3");
   await fireEvent.press(screen.getByTestId("compose-condition-used"));
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-alternatives"));
   await fireEvent.changeText(screen.getByTestId("compose-description"), "Trois écrans pour la boutique.");
   await fireEvent.changeText(screen.getByTestId("compose-budget"), "400000");
@@ -492,14 +481,14 @@ test("the draft keeps every field across a restart, for this account alone", asy
   expect(screen.getByTestId("compose-quantity").props.value).toBe("3");
   expect(checked("compose-condition-used")).toBe(true);
   expect(screen.getByTestId("compose-budget").props.value).toBe("400\u202f000");
-  await openPrecisions();
+  await precisions();
   expect(screen.getByTestId("compose-open-poids-value").props.value).toBe("9,5");
   // Another account's draft is never read: it's deleted.
   queryClient.clear();
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-other" }));
   await renderRouter(app, { initialUrl: "/trouve-moi-ca/composer" });
   await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await screen.findByTestId("ask")).toBeTruthy();
   expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
 });
 
@@ -523,7 +512,7 @@ test("the photo goes to the signed URL alone, its copy deleted once the server h
   signIn();
   await openWith({ terms: terms() });
   const uri = nextPhoto({ name: "tele.jpg" });
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-sent")).toBeTruthy();
@@ -553,7 +542,7 @@ test("what's typed while the photo is sent stays when it arrives; one arriving a
   await settle();
   nextPhoto({ name: "tele.jpg" });
   world.verdicts = ["processing"];
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(screen.getByTestId("compose-photo-sending")).toBeTruthy();
@@ -588,12 +577,12 @@ test("what's typed while the photo is sent stays when it arrives; one arriving a
   expect(filesLeft()).toEqual([]);
 });
 
-test("a photo still being checked says so and holds Continuer until the server's word, or until it's taken out: it never goes missing unsaid", async () => {
+test("a photo still being checked says so and holds Valider until the server's word, or until it's taken out: it never goes missing unsaid", async () => {
   signIn();
   await openWith({ terms: terms() });
   nextPhoto({ name: "tele.jpg" });
   world.verdicts = ["processing"];
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await act(async () => {
     await jest.advanceTimersByTimeAsync(65_000);
@@ -628,7 +617,7 @@ test("a photo that couldn't be sent keeps the other fields, and goes again under
   await openWith({ terms: terms() });
   const uri = nextPhoto({ name: "tele.jpg" });
   reply(`PUT ${STORAGE}`, new TypeError("Network request failed"));
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByTestId("compose-photo-failed")).toBeTruthy();
@@ -653,7 +642,7 @@ test("a refused photo says why and its copy goes; leaving deletes an unsent copy
   await settle();
   world.verdicts = ["size"];
   const first = nextPhoto({ name: "lourde.jpg" });
-  await openPrecisions();
+  await precisions();
   await fireEvent.press(screen.getByTestId("compose-photo-add"));
   await settle();
   expect(await screen.findByText(tb("compose.photoErrors.size"))).toBeTruthy();
@@ -680,48 +669,37 @@ test("a draft's photo the server no longer has asks for it again; a guest adds n
   queryClient.clear();
   SecureStore.__items.clear();
   await openWith({ terms: terms() }, "/trouve-moi-ca/composer", "guest");
-  await openPrecisions();
+  await precisions();
   expect(await screen.findByTestId("compose-photo-guest")).toBeTruthy();
   expect(screen.queryByTestId("compose-photo-add")).toBeNull();
 });
 
-test("Reprends ta recherche: the draft unseen by any shop, resumed or deleted", async () => {
+test("a product in the buyer's own words asks what a request asks, and nothing of a catalog", async () => {
   signIn();
-  await openWith({ terms: terms() }, "/trouve-moi-ca/composer?reprendre=1");
-  expect(await screen.findByTestId("compose-resume")).toBeTruthy();
-  expect(screen.getByText(tb("compose.noShop"))).toBeTruthy();
-  expect(screen.getByLabelText(`${tb("compose.privateBudget")}, ${spokenAmount(150_000)}`)).toBeTruthy();
-  // Nothing read before the buyer goes on: the draft is on the phone.
-  expect(world.calls).toEqual([]);
-  await fireEvent.press(screen.getByTestId("compose-continue"));
-  await settle();
-  expect(await screen.findByTestId("compose")).toBeTruthy();
-
-  queryClient.clear();
-  await renderRouter(app, { initialUrl: "/trouve-moi-ca/composer?reprendre=1" });
-  await settle();
-  await fireEvent.press(await screen.findByTestId("compose-delete"));
-  await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
-  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBeNull();
+  const words = "machine à coudre à pédale";
+  await openWith({
+    words,
+    price: "60000",
+    chosen: { kind: "wanted", id: WANTED, title: words, category: { id: "cat_tv", name: "Téléviseurs" } },
+    terms: undefined,
+  });
+  const product = within(await screen.findByTestId("compose-product"));
+  expect(product.getByText(words)).toBeTruthy();
+  // No catalog entry to read, so no model to choose and nothing more to ask than of any request.
+  expect(world.calls.filter((call) => call.path.startsWith("/v1/catalog/entries/"))).toEqual([]);
+  expect(screen.queryByTestId("compose-choose-model")).toBeNull();
+  expect(screen.queryByText("Résolution")).toBeNull();
+  expect(screen.getByTestId("compose-budget").props.value).toBe("60\u202f000");
+  await fireEvent.changeText(screen.getByTestId("compose-description"), "Avec sa table.");
+  await fireEvent.press(screen.getByTestId("compose-next"));
+  await onResults();
+  expect((await kept())?.draft).toMatchObject({
+    chosen: { kind: "wanted", title: words, category: { id: "cat_tv" } },
+    terms: { budget: "60000", description: "Avec sa table." },
+  });
 });
 
-test("deleting a guided draft discards its session once, under a key, and never retries (ai §13)", async () => {
-  signIn();
-  await openWith({ terms: terms(), guidance: { id: "aig_kept", version: 3 } }, "/trouve-moi-ca/composer?reprendre=1");
-  reply("POST /v1/intent-guidance/aig_kept/discard", new TypeError("Network request failed"));
-  await fireEvent.press(await screen.findByTestId("compose-delete"));
-  await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
-  const discards = world.calls.filter((call) => call.path === "/v1/intent-guidance/aig_kept/discard");
-  expect(discards).toHaveLength(1);
-  expect(discards[0]?.method).toBe("POST");
-  expect(discards[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
-  await settle();
-  expect(world.calls.filter((call) => call.path === "/v1/intent-guidance/aig_kept/discard")).toHaveLength(1);
-});
-
-test("a product no longer in the catalog says so, and Changer de produit opens the search", async () => {
+test("a product no longer in the catalog says so, and Changer de produit opens the search again", async () => {
   signIn();
   world.families = world.families.map((one) => ({ ...one, status: "archived" }));
   await openWith({ terms: terms() });
@@ -729,7 +707,7 @@ test("a product no longer in the catalog says so, and Changer de produit opens t
   expect(sent("GET", "/v1/categories/cat_tv/schema")).toHaveLength(0);
   await fireEvent.press(screen.getByTestId("compose-change"));
   await settle();
-  expect(await screen.findByTestId("find")).toBeTruthy();
+  expect(await screen.findByTestId("ask")).toBeTruthy();
   // The draft and its fields are kept for the next product.
   expect((await kept())?.draft.terms?.budget).toBe("150000");
 });

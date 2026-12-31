@@ -107,6 +107,7 @@ export function leadCardOf(lead: OwnLead, now: string): LeadCardView {
     badge: badgeOf(lead, now),
     needs: unsaid(lead.title, wordsWith(lead.requirements, "required")).join(" · ") || null,
     terms: quantityLine(lead),
+    note: lead.cheaper ? tp("leads.cheaperShort") : null,
     expires: expiryOf(lead, now),
   };
 }
@@ -140,6 +141,16 @@ export function kindOf(lead: LeadDetail | null): LeadKind {
 /** Whether the branch may answer it now (slice 6's "Préparer une offre"): open, not expired,
  * nothing to reconfirm, and not answered yet (T26, spec §4). */
 export const answerable = (lead: LeadDetail | null) => kindOf(lead) === "open";
+
+/** Whether the branch must add the product before it can answer: a request sent to its category's shops, whose buyer
+ * takes no other product (ADR-094). */
+export const toAdd = (lead: LeadDetail | null) => lead !== null && answerable(lead) && lead.matches.length === 0;
+
+/** Whether a request sent to a category's shops asks for something the branch isn't known to have: what it may offer are
+ * its other products, or any of them for the buyer's own words. None is chosen for it, and it may add the one asked for
+ * (ADR-094). */
+export const unlisted = (lead: Pick<LeadDetail, "category" | "product" | "matches">) =>
+  lead.category !== undefined && (lead.product.kind === "wanted" || lead.matches.every((one) => one.alternative));
 
 /** Whether M05 offers « Conversation avec l’acheteur » (part 6d, part 3): the branch may write first
  * (open, nothing sent yet: `openLeadThread`), or the thread exists (read, and written while open). An
@@ -253,6 +264,11 @@ export function askOf(lead: LeadDetail): AskView {
       ...(lead.acceptsAlternatives ? [] : [tp("leads.exactOnly")]),
     ].join(" · "),
     wishes: wishes.length > 0 ? tp("leads.wishes", { values: wishes.join(" · ") }) : null,
+    note: lead.cheaper
+      ? tp("leads.cheaper")
+      : lead.category
+        ? tp("leads.toCategory", { category: lead.category })
+        : null,
     words: wordsOf(lead),
     photos: lead.photos,
     expires: expiryOf(lead, lead.serverTime),

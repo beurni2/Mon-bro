@@ -8,7 +8,8 @@
 //   (ADR-060);
 // - the transcript is the buyer's alone, editable, and goes nowhere before "Continuer", which sends
 //   it as a message (T70, ai §18.2's voice item); a retry never transcribes twice (T54);
-// - offline or switched off, the microphone is held and nothing is recorded or sent.
+// - offline or switched off, the form shows no microphone, and one that stops under the person's hand says
+//   why; nothing is recorded or sent.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
@@ -137,11 +138,11 @@ test("a guest has no microphone", async () => {
   world.voice.on = true;
   world.guidance.on = true;
   await open();
-  expect(screen.getByTestId("find-words")).toBeTruthy();
+  expect(screen.getByTestId("ask-words")).toBeTruthy();
   expect(screen.queryByTestId("voice-mic")).toBeNull();
 });
 
-test("the microphone sits beside the words while B05 is guided, with its line", async () => {
+test("the microphone sits beside the words, with its line", async () => {
   signIn();
   await open();
   expect(screen.getByTestId("voice-mic")).toBeTruthy();
@@ -212,7 +213,7 @@ test("the phone's refusal keeps typing, with its settings; nothing is recorded",
   expect(settings).toHaveBeenCalledTimes(1);
   expect(audio.started).toBe(0);
   expect(sent("POST", CONSENT)).toHaveLength(0);
-  expect(screen.getByTestId("find-words")).toBeTruthy();
+  expect(screen.getByTestId("ask-words")).toBeTruthy();
 });
 
 test("Arrêter sends the recording as an upload, and the editable transcript goes nowhere before Continuer", async () => {
@@ -250,6 +251,7 @@ test("Arrêter sends the recording as an upload, and the editable transcript goe
   // The transcript names the recording it came from, even corrected: the buyer read it and kept it
   // (GuidanceMessageCreate's `recording_id`, T70; sent since Stage 2A slice 5).
   expect(sent("POST", MESSAGES)[0]?.body).toEqual({ text: "télé 43 pouces wifi", recording_id: "rec_1" });
+  // What was said is guided from here on, its words there to correct.
   expect(screen.getByTestId("find-words").props.value).toBe("télé 43 pouces wifi");
 });
 
@@ -390,10 +392,10 @@ test("unclear speech says so; Recommencer records again and Écrire plutôt goes
 test("the keyboard doesn't come up over someone who chose to speak, then stopped", async () => {
   signIn({ consented: true });
   await open();
-  expect(screen.getByTestId("find-words").props.autoFocus).toBe(true);
+  expect(screen.getByTestId("ask-words").props.autoFocus).toBe(true);
   await record();
   await back("voice.abandonBack");
-  expect(screen.getByTestId("find-words").props.autoFocus).toBe(false);
+  expect(screen.getByTestId("ask-words").props.autoFocus).toBe(false);
 });
 
 test("a lost transcription is asked again under the same key, with no second upload", async () => {
@@ -571,39 +573,48 @@ test("a consent withdrawn meanwhile asks again; voice switched off holds the mic
   ).toMatchObject({ disabled: true });
 });
 
-test("a disclosure this app has no words for holds the microphone; no consent is asked blind", async () => {
+test("a disclosure this app has no words for shows no microphone; no consent is asked blind", async () => {
   signIn();
   world.voice.disclosure = 2;
   await open();
   await settle();
-  expect(screen.getByTestId("voice-held-off")).toHaveTextContent(tb("voice.heldOff"));
-  await fireEvent.press(screen.getByTestId("voice-mic"));
-  await settle();
+  expect(screen.getByTestId("ask")).toBeTruthy();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
   expect(screen.queryByTestId("voice-consent")).toBeNull();
   expect(sent("POST", CONSENT)).toHaveLength(0);
   expect(audio.started).toBe(0);
 });
 
-test("offline, the microphone is held with its two lines, and nothing is asked", async () => {
+test("offline, the form shows no microphone; one already used says why it stopped, and nothing is asked", async () => {
   signIn({ consented: true });
   await open();
-  await act(async () => {
-    onlineManager.setOnline(false);
-    await jest.advanceTimersByTimeAsync(400);
-  });
+  const offline = (off: boolean) =>
+    act(async () => {
+      onlineManager.setOnline(!off);
+      await jest.advanceTimersByTimeAsync(400);
+    });
+  await offline(true);
+  expect(screen.getByTestId("ask-words")).toBeTruthy();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
+  await offline(false);
+  await record();
+  await back("voice.abandonBack");
+  await offline(true);
   expect(screen.getByTestId("voice-held-offline")).toHaveTextContent(tb("voice.heldOffline"));
-  expect(screen.getByTestId("voice-offline-note")).toHaveTextContent(tb("voice.offlineNote"));
+  const started = audio.started;
   await fireEvent.press(screen.getByTestId("voice-mic"));
   await settle();
   expect(audio.asked).toBe(0);
-  expect(audio.started).toBe(0);
+  expect(audio.started).toBe(started);
 });
 
-test("a session without voice holds the microphone, said once", async () => {
+test("a session without voice shows no microphone: the words are typed", async () => {
   signIn();
   world.voice.on = false;
   await open();
-  expect(screen.getByTestId("voice-held-off")).toBeTruthy();
+  expect(screen.getByTestId("ask-words")).toBeTruthy();
+  expect(screen.queryByTestId("voice-mic")).toBeNull();
+  expect(screen.queryByTestId("voice-held-off")).toBeNull();
 });
 
 test("leaving B05 while recording deletes the recording", async () => {

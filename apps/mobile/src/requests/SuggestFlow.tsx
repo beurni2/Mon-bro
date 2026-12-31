@@ -24,9 +24,9 @@
 //   again (part 4's F40: `keys.suggestionAnswer`, memory only), while the suggestion as last read
 //   still waits at the version it went with; too many tries count the server's wait down, the send
 //   held until it ends (F41). A resolved suggestion's "Vérifier le produit
-//   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft and opens the composer, which
-//   reads the entry again (T64): the buyer publishes, never Mon Bro. "Ce n'est pas mon produit" and a
-//   refusal's "Chercher un autre produit" open B05 on the product's name. Both keep the draft's own
+//   et reprendre" keeps the catalog's entry in Trouve-moi ça's draft and opens the search on it, whose
+//   results read the entry again (T64). "Ce n'est pas mon produit" and a refusal's "Chercher un autre
+//   produit" open the search on the product's name. Both keep the draft's own
 //   terms when the draft waits on this suggestion; otherwise they start a new draft, in place of
 //   another search's (one Trouve-moi ça draft at a time).
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -74,7 +74,6 @@ import { bodyMark, useFindDraft, waitsOn, type FindDraft, type Pending, type Pen
 import { countText, quantityOf } from "./terms.ts";
 
 const SEARCH = "/trouve-moi-ca";
-const COMPOSER = "/trouve-moi-ca/composer";
 const PRICES = "/prix-du-jour";
 const LIST = "/recherches";
 
@@ -565,7 +564,7 @@ export function SuggestionScreen() {
     },
     [],
   );
-  // A press on its way to B05 or the composer: a second opens nothing more. Shown again, it may.
+  // A press on its way to the search: a second opens nothing more. Shown again, it may.
   const leaving = useRef(false);
   const focused = useIsFocused();
   useEffect(() => {
@@ -801,7 +800,7 @@ export function SuggestionScreen() {
                   else router.push({ pathname: "/prix-du-jour/[id]", params: { id: entry.id } });
                   return;
                 }
-                // The entry and the version the buyer checked; the composer reads it again (T64).
+                // The entry and the version the buyer checked; the results read it again (T64).
                 const chosen = {
                   kind: entry.kind,
                   id: entry.id,
@@ -817,7 +816,7 @@ export function SuggestionScreen() {
                 })
                   .catch(() => undefined)
                   .then(() => {
-                    router.push(COMPOSER);
+                    router.push(SEARCH);
                   });
               },
             }

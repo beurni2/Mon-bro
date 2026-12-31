@@ -122,6 +122,9 @@ export function WordsField({
   label = tb("find.words"),
   w = buyerVoice,
   autoFocus,
+  example,
+  error,
+  attempt,
   testID = "find-words",
 }: {
   words: string;
@@ -135,6 +138,10 @@ export function WordsField({
   label?: string | undefined;
   w?: VoiceWords | undefined;
   autoFocus?: boolean | undefined;
+  example?: string | undefined;
+  /** Why the words were refused, under them. */
+  error?: string | undefined;
+  attempt?: number | undefined;
   testID?: string | undefined;
 }) {
   const mic = voice?.mic ?? null;
@@ -152,6 +159,9 @@ export function WordsField({
             onSubmit={search?.held ? undefined : onSearch}
             maxLength={maxLength}
             autoFocus={autoFocus}
+            example={example}
+            error={error}
+            attempt={attempt}
             testID={testID}
           />
         </View>
@@ -170,6 +180,11 @@ export function WordsField({
           </View>
         ) : null}
       </View>
+      {error ? (
+        <Txt variant="sub" tone="critical" testID={`${testID}-error`}>
+          {error}
+        </Txt>
+      ) : null}
       {mic && voice ? <VoiceLine mic={mic} refused={voice.refused} onSettings={voice.onSettings} w={w} /> : null}
     </View>
   );

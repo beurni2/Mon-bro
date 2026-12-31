@@ -365,12 +365,8 @@ test("M07's guided search and voice and M06's guided offer are rebuilt from hand
   expect(STATES.find((s) => s.id === "M07-a-confirmer")?.reference).toBeUndefined();
 });
 
-test("B05's catalog search and B06's form and suggestion states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-buyer)", () => {
+test("B06's form and suggestion states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-buyer)", () => {
   for (const id of [
-    "B05-aucun-resultat-invite",
-    "B05-recherche-invite",
-    "B05-chargement",
-    "B05-erreur",
     "B06-coordonnees-suggestion",
     "B06-suggestion-a-corriger",
     "B06-suggestion-non-confirmee",
@@ -388,15 +384,9 @@ test("B05's catalog search and B06's form and suggestion states are rebuilt from
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
 });
 
-test("B07's zones, count and publishing stops and B09's offer states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-offers)", () => {
+test("B07's zones and B09's offer states are rebuilt from handoff 4's part 3, each beside its own frame (app/st2a-frames-offers)", () => {
   for (const id of [
     "B07-ajouter-des-zones",
-    "B07-comptage",
-    "B07-comptage-trop-d-essais",
-    "B07-zone-fermee",
-    "B07-publication-impossible",
-    "B07-publication-non-confirmee",
-    "B07-trop-d-essais",
     "B09-trier",
     "B09-comparer-hors-ligne",
     "B09-decliner",
@@ -538,12 +528,9 @@ test("B05's guidance and voice states and B29's consent are rebuilt from handoff
     "B05-corriger-l-extraction",
     "B05-corriger-l-extraction-bas",
     "B05-analyse-interrompue",
-    "B05-remplir-moi-meme",
-    "B05-guidage-indisponible",
     "B05-session-expiree",
     "B05-reprise",
     "B05-guidage-trop-d-essais",
-    "B05-micro",
     "B05-media-refuse",
     "B05-consentement",
     "B05-enregistrement",
@@ -558,6 +545,8 @@ test("B05's guidance and voice states and B29's consent are rebuilt from handoff
     const frame = `design/reference/screens/${id.replace(/-bas$/u, "")}.png`;
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, frame]);
   }
+  // The microphone sits on « Que cherches-tu ? » since ADR-097, whose frame is the founder's drawing.
+  expect(STATES.find((s) => s.id === "B05-micro")?.reference).toBeUndefined();
 });
 
 test("B24's receipt and review states are rebuilt from handoff 4's part 5, each beside its own frame (app/st2a-frames-receipt)", () => {

@@ -1,35 +1,29 @@
-// B06 · Trouve-moi ça, the request's terms (spec §4, §5; ai §5.2, §7.3; cat §2.1, §8.1; T8, T14),
-// on the first of its two pages (docs/plans/simple-publish.md; ADR-067):
-// - Étape 1: the chosen product in two lines, with its labelled photo when the catalog has one
-//   (T71), « Changer de produit » and, for a family, « Choisir un modèle précis »; what the family
-//   requires and doesn't state; the quantity, the condition and « Budget total pour cette quantité »,
-//   « Ton budget reste privé. »; « Ajouter une précision », and « Continuer ».
-// - Précisions: the rest, for whoever wants it: the category's other questions, « Je ne sais pas »
-//   until the buyer picks, which a family lets them make « Obligatoire »; the warranty; a similar
-//   product; the buyer's description (FQ106) and private reference photo. Closed, one line says
-//   which there are. What stops « Continuer » in there opens them.
+// B06 · Trouve-moi ça, the request's details (spec §4, §5; ai §5.2, §7.3; cat §2.1, §8.1; T8, T14; ADR-097), for a buyer
+// who wants to say more before their request goes, or whose product needs one:
+// - Précise ta demande: the product in two lines, with its labelled photo when the catalog has one (T71), and, for a
+//   family, « Choisir un modèle précis »; what the family requires and doesn't state; the quantity, the condition and the
+//   price, « Ton prix reste privé. »; then the rest, for whoever wants it: the category's other questions, « Je ne sais
+//   pas » until the buyer picks, which a family lets them make « Obligatoire »; the warranty; a similar product; the
+//   buyer's description (FQ106) and private reference photo; and « Valider ».
 // - Quantité modifiée: "Pour 2 articles au total. Le montant ne change pas automatiquement."
-// - Montant invalide: the budget refused, its rule kept under it.
+// - Montant invalide: the price refused, its rule kept under it.
 // - Photo à renvoyer: the photo not sent, the other fields kept, "Renvoyer cette photo".
-// - Brouillon enregistré: "Reprends ta recherche", the draft kept on this phone and unseen by any
-//   shop, "Continuer mon brouillon" or "Supprimer le brouillon".
 // Also a guest (no photo: an upload needs an account), the product being read, a read that stopped,
-// and a product no longer in the catalog. "Modifie ta recherche" (B08) is the same form.
+// and a product no longer in the catalog. "Modifie ta recherche" (B08) is the same form, whose optional part stays closed
+// until it's asked for, one line saying what's in it.
 // The flow (src/requests/ComposeFlow.tsx) holds every piece of state; these screens only draw it.
-import { formatAmount, formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { formatAmount } from "@monbro/domain/format";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
-import type { Chosen } from "../requests/draft.ts";
 import {
   type AskedProduct,
   badAttributes,
   budgetEdited,
   budgetGrouped,
   budgetOf,
-  budgetWritten,
   conditionsOf,
   countText,
   CURRENCY,
@@ -50,7 +44,7 @@ import {
 import { precisionsLine, productLine } from "../requests/termWords.ts";
 import { useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Badge, Card, FailurePanel, Notice, StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow, Chip } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -64,7 +58,10 @@ const WARRANTIES: readonly Warranty[] = ["not_needed", "preferred", "required"];
 
 /** The product as B05's photo and head draw it. */
 export const entryOf = (
-  product: Pick<ComposeProduct, "kind" | "title" | "image" | "photos"> & { id?: string | undefined },
+  product: Pick<ComposeProduct, "title" | "image" | "photos"> & {
+    kind: BuyerEntry["kind"];
+    id?: string | undefined;
+  },
 ): BuyerEntry => ({
   kind: product.kind,
   id: product.id ?? "",
@@ -417,7 +414,7 @@ export type ComposeFormProps = {
   onPhoto: (source: "gallery" | "camera") => void;
   onRetryPhoto: () => void;
   onRemovePhoto: () => void;
-  onChangeProduct: () => void;
+  onChangeProduct?: (() => void) | undefined;
   /** « Choisir un modèle précis »: a family's page, with its models. */
   onChooseModel: () => void;
   onNext: () => void;
@@ -541,16 +538,21 @@ export function ComposeForm(props: ComposeFormProps) {
       tabbed={Boolean(edit)}
       testID={edit ? "edit-form" : "compose"}
     >
-      {edit ? null : <Txt variant="sub">{tb("compose.step")}</Txt>}
       <Txt variant="title" accessibilityRole="header">
         {edit ? tb("edit.heading") : tb("compose.heading")}
       </Txt>
       {edit ? <Txt variant="sub">{tb("edit.intro")}</Txt> : null}
       <Card testID="compose-product">
-        <ProductLines entry={entryOf(product)} line={productLine(product)} opens />
-        {/* In the edit too (part 4g): B05 inside the edit, nothing of Trouve-moi ça's draft. */}
+        {product.kind === "wanted" ? (
+          <ProductHead product={product} />
+        ) : (
+          <ProductLines entry={entryOf({ ...product, kind: product.kind })} line={productLine(product)} opens />
+        )}
+        {/* « Changer de produit » is the edit's (part 4g): before the request goes, the page under this one does it. */}
         <View>
-          <Link label={tb("compose.change")} role="button" onPress={props.onChangeProduct} testID="compose-change" />
+          {props.onChangeProduct ? (
+            <Link label={tb("compose.change")} role="button" onPress={props.onChangeProduct} testID="compose-change" />
+          ) : null}
           {product.kind === "family" ? (
             <Link
               label={tb("compose.chooseModel")}
@@ -587,7 +589,7 @@ export function ComposeForm(props: ComposeFormProps) {
       {/* The budget with its lock (T8): the buyer's alone, on every page that shows it. */}
       <View style={styles.stack} testID="compose-budget-private">
         <TextField
-          label={tb("compose.budget")}
+          label={tb(edit ? "compose.budget" : "listed.price")}
           value={shownBudget}
           onChange={(text) => {
             onTerms({ ...terms, budget: budgetEdited(shownBudget, text) });
@@ -612,7 +614,7 @@ export function ComposeForm(props: ComposeFormProps) {
         <View style={styles.private}>
           <Icon name="lock" color={color.ink} size={18} />
           <Txt variant="sub" style={styles.grow}>
-            {tb("compose.budgetPrivate")}
+            {tb(edit ? "compose.budgetPrivate" : "listed.private")}
           </Txt>
         </View>
       </View>
@@ -814,59 +816,6 @@ export function ComposeWaiting({
   );
 }
 
-export type ComposeResumeProps = {
-  onBack: () => void;
-  chosen: Chosen;
-  terms: Terms;
-  keptAt: string;
-  /** The phone's time now, to write the kept time ("2 décembre à 10:05"). */
-  now: string;
-  onContinue: () => void;
-  onDelete: () => void;
-};
-
-/** B06 · Brouillon enregistré: the draft on this phone, which no shop sees. */
-export function ComposeResume({ onBack, chosen, terms, keptAt, now, onContinue, onDelete }: ComposeResumeProps) {
-  const budget = budgetWritten(terms.budget);
-  const line = [
-    ...(chosen.kind === "family" ? [tb("compose.allBrands")] : []),
-    tb(`compose.conditions.${terms.condition}`),
-    tb("compose.summaryQuantity", { count: terms.quantity || "1" }),
-  ].join(" · ");
-  return (
-    <Screen
-      title={tb("find.title")}
-      onBack={onBack}
-      backLabel={tb("find.back")}
-      dock={
-        <View style={styles.dock}>
-          <Button label={tb("compose.continue")} onPress={onContinue} testID="compose-continue" />
-          <Button kind="text" label={tb("compose.delete")} onPress={onDelete} testID="compose-delete" />
-        </View>
-      }
-      testID="compose-resume"
-    >
-      <Txt variant="title" accessibilityRole="header">
-        {tb("compose.resume")}
-      </Txt>
-      <Card testID="compose-summary">
-        <ProductLines entry={entryOf(chosen)} line={line} />
-        {budget ? (
-          <Rows bare rows={[{ label: tb("compose.privateBudget"), value: budget, testID: "compose-summary-budget" }]} />
-        ) : null}
-      </Card>
-      <Txt>{tb("compose.noShop")}</Txt>
-      <Txt
-        variant="sub"
-        accessibilityLabel={tb("compose.keptAt", { date: formatFullDateTime(new Date(keptAt)) })}
-        testID="compose-kept-at"
-      >
-        {tb("compose.keptAt", { date: formatDateTime(new Date(keptAt), { now: new Date(now) }) })}
-      </Txt>
-    </Screen>
-  );
-}
-
 const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1 },
@@ -877,5 +826,4 @@ const styles = StyleSheet.create({
   fixed: { gap: 4, paddingVertical: 8, borderTopWidth: 1, borderTopColor: hairline.row },
   fixedHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   fixedHeadStacked: { flexDirection: "column", alignItems: "flex-start", gap: 4 },
-  dock: { gap: 8 },
 });

@@ -288,16 +288,16 @@ export const world: {
   partner: { reply: "answered" | "unreachable" | "asked_recently" | "nothing_to_ask"; says?: Partial<FakePayment> };
   /** Slice 6 (M09): the packs each branch is asked the price of. */
   askers: Map<string, FakeAskedPack[]>;
-  /** Slice 4a (B05): the families, and each entry's branches in the buyer's zones that registered
-   * it (`countCatalogRegistrations`); an entry left out counts nothing. */
+  /** Slice 4a (B05): the families. */
   families: Family[];
-  counts: Record<string, number>;
   /** Slice 4b (B06): each category's published attribute schema; one left out answers NOT_FOUND. */
   schemas: Record<string, unknown>;
   /** Part 4c: the buyer's requests as the server keeps them, the branches a preview or a publish
    * would reach now, and the server's time of the answers about them. */
   intents: FakeIntent[];
   eligible: number;
+  /** ADR-094: how many shops of its category could answer when none has the product; none offers it. */
+  inCategory: number;
   intentTime: string;
   /** Part 4f: the offers a material edit names, to wait for their shop or withdrawn (FQ69). */
   editOffers: { reconfirm: string[]; withdrawn: string[] };
@@ -431,10 +431,10 @@ export const world: {
   partner: { reply: "answered" },
   askers: new Map(),
   families: [],
-  counts: {},
   schemas: {},
   intents: [],
   eligible: 3,
+  inCategory: 0,
   intentTime: SERVER_TIME,
   editOffers: { reconfirm: [], withdrawn: [] },
   suggestions: [],
@@ -738,13 +738,16 @@ export type FakeIntent = {
   revision: number;
   product: {
     kind: string;
-    entry_id: string;
-    version: number;
+    /** Absent of a product in the buyer's own words (`wanted`, ADR-094). */
+    entry_id?: string;
+    version?: number;
     title: string;
     brand?: string;
     image?: unknown;
     archived: boolean;
   };
+  /** The category whose shops it reached, none of its zones having the product. */
+  category?: { id: string; name: string };
   requirements: Record<string, unknown>[];
   condition: string;
   quantity: number;
@@ -762,7 +765,9 @@ export type FakeIntent = {
   updated_at: string;
 };
 type IntentTerms = {
-  product: { entry_id: string; version: number };
+  product?: { entry_id: string; version: number };
+  wanted?: string;
+  category_id?: string;
   requirements: { key: string; type: string; value: unknown }[];
   condition: string;
   quantity: number;
@@ -782,17 +787,46 @@ const WEEK_MS = 7 * 24 * 3_600_000;
  * it, rather than count on the order the fake draws them in. */
 export const fakeReference = (n: number) => `RCH${"23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[n % 32] ?? "2"}-K4TX`;
 
+const parentOf = (categoryId: string) => CATEGORIES.find((one) => one.id === categoryId)?.parent_id;
+const entryAsked = (id: string) =>
+  world.entries.find((one) => one.id === id) ?? world.families.find((one) => one.id === id);
+/** Whom a request would reach: the shops that have its product; when none does, its category's, once the buyer sends it
+ * to them (ADR-094). */
+const reachOf = (sent: IntentTerms) => (sent.product && world.eligible > 0 ? world.eligible : 0);
+const categoryAsked = (sent: IntentTerms) => {
+  const category = CATEGORIES.find((one) => one.id === sent.category_id);
+  return category && reachOf(sent) === 0 && world.inCategory > 0 ? { id: category.id, name: category.name } : null;
+};
+
 /** A request's terms checked as the server checks them, or its refusal. */
 function intentTermsRefused(sent: IntentTerms): Response | null {
-  const entry =
-    world.entries.find((one) => one.id === sent.product.entry_id) ??
-    world.families.find((one) => one.id === sent.product.entry_id);
-  if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
-  if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
-  if (entry.kind === "family") {
-    const keysSent = sent.requirements.map((one) => one.key);
-    if (entry.required_attribute_keys.some((key) => !keysSent.includes(key)))
-      return refusal(422, "INVALID_REQUEST", { param: "requirements" });
+  if ((sent.product === undefined) === (sent.wanted === undefined))
+    return refusal(422, "INVALID_REQUEST", { param: sent.product ? "wanted" : "product" });
+  const category = CATEGORIES.find((one) => one.id === sent.category_id);
+  if (sent.category_id !== undefined && !category) return refusal(422, "INVALID_REQUEST", { param: "category_id" });
+  if (sent.product) {
+    const entry = entryAsked(sent.product.entry_id);
+    if (!entry || entry.status !== "published") return refusal(404, "NOT_FOUND", { param: "entry_id" });
+    if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
+    if (entry.kind === "family") {
+      const keysSent = sent.requirements.map((one) => one.key);
+      if (entry.required_attribute_keys.some((key) => !keysSent.includes(key)))
+        return refusal(422, "INVALID_REQUEST", { param: "requirements" });
+    }
+    // Its own category or one above it (ADR-094).
+    if (category && category.id !== entry.category_id && parentOf(entry.category_id) !== category.id)
+      return refusal(422, "INVALID_REQUEST", { param: "category_id" });
+  } else {
+    // The buyer's own words, in a category they chose, with nothing required of it.
+    if (
+      sent.wanted === undefined ||
+      sent.wanted.trim() !== sent.wanted ||
+      sent.wanted === "" ||
+      sent.wanted.length > 100
+    )
+      return refusal(422, "INVALID_REQUEST", { param: "wanted" });
+    if (!category) return refusal(422, "INVALID_REQUEST", { param: "category_id" });
+    if (sent.requirements.length > 0) return refusal(422, "INVALID_REQUEST", { param: "requirements" });
   }
   if (!Number.isInteger(sent.quantity) || sent.quantity < 1)
     return refusal(422, "INVALID_REQUEST", { param: "quantity" });
@@ -1080,7 +1114,19 @@ function intentsAnswer(
     const sent = body as IntentTerms & { max_total_xof?: unknown };
     // A count never needs the budget (T8): one sent here is a leak.
     if ("max_total_xof" in sent) return refusal(422, "INVALID_REQUEST", { param: "max_total_xof" });
-    return intentTermsRefused(sent) ?? json(200, { eligible_branches: world.eligible, server_time: world.intentTime });
+    const refused = intentTermsRefused(sent);
+    if (refused) return refused;
+    const own = CATEGORIES.find((one) => one.id === entryAsked(sent.product?.entry_id ?? "")?.category_id);
+    const chosen = categoryAsked(sent);
+    // A category the buyer hasn't chosen is named beside the zero, never counted for them.
+    const offered = chosen ?? (own && reachOf(sent) === 0 && world.inCategory > 0 ? own : null);
+    return json(200, {
+      eligible_branches: reachOf(sent) || (sent.wanted !== undefined && chosen ? world.inCategory : 0),
+      ...(sent.product && offered
+        ? { category: { id: offered.id, name: offered.name, eligible_branches: world.inCategory } }
+        : {}),
+      server_time: world.intentTime,
+    });
   }
   if (method === "POST" && path === "/v1/intents") {
     const sent = body as IntentSent;
@@ -1097,7 +1143,8 @@ function intentsAnswer(
       if (!upload) return refusal(404, "NOT_FOUND", { param: "photo_upload_ids" });
       if (upload.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param: "photo_upload_ids" });
     }
-    if (world.eligible === 0) return refusal(409, "NO_ELIGIBLE_BRANCH");
+    const toCategory = categoryAsked(sent);
+    if (reachOf(sent) === 0 && !toCategory) return refusal(409, "NO_ELIGIBLE_BRANCH");
     // The buyer's own session it was prepared in, which publishing completes (ai §4.3).
     const guided = (sent as { guidance_id?: string }).guidance_id;
     if (guided !== undefined && world.guidance.session?.id !== guided)
@@ -1108,9 +1155,7 @@ function intentsAnswer(
       ["created", "awaiting_clarification", "ready_for_review"].includes(world.guidance.session.status)
     )
       world.guidance.session.status = "completed";
-    const entry =
-      world.entries.find((one) => one.id === sent.product.entry_id) ??
-      world.families.find((one) => one.id === sent.product.entry_id);
+    const entry = sent.product && entryAsked(sent.product.entry_id);
     const now = world.intentTime;
     const extra = (sent.extra_zone_ids ?? []).map((id) => world.openZones.find((zone) => zone.id === id) as Place);
     const intent: FakeIntent = {
@@ -1118,14 +1163,17 @@ function intentsAnswer(
       reference: fakeReference(world.intents.length),
       state: "active",
       revision: 1,
-      product: {
-        kind: entry?.kind ?? "variant",
-        entry_id: sent.product.entry_id,
-        version: sent.product.version,
-        title: entry?.title ?? "",
-        ...(entry?.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
-        archived: false,
-      },
+      product: sent.product
+        ? {
+            kind: entry?.kind ?? "variant",
+            entry_id: sent.product.entry_id,
+            version: sent.product.version,
+            title: entry?.title ?? "",
+            ...(entry?.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
+            archived: false,
+          }
+        : { kind: "wanted", title: sent.wanted ?? "", archived: false },
+      ...(toCategory ? { category: toCategory } : {}),
       requirements: written(entry?.category_id, sent.requirements),
       condition: sent.condition,
       quantity: sent.quantity,
@@ -1139,7 +1187,7 @@ function intentsAnswer(
         url: `https://${STORAGE}/object/sign/private/requests/${id}?token=ticket-sentinel-${id}`,
         url_expires_at: new Date(Date.parse(now) + 3_600_000).toISOString(),
       })),
-      eligible_branches: world.eligible,
+      eligible_branches: toCategory ? world.inCategory : world.eligible,
       offers_received: 0,
       version: 1,
       expires_at: new Date(Date.parse(now) + WEEK_MS).toISOString(),
@@ -2075,6 +2123,9 @@ export type FakeLead = {
   product: Record<string, unknown>;
   title: string;
   image?: unknown;
+  /** Sent to a category's shops, and wanted cheaper than what's listed (ADR-094). */
+  category?: { id: string; name: string };
+  wants_cheaper?: boolean;
   requirements: Record<string, unknown>[];
   description: string;
   accepts_alternatives: boolean;
@@ -2159,6 +2210,7 @@ export function addLead(branchId: string, more: Partial<FakeLead> = {}): FakeLea
     title: "Téléviseur 43 pouces",
     requirements: TV_REQUIREMENTS,
     description: "Pour le salon, avec la télécommande.",
+    wants_cheaper: false,
     accepts_alternatives: true,
     warranty: "not_needed",
     photos: [
@@ -3912,6 +3964,69 @@ function dayAnswer(method: string, path: string, query: URLSearchParams): Respon
   });
 }
 
+// ADR-094 (B05): what shops list for a search, as the contract describes it (`searchListedProducts`): the same prices as
+// Le Prix du Jour's, in the zones asked, at the buyer's price or below, cheapest first; those above it only counted, with
+// their lowest total; what a request could name only when nothing's found. New goods alone (FQ108).
+type ListedSent = {
+  what: { type: "words"; words: string } | { type: "entry"; entry_id: string; requirements?: unknown[] };
+  quantity: number;
+  max_total_xof?: number;
+  zone_ids: string[];
+};
+function listedAnswer(method: string, path: string, body: unknown): Response | null {
+  if (method !== "POST" || path !== "/v1/listed-product-searches") return null;
+  const sent = body as ListedSent;
+  const { what } = sent;
+  if (what.type === "words" && (what.words.trim() === "" || what.words.length > 100))
+    return refusal(422, "INVALID_REQUEST", { param: "words" });
+  if (!Number.isInteger(sent.quantity) || sent.quantity < 1 || sent.quantity > 1000)
+    return refusal(422, "INVALID_REQUEST", { param: "quantity" });
+  if (sent.zone_ids.length === 0 || sent.zone_ids.length > 100)
+    return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
+  const words = what.type === "words" ? fold(what.words).split(/\s+/).filter(Boolean) : [];
+  const named = (one: Entry | Family) =>
+    what.type === "words"
+      ? words.every((word) => fold(one.title).includes(word))
+      : one.id === what.entry_id || (one.kind === "variant" && one.family.id === what.entry_id);
+  const all = world.packs
+    .filter((pack) => named(pack.entry))
+    .flatMap((pack) =>
+      dayPricesOf(pack, sent.zone_ids).map((price) => ({
+        variant: cardOfEntry(pack.entry),
+        price,
+        total_xof: price.amount_xof * sent.quantity,
+        ...planted,
+      })),
+    )
+    .sort((a, b) => a.total_xof - b.total_xof || b.price.confirmed_at.localeCompare(a.price.confirmed_at));
+  const most = sent.max_total_xof ?? Infinity;
+  const items = all.filter((one) => one.total_xof <= most);
+  const above = all.filter((one) => one.total_xof > most);
+  // What a request could name: for a product, itself; for words, the products listed above the price first, each after its
+  // family when the words name that too, then what else they find.
+  const known: (Entry | Family)[] = [...world.families, ...world.entries].filter(
+    (one) => one.status === "published" && (what.type === "words" ? named(one) : one.id === what.entry_id),
+  );
+  const rank = (one: Entry | Family) => {
+    const at = above.findIndex(({ variant }) =>
+      one.kind === "variant"
+        ? variant.id === one.id
+        : world.entries.some((entry) => entry.id === variant.id && entry.family.id === one.id),
+    );
+    return at === -1 ? above.length : at;
+  };
+  known.sort((a, b) => rank(a) - rank(b));
+  return json(200, {
+    items: items.slice(0, 50),
+    count: items.length,
+    ...(above[0] ? { above: { count: above.length, lowest_total_xof: above[0].total_xof } } : {}),
+    in_catalog: known.length > 0,
+    matches: items.length > 0 ? [] : known.slice(0, 5).map((one) => ({ ...one, images: undefined })),
+    ...(all.length > 0 ? { counted_until: soonestOf(all.map((one) => one.price.expires_at)) } : {}),
+    server_time: world.priceTime,
+  });
+}
+
 // Stage 6, slice 2 (B15, B16): Plans d'offre, as the contract describes them (`listCampaigns`, `getCampaign`,
 // `getMyCampaign`): those of the zones asked, open or about to, the soonest to close first; the price of the
 // step the count has reached (T30); each state by the server's time (T1), no price once it's decided (T37).
@@ -5299,6 +5414,8 @@ function leadsAnswer(method: string, path: string, query: URLSearchParams): Resp
         title: lead.title,
         ...(lead.image === undefined ? {} : { image: lead.image }),
         ...(offer ? { offer_state: offer.state } : {}),
+        ...(lead.category ? { category: lead.category } : {}),
+        ...(lead.wants_cheaper ? { wants_cheaper: true } : {}),
         ...nestedPlanted(lead),
         ...planted,
       };
@@ -5652,14 +5769,6 @@ function productsAnswer(method: string, path: string, query: URLSearchParams, bo
     }
     const found = world.entries.find((one) => one.id === entry[1]);
     return found ? json(200, found) : refusal(404, "NOT_FOUND", { param: "entry_id" });
-  }
-  if (method === "POST" && path === "/v1/catalog/counts") {
-    const ids = (body as { entry_ids: string[] }).entry_ids;
-    if (ids.length === 0 || ids.length > 20) return refusal(422, "INVALID_REQUEST", { param: "entry_ids" });
-    const items = ids.flatMap((id) =>
-      world.counts[id] === undefined ? [] : [{ entry_id: id, registrations: world.counts[id] }],
-    );
-    return json(200, { items, server_time: SERVER_TIME });
   }
   const products = /^\/v1\/branches\/([^/]+)\/(products|product-changes)$/.exec(path);
   if (!products) return null;
@@ -6963,6 +7072,7 @@ export function answer(
     pricesAnswer(method, path, query, body) ??
     branchAskedAnswer(method, path, query, ifMatch, body) ??
     dayAnswer(method, path, query) ??
+    listedAnswer(method, path, body) ??
     plansAnswer(method, path, query, body) ??
     shopPlansAnswer(method, path, body) ??
     askedAnswer(method, path, query, body) ??
@@ -7086,10 +7196,10 @@ export async function installFakeApi(): Promise<void> {
   world.askers = new Map();
   world.priceTime = SERVER_TIME;
   world.families = FAMILIES.map((one) => ({ ...one }));
-  world.counts = {};
   world.schemas = { cat_tv: TV_SCHEMA };
   world.intents = [];
   world.eligible = 3;
+  world.inCategory = 0;
   world.intentTime = SERVER_TIME;
   world.editOffers = { reconfirm: [], withdrawn: [] };
   world.suggestions = [];

@@ -84,6 +84,10 @@ describe("the destination", () => {
     "/boutique/sto_01J-awa",
     // A Plan d'offre, back from signing in to join it (B16).
     "/plans-d-offre/pl_01J-tcl_43",
+    // Trouve-moi ça's results, a product found at a shop and the review of its price there (ADR-097).
+    "/trouve-moi-ca/resultats",
+    "/trouve-moi-ca/article/var_01J-tcl_43?prix=qte_1&zone=zon_gounghin",
+    "/trouve-moi-ca/article/var_01J-tcl_43/reserver?prix=qte_1&zone=zon_gounghin",
   ])("%s is one of the app's", (path) => {
     expect(destinationOf(path)).toBe(path);
     expect(destinationOf([path])).toBe(path);
@@ -131,6 +135,14 @@ describe("the destination", () => {
     "/prix-du-jour/demandes/reserver?prix=qte_1",
     "/prix-du-jour/var%2F1",
     `/prix-du-jour/${"a".repeat(81)}`,
+    "/trouve-moi-ca",
+    "/trouve-moi-ca/publiee",
+    "/trouve-moi-ca/resultats?prix=150000",
+    "/trouve-moi-ca/article/var_1",
+    "/trouve-moi-ca/article/var_1?prix=qte_1",
+    "/trouve-moi-ca/article/var_1?zone=zon_1&prix=qte_1",
+    "/trouve-moi-ca/article/var_1/reserver?prix=qte_1&zone=zon_1&budget=150000",
+    "/trouve-moi-ca/article/../moi?prix=qte_1&zone=zon_1",
     42,
   ])("%p lands on Accueil", (next) => {
     expect(destinationOf(next)).toBe("/accueil");

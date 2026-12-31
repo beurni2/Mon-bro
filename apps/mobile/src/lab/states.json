@@ -139,6 +139,123 @@
     "reference": "design/reference/screens/B04-retrait-du-jour.png"
   },
   {
+    "id": "B05-que-cherches-tu"
+  },
+  {
+    "id": "B05-que-cherches-tu-rempli"
+  },
+  {
+    "id": "B05-que-cherches-tu-a-corriger"
+  },
+  {
+    "id": "B05-que-cherches-tu-sans-zone"
+  },
+  {
+    "id": "B05-trouve"
+  },
+  {
+    "id": "B05-trouve-bas"
+  },
+  {
+    "id": "B05-trouve-pour-deux"
+  },
+  {
+    "id": "B05-un-produit"
+  },
+  {
+    "id": "B05-un-produit-bas"
+  },
+  {
+    "id": "B05-un-produit-chez-la-boutique"
+  },
+  {
+    "id": "B05-un-produit-pour-deux"
+  },
+  {
+    "id": "B05-un-produit-hors-ligne"
+  },
+  {
+    "id": "B05-prix-parti"
+  },
+  {
+    "id": "B05-pas-a-ton-prix"
+  },
+  {
+    "id": "B05-pas-a-ton-prix-bas"
+  },
+  {
+    "id": "B05-aucune-boutique-ne-l-affiche"
+  },
+  {
+    "id": "B05-autre-produit"
+  },
+  {
+    "id": "B05-boutiques-du-rayon"
+  },
+  {
+    "id": "B05-aucune-boutique"
+  },
+  {
+    "id": "B05-a-quelles-boutiques"
+  },
+  {
+    "id": "B05-rayon-choisi"
+  },
+  {
+    "id": "B05-rayon-choisi-bas"
+  },
+  {
+    "id": "B05-rayon-sans-boutique"
+  },
+  {
+    "id": "B05-demande-invite"
+  },
+  {
+    "id": "B05-demande-precisee"
+  },
+  {
+    "id": "B05-demande-precisee-bas"
+  },
+  {
+    "id": "B05-demande-a-completer"
+  },
+  {
+    "id": "B05-comptage"
+  },
+  {
+    "id": "B05-comptage-trop-d-essais"
+  },
+  {
+    "id": "B05-zone-fermee"
+  },
+  {
+    "id": "B05-recherche-en-cours"
+  },
+  {
+    "id": "B05-recherche-hors-ligne"
+  },
+  {
+    "id": "B05-recherche-impossible"
+  },
+  {
+    "id": "B05-trop-de-recherches"
+  },
+  {
+    "id": "B05-recherche-sans-zone"
+  },
+  {
+    "id": "B05-envoi-impossible"
+  },
+  {
+    "id": "B05-envoi-non-confirme"
+  },
+  {
+    "id": "B05-nouvel-envoi"
+  },
+  {
+    "id": "B05-envoi-trop-d-essais"
+  },
+  {
     "id": "B05-resultats",
     "reference": "design/reference/screens/B05-resultats.png"
   },
@@ -159,24 +276,8 @@
     "reference": "design/reference/screens/B05-aucun-resultat.png"
   },
   {
-    "id": "B05-aucun-resultat-invite",
-    "reference": "design/reference/screens/B05-aucun-resultat-invite.png"
-  },
-  {
     "id": "B05-brouillon-hors-ligne",
     "reference": "design/reference/screens/B05-brouillon-hors-ligne.png"
-  },
-  {
-    "id": "B05-recherche-invite",
-    "reference": "design/reference/screens/B05-recherche-invite.png"
-  },
-  {
-    "id": "B05-chargement",
-    "reference": "design/reference/screens/B05-chargement.png"
-  },
-  {
-    "id": "B05-erreur",
-    "reference": "design/reference/screens/B05-erreur.png"
   },
   {
     "id": "B05-analyse-en-cours",
@@ -199,14 +300,6 @@
     "reference": "design/reference/screens/B05-analyse-interrompue.png"
   },
   {
-    "id": "B05-remplir-moi-meme",
-    "reference": "design/reference/screens/B05-remplir-moi-meme.png"
-  },
-  {
-    "id": "B05-guidage-indisponible",
-    "reference": "design/reference/screens/B05-guidage-indisponible.png"
-  },
-  {
     "id": "B05-session-expiree",
     "reference": "design/reference/screens/B05-session-expiree.png"
   },
@@ -222,8 +315,7 @@
     "id": "B05-choix-trop-d-essais"
   },
   {
-    "id": "B05-micro",
-    "reference": "design/reference/screens/B05-micro.png"
+    "id": "B05-micro"
   },
   {
     "id": "B05-media-refuse",
@@ -262,17 +354,6 @@
     "reference": "design/reference/screens/B05-voix-indisponible.png"
   },
   {
-    "id": "B06-etape-1",
-    "reference": "design/reference/screens/B06-etape-1.png"
-  },
-  {
-    "id": "B06-etape-1-bas",
-    "reference": "design/reference/screens/B06-etape-1.png"
-  },
-  {
-    "id": "B06-precisions-ajoutees"
-  },
-  {
     "id": "B06-precisions"
   },
   {
@@ -291,8 +372,7 @@
     "reference": "design/reference/screens/B06-photo-a-renvoyer.png"
   },
   {
-    "id": "B06-brouillon-enregistre",
-    "reference": "design/reference/screens/B06-brouillon-enregistre.png"
+    "id": "B06-produit-ecrit"
   },
   {
     "id": "B06-modele",
@@ -327,6 +407,22 @@
     "reference": "design/reference/screens/B06-taille-a-choisir.png"
   },
   {
+    "id": "B07-zones-par-defaut",
+    "reference": "design/reference/screens/B07-zones-par-defaut.png"
+  },
+  {
+    "id": "B07-zones-ajoutees",
+    "reference": "design/reference/screens/B07-zones-ajoutees.png"
+  },
+  {
+    "id": "B07-ajouter-des-zones",
+    "reference": "design/reference/screens/B07-ajouter-des-zones.png"
+  },
+  {
+    "id": "B07-coordonnees-detectees",
+    "reference": "design/reference/screens/B07-coordonnees-detectees.png"
+  },
+  {
     "id": "B06-produit-a-suggerer",
     "reference": "design/reference/screens/B06-produit-a-suggerer.png"
   },
@@ -357,58 +453,6 @@
   {
     "id": "B06-suggestion-trop-d-essais",
     "reference": "design/reference/screens/B06-suggestion-trop-d-essais.png"
-  },
-  {
-    "id": "B07-zones-par-defaut",
-    "reference": "design/reference/screens/B07-zones-par-defaut.png"
-  },
-  {
-    "id": "B07-zones-ajoutees",
-    "reference": "design/reference/screens/B07-zones-ajoutees.png"
-  },
-  {
-    "id": "B07-ajouter-des-zones",
-    "reference": "design/reference/screens/B07-ajouter-des-zones.png"
-  },
-  {
-    "id": "B07-comptage",
-    "reference": "design/reference/screens/B07-comptage.png"
-  },
-  {
-    "id": "B07-comptage-trop-d-essais",
-    "reference": "design/reference/screens/B07-comptage-trop-d-essais.png"
-  },
-  {
-    "id": "B07-zone-fermee",
-    "reference": "design/reference/screens/B07-zone-fermee.png"
-  },
-  {
-    "id": "B07-aucune-boutique",
-    "reference": "design/reference/screens/B07-aucune-boutique.png"
-  },
-  {
-    "id": "B07-apercu-boutique",
-    "reference": "design/reference/screens/B07-apercu-boutique.png"
-  },
-  {
-    "id": "B07-apercu-boutique-bas",
-    "reference": "design/reference/screens/B07-apercu-boutique.png"
-  },
-  {
-    "id": "B07-publication-impossible",
-    "reference": "design/reference/screens/B07-publication-impossible.png"
-  },
-  {
-    "id": "B07-publication-non-confirmee",
-    "reference": "design/reference/screens/B07-publication-non-confirmee.png"
-  },
-  {
-    "id": "B07-trop-d-essais",
-    "reference": "design/reference/screens/B07-trop-d-essais.png"
-  },
-  {
-    "id": "B07-coordonnees-detectees",
-    "reference": "design/reference/screens/B07-coordonnees-detectees.png"
   },
   {
     "id": "B07-recherche-publiee",
@@ -543,6 +587,12 @@
   {
     "id": "B08-modifier",
     "reference": "design/reference/screens/B08-modifier.png"
+  },
+  {
+    "id": "B08-modifier-produit-ecrit"
+  },
+  {
+    "id": "B08-demande-au-rayon"
   },
   {
     "id": "B08-verifier-modifications",
@@ -2014,6 +2064,21 @@
   },
   {
     "id": "M05-photo-ouverte"
+  },
+  {
+    "id": "M05-produit-a-ajouter"
+  },
+  {
+    "id": "M05-produit-a-ajouter-bas"
+  },
+  {
+    "id": "M05-hors-catalogue"
+  },
+  {
+    "id": "M05-cherche-moins-cher"
+  },
+  {
+    "id": "M05-liste-moins-cher"
   },
   {
     "id": "M05-a-reconfirmer",

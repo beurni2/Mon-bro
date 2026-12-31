@@ -1,30 +1,18 @@
-// B05's flow (docs/plans/stage-2-app-requests.md, part 4a; src/screens/Find.tsx draws it): the
-// buyer's words searched in the published catalog when they ask (the keyboard's search key), never
-// as they type, so a weak connection sends one request per search; the search kept in Trouve-moi
-// ça's draft on the phone, with the time it was kept (src/requests/draft.ts), which B05 shows when
-// the phone is offline; for a signed-in buyer, one count read for the page's entries in Mes zones
-// (ai §7.3), none for a guest, keyed by Mes zones so a change of zones reads them again, and drawn
-// only as last answered: never one that failed to refresh, never offline. Under the api lane's count
-// limit (RATE_LIMITED), the counts read in the same zones within its 10-minute window stay while no
-// read is under way, each until it is 10 minutes old, and B05 reads again once the server's wait
-// ends, when it's shown (`countsKept`; plan, "After the count limit"). Choosing a model, or a
-// family with "Garder toutes les marques", keeps it in the draft and opens the composer (B06, part
-// 4b; src/requests/ComposeFlow.tsx); "Garder mon brouillon" keeps the words and closes Trouve-moi
-// ça. With nothing found, a signed-in buyer's "Proposer ce produit" keeps the words and opens B06 /
-// Produit à suggérer over B05 (part 4d; src/requests/SuggestFlow.tsx). Leaving by either back (the chevron, Android's, a swipe) keeps the words typed, with the
-// product the draft already names. Coming back opens it on the draft's words, searched again.
-// Stage 2A's slice 3 (docs/plans/stage-2a-app-guidance.md): for a signed-in buyer, B05 is guided by
-// their words (`useGuide`): a Trouve-moi ça session created when B05 opens, or the draft's read again
-// with no model call (B05 / Reprise); the search key sends the words as one message in place of the
-// catalog's search, under one id across its retries (T54); each step drawn only through the app's own
-// components and strings (src/requests/guided.ts, src/screens/Guided.tsx; T67): a question, the
-// candidates as B05 / Résultats draws a search's, or what was understood, each value to confirm or
-// remove before "Continuer" opens B06 with the product and the values the buyer confirmed. An answer
-// to anything but the buyer's last action on this B05 is dropped (T67). Without the guidance (off,
-// over budget, unreachable, a route not served yet), or when its answer can't be used, B05 is the
-// catalog's search as above, with one line (T69). The session stays in this screen's memory; the
-// draft keeps its id and version alone (T68).
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+// B05's flow (docs/plans/stage-6-app-listed-first.md; ADR-097; src/screens/Listed.tsx draws it): what the buyer looks for,
+// what they'd pay at most and where, kept in Trouve-moi ça's draft on the phone (src/requests/draft.ts), then « Chercher »,
+// which opens what shops list at that price (src/requests/ListedFlow.tsx). Nothing is sent as they type. Leaving by either
+// back (the chevron, Android's, a swipe) keeps what was typed; coming back opens it filled in.
+// Stage 2A's slice 3 (docs/plans/stage-2a-app-guidance.md), for a signed-in buyer: a Trouve-moi ça session is created when
+// the page opens, or the draft's read again with no model call (B05 / Reprise), and with it the microphone. What's typed is
+// searched as it's written; what's said is guided by Mon Bro (`useGuide`): one message under one id across its retries
+// (T54); each step drawn only through the app's own components and strings (src/requests/guided.ts, src/screens/Guided.tsx;
+// T67): a question, the candidates, or what was understood, each value to confirm or remove before « Continuer » opens the
+// same results with the product and the values the buyer confirmed. An answer to anything but the buyer's last action on this
+// B05 is dropped (T67). Without the guidance (off, over budget, unreachable, a route not served yet), or when its answer
+// can't be used, the page is the form, with the words said (T69). The session stays in this screen's memory; the draft keeps
+// its id and version alone (T68).
+import { formatAmount } from "@monbro/domain/format";
+import { useQuery } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -41,26 +29,21 @@ import {
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { categoriesQuery } from "../api/profile.ts";
-import { FailureError, type Fetched } from "../api/query.ts";
-import {
-  buyerSearchQuery,
-  categorySchemaQuery,
-  countsKept,
-  countsQuery,
-  familyQuery,
-  type BuyerEntry,
-} from "../api/requests.ts";
+import { categorySchemaQuery, familyQuery, type BuyerEntry } from "../api/requests.ts";
 import type { GuidanceAnswerBody, IntentGuidanceBody } from "../api/shapes.ts";
 import { intentVoice } from "../api/voice.ts";
+import { tb } from "../copy/index.ts";
 import { failureOf } from "../prefs/save.ts";
 import { useBuyerScope } from "../prefs/scope.ts";
-import { FindFamily, FindResults, type FindStopped } from "../screens/Find.tsx";
-import { FindGuided, GuideNote, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
+import { FindFamily, FindResults } from "../screens/Find.tsx";
+import { FindGuided, GuideResumed, GuideTapStop, type GuidedView, type TapStop } from "../screens/Guided.tsx";
+import { AskForm } from "../screens/Listed.tsx";
 import { FindVoice, type VoiceSlot } from "../screens/Voice.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useWaitDown } from "../ui/useWaitDown.ts";
 import { useVoice, type FromVoice } from "./dictation.ts";
-import { MOST_WORDS, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
+import { offline } from "./asked.ts";
+import { MOST_WORDS, priceOf, searchWords, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
   categoryOf,
   clearOf,
@@ -73,9 +56,14 @@ import {
   type Row,
   type Step,
 } from "./guided.ts";
+import { priceIn } from "./listedWords.ts";
+import { useSearchZones } from "./searchZones.ts";
+import { budgetGrouped, budgetOf, countText, CURRENCY, MOST_BUDGET, quantityOf } from "./terms.ts";
 
 const HOME = "/accueil";
+const RESULTS = "/trouve-moi-ca/resultats";
 const COMPOSER = "/trouve-moi-ca/composer";
+const ZONES = "/trouve-moi-ca/zones";
 const SUGGEST = "/trouve-moi-ca/suggerer";
 
 const chosenOf = (entry: BuyerEntry): Chosen => ({
@@ -85,12 +73,11 @@ const chosenOf = (entry: BuyerEntry): Chosen => ({
   ...(entry.version !== undefined ? { version: entry.version } : {}),
 });
 
-/** Whether Trouve-moi ça was closed by a choice or "Garder mon brouillon", from B05 or from the
- * family's page: the draft is kept already, so B05's leaving, under the composer or after it, keeps
- * nothing over it. One Trouve-moi ça is open at a time; B05 sets it back each time it's shown again
- * ("Changer de produit"). */
+/** Whether B05's draft was kept by a press that went on, or by "Garder mon brouillon", here or from the
+ * family's page: B05's leaving, under the next page or after it, keeps nothing over it. One Trouve-moi ça is
+ * open at a time; B05 sets it back each time it's shown again. */
 const closed = { current: false };
-/** A choice on its way to the composer: a second tap opens no second composer. */
+/** A press on its way to the next page: a second one opens nothing more. */
 const choosing = { current: false };
 
 /** Keeps the draft and closes Trouve-moi ça ("Garder mon brouillon"). */
@@ -104,14 +91,12 @@ function useClose() {
   };
 }
 
-/** Keeps the entry chosen in the draft, then opens the composer (B06) over B05, which stays open
- * under it for "Changer de produit". The composer's fields already kept stay (src/requests/draft.ts);
- * a suggestion the draft waited on doesn't, once it names an entry. "Proposer ce produit" keeps the
- * words the same way, with no entry, and opens B06 / Produit à suggérer. */
-function useChoose(to: typeof COMPOSER | typeof SUGGEST = COMPOSER) {
+/** Keeps the draft, then opens the next page over B05, which stays open under it: the results, the composer when the
+ * results lack what they need, or B06 / Produit à suggérer. */
+function useGo() {
   const router = useRouter();
   const { keep } = useFindDraft();
-  return (draft: Omit<FindDraft, "keptAt">) => {
+  return (to: typeof RESULTS | typeof COMPOSER | typeof SUGGEST, draft: Omit<FindDraft, "keptAt">) => {
     if (choosing.current) return;
     choosing.current = true;
     closed.current = true;
@@ -123,10 +108,6 @@ function useChoose(to: typeof COMPOSER | typeof SUGGEST = COMPOSER) {
   };
 }
 
-/** A read that stopped: offline when the phone said so or the request couldn't leave it. */
-const offline = (query: { error: unknown; fetchStatus: string }) =>
-  query.fetchStatus === "paused" || (query.error !== null && failureOf(query.error).kind === "offline");
-
 /** What B05 shows of the guidance (Stage 2A slice 3): the session being started, none yet (offline
  * at the opening, or after a discard), its last answer, words on their way, a stop, the words held
  * with the phone known offline before they went (B05 / Brouillon hors ligne), an expired session, or
@@ -135,9 +116,6 @@ type Guide = {
   view: "starting" | "pending" | "ready" | "waiting" | "interrupted" | "offline" | "limited" | "expired" | "catalog";
   /** The session as last drawn, in memory alone (T68). */
   session: IntentGuidanceBody | null;
-  /** In the catalog's search: why, or none for a guest's B05 as it was and the buyer's own "Remplir
-   * moi-même". */
-  note?: "unavailable" | "manual" | "spent" | null | undefined;
   resumed?: boolean | undefined;
   offline?: boolean | undefined;
   /** Guidage · trop d'essais: the server's wait in seconds, counted down from when it's drawn; null
@@ -209,7 +187,7 @@ function useGuide({
   useEffect(() => {
     known.current = { online, draft };
   });
-  const [guide, setShown] = useState<Guide>({ view: "starting", session: null, note: null });
+  const [guide, setShown] = useState<Guide>({ view: "starting", session: null });
   const [busy, setBusy] = useState(false);
   const [tapStopped, setTapStop] = useState<TapStopped | null>(null);
   // Too many taps: the server's wait counted down, then « Réessayer » sends the same one.
@@ -283,9 +261,9 @@ function useGuide({
     return true;
   };
 
-  const toCatalog = (note: Guide["note"], said: string | null) => {
+  const toCatalog = (said: string | null) => {
     again.current = null;
-    setGuide({ view: "catalog", session: latest.current.session, note });
+    setGuide({ view: "catalog", session: latest.current.session });
     toCatalogSearch(said);
   };
 
@@ -324,7 +302,7 @@ function useGuide({
         return null;
       case "failed":
         keepGuidance(null);
-        if (draw) toCatalog("unavailable", lastWords.current);
+        if (draw) toCatalog(lastWords.current);
         return null;
       case "completed":
       case "discarded":
@@ -332,7 +310,7 @@ function useGuide({
         keepGuidance(null);
         fresh.current = null;
         if (how.opened) {
-          if (draw) toCatalog("unavailable", lastWords.current);
+          if (draw) toCatalog(lastWords.current);
           return null;
         }
         return opened(mine);
@@ -368,7 +346,7 @@ function useGuide({
       const answer = await createGuidance(send, opening.key(JSON.stringify(body)), body);
       opening.settle();
       if (answer.kind === "unusable") {
-        if (!stale(mine.at)) toCatalog("manual", lastWords.current);
+        if (!stale(mine.at)) toCatalog(lastWords.current);
         return null;
       }
       fresh.current = answer.session;
@@ -387,7 +365,7 @@ function useGuide({
         again.current = () => void open();
       }
       // Off, over budget, unreachable, or a route the server doesn't serve yet: B05 as today (T69).
-      else if (failure.kind !== "signedOut") toCatalog("unavailable", lastWords.current);
+      else if (failure.kind !== "signedOut") toCatalog(lastWords.current);
       return null;
     }
   };
@@ -397,7 +375,7 @@ function useGuide({
     try {
       const answer = await readGuidance(send, id);
       if (answer.kind === "unusable") {
-        if (!stale(mine.at)) toCatalog("manual", lastWords.current);
+        if (!stale(mine.at)) toCatalog(lastWords.current);
         return null;
       }
       if (!stale(mine.at)) again.current = null;
@@ -415,7 +393,7 @@ function useGuide({
       if (failure.kind === "offline" || failure.kind === "unavailable") {
         setGuide({ view: "interrupted", session: latest.current.session, offline: failure.kind === "offline" });
         again.current = () => void read(id, resumed);
-      } else if (failure.kind !== "signedOut") toCatalog("unavailable", lastWords.current);
+      } else if (failure.kind !== "signedOut") toCatalog(lastWords.current);
       return null;
     }
   };
@@ -485,7 +463,7 @@ function useGuide({
       const answer = await sendGuidanceMessage(send, session.id, key, session.version, words, recordingId);
       message.settle();
       if (answer.kind === "unusable") {
-        if (!stale(mine.at)) toCatalog("manual", words);
+        if (!stale(mine.at)) toCatalog(words);
         return;
       }
       if (stale(mine.at)) {
@@ -517,7 +495,7 @@ function useGuide({
         }
         if (now.messages_left === 0) {
           message.settle(error);
-          toCatalog("spent", words);
+          toCatalog(words);
           return;
         }
         return deliver(now, words, mine, depth, from, key);
@@ -532,7 +510,7 @@ function useGuide({
         // wait ends, sends the same words under the same key.
         setGuide({ view: "limited", session, wait: failure.waitSeconds });
         again.current = () => void say(words, 0, from);
-      } else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog("unavailable", words);
+      } else if (failure.kind === "rule" && failure.code === "AI_UNAVAILABLE") toCatalog(words);
       else if (failure.kind === "rule" && failure.code === "SESSION_EXPIRED") expire(session);
       else if (failure.kind === "stateConflict" || failure.kind === "versionConflict") {
         setGuide({ view: "interrupted", session, offline: false });
@@ -543,8 +521,8 @@ function useGuide({
         cleared.current = session.id;
         fresh.current = null;
         if (depth === 0) return "again";
-        toCatalog("manual", words);
-      } else if (failure.kind !== "signedOut") toCatalog("manual", words);
+        toCatalog(words);
+      } else if (failure.kind !== "signedOut") toCatalog(words);
     }
     return undefined;
   };
@@ -601,7 +579,7 @@ function useGuide({
       return;
     }
     if (session.messages_left === 0) {
-      toCatalog("spent", words);
+      toCatalog(words);
       return;
     }
     // Taking words, the session is the draft's: a Reprise reads it, whatever became of the answer.
@@ -646,7 +624,7 @@ function useGuide({
       const answer = await answerGuidance(send, session.id, key, session.version, body);
       tapping.settle();
       if (answer.kind === "unusable") {
-        if (!stale(at)) toCatalog("manual", lastWords.current);
+        if (!stale(at)) toCatalog(lastWords.current);
       } else await apply(answer.session, own(at));
     } catch (error) {
       tapping.settle(error);
@@ -726,14 +704,16 @@ function useGuide({
     /** Words searched while the server's wait runs (Guidage · trop d'essais): nothing goes, and
      * « Réessayer » sends these once the wait ends. */
     hold: (words: string) => {
+      // The same words are still the transcript they were, under the same key (T54, T70).
+      const from = words === lastWords.current ? lastFrom.current : undefined;
       lastWords.current = words;
-      lastFrom.current = undefined;
-      again.current = () => void say(words);
+      lastFrom.current = from;
+      again.current = () => void say(words, 0, from);
     },
     /** The buyer's own "Remplir moi-même": the catalog's search, with no line. */
     manual: () => {
       next();
-      toCatalog(null, lastWords.current);
+      toCatalog(lastWords.current);
     },
     /** The voice heard SESSION_EXPIRED: B05 / Session expirée, as a message's would. */
     expired: (session: IntentGuidanceBody) => {
@@ -743,7 +723,7 @@ function useGuide({
     /** A step B05 can't draw: the catalog's search, with its line. */
     unusable: () => {
       next();
-      toCatalog("manual", lastWords.current);
+      toCatalog(lastWords.current);
     },
   };
 }
@@ -762,54 +742,81 @@ function useKeepGuidance() {
   };
 }
 
-/** B05 · Résultats, Aucun résultat, Brouillon hors ligne, and for a signed-in buyer the guidance's
- * states (src/screens/Guided.tsx). */
+/** What's wrong with a price, as typed; null for one a search can use. */
+function priceRefused(typed: string): string | null {
+  if (typed.includes(",")) return tb("compose.budgetWhole", { currency: CURRENCY });
+  if (priceIn(typed) === null) return tb("listed.noPrice");
+  return (budgetOf(typed) ?? 0) > MOST_BUDGET
+    ? tb("compose.budgetTooBig", { amount: formatAmount(MOST_BUDGET) })
+    : null;
+}
+
+/** The draft for these words at that price. The same words keep what the buyer already chose and said of the product, at
+ * the new price; other words start afresh, in the same zones. */
+function searchOf(draft: FindDraft | null | undefined, words: string, price: string): FindDraft {
+  const same = draft?.words === words ? draft : null;
+  const terms = same?.terms;
+  return {
+    words,
+    price,
+    chosen: same?.chosen ?? null,
+    keptAt: new Date().toISOString(),
+    terms: terms && (terms.budget === price ? terms : { ...terms, budget: price, budgetFor: terms.quantity }),
+    ...(same ? {} : { guidance: undefined }),
+  };
+}
+
+/** B05 · Que cherches-tu ?, and for a signed-in buyer who speaks, the guidance's states (src/screens/Guided.tsx). */
 export function FindSearch() {
   const router = useRouter();
   const send = useApi();
   const scope = useBuyerScope();
+  const zones = useSearchZones();
   const { cacheTag } = useSession();
-  const { draft, keep } = useFindDraft();
+  const { draft, keep, now: kept, drop } = useFindDraft();
   const close = useClose();
-  const choose = useChoose();
-  const suggest = useChoose(SUGGEST);
+  const goTo = useGo();
   const online = useOnline();
-  // The words typed and the words searched both start from the draft once it's read; words typed
-  // before it's read are the buyer's, and the draft's aren't searched under them.
+  // What's typed starts from the draft once it's read; typed before that, it's the buyer's.
   const [typed, setTyped] = useState<string | null>(null);
-  const [searched, setSearched] = useState<string | null>(null);
+  const [typedPrice, setTypedPrice] = useState<string | null>(null);
   const words = typed ?? draft?.words ?? "";
+  const price = typedPrice ?? priceOf(draft);
+  const [refused, setRefused] = useState<{ words: string | null; price: string | null }>({ words: null, price: null });
+  const [attempt, setAttempt] = useState(0);
   // Opened to say something new: the field is ready to type in, as Accueil's search promises (ADR-086). Not once they
   // chose to speak: the page comes back without the keyboard, which a touch of the field brings.
   const [spoke, setSpoke] = useState(false);
-  const blank = draft === null && searched === null && !spoke;
+  // What was said is Mon Bro's to understand; what's typed is searched as it's written.
+  const [said, setSaid] = useState(false);
+  const blank = draft === null && !spoke;
   const keepGuidance = useKeepGuidance();
   const guidance = useGuide({
     signedIn: scope.signedIn,
     draft,
     keepGuidance,
-    // The words typed stay, as the catalog's field takes them; the words said, if any, are searched.
-    // Nothing here reads the render's words, which an answer that comes late would find old.
-    toCatalogSearch: (said) => {
-      setTyped((now) => (now === null ? now : now.slice(0, MOST_WORDS)));
-      if (said !== null) setSearched(said.slice(0, MOST_WORDS));
+    // The words said, or those typed, in the form. Nothing here reads the render's words, which an answer that comes late
+    // would find old.
+    toCatalogSearch: (heard) => {
+      setTyped((now) => (heard ?? now)?.slice(0, MOST_WORDS) ?? null);
     },
   });
   const { guide } = guidance;
   // Guidage · trop d'essais counts the server's wait down on the screen (handoff 4's part 1 F09),
   // each refusal on its own.
   const waitLeft = useWaitDown(guide.view === "limited" ? guide : null);
-  // The catalog's search, as before the guidance: a guest's, or the guidance's fallback (T69).
   const catalog = !scope.signedIn || guide.view === "catalog";
-  const current = catalog ? (searched ?? (typed === null ? (draft?.words ?? "").slice(0, MOST_WORDS) : "")) : "";
+  // What stopped the microphone they pressed is told, its session's end included.
+  const guided = !catalog && (said || Boolean(draft?.guidance) || (spoke && guide.view === "expired"));
 
-  // Leaving keeps the words typed, by whichever back: the screen unmounts. Not once the words are
-  // kept by a choice, and not into another session's draft (a sign-out meanwhile).
-  const leaving = useRef({ words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag });
+  // Leaving keeps what was typed, by whichever back: the screen unmounts. Not once it's kept by a press that went on, and
+  // not into another session's draft (a sign-out meanwhile). A field emptied empties the draft. Words that aren't those of
+  // the draft's guidance any more let its session go, once (ai §13).
+  const leaving = useRef({ words, price, draft, keep, drop, send, tag: cacheTag });
   useEffect(() => {
-    leaving.current = { words, kept: draft?.words, chosen: draft?.chosen ?? null, keep, tag: cacheTag };
+    leaving.current = { words, price, draft, keep, drop, send, tag: cacheTag };
   });
-  // Shown (again): Trouve-moi ça is open, and a choice may go to the composer.
+  // Shown (again): Trouve-moi ça is open, and a press may go on.
   const focused = useIsFocused();
   useEffect(() => {
     if (!focused) return;
@@ -821,90 +828,17 @@ export function FindSearch() {
     return () => {
       const left = leaving.current;
       const text = left.words.trim();
-      if (closed.current || left.tag !== tag || text === "" || text === left.kept) return;
-      void left.keep({ words: text, chosen: left.chosen, keptAt: new Date().toISOString() }).catch(() => undefined);
+      const same = text === (left.draft?.words ?? "");
+      if (closed.current || left.tag !== tag || (same && left.price === priceOf(left.draft))) return;
+      const session = same ? undefined : left.draft?.guidance;
+      if (session) void discardGuidance(left.send, session.id, newCommand().key).catch(() => undefined);
+      const done = text === "" && left.price === "" ? left.drop() : left.keep(searchOf(left.draft, text, left.price));
+      void done.catch(() => undefined);
     };
   }, []);
 
-  const search = useQuery({
-    queryKey: keys.findSearch(current),
-    queryFn: buyerSearchQuery(send, current),
-    enabled: current !== "",
-  });
-  const items = search.data?.data.items ?? null;
-  const ids = items?.map((one) => one.id) ?? [];
-  // Mes zones by id, once the profile is read: the counts are of those zones.
-  const zones = scope.me?.zones.map((one) => one.id).join(",") ?? null;
-  const counted = scope.signedIn && zones !== null && ids.length > 0;
-  const counts = useQuery({
-    queryKey: keys.counts(zones ?? "", ids.join(",")),
-    queryFn: countsQuery(send, ids),
-    enabled: counted,
-  });
-  const client = useQueryClient();
-  const refused = counts.error instanceof FailureError ? counts.error.failure : null;
-  const limited = refused?.kind === "rateLimited" ? refused : null;
-  // When a kept count last left the window (below): B05 measures the window up to then too.
-  const [aged, setAged] = useState(0);
-  let countsShown: Record<string, number> | null = null;
-  let keptUntil: number | null = null;
-  if (scope.signedIn && counts.fetchStatus !== "paused") {
-    if (counts.status === "success") countsShown = counts.data.data;
-    else if (limited && zones !== null && counts.fetchStatus === "idle") {
-      // The limit refused the read, and none is under way: what was read in these zones within its
-      // window before stays.
-      const reads = client
-        .getQueryCache()
-        .findAll({ queryKey: keys.countsIn(zones) })
-        .map((query) => ({
-          counts: (query.state.data as Fetched<Record<string, number>> | undefined)?.data,
-          at: query.state.dataUpdatedAt,
-        }));
-      const kept = countsKept(reads, ids, Math.max(counts.errorUpdatedAt, aged));
-      countsShown = kept?.counts ?? null;
-      keptUntil = kept?.until ?? null;
-    }
-  }
-  // A kept count goes once its read is 10 minutes old, though B05 stays open.
-  useEffect(() => {
-    if (keptUntil === null) return;
-    const until = keptUntil;
-    const timer = setTimeout(
-      () => {
-        setAged(Math.max(Date.now(), until));
-      },
-      Math.max(0, until - Date.now()),
-    );
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [keptUntil]);
-  // Read again once the server's wait ends, while B05 is shown (under the composer, when it's shown
-  // again) and no read is under way, and only then; with no wait given, with the next read a search,
-  // Mes zones or a visit asks.
-  const waiting = counted && counts.fetchStatus === "idle" && limited?.waitSeconds;
-  const waitMs = waiting ? waiting * 1000 : 0;
-  const waitEnds = waiting ? counts.errorUpdatedAt + waitMs : null;
-  const readCounts = counts.refetch;
-  useEffect(() => {
-    if (waitEnds === null || !focused) return;
-    const timer = setTimeout(
-      () => {
-        void readCounts();
-      },
-      // Never more than the server's wait, though the phone's clock was set back since.
-      Math.max(0, Math.min(waitMs, waitEnds - Date.now())),
-    );
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [waitEnds, waitMs, focused, readCounts]);
-
   const keepWords = (next: string) => {
-    const same = next === draft?.words;
-    void keep({ words: next, chosen: same ? draft.chosen : null, keptAt: new Date().toISOString() }).catch(
-      () => undefined,
-    );
+    void keep(searchOf(kept() ?? draft, next, price)).catch(() => undefined);
   };
   const onBack = () => {
     if (router.canGoBack()) router.back();
@@ -923,6 +857,7 @@ export function FindSearch() {
     place: intentVoice,
     onHeard: (text, from) => {
       setTyped(text);
+      setSaid(true);
       keepWords(text);
       void guidance.say(text, 0, from);
     },
@@ -972,32 +907,27 @@ export function FindSearch() {
   useEffect(() => {
     if (manual) toManual();
   }, [manual, toManual]);
+  /** The guided page's search key: the words it shows, sent as one message. */
   const onSearch = () => {
     const next = words.trim();
-    if (!catalog) {
-      if (next === "") {
-        guidance.clear();
-        return;
-      }
-      setTyped(next);
-      keepWords(next);
-      // Nothing is sent while the server's wait runs, the search key included (F09).
-      if (waitLeft !== null && waitLeft > 0) guidance.hold(next);
-      else void guidance.say(next);
+    if (next === "") {
+      guidance.clear();
       return;
     }
-    const searchable = next.slice(0, MOST_WORDS);
-    if (searchable === "") return;
-    setTyped(searchable);
-    setSearched(searchable);
-    keepWords(searchable);
-    if (searchable === current) void search.refetch();
+    // Sent from a guided page: guided still, whatever the draft has of its session meanwhile.
+    setSaid(true);
+    setTyped(next);
+    keepWords(next);
+    // Nothing is sent while the server's wait runs, the search key included (F09).
+    if (waitLeft !== null && waitLeft > 0) guidance.hold(next);
+    else void guidance.say(next);
   };
-  /** "Continuer": the product and the values the buyer confirmed go to B06 (T67), with the session. */
+  /** "Continuer": the product and the values the buyer confirmed (T67), with the session, go to the results; to the composer
+   * first when no price was said. */
   const go = (from: IntentGuidanceBody) => {
     const composed = composedOf(from.terms, draft?.terms);
     if (!composed) return;
-    choose({
+    goTo(priceIn(composed.terms.budget) === null ? COMPOSER : RESULTS, {
       words: words.trim(),
       chosen: composed.chosen,
       terms: composed.terms,
@@ -1005,7 +935,26 @@ export function FindSearch() {
     });
   };
 
-  if (scope.signedIn && !catalog) {
+  // A voice step, over B05: the consent, the recording, its transcription and their stops.
+  if (!catalog && voice.view.kind !== "idle" && voice.view.kind !== "refused") {
+    return (
+      <FindVoice
+        view={voice.view}
+        words={words}
+        onWords={setTyped}
+        onSearch={onSearch}
+        voice={voiceSlot}
+        onAccept={voice.accept}
+        onStop={voice.stop}
+        onWrite={voice.write}
+        onRetry={voice.retry}
+        onAgain={voice.start}
+        onEdit={voice.edit}
+        onGo={voice.go}
+      />
+    );
+  }
+  if (guided) {
     const shared = {
       onBack,
       words,
@@ -1027,25 +976,6 @@ export function FindSearch() {
       onManual: guidance.manual,
       voice: voiceSlot,
     };
-    // A voice step, over B05: the consent, the recording, its transcription and their stops.
-    if (voice.view.kind !== "idle" && voice.view.kind !== "refused") {
-      return (
-        <FindVoice
-          view={voice.view}
-          words={words}
-          onWords={setTyped}
-          onSearch={onSearch}
-          voice={voiceSlot}
-          onAccept={voice.accept}
-          onStop={voice.stop}
-          onWrite={voice.write}
-          onRetry={voice.retry}
-          onAgain={voice.start}
-          onEdit={voice.edit}
-          onGo={voice.go}
-        />
-      );
-    }
     // The phone known offline before the words went, or at the opening with the draft's words: B05 /
     // Brouillon hors ligne, with the time the draft kept them, and "Réessayer" opens or sends once.
     if (guide.view === "offline") {
@@ -1064,7 +994,7 @@ export function FindSearch() {
           counts={null}
           onChoose={() => undefined}
           onKeepDraft={() => {
-            close({ words: held, chosen: draft?.chosen ?? null });
+            close({ words: held, chosen: same(draft, held) ? (draft?.chosen ?? null) : null });
           }}
           now={new Date().toISOString()}
         />
@@ -1089,14 +1019,14 @@ export function FindSearch() {
               void guidance.tap({ kind: "product", entry_id: entry.id, version: entry.version });
           }}
           onKeepDraft={() => {
-            close({ words: words.trim(), chosen: draft?.chosen ?? null });
+            close({ words: words.trim(), chosen: same(draft, words) ? (draft?.chosen ?? null) : null });
           }}
           onSuggest={() => {
-            suggest({ words: words.trim(), chosen: null });
+            goTo(SUGGEST, { words: words.trim(), chosen: null });
           }}
           guide={
             <>
-              {guide.resumed ? <GuideNote kind="resumed" /> : null}
+              {guide.resumed ? <GuideResumed /> : null}
               {tapStopped}
             </>
           }
@@ -1138,7 +1068,7 @@ export function FindSearch() {
       <FindGuided
         {...shared}
         view={view}
-        autoFocus={blank && (view.kind === "starting" || view.kind === "describe")}
+        autoFocus={false}
         onContinue={() => {
           if (session) go(session);
         }}
@@ -1153,49 +1083,47 @@ export function FindSearch() {
     );
   }
 
-  const now = new Date().toISOString();
-  const loading = current !== "" && !search.data && search.fetchStatus === "fetching";
-  let stopped: FindStopped | null = null;
-  if (current !== "" && !search.data && !loading) {
-    // The kept time only for these words: a keep that failed (a full phone) claims nothing.
-    if (offline(search)) stopped = { kind: "offline", keptAt: draft?.words === current ? draft.keptAt : undefined };
-    else if (search.error) stopped = { kind: "failed" };
-  }
-
+  const quantity = same(draft, words) ? quantityOf(draft?.terms?.quantity ?? "1") : 1;
   return (
-    <FindResults
+    <AskForm
       onBack={onBack}
-      words={words}
-      onWords={setTyped}
-      onSearch={onSearch}
-      zones={scope.zones}
-      results={current !== "" && search.data ? items : null}
-      loading={loading}
-      search={{ held: loading }}
+      words={words.slice(0, MOST_WORDS)}
+      onWords={(next) => {
+        setTyped(next);
+        setRefused((was) => ({ ...was, words: null }));
+      }}
+      price={budgetGrouped(price)}
+      onPrice={(next) => {
+        setTypedPrice(next);
+        setRefused((was) => ({ ...was, price: null }));
+      }}
+      priceHint={quantity !== null && quantity > 1 ? tb("compose.budgetFor", { count: countText(quantity) }) : null}
+      refused={refused}
+      attempt={attempt}
+      zones={zones.kind === "ready" ? zones.all.map((zone) => zone.name) : zones.kind === "none" ? [] : null}
+      onZones={() => {
+        router.push(zones.kind === "none" ? "/mes-zones" : ZONES);
+      }}
+      onGo={() => {
+        const looked = searchWords(words);
+        const wrong = { words: looked === "" ? tb("listed.noWords") : null, price: priceRefused(price) };
+        setRefused(wrong);
+        setAttempt((was) => was + 1);
+        if (wrong.words || wrong.price) return;
+        // The draft says it from now on, whichever page changes it.
+        setTyped(null);
+        setTypedPrice(null);
+        goTo(RESULTS, searchOf(kept() ?? draft, looked, price));
+      }}
+      // No microphone that can't be used, unless it stopped under the person's hand: its line says why.
+      voice={!catalog && voice.mic && (voice.mic.kind === "ready" || spoke) ? voiceSlot : null}
       autoFocus={blank}
-      capped={current !== "" && Boolean(search.data?.data.capped)}
-      stopped={stopped}
-      onRetry={() => void search.refetch()}
-      counts={countsShown}
-      onChoose={(entry) => {
-        choose({ words: current, chosen: chosenOf(entry) });
-      }}
-      onKeepDraft={() => {
-        close({ words: current, chosen: draft?.chosen ?? null });
-      }}
-      {...(scope.signedIn
-        ? {
-            onSuggest: () => {
-              // A product missing from the catalog: no entry is chosen.
-              suggest({ words: current, chosen: null });
-            },
-          }
-        : {})}
-      {...(scope.signedIn && guide.note ? { guide: <GuideNote kind={guide.note} /> } : {})}
-      now={now}
     />
   );
 }
+
+/** Whether the words are still those the draft was kept for. */
+const same = (draft: FindDraft | null | undefined, words: string) => draft?.words === words.trim();
 
 /** B05 · Modèle à préciser, opened from B06 over it: the model chosen, or the family kept, goes to
  * the draft with every other field as it was, the answers the model still asks for with them

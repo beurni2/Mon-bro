@@ -1345,3 +1345,22 @@ Alternatives:
 - **A request to a category's shops at once, whatever shops have the product:** more shops asked for the same sale, which is what the founder wants fewer of.
 Consequences: shops get fewer requests, and a price kept confirmed is what brings a buyer. The two features now meet at one point, named in T66. The search shows fifty products, the cheapest, and has no second page: past them, the buyer's words must say more. To undo: the app stops calling the operation; no data was written. For a category's shops: the app stops sending a category, and the requests already sent run to their end; the columns stay, empty.
 Links: B05, B06, B09, B11; T1, T2, T8, T9, T28, T64, T65, T66; FQ51, FQ94, FQ105, FQ108, FQ155, FQ159; ADR-041, ADR-090, ADR-092; `docs/plans/stage-6-listed-first.md`.
+
+## ADR-097 · Trouve-moi ça is one short way: what you want and your price, what shops list, then a request only if you send it · 2026-12-30 · the founder's words
+Context: on 30 December 2026 the founder asked that a search in Trouve-moi ça show what shops already list at the buyer's price or below, with their shop, that a request go out only when the buyer decides to, to the shops of the category when the product isn't found, and that all of it be very simple and not « confusing and overlapping with les prix du jour ». ADR-094 is the server's part. The app led every search through B05's catalog results, B06's composer and B07's review before a shop heard anything. Shown the new pages drawn from the app's own components, they chose « Build it this way » at 21:21 UTC.
+Decision:
+- **One page to begin:** the product, « Ton prix maximum », the zones, « Chercher ». The price is asked for (FQ161): it's what tells this page from Le Prix du Jour, which compares every shop's price for one exact product.
+- **One page of results, in three forms,** by what the server answers: found at that price or below, each product at its shop; listed above it alone; listed by nobody. A request is offered only in the last two.
+- **« Envoyer ma demande » is on that page,** under what the shops will read, whom it reaches and what they never see. B07's review and its « Voir l’aperçu boutique » go: they were a page to say those three lines.
+- **The rest of a request is optional,** on « Précise ta demande », the former composer: nobody goes through it who has nothing to add, unless the category needs an answer (T64).
+- **What a request names is the buyer's to correct,** and a category is never chosen for them when the product is in their own words.
+- **A request whose answer was lost keeps its own page:** what went, as it went, and « Réessayer », which sends it again under its key (T54). Nothing else can be sent or changed until it's answered.
+- **Reserving is Le Prix du Jour's reservation,** of the same price under the same id (T2): the product's page here is reached from the search, shows one shop, and leads to no comparison. Nothing of this search is kept in Le Prix du Jour, nor the reverse (T66, as amended).
+- **A shop without the product adds it first,** then answers, or offers another it sells of that category when the buyer accepts one: an offer still comes only from a registered product (T65).
+Alternatives:
+- **An optional price:** the page would list every shop's price, which is Le Prix du Jour under another name.
+- **Results in Le Prix du Jour's own pages:** the founder asked for the two to be clearly apart, and its page compares shops that ask more than the buyer would pay.
+- **Offering the request under what was found too:** shops would be asked for what one tap reserves, which the founder wants to stop.
+- **Keeping the composer as a step:** four pages before a shop hears anything, most of them left empty.
+Consequences: 16 states of B05, B06 and B07 are retired, 41 are new, built from components after the drawing they approved (T50; ADR-088). « Proposer ce produit » leaves the search that finds nothing, and stays in the guided search and in Le Prix du Jour. The draft on a phone gains the price; a draft from before opens the first page with its words. To undo: the search's button opens B05's catalog results again, and B07's page comes back; the server serves both.
+Links: B05 to B08, B22, M05, M06; spec §4; ux §04, §08; T2, T8, T28, T48, T49, T54, T64 to T66, T73; FQ159, FQ161; ADR-066, ADR-067, ADR-088, ADR-094; `docs/plans/stage-6-app-listed-first.md`.

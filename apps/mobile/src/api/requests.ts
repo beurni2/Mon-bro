@@ -13,12 +13,9 @@ import type { ComposeProduct, SchemaAttribute, Stated } from "../requests/terms.
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
-  isCatalogCounts,
   isCatalogEntry,
   isCatalogEntryPage,
   isCategorySchema,
-  type CatalogCountsBody,
-  type CatalogCountsRequestBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
 } from "./shapes.ts";
@@ -201,54 +198,6 @@ export const familyQuery = (send: Send, familyId: string) => async (): Promise<F
   };
 };
 
-/** `POST /v1/catalog/counts`: for a signed-in buyer, each entry's branches in Mes zones that
- * registered it (ai §7.3), at most 20 at once; an entry the answer leaves out counts nothing. */
-export const countsQuery =
-  (send: Send, entryIds: readonly string[]) => async (): Promise<Fetched<Record<string, number>>> => {
-    const body: CatalogCountsRequestBody = { entry_ids: entryIds.slice(0, FOUND_AT_MOST) };
-    const answer: Fetched<CatalogCountsBody> = await fetched(
-      send,
-      { method: "POST", path: "/v1/catalog/counts", body },
-      isCatalogCounts,
-    );
-    const counts: Record<string, number> = {};
-    for (const one of answer.data.items)
-      if (body.entry_ids.includes(one.entry_id)) counts[one.entry_id] = one.registrations;
-    return { data: counts, at: answer.at };
-  };
-
-/** The count limit's window (the api lane's PR #144: 60 reads in 10 minutes per account). */
-export const COUNTS_WINDOW_MS = 10 * 60 * 1000;
-
-/** Under the count limit, the counts B05 keeps (docs/plans/stage-2-app-requests.md, "After the count
- * limit"): for each id, the newest count read in the same zones within the window before `now`, from
- * any search's read; none for an id never counted (T73: never a guessed count); with `until`, when
- * the oldest of them leaves the window; null when none is kept. `at` and `now` are the cache's own
- * times, on the phone's clock: the window is the app's rule for how long a count may stand, and
- * nothing the server decides depends on it (T1). A clock set back between a read and `now` can keep
- * a count longer, by that much. */
-export function countsKept(
-  reads: readonly { counts: Readonly<Record<string, number>> | undefined; at: number }[],
-  ids: readonly string[],
-  now: number,
-): { counts: Record<string, number>; until: number } | null {
-  const kept: Record<string, number> = {};
-  const keptAt = new Map<string, number>();
-  for (const read of reads) {
-    if (read.counts === undefined || now - read.at >= COUNTS_WINDOW_MS) continue;
-    for (const id of ids) {
-      if (!Object.hasOwn(read.counts, id)) continue;
-      const count = read.counts[id];
-      const before = keptAt.get(id);
-      if (count === undefined || (before !== undefined && before >= read.at)) continue;
-      kept[id] = count;
-      keptAt.set(id, read.at);
-    }
-  }
-  if (keptAt.size === 0) return null;
-  return { counts: kept, until: Math.min(...keptAt.values()) + COUNTS_WINDOW_MS };
-}
-
 /** An entry's stated values with their types, as the request will name them: a value whose type
  * isn't its attribute's is left out, as unstated (cat §8.1). */
 function statedOf(entry: CatalogEntryBody): Stated[] {
@@ -263,6 +212,21 @@ function statedOf(entry: CatalogEntryBody): Stated[] {
   }
   return stated;
 }
+
+/** A catalog entry as a request names it: its version, its category and what it states (T64). */
+export const composeProduct = (entry: CatalogEntryBody): ComposeProduct => ({
+  kind: entry.kind,
+  id: entry.id,
+  title: entry.title,
+  version: entry.version,
+  categoryId: entry.category_id,
+  ...(entry.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
+  ...(entry.image ? { image: imageOf(entry.image) } : {}),
+  ...(entry.images && entry.images.length > 0 ? { photos: entry.images.map(imageOf) } : {}),
+  stated: statedOf(entry),
+  required: entry.kind === "family" ? [...entry.required_attribute_keys] : [],
+  conditions: entry.kind === "variant" ? [...entry.conditions] : ["new", "used"],
+});
 
 /** `GET /v1/catalog/entries/{id}` for the composer (B06): the entry the draft names, in its current
  * version, with its photo (T64, T71); null once it's no longer published (archived, merged, or
@@ -281,22 +245,7 @@ export const composeEntryQuery = (send: Send, entryId: string) => async (): Prom
   }
   const entry = answer.data;
   if (entry.id !== entryId || entry.status !== "published") return { data: null, at: answer.at };
-  return {
-    data: {
-      kind: entry.kind,
-      id: entry.id,
-      title: entry.title,
-      version: entry.version,
-      categoryId: entry.category_id,
-      ...(entry.kind === "variant" && entry.brand ? { brand: entry.brand } : {}),
-      ...(entry.image ? { image: imageOf(entry.image) } : {}),
-      ...(entry.images && entry.images.length > 0 ? { photos: entry.images.map(imageOf) } : {}),
-      stated: statedOf(entry),
-      required: entry.kind === "family" ? [...entry.required_attribute_keys] : [],
-      conditions: entry.kind === "variant" ? [...entry.conditions] : ["new", "used"],
-    },
-    at: answer.at,
-  };
+  return { data: composeProduct(entry), at: answer.at };
 };
 
 /** `GET /v1/categories/{id}/schema` (B06): the attributes a request may ask for, in the forms'

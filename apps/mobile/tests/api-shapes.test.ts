@@ -87,6 +87,7 @@ import {
   isZoneList,
   type MovementBody,
   type StockLineBody,
+  isListedProducts,
   isReservation,
   isReservationPage,
   isBranchReservationPage,
@@ -629,6 +630,16 @@ test("a request's count, publish, detail and list are read as the contract gives
   for (const value of previews) expect(isIntentPreview(value)).toBe(true);
   expect(isIntentPreview({ eligible_branches: -1, server_time: "2026-12-02T08:40:00Z" })).toBe(false);
   expect(isIntentPreview({ eligible_branches: 3 })).toBe(false);
+  // Nobody has the product: the category whose shops could be asked, by its id, its name and how many (ADR-094).
+  const tvs = { id: "cat_tv", name: "Télévisions" };
+  const toCategory = (category: unknown) => ({
+    eligible_branches: 0,
+    server_time: "2026-12-02T08:40:00Z",
+    category,
+  });
+  expect(isIntentPreview(toCategory({ ...tvs, eligible_branches: 4 }))).toBe(true);
+  for (const wrong of ["cat_tv", tvs, { ...tvs, eligible_branches: 0 }, { id: "cat_tv", eligible_branches: 4 }])
+    expect([wrong, isIntentPreview(toCategory(wrong))]).toEqual([wrong, false]);
   const intents = [...examples("createIntent"), ...examples("getIntent")] as Record<string, unknown>[];
   expect(intents.length).toBeGreaterThan(2);
   for (const value of intents) expect(isIntent(value)).toBe(true);
@@ -640,6 +651,10 @@ test("a request's count, publish, detail and list are read as the contract gives
   expect(isIntent({ ...intent, revision: 0 })).toBe(false);
   expect(isIntent({ ...intent, product: { ...product, archived: undefined } })).toBe(false);
   expect(isIntent({ ...intent, product: { ...product, kind: "submission" } })).toBe(false);
+  // The category a request went to, by its id and its name, and nothing else in its place (ADR-094).
+  expect(isIntent({ ...intent, category: { id: "cat_tv", name: "Télévisions" } })).toBe(true);
+  for (const wrong of ["cat_tv", { id: "cat_tv" }, { name: "Télévisions" }])
+    expect([wrong, isIntent({ ...intent, category: wrong })]).toEqual([wrong, false]);
   // A photo's URL over plain http isn't one the server signs (T14).
   const [photo] = intent?.photos as Record<string, unknown>[];
   expect(isIntent({ ...intent, photos: [{ ...photo, url: "http://storage.example.invalid/x" }] })).toBe(false);
@@ -756,6 +771,15 @@ test("a branch's leads, one lead and its own offer are read as the contract give
   expect(isLead({ ...lead, photos: [{ ...photo, small_url: "http://example.invalid/s" }] })).toBe(false);
   expect(isLead({ ...lead, offers: [{ id: "off_1", version: 1, state: "active" }] })).toBe(false);
   expect(isLead({ ...lead, warranty: "maybe" })).toBe(false);
+  // Sent to a category's shops, or because the buyer looks for cheaper: said as the contract says it, never as a sum (T8).
+  expect(isLead({ ...lead, category: { id: "cat_tv", name: "Télévisions" }, wants_cheaper: true })).toBe(true);
+  for (const wrong of [
+    { category: "cat_tv" },
+    { category: { id: "cat_tv" } },
+    { wants_cheaper: "oui" },
+    { wants_cheaper: 90_000 },
+  ])
+    expect([wrong, isLead({ ...lead, ...wrong })]).toEqual([wrong, false]);
 
   const offers = [...examples("getBranchOffer"), ...examples("createOffer")] as Record<string, unknown>[];
   expect(offers.length).toBeGreaterThan(1);
@@ -1517,6 +1541,42 @@ test("the branch's purchases, one at the counter and its handover are read as th
   expect(isBranchPurchase({ ...handed, handed_over_by: "manager" })).toBe(false);
   expect(isBranchPurchase({ ...handed, handed_over_by: undefined })).toBe(true);
   expect(isBranchPurchase({ ...handed, something_new: 1 })).toBe(true);
+});
+
+test("what shops list for a search in Trouve-moi ça is read as the contract gives it; a figure that doesn't hold is refused, and a product to ask for is never named beside one that's found (ADR-094)", () => {
+  type Found = Record<string, unknown> & { items: Record<string, unknown>[]; matches: unknown[]; count: number };
+  const all = examples("searchListedProducts") as Found[];
+  for (const value of all) expect(isListedProducts(value)).toBe(true);
+  const found = all.find((one) => one.items.length > 1);
+  const above = all.find((one) => one.items.length === 0 && one.matches.length > 0 && one.above !== undefined);
+  if (!found || !above) throw new Error("no example");
+  const [first] = found.items;
+  const price = first?.price as Record<string, unknown>;
+  for (const wrong of [
+    { items: undefined },
+    { items: [{ ...first, total_xof: 0 }] },
+    // A total is one's price as many times as asked, never another sum.
+    { items: [{ ...first, total_xof: (price.amount_xof as number) + 5 }] },
+    { items: [{ ...first, variant: undefined }] },
+    { items: [{ ...first, price: { ...price, shop: undefined } }] },
+    { items: [{ ...first, price: { ...price, expires_at: "bientôt" } }] },
+    { count: found.items.length - 1 },
+    { matches: above.matches },
+    { above: { count: 0, lowest_total_xof: 16_500 } },
+    { above: { count: 1 } },
+    { in_catalog: undefined },
+    { server_time: undefined },
+    // What's counted holds until an instant (T2).
+    { counted_until: undefined },
+    { counted_until: "ce soir" },
+  ])
+    expect([wrong, isListedProducts({ ...found, ...wrong })]).toEqual([wrong, false]);
+  expect(isListedProducts({ ...above, matches: [{}] })).toBe(false);
+  expect(isListedProducts({ ...above, counted_until: undefined })).toBe(false);
+  // Nothing counted, nothing to hold.
+  const nothing = all.find((one) => one.count === 0 && one.above === undefined);
+  if (!nothing) throw new Error("no example with nothing listed");
+  expect(isListedProducts({ ...nothing, counted_until: found.counted_until })).toBe(false);
 });
 
 test("a search in Le Prix du Jour is read as the contract gives it, in its own mode alone; one missing what B10 shows is refused (app/st3-price-guidance)", () => {

@@ -38,7 +38,8 @@ import {
 /** A zone by id and name, as Mes zones and a city's list give it. */
 export type Zone = { id: string; name: string };
 
-/** The draft's terms as `previewIntent` reads them: the product by entry and version (T64), the
+/** The draft's terms as `previewIntent` reads them: the product by entry and version (T64), or in the buyer's own words
+ * (ADR-094); the category whose shops may answer when none has it, when the buyer chose to ask them; the
  * requirements ("Je ne sais pas" sends nothing, ai §5.2), the condition, the quantity and the zones
  * added to this request (T17). No budget: the count doesn't depend on it, and a key holds this. */
 export function termsBody(
@@ -46,17 +47,20 @@ export function termsBody(
   schema: readonly SchemaAttribute[],
   terms: Terms,
   extraZones: readonly Zone[],
+  categoryId?: string,
 ): IntentPreviewRequestBody {
+  const wanted = product.kind === "wanted";
   return {
-    product: { entry_id: product.id, version: product.version },
-    requirements: requirementsOf(product, schema, terms),
+    ...(wanted ? { wanted: product.title } : { product: { entry_id: product.id, version: product.version } }),
+    ...(categoryId ? { category_id: categoryId } : {}),
+    requirements: wanted ? [] : requirementsOf(product, schema, terms),
     condition: terms.condition,
     quantity: quantityOf(terms.quantity) ?? 1,
     ...(extraZones.length > 0 ? { extra_zone_ids: extraZones.map((zone) => zone.id) } : {}),
   };
 }
 
-/** The request as "Publier ma recherche" sends it: the terms, the private budget for the quantity
+/** The request as « Envoyer ma demande » sends it: the terms, the private budget for the quantity
  * (T8), the description as shops will read it (the product's title when the buyer wrote none, FQ106), the warranty, the alternatives and the photo's
  * upload once the server has it. Built only from a draft that passed B06's checks. */
 export function intentBody(
@@ -64,12 +68,18 @@ export function intentBody(
   schema: readonly SchemaAttribute[],
   terms: Terms,
   extraZones: readonly Zone[],
-  /** Stage 2A, slice 3: the buyer's Trouve-moi ça session the draft was guided in, which publishing
-   * completes (ai §4.3); the body states every term, and nothing is read from the session (T67). */
-  guidanceId?: string,
+  {
+    categoryId,
+    guidanceId,
+  }: {
+    categoryId?: string | undefined;
+    /** Stage 2A, slice 3: the buyer's Trouve-moi ça session the draft was guided in, which publishing
+     * completes (ai §4.3); the body states every term, and nothing is read from the session (T67). */
+    guidanceId?: string | undefined;
+  } = {},
 ): IntentCreateBody {
   return {
-    ...termsBody(product, schema, terms, extraZones),
+    ...termsBody(product, schema, terms, extraZones, categoryId),
     max_total_xof: budgetOf(terms.budget) ?? 0,
     description: descriptionOf(product, terms),
     accepts_alternatives: terms.alternatives,

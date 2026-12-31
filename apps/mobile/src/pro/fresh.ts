@@ -4,7 +4,7 @@
 // (docs/plans/stage-2-app-dashboard.md).
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { keys } from "../api/keys.ts";
 
@@ -26,4 +26,24 @@ export function useReadOnReturn(branchId: string, what: string, allowed: boolean
       { cancelRefetch: false },
     );
   }, [focused, allowed, branchId, what, always, id, client]);
+}
+
+/** One thing the branch reads by its id, read again when the person comes back to its page, never as it opens: its own
+ * read has just answered. */
+export function useReadAgainOnReturn(branchId: string, what: string, id: string, allowed: boolean): void {
+  const client = useQueryClient();
+  const focused = useIsFocused();
+  const left = useRef(false);
+  useEffect(() => {
+    if (!focused) {
+      left.current = true;
+      return;
+    }
+    if (!left.current || !allowed || branchId === "") return;
+    left.current = false;
+    void client.refetchQueries(
+      { queryKey: keys.branch(branchId, what, id), exact: true, type: "active" },
+      { cancelRefetch: false },
+    );
+  }, [focused, allowed, branchId, what, id, client]);
 }

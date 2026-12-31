@@ -490,7 +490,7 @@ test("the reviews failing leave the page, and are tried again alone; the newest 
   expect(text("shop-reviews-newest")).toBe("Les 2 avis les plus récents sont affichés.");
 });
 
-test("no screen lists shops or opens a shop's page but an offer, a reservation, a shop's price of the day, its private answer (ux §08), their review (B22), a shop the buyer keeps (B26) and the page itself (FQ52; ai §1.2)", () => {
+test("no screen lists shops or opens a shop's page but an offer, a reservation, a shop's price of the day, its private answer (ux §08), a listed product at the buyer's price (ADR-097), their review (B22), a shop the buyer keeps (B26) and the page itself (FQ52; ai §1.2)", () => {
   const sources = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((one) =>
       one.isDirectory() ? sources(join(folder, one.name)) : [join(folder, one.name)],
@@ -513,6 +513,7 @@ test("no screen lists shops or opens a shop's page but an offer, a reservation, 
     "src/daily/DayFlow.tsx",
     "src/daily/ReservePriceFlow.tsx",
     "src/requests/CompareFlow.tsx",
+    "src/requests/ListedFlow.tsx",
     "src/requests/ReservationFlow.tsx",
     "src/requests/ReserveFlow.tsx",
     "src/saved/SavedFlow.tsx",
