@@ -187,6 +187,14 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     expect(pdfPhoto.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "content_type" });
   });
 
+  it("refuses a shop's own photo of a product until the server keeps them (ADR-104)", async () => {
+    const own = photo(boutique.merchantId, { purpose: "product_photo" });
+    const answer = await ask(boutique.owner.access, own);
+    expect(answer.statusCode).toBe(422);
+    expect(answer.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "purpose" });
+    expect((await ask(rival.owner.access, own)).statusCode).toBe(404);
+  });
+
   it("refuses the merchant's other staff, and answers anyone else as for a missing merchant (T7)", async () => {
     const cashier = await staff(kit, boutique.merchantId, boutique.branchId, "cashier");
     const finance = await staff(kit, boutique.merchantId, boutique.branchId, "finance");

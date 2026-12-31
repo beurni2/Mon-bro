@@ -16227,7 +16227,7 @@
       "post": {
         "operationId": "saveBranchProduct",
         "summary": "List a product, or change it, in one save",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, unless the save has `details` alone, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. The shop's own `details` (ADR-092), when sent, become exactly what's sent, for whoever may list the product: a new note or recording reaches buyers at once, beside its price of the day and on the offers sent or revised from then on; an offer already sent keeps the ones it had (T72). The same ones change nothing. They have the registration's version. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; a link or an e-mail address in the note, INVALID_REQUEST naming `details.note`; a recording still being checked or refused, MEDIA_NOT_READY naming `details.recording_id` (nothing is kept, so the same key may be sent again), and one the caller can't use, saved before or taken off by Studio included, NOT_FOUND naming it; no published variant, NOT_FOUND naming `variant_id`.",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): says that the branch sells a published variant in a condition and, when sent, its price and how many it has, together or not at all (M07; ADR-090). Not registered yet, it's registered, active; registered, it's confirmed, unless the save has `details` alone, and a paused one stays paused. A price needs `confirm_prices` and counts for 24 hours (T1, T2); a pack Le Prix du Jour doesn't follow yet is followed from its first price, unless Studio stopped it. A count needs `adjust_stock` (owner, manager), else FORBIDDEN, which names nothing. A count of 0 marks the product unavailable, one above it available. Without a count, `availability` says it, whatever the stock's own count (a price still waits for a free unit: `no_free_unit`). A price alone marks it available, unless `stock.counts.on_hand` is 0: then it's unavailable, and `price.not_current_reason` says so. The shop's own `details` (ADR-092), when sent, become exactly what's sent, for whoever may list the product: a new note or recording reaches buyers at once, beside its price of the day and on the offers sent or revised from then on; an offer already sent keeps the ones it had (T72). Its own photos of the product, 3 at most (ADR-104), reach buyers beside its price alone, once their public copies are made, a few moments later; left out, `details.photo_upload_ids` changes none. The same ones change nothing. They have the registration's version. Each part has its own version, and `param` says which one is refused, by name: VERSION_CONFLICT with `expected_version`, `price` or `count` and that part's version now (absent when it's gone: read the product again), when it changed since it was read; STATE_CONFLICT with `price` when none can be given (`getBranchProduct` has no `price` there), or with `variant_id` when the variant is archived. A price sent with a count of 0, or with `unavailable`, is INVALID_REQUEST naming `price`; `availability` sent with a count, INVALID_REQUEST naming `availability`; a condition the variant doesn't allow, INVALID_REQUEST naming `condition`; a link or an e-mail address in the note, INVALID_REQUEST naming `details.note`; a recording still being checked or refused, MEDIA_NOT_READY naming `details.recording_id` (nothing is kept, so the same key may be sent again), and one the caller can't use, saved before or taken off by Studio included, NOT_FOUND naming it; a photo the same way, each naming its own place, as `details.photo_upload_ids.1`; a photo sent for a used product, INVALID_REQUEST naming `details.photo_upload_ids`; no published variant, NOT_FOUND naming `variant_id`. A retry with the same key answers the same details, their photos' addresses signed again.",
         "parameters": [
           {
             "name": "branch_id",
@@ -16570,6 +16570,132 @@
                           "recording_id": "upl_boutique_a_voix_1",
                           "seconds": 14
                         },
+                        "saved_at": "2026-12-02T08:40:00Z"
+                      },
+                      "server_time": "2026-12-02T08:40:00Z"
+                    }
+                  },
+                  "with_own_photos": {
+                    "summary": "Two photos of the shop's own added, with neither note nor recording: buyers see them moments later",
+                    "value": {
+                      "product": {
+                        "branch": {
+                          "id": "br_boutique_a_gounghin",
+                          "merchant_id": "mer_boutique_a",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "variant_status": "published",
+                        "condition": "new",
+                        "state": "active",
+                        "availability": "available",
+                        "confirmed_at": "2026-12-02T08:40:00Z",
+                        "version": 1,
+                        "registered_at": "2026-12-02T08:40:00Z",
+                        "updated_at": "2026-12-02T08:40:00Z",
+                        "id": "bpr_boutique_a_ecranor_new",
+                        "variant": {
+                          "id": "var_ecranor_43ex1",
+                          "title": "Écranor 43EX1 · 43 pouces",
+                          "brand": "Écranor",
+                          "model": "43EX1",
+                          "generic": false,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": [
+                            {
+                              "type": "number",
+                              "key": "ecran_pouces",
+                              "label": "Écran",
+                              "value": 43,
+                              "display": "43 pouces",
+                              "on_card": true
+                            },
+                            {
+                              "type": "boolean",
+                              "key": "wifi",
+                              "label": "Wi-Fi",
+                              "value": true,
+                              "display": "Oui",
+                              "on_card": true
+                            },
+                            {
+                              "type": "choice",
+                              "key": "resolution",
+                              "label": "Résolution",
+                              "value": "full_hd",
+                              "display": "Full HD",
+                              "on_card": false
+                            }
+                          ],
+                          "image": {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        },
+                        "price": {
+                          "version": 1,
+                          "availability": "in_stock",
+                          "amount_xof": 125000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "current": true
+                        },
+                        "stock": {
+                          "counts": {
+                            "on_hand": 6,
+                            "free": 6,
+                            "reserved": 0,
+                            "pooled": 0
+                          },
+                          "version": 1
+                        }
+                      },
+                      "details": {
+                        "id": "sdt_boutique_a_ecranor_43ex1_photos",
+                        "photos": [
+                          {
+                            "upload_id": "upl_boutique_a_ecranor_1",
+                            "url": "https://storage.example.invalid/object/sign/monbro-private/checked/upl_boutique_a_ecranor_1?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/monbro-private/small/upl_boutique_a_ecranor_1?token=mock",
+                            "url_expires_at": "2026-12-02T09:40:00Z",
+                            "width": 3000,
+                            "height": 4000
+                          },
+                          {
+                            "upload_id": "upl_boutique_a_ecranor_2",
+                            "url": "https://storage.example.invalid/object/sign/monbro-private/checked/upl_boutique_a_ecranor_2?token=mock",
+                            "small_url": "https://storage.example.invalid/object/sign/monbro-private/small/upl_boutique_a_ecranor_2?token=mock",
+                            "url_expires_at": "2026-12-02T09:40:00Z",
+                            "width": 4000,
+                            "height": 3000
+                          }
+                        ],
                         "saved_at": "2026-12-02T08:40:00Z"
                       },
                       "server_time": "2026-12-02T08:40:00Z"
@@ -18066,7 +18192,7 @@
       "get": {
         "operationId": "getBranchProduct",
         "summary": "Read one product for its page",
-        "description": "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for; and the shop's own details on it, for all its staff (ADR-092). A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
+        "description": "For the branch's staff, to list a product or change it on one page (M07; ADR-090): its catalog entry with its photographs, and for each condition where its registration stands, its price and its count, each with the version `saveBranchProduct` asks for; and the shop's own details on it, its photos' addresses included, for all its staff (ADR-092, ADR-104). A price is there only where the reader may give one; for those who hold `confirm_prices`, `prices_hidden_reason` and `no_price_reason` say why there's none. An id that names no published variant, a family's and a draft's included, answers NOT_FOUND, as another shop's branch does (T7).",
         "parameters": [
           {
             "name": "branch_id",
@@ -19701,6 +19827,231 @@
                               "seconds": 14
                             },
                             "saved_at": "2026-12-02T08:20:00Z"
+                          }
+                        },
+                        {
+                          "condition": "used",
+                          "no_price_reason": "used"
+                        }
+                      ]
+                    }
+                  },
+                  "with_own_photos": {
+                    "summary": "With two photos the shop took of it, beside the catalog's, a note and a recording (ADR-104)",
+                    "value": {
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_ecranor_43ex1",
+                        "title": "Écranor 43EX1 · 43 pouces",
+                        "brand": "Écranor",
+                        "model": "43EX1",
+                        "generic": false,
+                        "pack": {
+                          "count": 1
+                        },
+                        "attributes": [
+                          {
+                            "type": "number",
+                            "key": "ecran_pouces",
+                            "label": "Écran",
+                            "value": 43,
+                            "display": "43 pouces",
+                            "on_card": true
+                          },
+                          {
+                            "type": "boolean",
+                            "key": "wifi",
+                            "label": "Wi-Fi",
+                            "value": true,
+                            "display": "Oui",
+                            "on_card": true
+                          },
+                          {
+                            "type": "choice",
+                            "key": "resolution",
+                            "label": "Résolution",
+                            "value": "full_hd",
+                            "display": "Full HD",
+                            "on_card": false
+                          }
+                        ],
+                        "image": {
+                          "id": "img_ecranor_43ex1",
+                          "kind": "exact",
+                          "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                          "width": 1600,
+                          "height": 1600,
+                          "sizes": [
+                            {
+                              "width": 160,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                            },
+                            {
+                              "width": 320,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                            },
+                            {
+                              "width": 640,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                            },
+                            {
+                              "width": 1200,
+                              "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                            }
+                          ]
+                        },
+                        "kind": "variant",
+                        "status": "published",
+                        "version": 1,
+                        "category_id": "cat_televiseurs",
+                        "schema_version": 1,
+                        "family": {
+                          "id": "prd_smart_tv_43",
+                          "title": "Smart TV 43 pouces"
+                        },
+                        "conditions": [
+                          "new",
+                          "used"
+                        ],
+                        "images": [
+                          {
+                            "id": "img_ecranor_43ex1",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de face",
+                            "width": 1600,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_dos",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, vu de dos",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_dos/1/1200.jpg"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "img_ecranor_43ex1_telecommande",
+                            "kind": "exact",
+                            "alt_text": "Téléviseur Écranor 43EX1, avec sa télécommande",
+                            "width": 1200,
+                            "height": 1600,
+                            "sizes": [
+                              {
+                                "width": 160,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/160.jpg"
+                              },
+                              {
+                                "width": 320,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/320.jpg"
+                              },
+                              {
+                                "width": 640,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/640.jpg"
+                              },
+                              {
+                                "width": 1200,
+                                "url": "https://storage.example.invalid/object/public/monbro-public/catalog/img_ecranor_43ex1_telecommande/1/1200.jpg"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "server_time": "2026-12-02T08:40:00Z",
+                      "lines": [
+                        {
+                          "condition": "new",
+                          "registration": {
+                            "version": 1,
+                            "state": "active",
+                            "availability": "available",
+                            "id": "bpr_boutique_a_ecranor_new"
+                          },
+                          "price": {
+                            "version": 1,
+                            "availability": "in_stock",
+                            "amount_xof": 125000,
+                            "confirmed_at": "2026-12-02T08:05:00Z",
+                            "expires_at": "2026-12-03T08:05:00Z",
+                            "current": true
+                          },
+                          "stock": {
+                            "counts": {
+                              "on_hand": 6,
+                              "free": 5,
+                              "reserved": 1,
+                              "pooled": 0
+                            },
+                            "version": 4
+                          },
+                          "details": {
+                            "id": "sdt_boutique_a_ecranor_43ex1",
+                            "note": "Télécommande et support mural compris. Essai possible au comptoir.",
+                            "voice": {
+                              "recording_id": "upl_boutique_a_voix_1",
+                              "seconds": 14
+                            },
+                            "saved_at": "2026-12-02T08:20:00Z",
+                            "photos": [
+                              {
+                                "upload_id": "upl_boutique_a_ecranor_1",
+                                "url": "https://storage.example.invalid/object/sign/monbro-private/checked/upl_boutique_a_ecranor_1?token=mock",
+                                "small_url": "https://storage.example.invalid/object/sign/monbro-private/small/upl_boutique_a_ecranor_1?token=mock",
+                                "url_expires_at": "2026-12-02T09:40:00Z",
+                                "width": 3000,
+                                "height": 4000
+                              },
+                              {
+                                "upload_id": "upl_boutique_a_ecranor_2",
+                                "url": "https://storage.example.invalid/object/sign/monbro-private/checked/upl_boutique_a_ecranor_2?token=mock",
+                                "small_url": "https://storage.example.invalid/object/sign/monbro-private/small/upl_boutique_a_ecranor_2?token=mock",
+                                "url_expires_at": "2026-12-02T09:40:00Z",
+                                "width": 4000,
+                                "height": 3000
+                              }
+                            ]
                           }
                         },
                         {
@@ -35952,7 +36303,7 @@
       "get": {
         "operationId": "compareDailyPrices",
         "summary": "Compare a pack's prices",
-        "description": "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07), and what each shop says of it in its own words (ADR-092). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
+        "description": "One exact pack's current prices in the zones asked, with their count and range (B11; spec §6; T2, T4, T64; A06, CAT-07), and what each shop says of it in its own words, with its own photos (ADR-092, ADR-104). A pack Le Prix du Jour doesn't follow, an archived one and one merged into another answer with `followed` false and no price; one never published answers NOT_FOUND. Public (T19).",
         "security": [],
         "parameters": [
           {
@@ -36333,6 +36684,118 @@
                             "voice": {
                               "seconds": 9
                             }
+                          }
+                        }
+                      ],
+                      "counted_until": "2026-12-03T08:40:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "own_photos": {
+                    "summary": "Two shops show it themselves: one with two photos and its words, one with a photo alone (ADR-104)",
+                    "value": {
+                      "variant": {
+                        "id": "var_riz_parfume_marque_du_marche_25kg",
+                        "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                        "brand": "Marque du Marché",
+                        "grade": "parfumé",
+                        "generic": false,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 25,
+                            "unit": "kg"
+                          },
+                          "container": "sac"
+                        },
+                        "attributes": []
+                      },
+                      "variant_version": 1,
+                      "followed": true,
+                      "shops": 3,
+                      "range": {
+                        "lowest_xof": 14000,
+                        "highest_xof": 15000
+                      },
+                      "prices": [
+                        {
+                          "id": "prq_alimentation_wend_riz_25kg",
+                          "version": 4,
+                          "shop": {
+                            "public_id": "bq_3Wd8Pq1Hs6",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 14000,
+                          "confirmed_at": "2026-12-02T08:40:00Z",
+                          "expires_at": "2026-12-03T08:40:00Z",
+                          "reservable": true,
+                          "details": {
+                            "id": "sdt_alimentation_wend_riz_25kg",
+                            "note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                            "voice": {
+                              "seconds": 14
+                            },
+                            "photos": [
+                              {
+                                "url": "https://media.example.invalid/public/product/ppc_7Kq2Vx/1.jpg",
+                                "small_url": "https://media.example.invalid/public/product/ppc_7Kq2Vx/2.jpg",
+                                "width": 900,
+                                "height": 1200
+                              },
+                              {
+                                "url": "https://media.example.invalid/public/product/ppc_m4Ztc9/1.jpg",
+                                "small_url": "https://media.example.invalid/public/product/ppc_m4Ztc9/2.jpg",
+                                "width": 1200,
+                                "height": 900
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "version": 2,
+                          "shop": {
+                            "public_id": "bq_7Rk2Lm9Xa4",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z",
+                          "reservable": false
+                        },
+                        {
+                          "id": "prq_comptoir_du_riz_riz_25kg",
+                          "version": 7,
+                          "shop": {
+                            "public_id": "bq_6Cr2Zn5Lf8",
+                            "name": "Comptoir du riz",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "amount_xof": 15000,
+                          "confirmed_at": "2026-12-02T08:55:00Z",
+                          "expires_at": "2026-12-03T08:55:00Z",
+                          "reservable": false,
+                          "details": {
+                            "id": "sdt_comptoir_du_riz_riz_25kg_photo",
+                            "photos": [
+                              {
+                                "url": "https://media.example.invalid/public/product/ppc_Rw81nB/1.jpg",
+                                "small_url": "https://media.example.invalid/public/product/ppc_Rw81nB/2.jpg",
+                                "width": 1200,
+                                "height": 1200
+                              }
+                            ]
                           }
                         }
                       ],
@@ -58813,7 +59276,7 @@
       "post": {
         "operationId": "reportShopDetails",
         "summary": "Report a shop's details",
-        "description": "For a signed-in account: reports these details to Studio, the note and the recording together, with a reason (ADR-092; spec §19). It takes the ones the product has now, the ones it had until a day ago, whether or not a price still stands beside them, a shop's presentation the same way once its page is published, suspended since or not, and the ones on an offer `getOffer` gives the caller: so what someone just read or heard can still be reported. Any others, and ones Studio took off, answer NOT_FOUND (T7); staff of the shop, at any of its branches, get FORBIDDEN. The shop isn't told who reported them. While Studio hasn't decided, an account's second report of the same details counts once and answers the first's receipt; ones Studio kept may be reported again. Counted: an account makes 20 such reports in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
+        "description": "For a signed-in account: reports these details to Studio, the note, the recording and the photos together, with a reason (ADR-092, ADR-104; spec §19). It takes the ones the product has now, the ones it had until a day ago, whether or not a price still stands beside them, a shop's presentation the same way once its page is published, suspended since or not, and the ones on an offer `getOffer` gives the caller: so what someone just read, heard or saw can still be reported. Any others, and ones Studio took off, answer NOT_FOUND (T7); staff of the shop, at any of its branches, get FORBIDDEN. The shop isn't told who reported them. While Studio hasn't decided, an account's second report of the same details counts once and answers the first's receipt; ones Studio kept may be reported again. Counted: an account makes 20 such reports in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
         "parameters": [
           {
             "name": "details_id",
@@ -82684,7 +83147,7 @@
       "get": {
         "operationId": "listStudioDetailsReports",
         "summary": "Review reported shop details",
-        "description": "S04 (ADR-092; spec §19): the reports of what shops say in their own words, of a product or of themselves on their page (ADR-099), a note or a recording, each as it was when reported. Studio roles: support, admin.",
+        "description": "S04 (ADR-092; spec §19): the reports of what shops say in their own words, of a product or of themselves on their page (ADR-099), a note, a recording or their own photos of it (ADR-104), each as it was when reported. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -82827,6 +83290,80 @@
                           "reason": "contact_details",
                           "note": "Un numéro est dit dans l'enregistrement.",
                           "received_at": "2026-12-02T09:45:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T10:00:00Z"
+                    }
+                  },
+                  "with_photos": {
+                    "summary": "The same, and photos a shop added to a product (ADR-104)",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "rpt_details_wend_riz",
+                          "state": "open",
+                          "details_id": "sdt_alimentation_wend_riz_25kg",
+                          "branch": {
+                            "id": "br_alimentation_wend_pissy",
+                            "merchant_id": "mer_alimentation_wend",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "variant": {
+                            "id": "var_riz_parfume_25kg",
+                            "title": "Riz parfumé Marque du Marché · 25 kg"
+                          },
+                          "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                          "voice": {
+                            "seconds": 14
+                          },
+                          "saved_at": "2026-12-02T08:40:00Z",
+                          "shown": true,
+                          "hidden": false,
+                          "reason": "contact_details",
+                          "note": "La boutique donne son numéro dans l'enregistrement.",
+                          "received_at": "2026-12-02T09:40:00Z"
+                        },
+                        {
+                          "id": "rpt_details_wend_photos",
+                          "state": "open",
+                          "details_id": "sdt_alimentation_wend_riz_25kg_photos",
+                          "branch": {
+                            "id": "br_alimentation_wend_pissy",
+                            "merchant_id": "mer_alimentation_wend",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "variant": {
+                            "id": "var_riz_parfume_25kg",
+                            "title": "Riz parfumé Marque du Marché · 25 kg"
+                          },
+                          "photos": [
+                            {
+                              "id": "upl_wend_riz_1",
+                              "url": "https://storage.example.invalid/object/sign/private/checked/upl_wend_riz_1?token=mock",
+                              "small_url": "https://storage.example.invalid/object/sign/private/small/upl_wend_riz_1?token=mock",
+                              "url_expires_at": "2026-12-02T11:00:00Z"
+                            },
+                            {
+                              "id": "upl_wend_riz_2",
+                              "url": "https://storage.example.invalid/object/sign/private/checked/upl_wend_riz_2?token=mock",
+                              "small_url": "https://storage.example.invalid/object/sign/private/small/upl_wend_riz_2?token=mock",
+                              "url_expires_at": "2026-12-02T11:00:00Z"
+                            }
+                          ],
+                          "saved_at": "2026-12-02T09:20:00Z",
+                          "shown": true,
+                          "hidden": false,
+                          "reason": "contact_details",
+                          "note": "Un numéro est écrit sur le sac.",
+                          "received_at": "2026-12-02T09:50:00Z"
                         }
                       ],
                       "server_time": "2026-12-02T10:00:00Z"
@@ -83059,6 +83596,47 @@
                       "note": "Un numéro est dit dans l'enregistrement.",
                       "received_at": "2026-12-02T09:45:00Z"
                     }
+                  },
+                  "photos": {
+                    "summary": "Photos a shop added to a product, reported",
+                    "value": {
+                      "id": "rpt_details_wend_photos",
+                      "state": "open",
+                      "details_id": "sdt_alimentation_wend_riz_25kg_photos",
+                      "branch": {
+                        "id": "br_alimentation_wend_pissy",
+                        "merchant_id": "mer_alimentation_wend",
+                        "name": "Alimentation Wend",
+                        "zone": {
+                          "id": "zone_pissy",
+                          "name": "Pissy"
+                        }
+                      },
+                      "variant": {
+                        "id": "var_riz_parfume_25kg",
+                        "title": "Riz parfumé Marque du Marché · 25 kg"
+                      },
+                      "photos": [
+                        {
+                          "id": "upl_wend_riz_1",
+                          "url": "https://storage.example.invalid/object/sign/private/checked/upl_wend_riz_1?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/upl_wend_riz_1?token=mock",
+                          "url_expires_at": "2026-12-02T11:00:00Z"
+                        },
+                        {
+                          "id": "upl_wend_riz_2",
+                          "url": "https://storage.example.invalid/object/sign/private/checked/upl_wend_riz_2?token=mock",
+                          "small_url": "https://storage.example.invalid/object/sign/private/small/upl_wend_riz_2?token=mock",
+                          "url_expires_at": "2026-12-02T11:00:00Z"
+                        }
+                      ],
+                      "saved_at": "2026-12-02T09:20:00Z",
+                      "shown": true,
+                      "hidden": false,
+                      "reason": "contact_details",
+                      "note": "Un numéro est écrit sur le sac.",
+                      "received_at": "2026-12-02T09:50:00Z"
+                    }
                   }
                 }
               }
@@ -83174,7 +83752,7 @@
       "post": {
         "operationId": "decideStudioDetailsReport",
         "summary": "Keep or hide a shop's details",
-        "description": "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. What a shop says of itself (ADR-099) is hidden the same way: from its page, with any other of its own that has the same recording or the same note, never its products'; and the branch's version moves. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "Keep the details or hide them, the note, the recording and the photos together, with the reason (ADR-092, ADR-104; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer finds them any more, beside the shop's price or on an offer already sent (a recording's address given before stops within ten minutes; the photos' public copies are removed); nor any other details of that product at that branch with the same recording, one of the same photos, or the same note, word for word, so a change made since the report doesn't keep them there. That recording and those photos can't be saved again. The shop reads that they were taken off, may write, record or add others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. What a shop says of itself (ADR-099) is hidden the same way: from its page, with any other of its own that has the same recording or the same note, never its products'; and the branch's version moves. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -112934,7 +113512,7 @@
       "post": {
         "operationId": "createUpload",
         "summary": "Get a signed upload URL",
-        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller doesn't own or manage answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
+        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -112973,6 +113551,25 @@
                         {
                           "name": "Content-Type",
                           "value": "application/pdf"
+                        },
+                        {
+                          "name": "Cache-Control",
+                          "value": "no-store"
+                        }
+                      ],
+                      "expires_at": "2026-12-02T08:55:00Z",
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "product_photo": {
+                    "summary": "Where to put a photo a shop adds to a product it sells (ADR-104)",
+                    "value": {
+                      "upload_id": "upl_boutique_a_ecranor_1",
+                      "upload_url": "https://storage.example.invalid/upload/sign/pending/upl_boutique_a_ecranor_1?token=mock",
+                      "headers": [
+                        {
+                          "name": "Content-Type",
+                          "value": "image/jpeg"
                         },
                         {
                           "name": "Cache-Control",
@@ -113860,7 +114457,7 @@
             "description": "Empty shows the labelled missing-photo state (FQ19)."
           },
           "presentation": {
-            "$ref": "#/components/schemas/BranchProductDetails"
+            "$ref": "#/components/schemas/BranchPresentation"
           },
           "check_state": {
             "$ref": "#/components/schemas/BranchCheckState"
@@ -115075,7 +115672,7 @@
             "description": "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40)."
           },
           "presentation": {
-            "$ref": "#/components/schemas/BranchProductDetailsSave"
+            "$ref": "#/components/schemas/BranchPresentationSave"
           }
         },
         "additionalProperties": false,
@@ -116140,6 +116737,61 @@
           }
         }
       },
+      "BranchPresentation": {
+        "description": "What the branch says of itself on its page, for its staff (ADR-099): what buyers read and hear, or what they did until Studio took it off.",
+        "type": "object",
+        "required": [
+          "id",
+          "saved_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "These details' id, as buyers' `ShopDetails.id`: the staff hear the recording by it too (`getShopRecording`), until Studio takes it off."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What the shop wrote, in its own words, as it wrote it."
+          },
+          "voice": {
+            "$ref": "#/components/schemas/BranchProductRecording"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop last changed them."
+          },
+          "taken_off_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When Studio took them off: no buyer finds them since. Sent back as they are, nothing changes and they stay taken off. In a change, this recording can't be kept, nor a product's photos here: the shop may write, record or add others."
+          }
+        }
+      },
+      "BranchPresentationSave": {
+        "description": "What the branch says of itself, as it is after the save, whole: a note left out is taken away, and so is a recording; with neither, it says nothing. The same as now, it changes nothing. The page's photos are the branch's own (`photo_upload_ids`).",
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
+            "description": "What the shop adds for buyers, as written. A link or an e-mail address in it is refused, and so is a phone number in a shop's presentation (T13): INVALID_REQUEST naming `details.note`, or `presentation.note`."
+          },
+          "recording_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product, or the presentation, has (`voice.recording_id`), to keep it, unless Studio took it off."
+          }
+        },
+        "additionalProperties": false
+      },
       "BranchPrice": {
         "description": "One line of the shop's list: a pack it registered new that Le Prix du Jour follows, with the last the shop said of it: `availability`, `amount_xof`, `confirmed_at` and `expires_at` come together, from its first price on.",
         "type": "object",
@@ -116826,7 +117478,7 @@
         "additionalProperties": false
       },
       "BranchProductDetails": {
-        "description": "The shop's own details on the product, for its staff (M07; ADR-092), or on itself (`Branch.presentation`; ADR-099): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
+        "description": "The shop's own details on the product, for its staff (M07; ADR-092, ADR-104): what buyers read, hear and see, or what they did until Studio took it off. A product taken out of the shop loses them.",
         "type": "object",
         "required": [
           "id",
@@ -116857,12 +117509,19 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
-            "description": "When Studio took them off: no buyer reads or hears them since. Sent back as they are, they stay taken off, and this recording can't be kept. The shop may write or record others."
+            "description": "When Studio took them off: no buyer finds them since. Sent back as they are, nothing changes and they stay taken off. In a change, this recording can't be kept, nor a product's photos here: the shop may write, record or add others."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchProductPhoto"
+            },
+            "description": "The shop's own photos of it, in the shop's order, 3 at most, beside the catalog's (`variant.images`), which stay. Absent when it added none."
           }
         }
       },
       "BranchProductDetailsSave": {
-        "description": "The shop's own details on a product, or on itself (`presentation`), as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, there are none. The same as now, they change nothing.",
+        "description": "The shop's own details on a product, as they are after the save: a note left out is taken away, and so is a recording; photos left out are the same photos as now, and `[]` takes them away. With no note, no recording and no photo, there are none. The same as now, they change nothing.",
         "type": "object",
         "properties": {
           "note": {
@@ -116876,6 +117535,17 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product, or the presentation, has (`voice.recording_id`), to keep it, unless Studio took it off."
+          },
+          "photo_upload_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "An opaque id."
+            },
+            "maxItems": 3,
+            "uniqueItems": true,
+            "description": "The shop's own photos of the product, in order, 3 at most (ADR-104): ready uploads of the caller's with purpose `product_photo`, issued for this merchant and never saved before, or ones the product has (`photos[].upload_id`), whoever added them, to keep them. Any other id answers NOT_FOUND naming its place, as `details.photo_upload_ids.0`, as does an upload removed after a day unsaved (FQ40). When Studio took these details off, a change starts without their photos: left out, they're left behind, and one sent back answers NOT_FOUND. On a used product, only `[]` or nothing: buyers find these photos beside a price of the day, which only a new one has."
           }
         },
         "additionalProperties": false
@@ -116962,6 +117632,52 @@
           }
         },
         "additionalProperties": false
+      },
+      "BranchProductPhoto": {
+        "description": "A photo of the product the shop added itself (ADR-104), for the branch's staff: the checked photo, without the place or the date it was taken, through addresses signed for this reader after the authorization check (T14). Never cached, logged or shared; read the product again once they expire. Buyers read its public copy, which has no such id (`ShopProductDetails.photos`).",
+        "type": "object",
+        "required": [
+          "upload_id",
+          "url",
+          "url_expires_at",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "upload_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Sent back in `details.photo_upload_ids` to keep it."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The whole photo, at most 4 096 pixels a side. Works until `url_expires_at`."
+          },
+          "small_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "description": "The same photo, whole, at most 640 pixels a side: for a page that shows it small (T52)."
+          },
+          "url_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When both addresses stop working."
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Of `url`, in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Of `url`, in pixels."
+          }
+        }
       },
       "BranchProductPrice": {
         "description": "The shop's price for the product, as its line in the price list says it (`BranchPrice`). It's there exactly when the reader may give one here, so its presence alone opens the page's price: they hold `confirm_prices`, the branch's prices can reach buyers (no `prices_hidden_reason`), and the product can have one, being new, neither paused nor archived, and one Le Prix du Jour compares or will from its first price on. For a product the branch doesn't sell now, `current` is false without a reason; when `expires_at` is still ahead, listing it again shows this price again.",
@@ -122540,7 +123256,7 @@
         "additionalProperties": false
       },
       "ComparedPrice": {
-        "description": "A price of the comparison (B11): `DailyPrice`, with what its shop says of the product in its own words (ADR-092).",
+        "description": "A price of the comparison (B11): `DailyPrice`, with what its shop says and shows of the product itself (ADR-092, ADR-104).",
         "type": "object",
         "required": [
           "id",
@@ -122588,7 +123304,7 @@
             "description": "Whether one can be reserved at this price now: the branch counts this pack's stock and has a free unit (spec §14; FQ111). False says nothing of its stock and sends to the shop's page. Reserving checks it again (T27)."
           },
           "details": {
-            "$ref": "#/components/schemas/ShopDetails"
+            "$ref": "#/components/schemas/ShopProductDetails"
           }
         }
       },
@@ -123926,7 +124642,7 @@
           },
           "param": {
             "type": "string",
-            "description": "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`)."
+            "description": "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`), but a photo of a product's details by its place in it, from 0, when that photo alone is refused (`details.photo_upload_ids.1`)."
           },
           "current_version": {
             "type": "integer",
@@ -130116,7 +130832,7 @@
         ]
       },
       "PrivatePhoto": {
-        "description": "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
+        "description": "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, a support case's evidence, or a photo a shop added to a product, reported (`StudioDetailsReport`), for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
         "type": "object",
         "required": [
           "id",
@@ -132459,7 +133175,7 @@
         }
       },
       "ShopDetails": {
-        "description": "What a shop says of a product it sells, or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
+        "description": "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
         "type": "object",
         "required": [
           "id"
@@ -132573,6 +133289,36 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "24 hours after `confirmed_at`: from that instant the price no longer counts, whatever any job has done (T2)."
+          }
+        }
+      },
+      "ShopProductDetails": {
+        "description": "What a shop says and shows of a product, beside its price of the day alone (ADR-092, ADR-104): its note, its recording, its own photos, one of them at least. They're the shop's own, never Mon Bro's nor the catalog's, and are shown as the shop's: they stand for no price, stock or warranty, and never replace the catalog's photographs (T71). Absent where the shop added nothing or Studio took it off, and, for photos alone, until the first one's public copy is ready. An offer has its own photos of the item offered, so its `details` (`ShopDetails`) show none of these.",
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "These details' id: each change of the shop's makes new ones. Reported by it (`reportShopDetails`)."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "What the shop wrote, in its own words, as it wrote it."
+          },
+          "voice": {
+            "$ref": "#/components/schemas/ShopRecording"
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorefrontPhoto"
+            },
+            "description": "The shop's own photos of the product, in its order, 3 at most: the ones whose public copy is ready, a few moments after the save. Absent when there's none, though the shop may have just added some."
           }
         }
       },
@@ -133860,7 +134606,7 @@
         }
       },
       "StorefrontPhoto": {
-        "description": "A branch photo on its public storefront: the public derivatives alone, stripped of their metadata (ADR-010; T14), without the id the shop's own forms use.",
+        "description": "A shop's photo where buyers see it, on its branch's public storefront or beside its price of a product (`ShopProductDetails.photos`): the public derivatives alone, stripped of their metadata (ADR-010, ADR-104; T14), without the id the shop's own forms use.",
         "type": "object",
         "required": [
           "url",
@@ -137601,7 +138347,7 @@
         }
       },
       "StudioDetailsReport": {
-        "description": "A report of a shop's own details on a product (S04; ADR-092), or of what it says of itself on its page (ADR-099): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Without a product (`variant`), it's of the shop's presentation. Never who reported them.",
+        "description": "A report of a shop's own details on a product (S04; ADR-092), or of what it says of itself on its page (ADR-099): the branch, the product, the note, the recording and the shop's own photos (ADR-104) as they were when reported, which the shop may have changed since, the reason, and the decision once made. Without a product (`variant`), it's of the shop's presentation. Never who reported them.",
         "type": "object",
         "required": [
           "id",
@@ -137626,7 +138372,7 @@
           "details_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "The details reported (`ShopDetails.id`)."
+            "description": "The details reported (`ShopDetails.id`, `ShopProductDetails.id`)."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -137641,6 +138387,13 @@
           "voice": {
             "$ref": "#/components/schemas/ShopRecording"
           },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivatePhoto"
+            },
+            "description": "The shop's own photos of the product, in its order, 3 at most, signed for this operator (T14), hidden ones included. Absent without any."
+          },
           "saved_at": {
             "type": "string",
             "format": "date-time",
@@ -137649,7 +138402,7 @@
           },
           "shown": {
             "type": "boolean",
-            "description": "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too."
+            "description": "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note, the same recording or one of the same photos: hiding these hides those too."
           },
           "hidden": {
             "type": "boolean",
@@ -144503,7 +145256,7 @@
         ]
       },
       "UploadCreate": {
-        "description": "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18), or, for `case_evidence`, whose cases the caller may write in (`listBranchCases`). The upload belongs to the caller and that merchant: no one else can attach it.",
+        "description": "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18), or, for a `product_photo`, whose staff listing products at one of its branches the caller is (owner, manager, sales clerk), or, for `case_evidence`, whose cases the caller may write in (`listBranchCases`). The upload belongs to the caller and that merchant: no one else can attach it.",
         "type": "object",
         "required": [
           "purpose",
@@ -144533,14 +145286,15 @@
         "additionalProperties": false
       },
       "UploadPurpose": {
-        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
+        "description": "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `product_photo`, one a shop adds to a product it sells (3 at most; ADR-104), becomes a public derivative beside that shop's price once saved (`saveBranchProduct`), for as long as the shop keeps it there and Studio doesn't take it off; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
         "type": "string",
         "enum": [
           "verification_document",
           "branch_photo",
           "catalog_photo",
           "offer_photo",
-          "case_evidence"
+          "case_evidence",
+          "product_photo"
         ]
       },
       "UploadStatus": {

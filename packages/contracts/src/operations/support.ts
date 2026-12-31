@@ -445,7 +445,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/details-reports",
     summary: "Review reported shop details",
     description:
-      "S04 (ADR-092; spec §19): the reports of what shops say in their own words, of a product or of themselves on their page (ADR-099), a note or a recording, each as it was when reported.",
+      "S04 (ADR-092; spec §19): the reports of what shops say in their own words, of a product or of themselves on their page (ADR-099), a note, a recording or their own photos of it (ADR-104), each as it was when reported.",
     studioRoles: ["support", "admin"],
     query: reportQuery,
     ok: { status: 200, json: s.StudioDetailsReportPage },
@@ -476,7 +476,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/details-reports/{report_id}/decision",
     summary: "Keep or hide a shop's details",
     description:
-      "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. What a shop says of itself (ADR-099) is hidden the same way: from its page, with any other of its own that has the same recording or the same note, never its products'; and the branch's version moves. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
+      "Keep the details or hide them, the note, the recording and the photos together, with the reason (ADR-092, ADR-104; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer finds them any more, beside the shop's price or on an offer already sent (a recording's address given before stops within ten minutes; the photos' public copies are removed); nor any other details of that product at that branch with the same recording, one of the same photos, or the same note, word for word, so a change made since the report doesn't keep them there. That recording and those photos can't be saved again. The shop reads that they were taken off, may write, record or add others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. What a shop says of itself (ADR-099) is hidden the same way: from its page, with any other of its own that has the same recording or the same note, never its products'; and the branch's version moves. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made.",
     studioRoles: ["admin"],
     idempotent: true,
     body: s.StudioReportDecisionCreate,

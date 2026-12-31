@@ -151,6 +151,8 @@ export async function withoutHiddenDetails(deps: Pick<Deps, "sql">, answer: Reco
 export interface DetailsSave {
   readonly note?: string;
   readonly recording_id?: string;
+  /** A product's alone, never a presentation's (ADR-104). */
+  readonly photo_upload_ids?: readonly string[];
 }
 
 /** The most a note holds, in characters as the contract and the database count them. */

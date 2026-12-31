@@ -85,6 +85,13 @@ export const rizComptoir = {
   expires_at: "2026-12-03T08:55:00Z",
   reservable: false,
 };
+/** A photo a shop took of its product (ADR-104), as buyers find it beside its price: its public copies alone. */
+const shopPhoto = (key: string, width: number, height: number) => ({
+  url: `https://media.example.invalid/public/product/${key}/1.jpg`,
+  small_url: `https://media.example.invalid/public/product/${key}/2.jpg`,
+  width,
+  height,
+});
 /** Alimentation Wend's own words on its rice (ADR-092): a note, and fourteen seconds recorded. */
 export const wendDetails = {
   id: "sdt_alimentation_wend_riz_25kg",
@@ -326,6 +333,35 @@ export const PRICE_EXAMPLES: Record<string, Examples> = {
           { ...rizWend, details: wendDetails },
           rizAwa,
           { ...rizComptoir, details: { id: "sdt_comptoir_du_riz_riz_25kg", voice: { seconds: 9 } } },
+        ],
+        counted_until: rizWend.expires_at,
+        server_time: READ,
+      },
+    },
+    own_photos: {
+      summary: "Two shops show it themselves: one with two photos and its words, one with a photo alone (ADR-104)",
+      value: {
+        variant: rizCard,
+        variant_version: 1,
+        followed: true,
+        shops: 3,
+        range: range(14_000, 15_000),
+        prices: [
+          {
+            ...rizWend,
+            details: {
+              ...wendDetails,
+              photos: [shopPhoto("ppc_7Kq2Vx", 900, 1200), shopPhoto("ppc_m4Ztc9", 1200, 900)],
+            },
+          },
+          rizAwa,
+          {
+            ...rizComptoir,
+            details: {
+              id: "sdt_comptoir_du_riz_riz_25kg_photo",
+              photos: [shopPhoto("ppc_Rw81nB", 1200, 1200)],
+            },
+          },
         ],
         counted_until: rizWend.expires_at,
         server_time: READ,

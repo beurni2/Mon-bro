@@ -110,6 +110,7 @@ const SCANNED_VARIANT_CARD = {
 /** What a shop says of its product, to those who read it beside its price or its offer (ADR-092). */
 const SCANNED_SHOP_DETAILS = {
   ShopDetails: ["id", "note", "voice"],
+  ShopProductDetails: ["id", "note", "voice"],
   ShopRecording: ["seconds"],
 } as const;
 
@@ -1245,6 +1246,7 @@ const AUDIENCES: Readonly<
     // With its shop's own details on it, a recording by its id too, and when Studio took them off (ADR-092).
     BranchProductLine: ["condition", "registration", "price", "stock", "no_price_reason", "details"],
     BranchProductDetails: ["id", "note", "voice", "saved_at", "taken_off_at"],
+    BranchPresentation: ["id", "note", "voice", "saved_at", "taken_off_at"],
     BranchProductRecording: ["recording_id", "seconds"],
     BranchProductStanding: ["id", "version", "state", "availability"],
     BranchProductSaved: ["product", "prices_hidden_reason", "server_time", "details"],

@@ -309,7 +309,7 @@ export const BUYER_UPLOADS: readonly string[] = ["request_photo", "case_evidence
 
 /** What an upload is for (the contract's UploadPurpose). */
 export type UploadPurpose =
-  "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence";
+  "verification_document" | "branch_photo" | "catalog_photo" | "offer_photo" | "case_evidence" | "product_photo";
 
 /** The cases about money, which finance reads (FQ71). */
 export const MONEY_CASES: readonly string[] = [

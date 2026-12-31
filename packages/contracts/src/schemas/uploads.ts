@@ -8,8 +8,15 @@ import { named, opt } from "../registry.ts";
 
 export const UploadPurpose = named(
   "UploadPurpose",
-  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
-  Type.Enum(["verification_document", "branch_photo", "catalog_photo", "offer_photo", "case_evidence"]),
+  "What an upload is for, which decides where it ends up (ADR-010): a verification document stays private and is read only through Studio's short-lived URLs; a branch or catalog photo becomes a public derivative, shown on no public page until its merchant is approved, and its address too when that has its own check (FQ146); an offer's photo of the actual item stays private, read by the request's buyer and Studio alone through short-lived URLs (T14, T71), never made public; a `product_photo`, one a shop adds to a product it sells (3 at most; ADR-104), becomes a public derivative beside that shop's price once saved (`saveBranchProduct`), for as long as the shop keeps it there and Studio doesn't take it off; a `case_evidence` photo, for one of the shop's cases, stays private too, read by the shop and Studio alone, never by the customer (T9).",
+  Type.Enum([
+    "verification_document",
+    "branch_photo",
+    "catalog_photo",
+    "offer_photo",
+    "case_evidence",
+    "product_photo",
+  ]),
 );
 
 export const UploadContentType = named(
@@ -20,7 +27,7 @@ export const UploadContentType = named(
 
 export const UploadCreate = named(
   "UploadCreate",
-  "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18), or, for `case_evidence`, whose cases the caller may write in (`listBranchCases`). The upload belongs to the caller and that merchant: no one else can attach it.",
+  "Ask for a signed upload URL, for a merchant whose owner or manager the caller is, or, for an `offer_photo`, whose staff answering requests at one of its branches the caller is (spec §18), or, for a `product_photo`, whose staff listing products at one of its branches the caller is (owner, manager, sales clerk), or, for `case_evidence`, whose cases the caller may write in (`listBranchCases`). The upload belongs to the caller and that merchant: no one else can attach it.",
   input({
     purpose: UploadPurpose,
     content_type: UploadContentType,
