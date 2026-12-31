@@ -291,6 +291,8 @@
       "back": "Revenir à Boutique",
       "storefrontTitle": "Accès à la fiche refusé",
       "storefrontBody": "La fiche de la boutique est gérée par le propriétaire ou un responsable disposant du droit de gérer les boutiques.",
+      "audienceTitle": "Accès à l’audience refusé",
+      "audienceBody": "L’audience de la boutique est suivie par le propriétaire ou un responsable disposant du droit de gérer les boutiques.",
       "staffTitle": "Accès à l’équipe refusé",
       "staffBody": "L’équipe de la boutique est gérée par le propriétaire de l’entreprise.",
       "salesTitle": "Accès aux ventes refusé",
@@ -731,6 +733,33 @@
       "title": "Fiche pas encore publiée",
       "line": "Les acheteurs verront cette fiche une fois la boutique vérifiée par l’équipe Mon Bro."
     }
+  },
+  "audience": {
+    "title": "Mon audience",
+    "nobody": "Personne ne suit encore votre boutique.",
+    "followers": {
+      "one": "personne suit votre boutique",
+      "many": "personnes suivent votre boutique"
+    },
+    "new": "+{count} ce mois-ci",
+    "newSpoken": "{count} de plus ce mois-ci",
+    "visits": {
+      "one": "visite ce mois-ci",
+      "many": "visites ce mois-ci"
+    },
+    "products": {
+      "one": "produit consulté ce mois-ci",
+      "many": "produits consultés ce mois-ci"
+    },
+    "known": "Faire connaître ma boutique",
+    "qr": "Mon QR code",
+    "qrLine": "À afficher dans votre boutique",
+    "qrText": "Vos clients le scannent pour voir vos produits et suivre votre boutique.",
+    "qrOf": "QR code de {name}",
+    "qrShop": "{name} · {zone}",
+    "qrFailed": "Impossible d’afficher le QR code",
+    "print": "Imprimer l’affiche",
+    "share": "Partager ma boutique"
   },
   "staff": {
     "entry": "Équipe de la boutique",

@@ -16,6 +16,7 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Ratings } from "./receipt.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
+import type { NowPrice } from "./shops.ts";
 import {
   isCampaignCard,
   isPublicPhoto,
@@ -83,21 +84,23 @@ export const previewQuery = (send: Send, branchId: string) => async (): Promise<
 /** One of the merchant's other published branches, as « Changer de succursale » lists it. */
 export type OtherBranch = { publicId: string; name: string; zone: string; standing: Standing };
 
-/** One of the shop's prices of the day (Stage 3, slice 4b), for one exact pack: public, confirmed and in
- * stock (T2). */
-export type FrontPrice = { id: string; entry: BuyerEntry; amount: number; confirmedAt: string; expiresAt: string };
+/** One of the shop's products (ADR-100), an exact pack with its price of the day, public, confirmed and in stock (T2); null
+ * when it has none now. */
+export type FrontProduct = { entry: BuyerEntry; price: NowPrice | null };
 
 /** A shop's public photo: the copy its page draws, a small one once the server has made it (T52), and the one that opens. */
 export type FrontPhoto = { small: string; large: string };
 
-/** B31's page: the branch's projection, its prices of the day (the latest confirmed first; none before the
- * server gives them), its Plans d'offre that run (the soonest to close first; none before the server gives them), the
+/** B31's page: the branch's projection, what it sells (its categories, and its products, those with a price of the day
+ * first, `productCount` in all), its Plans d'offre that run (the soonest to close first; none before the server gives them), the
  * other branches, and the server's time (T1). */
 export type Shop = {
   front: PublicFront;
   /** The branch's public photos, their addresses alone (T14), in the shop's order. */
   photos: FrontPhoto[];
-  prices: FrontPrice[];
+  categories: { id: string; name: string }[];
+  products: FrontProduct[];
+  productCount: number;
   plans: PlanCard[];
   others: OtherBranch[];
   serverTime: string;
@@ -110,13 +113,12 @@ export const shopOf = (body: StorefrontBody): Shop => ({
     small: typeof small === "string" && small.startsWith("https://") ? small : url,
     large: url,
   })),
-  prices: (body.prices ?? []).map((one) => ({
-    id: one.id,
-    entry: buyerVariant(one.variant),
-    amount: one.amount_xof,
-    confirmedAt: one.confirmed_at,
-    expiresAt: one.expires_at,
+  categories: body.categories.map(({ id, name }) => ({ id, name })),
+  products: body.products.map(({ variant, price }) => ({
+    entry: buyerVariant(variant),
+    price: price ? { amount: price.amount_xof, confirmedAt: price.confirmed_at, expiresAt: price.expires_at } : null,
   })),
+  productCount: body.product_count,
   // Its own alone; and one this version can't read doesn't take the shop's page away.
   plans: (body.campaigns ?? [])
     .filter((one) => isCampaignCard(one) && one.shop.public_id === body.storefront.public_id)

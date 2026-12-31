@@ -7,11 +7,11 @@ import {
   counts,
   endsOfPacks,
   findPacks,
-  frontPricesOf,
   homePackViewOf,
   packViewOf,
   pastOf,
   pricesViewOf,
+  shopProductsOf,
   zonesText,
 } from "../src/daily/dayWords.ts";
 
@@ -94,23 +94,31 @@ test("on Accueil a pack also says when its lowest price was confirmed, heard wit
   expect([past.line, past.confirmed, past.tile]).toEqual(["Prix à actualiser", null, null]);
 });
 
-test("a shop's own prices, in the server's order, each to its last instant (B31; T2, T4)", () => {
+test("what a shop sells: those with a price that counts first, each to its last instant; then « Demander le prix » (B31; T2, T4)", () => {
   const own = (id: string, amount: number, confirmedAt: string) => {
     const { expiresAt } = price("Awa", amount, confirmedAt);
-    return { id, entry: RIZ, amount, confirmedAt, expiresAt };
+    return { entry: { ...RIZ, id }, price: { amount, confirmedAt, expiresAt } };
   };
-  const views = frontPricesOf(
-    [own("a", 14_500, "2026-12-09T08:40:00.000Z"), own("b", 9_000, "2026-12-08T09:00:00.000Z")],
+  const views = shopProductsOf(
+    [
+      { entry: { ...RIZ, id: "asked" }, price: null },
+      own("ended", 9_000, "2026-12-08T09:00:00.000Z"),
+      own("a", 14_500, "2026-12-09T08:40:00.000Z"),
+    ],
     NOW,
   );
-  // `id` is the pack's: its card opens every shop's price of it.
+  // `id` is the pack's: its card opens that product at this shop.
   expect(
-    views.map(({ id, tile }) => [id, plain(tile?.price ?? ""), plain(tile?.confirmed ?? ""), tile?.shops]),
-  ).toEqual([[RIZ.id, "14 500 F", "Confirmé aujourd’hui à 08:40", null]]);
-  expect(plain(views[0]?.spoken ?? "")).toBe(
-    "Comparer. Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
+    views.map(({ id, tile, press }) => [id, plain(tile?.price), plain(tile?.confirmed), tile?.shops, press]),
+  ).toEqual([
+    ["a", "14 500 F", "Confirmé aujourd’hui à 08:40", null, undefined],
+    ["asked", "", "", undefined, "Demander le prix"],
+    ["ended", "", "", undefined, "Demander le prix"],
+  ]);
+  expect(plain(views[0]?.spoken)).toBe(
+    "Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
   );
-  expect(views[0]?.press).toBe("Comparer");
+  expect(plain(views[2]?.spoken)).toBe("Riz parfumé · Marque du Marché · sac de 25 kg. Demander le prix");
 });
 
 test("a shop's price names the shop, its zone and when it was confirmed, heard with the full date (T4)", () => {

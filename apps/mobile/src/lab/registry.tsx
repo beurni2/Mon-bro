@@ -48,6 +48,7 @@ import {
   type ZonesStepProps,
 } from "../screens/Preferences.tsx";
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
+import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
 import { AccessDenied, ActiveRole, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop, type ProTab } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
@@ -74,6 +75,7 @@ import {
   type AskFormProps,
   type ListedPageProps,
   type ListedStopped,
+  type ListedOneProps,
 } from "../screens/Listed.tsx";
 import {
   askedOf,
@@ -113,8 +115,15 @@ import type { DayHelp } from "../screens/DayGuided.tsx";
 import type { DayComparison } from "../api/daily.ts";
 import type { AskedDetail } from "../api/inquiries.ts";
 import { alertsLine, alertViewOf, lowestLine } from "../daily/alertWords.ts";
-import { favouriteViewOf, savingViewOf, totalOf } from "../saved/savedWords.ts";
-import type { Favourite, Saving } from "../api/saved.ts";
+import { favouriteViewOf, savingViewOf, totalOf, type KeptPack } from "../saved/savedWords.ts";
+import type { Saving } from "../api/saved.ts";
+import type { ShopCard, ShopNews } from "../api/shops.ts";
+import type { HomeShopsProps } from "../screens/HomeShops.tsx";
+import { MyShopsPage, type MyShopsPageProps } from "../screens/MyShops.tsx";
+import type { StopFollowingProps } from "../screens/ShopRows.tsx";
+import { ShopsPage, type ShopsPageProps } from "../screens/Shops.tsx";
+import { newsViewOf } from "../shops/newsWords.ts";
+import { shopLine, type ShopRowView } from "../shops/shopsWords.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage, type FavouritesPageProps } from "../screens/Saved.tsx";
 import type { PaymentLine, PaymentProblem, TheirPayment } from "../api/payments.ts";
@@ -289,6 +298,7 @@ import {
   StaffRevoked,
   StaffTeam,
 } from "../screens/Staff.tsx";
+import { audienceViewOf } from "../pro/audienceWords.ts";
 import { groupsOf, hoursLines } from "../pro/hours.ts";
 import { grouped } from "../pro/catalogWords.ts";
 import { historyOf } from "../pro/stockHistory.ts";
@@ -337,8 +347,10 @@ import {
   labShopCases,
   labAsk,
   labAsked,
+  labAudience,
   labDay,
   labShopPrices,
+  labShops,
   labShopWithPlans,
   labPrices,
   labThread,
@@ -504,7 +516,15 @@ const homePrices = (
 });
 const home = (more: Partial<ComponentProps<typeof Home>> = {}) => (
   <WithTabs active="accueil">
-    <Home name={fixtures.name} zones={fixtures.zones} onZones={noop} onFind={noop} prices={homePrices()} {...more} />
+    <Home
+      name={fixtures.name}
+      zones={fixtures.zones}
+      onZones={noop}
+      onFind={noop}
+      shops={homeShops([])}
+      prices={homePrices()}
+      {...more}
+    />
   </WithTabs>
 );
 
@@ -1437,6 +1457,27 @@ const piecesAsked = branchStepWith({
 });
 
 /** M20 for Maison Awa · Gounghin (slice 7a), as handoff 1's F40 and F42 draw it. */
+const audience = (more: Partial<AudienceProps> = {}) => (
+  <Audience
+    header={awaHeader}
+    view={audienceViewOf(labAudience.counts)}
+    known={{ code: labAudience.code, onQr: noop, onShare: noop }}
+    {...more}
+  />
+);
+
+const qrCode = (lost = false) => (
+  <QrCode
+    header={awaHeader}
+    shop={fixtures.pro.business}
+    zone={fixtures.pro.branch}
+    code={labAudience.code}
+    onPrint={noop}
+    onShare={noop}
+    lost={lost}
+  />
+);
+
 const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
   <StorefrontFiche
     header={awaHeader}
@@ -2010,12 +2051,18 @@ const listedWanted = (more: ListedAsking) =>
 const [listedFirst] = labListed.items;
 /** What the page says beside the price: none to reserve, several asked for, the price it had when the buyer found it. */
 type ListedOneMore = { reservable?: boolean; quantity?: number; before?: number };
-const listedOne = ({ reservable = true, quantity = 1, before }: ListedOneMore = {}, online = true) => {
+const listedOne = (
+  { reservable = true, quantity = 1, before }: ListedOneMore = {},
+  online = true,
+  more: Partial<ListedOneProps> = {},
+) => {
   if (!listedFirst) return <></>;
   const { entry, price } = listedFirst;
   const when = confirmedWhen(price.confirmedAt, Date.parse(labListed.now));
   return (
     <ListedOne
+      header={{ title: tb("find.title"), back: tb("find.back") }}
+      gone={{ label: tb("listed.backResults"), onPress: noop }}
       onBack={noop}
       one={{
         entry,
@@ -2033,8 +2080,15 @@ const listedOne = ({ reservable = true, quantity = 1, before }: ListedOneMore = 
       stopped={null}
       onShop={noop}
       onReserve={online ? noop : null}
+      {...more}
     />
   );
+};
+/** The same page, opened from a shop's own (ADR-100). */
+const shopProductPage = {
+  header: { title: tb("shop.productTitle"), back: tb("daily.back") },
+  gone: { label: tb("shop.backShop"), onPress: noop },
+  onCompare: noop,
 };
 /** A request with no answer, as it went. */
 const listedSent = (stopped: PublishStopped | null) => (
@@ -2679,7 +2733,8 @@ const reviewPage = (purchase: typeof labReceipt.purchase, at: string, form: Part
     }}
   />
 );
-/** B31 · La boutique (slice 9), as handoff 3's part 1 F56 to F59 draw it, with one review, and its
+const noStop: StopFollowingProps = { name: null, onStop: noop, onKeep: noop };
+/** B31 · La boutique (slice 9; ADR-100), as the founder's drawing of 31 December 2026 shows it, with one review, and its
  * states built from components. */
 const shopPage = (
   shop: Shop | null,
@@ -2691,11 +2746,12 @@ const shopPage = (
     view={shop ? shopViewOf(shop, Date.parse(shop.serverTime)) : null}
     stopped={null}
     stale={null}
-    heart={heart()}
+    follow={heart()}
+    stop={noStop}
+    onShare={noop}
     changed={false}
-    categories={labShop.categories}
     reviews={{ kind: "read", items: reviews.map(reviewViewOf), newest: null }}
-    prices={{ all: false, onAll: noop, onCompare: noop }}
+    products={{ all: false, onAll: noop, onOpen: noop }}
     plans={{ all: false, onAll: noop, onOpen: noop }}
     branches={{ open: false, onToggle: noop, onChoose: noop }}
     {...more}
@@ -2833,7 +2889,7 @@ const heart = (kept = false, more: Partial<HeartProps> = {}): HeartProps => ({
   ...more,
 });
 const savedNow = Date.parse(labSaved.now);
-const favourites = (items: readonly Favourite[], more: Partial<FavouritesPageProps> = {}) => (
+const favourites = (items: readonly KeptPack[], more: Partial<FavouritesPageProps> = {}) => (
   <FavouritesPage
     onBack={noop}
     items={items.map((one) => favouriteViewOf(one, savedNow, true))}
@@ -2845,6 +2901,69 @@ const favourites = (items: readonly Favourite[], more: Partial<FavouritesPagePro
     {...more}
   />
 );
+/** « Les boutiques » and « Mes boutiques » (ADR-100), as their flows draw them (src/shops/). */
+const shopRows = (
+  shops: readonly ShopCard[],
+  followed: readonly ShopCard[] = labShops.followed,
+  looking: string | null = null,
+): ShopRowView[] =>
+  shops.map((one) => ({
+    id: one.id,
+    name: one.name,
+    line: shopLine(one, looking),
+    photo: one.photo,
+    followed: followed.some(({ id }) => id === one.id),
+  }));
+const shopsPage = (more: Partial<ShopsPageProps> = {}) => (
+  <ShopsPage
+    onBack={noop}
+    zones={labShops.zones}
+    onZones={noop}
+    words=""
+    onWords={noop}
+    categories={labShops.categories}
+    category={null}
+    onCategory={noop}
+    shops={shopRows(labShops.all)}
+    more={null}
+    stopped={null}
+    stale={null}
+    notice={null}
+    onOpen={noop}
+    onFollow={noop}
+    stop={noStop}
+    {...more}
+  />
+);
+const newsNow = Date.parse(labShops.now);
+const newsViews = (news: readonly ShopNews[]) => news.flatMap((one) => newsViewOf(one, newsNow, labShops.now) ?? []);
+const myShopsPage = (more: Partial<MyShopsPageProps> = {}) => (
+  <MyShopsPage
+    onBack={noop}
+    view="news"
+    onView={noop}
+    shops={shopRows(labShops.followed)}
+    shopsStopped={null}
+    shopsStale={null}
+    news={newsViews(labShops.news)}
+    newsStopped={null}
+    newsStale={null}
+    more={null}
+    onNews={noop}
+    notice={null}
+    onOpen={noop}
+    onFollow={noop}
+    onDiscover={noop}
+    stop={noStop}
+    {...more}
+  />
+);
+const homeShops = (followed: readonly ShopCard[]): HomeShopsProps => ({
+  followed: shopRows(followed, followed),
+  onDiscover: noop,
+  onAll: noop,
+  onOpen: noop,
+});
 const savings = (items: readonly Saving[], total: number | null = null) => (
   <SavingsPage
     onBack={noop}
@@ -3443,6 +3562,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B03-service-indisponible": () =>
     zonesStep({ zones: null, shown: [], stopped: { kind: "unavailable", retry: noop } }),
   "B04-prix-du-jour": () => home({ name: "Debby", zones: labDay.zones }),
+  "B04-mes-boutiques": () => home({ shops: homeShops(labShops.followed) }),
   "B04-reponse-privee": () =>
     home({
       name: "Debby",
@@ -3495,7 +3615,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-un-produit-pour-deux": () => listedOne({ quantity: 2, before: labListed.price - 5_000 }),
   "B05-un-produit-hors-ligne": () => atEnd(listedOne({}, false)),
   "B05-prix-parti": () => (
-    <ListedOne onBack={noop} one={null} stopped={{ kind: "gone", onBack: noop }} onShop={noop} onReserve={null} />
+    <ListedOne
+      header={{ title: tb("find.title"), back: tb("find.back") }}
+      gone={{ label: tb("listed.backResults"), onPress: noop }}
+      onBack={noop}
+      one={null}
+      stopped={{ kind: "gone" }}
+      onShop={noop}
+      onReserve={null}
+    />
   ),
   "B05-pas-a-ton-prix": () => listedAsking({ above: true }),
   "B05-pas-a-ton-prix-bas": () => atEnd(listedAsking({ above: true })),
@@ -3961,10 +4089,34 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B31-plusieurs-prix": () => atAnchor(shopPage(labShopPrices.several)),
   "B31-plans-d-offre": () => atAnchor(shopPage(labShopWithPlans)),
   "B31-autre-succursale": () => shopPage(labShop.other, { changed: true }, []),
-  "B31-autre-succursale-bas": () => atEnd(shopPage(labShop.other, { changed: true }, [])),
+  "B31-autre-succursale-bas": () => atEnd(shopPage(labShop.other, { changed: true })),
   "B31-fermee-aujourd-hui": () => shopPage(labShop.sunday),
   "B31-inactive-ou-restreinte": () => shopPage(labShop.closed),
   "B31-restreinte": () => shopPage(labShop.restricted),
+  // The shop followed, and what a press on « Boutique suivie » asks; a press that changed nothing; one of its products, at
+  // this shop alone; and that product once its price has ended (ADR-100).
+  "B31-suivie": () => shopPage(labShopPrices.one, { follow: heart(true, { added: true }) }),
+  "B31-ne-plus-suivre": () =>
+    shopPage(labShopPrices.one, { follow: heart(true), stop: { ...noStop, name: labShop.shop.front.name } }),
+  "B31-suivre-hors-connexion": () =>
+    shopPage(labShopPrices.one, {
+      follow: heart(false, {
+        notice: { of: "shop-bq_awa_gounghin", text: tb("follow.offline"), wait: false, turn: 0 },
+      }),
+    }),
+  "B31-un-produit": () => listedOne({}, true, shopProductPage),
+  "B31-un-produit-bas": () => atEnd(listedOne({}, true, shopProductPage)),
+  "B31-produit-parti": () => (
+    <ListedOne
+      header={shopProductPage.header}
+      gone={shopProductPage.gone}
+      onBack={noop}
+      one={null}
+      stopped={{ kind: "gone" }}
+      onShop={noop}
+      onReserve={null}
+    />
+  ),
   "B31-choix-de-succursale": () =>
     shopPage(labShop.several, { branches: { open: true, onToggle: noop, onChoose: noop } }),
   "B31-avis-indisponibles": () => atEnd(shopPage(labShop.shop, { reviews: { kind: "failed", onRetry: noop } })),
@@ -4757,17 +4909,47 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "B26-enregistre": () => favourites(labSaved.favourites),
   // Built from components (slice 9): one taken off, to put back; a price that ended and a pack no longer
-  // followed; a shop that welcomes nobody for now; nothing kept; and as last read offline (T52).
+  // followed; nothing kept; and as last read offline (T52).
   "B26-retire": () =>
     favourites(labSaved.favourites.map((one, index) => (index === 1 ? { ...one, keptAs: null } : one))),
   "B26-expire": () => favourites(labSaved.ended),
-  "B26-boutique-indisponible": () => favourites(labSaved.closed),
   "B26-aucun-favori": () => favourites([]),
   "B26-hors-connexion": () =>
     favourites(labSaved.favourites, {
       stale: { reason: "offline", refreshedAt: refreshedOf(labSaved.now), onRetry: noop },
       notice: { of: "pack-var_farine_50kg", text: tb("favourites.offline"), wait: false, turn: 0 },
     }),
+  // ADR-100, the founder's drawing of 31 December 2026: the shops of three zones; one kind of them, one word nobody
+  // answers to, no shop in these zones; a press that changed nothing, and the one that asks first; and read before.
+  "B36-les-boutiques": () => shopsPage(),
+  "B36-une-categorie": () =>
+    shopsPage({
+      category: "cat_alimentation",
+      shops: shopRows(labShops.food, labShops.followed, "cat_alimentation"),
+    }),
+  "B36-introuvable": () => shopsPage({ words: "Quincaillerie", shops: [] }),
+  "B36-aucune-boutique": () => shopsPage({ categories: [], shops: [] }),
+  "B36-chargement": () => shopsPage({ categories: [], shops: null, stopped: { kind: "loading" } }),
+  "B36-sans-zone": () =>
+    shopsPage({ zones: [], categories: [], shops: null, stopped: { kind: "noZones", onZones: noop } }),
+  "B36-erreur": () => shopsPage({ categories: [], shops: null, stopped: { kind: "failed", onRetry: noop } }),
+  "B36-hors-connexion": () =>
+    shopsPage({
+      stale: { reason: "offline", refreshedAt: refreshedOf(labShops.now), onRetry: noop },
+      notice: { of: "shop-bq_elegance", text: tb("follow.offline"), wait: false, turn: 0 },
+    }),
+  "B36-ne-plus-suivre": () => shopsPage({ stop: { ...noStop, name: "Debby Shop" } }),
+  "B36-voir-plus": () => atEnd(shopsPage({ more: noop })),
+  "B37-actualites": () => myShopsPage(),
+  "B37-actualites-bas": () => atEnd(myShopsPage()),
+  "B37-actualites-terminees": () => myShopsPage({ news: newsViews(labShops.over) }),
+  "B37-boutiques": () => myShopsPage({ view: "shops" }),
+  "B37-boutique-indisponible": () => myShopsPage({ view: "shops", shops: shopRows(labShops.closed, labShops.closed) }),
+  "B37-pas-de-nouveaute": () => myShopsPage({ news: [] }),
+  "B37-aucune-boutique": () => myShopsPage({ shops: [] }),
+  "B37-hors-connexion": () =>
+    myShopsPage({ newsStale: { reason: "offline", refreshedAt: refreshedOf(labShops.now), onRetry: noop } }),
+  "B37-erreur": () => myShopsPage({ news: null, newsStopped: { kind: "failed", onRetry: noop } }),
   "B27-achat-termine": () => savings(labSaved.savings, labSaved.total),
   "B27-sans-reference": () => savings(labSaved.savings.slice(1)),
   "B27-aucun-achat": () => savings([]),
@@ -5565,6 +5747,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     ),
   "M20-apercu-public": () => shop(preview("verified", false)),
   "M20-apercu-restreint": () => shop(preview("restricted", true)),
+  // ADR-100, the founder's drawing of 31 December 2026: what the shop reads of its audience, a shop nobody follows yet, one
+  // buyers can't see yet; then its QR code, and a picture that didn't come.
+  "M24-mon-audience": () => shop(audience()),
+  "M24-personne": () => shop(audience({ view: audienceViewOf(labAudience.none) })),
+  "M24-pas-publiee": () => shop(audience({ view: audienceViewOf(labAudience.none), known: null })),
+  "M24-hors-connexion": () => shop(audience({ stale: { refreshedAt: "2026-12-02T08:10:00.000Z", onRetry: noop } })),
+  "M25-mon-qr-code": () => shop(qrCode()),
+  "M25-indisponible": () => shop(qrCode(true)),
   "M20-ajouter-une-boutique": () =>
     shop(
       branchStepWith({

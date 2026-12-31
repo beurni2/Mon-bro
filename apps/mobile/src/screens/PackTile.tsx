@@ -42,10 +42,12 @@ export function PackTile({
           {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
         </View>
         <View style={styles.foot} testID={`day-pack-${pack.id}-prices`}>
-          <Txt variant={pack.tile ? "section" : "body"}>
-            {pack.tile ? pack.tile.price : pack.line}
-            <Room />
-          </Txt>
+          {pack.tile || pack.line ? (
+            <Txt variant={pack.tile ? "section" : "body"}>
+              {pack.tile ? pack.tile.price : pack.line}
+              <Room />
+            </Txt>
+          ) : null}
           {/* Right under the price it's the hour of: the other shops may have confirmed at another (T4). */}
           {pack.tile ? <Txt variant="sub">{pack.tile.confirmed}</Txt> : null}
           {pack.tile?.shops ? <Txt variant="sub">{pack.tile.shops}</Txt> : null}
@@ -80,7 +82,7 @@ export function PackLine({ pack, onOpen }: { pack: HomePackView; onOpen: (id: st
       <View style={styles.words}>
         <Txt variant="strong">{pack.entry.title}</Txt>
         {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-        <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt>
+        {pack.line ? <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt> : null}
         {pack.confirmed ? <Txt variant="sub">{pack.confirmed}</Txt> : null}
         {pack.press ? <Press label={pack.press} /> : null}
       </View>

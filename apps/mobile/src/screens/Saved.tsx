@@ -1,7 +1,7 @@
 // What a buyer keeps and what they saved, in Moi (Stage 3, slice 9; ux §15; docs/plans/stage-3-favourites-savings.md),
 // as handoff 6's F11 and F12 draw them, their differences in docs/design/handoff-6/check.md:
-// - B26 / Enregistré: one line each, a pack with its prices now or a shop, the line opening its page (D8) and
-//   its heart beside it (D6).
+// - B26 / Enregistré: one line each, a pack with its prices now, the line opening its page (D8) and
+//   its heart beside it (D6). The shops followed are in « Mes boutiques » (ADR-100).
 // - B27 / Achat terminé: the total proved, then each purchase: what was paid, where and when, the lowest price
 //   in another shop when they reserved with its shop, its zone and its hour (D11), and what it saved; or that no price is
 //   there to compare with.

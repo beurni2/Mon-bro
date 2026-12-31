@@ -1,17 +1,15 @@
-// B15 · Les bons plans: the segment between Plans d'offre and Plans d'achat as handoff 0's sheet 11 draws it
-// (selection marked by fill, check and label, T49), then the plans of the buyer's zones, the soonest to close
+// B15 · Les bons plans: the segment between Plans d'offre and Plans d'achat (src/ui/Segment.tsx), then the plans of the buyer's zones, the soonest to close
 // first, each on its card (src/screens/PlanTile.tsx; the founder's mockups of 29 December 2026, ADR-086; ux §10).
 // The running plans the buyer takes part in come first, whatever their zones (slice 5).
 // None in the zones: handoff 2's F07, with the zones under it. « Élargir la recherche » and « Créer un Plan d'achat »
 // (F07, F08) come with what they open: until then the line says what will appear.
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
 import { StatusCard } from "../ui/Card.tsx";
-import { Icon } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, radius, touch } from "../ui/theme.ts";
+import { Segment } from "../ui/Segment.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { Simulated } from "./Payments.tsx";
@@ -55,30 +53,15 @@ export function Plans({
         <Txt variant="title">{tb("plans.title")}</Txt>
         {kind === "offers" && (mine.length > 0 || plans?.length) ? null : <Txt variant="sub">{tb("plans.lead")}</Txt>}
       </View>
-      <View style={styles.seg} accessibilityRole="tablist">
-        {(["offers", "buying"] as const).map((k) => {
-          const on = k === kind;
-          const label = tb(k === "offers" ? "plans.offers" : "plans.buying");
-          return (
-            <Pressable
-              key={k}
-              onPress={() => {
-                onKind(k);
-              }}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={label}
-              style={[styles.option, on && styles.on]}
-              testID={`plans-${k}`}
-            >
-              {on ? <Icon name="check" size={16} color={color.cream} /> : null}
-              <Txt variant="strong" style={[styles.label, { color: on ? color.cream : color.forest }]}>
-                {label}
-              </Txt>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Segment
+        options={[
+          { of: "offers", label: tb("plans.offers") },
+          { of: "buying", label: tb("plans.buying") },
+        ]}
+        chosen={kind}
+        onChoose={onKind}
+        testID="plans"
+      />
       {kind === "offers" ? (
         <>
           {stale ? <Stale stale={stale} failed={tb("plans.failed")} body={null} /> : null}
@@ -116,25 +99,4 @@ export function Plans({
 
 const styles = StyleSheet.create({
   major: { gap: 6 },
-  seg: {
-    flexDirection: "row",
-    borderWidth: 1,
-    borderColor: color.control,
-    backgroundColor: color.surface,
-    borderRadius: radius.control,
-    padding: 3,
-    gap: 4,
-  },
-  option: {
-    flex: 1,
-    minHeight: touch,
-    borderRadius: 9,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 6,
-  },
-  on: { backgroundColor: color.forest },
-  label: { fontFamily: "SourceSans3_600SemiBold", textAlign: "center", flexShrink: 1 },
 });

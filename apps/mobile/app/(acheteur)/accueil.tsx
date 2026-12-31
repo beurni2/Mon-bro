@@ -4,7 +4,7 @@
 // en attente, src/payments/PaymentsFlow.tsx `useHomePayment`), then the buyer's pickups due today (B04 / Retrait du
 // jour, src/requests/MyReservationsFlow.tsx `useHomePickups`); its search opens src/requests/open.ts; the running
 // plans they take part in, then others of their zones, are src/plans/PlansFlow.tsx's `useHomePlans`; Le Prix du Jour's three packs come from
-// src/daily/useHomePrices.ts.
+// src/daily/useHomePrices.ts; the shops they follow, or the way to « Les boutiques », from src/shops/MyShopsFlow.tsx.
 import { useRouter } from "expo-router";
 
 import { useHomePrices } from "../../src/daily/useHomePrices.ts";
@@ -14,6 +14,7 @@ import { useBuyerScope } from "../../src/prefs/scope.ts";
 import { useHomePickups } from "../../src/requests/MyReservationsFlow.tsx";
 import { useOpenFind } from "../../src/requests/open.ts";
 import { Home } from "../../src/screens/Home.tsx";
+import { useHomeShops } from "../../src/shops/MyShopsFlow.tsx";
 
 export default function Accueil() {
   const router = useRouter();
@@ -23,6 +24,7 @@ export default function Accueil() {
   const pickups = useHomePickups();
   const plans = useHomePlans();
   const prices = useHomePrices();
+  const shops = useHomeShops();
   return (
     <Home
       name={scope.name}
@@ -45,6 +47,7 @@ export default function Accueil() {
       payment={payment}
       pickups={pickups}
       plans={plans}
+      shops={shops}
       prices={scope.offline ? { ...prices, onRetry: null } : prices}
     />
   );

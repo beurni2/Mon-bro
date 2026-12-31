@@ -1,8 +1,10 @@
 // What a buyer keeps and what they saved (Stage 3, slice 9; B26, B27; ux §15; spec §20; T2, T7, T14, T19, T45,
 // T54; A12; docs/plans/stage-3-favourites-savings.md; src/screens/Saved.tsx draws it):
-// - `useHeart`: the heart on a pack's page (B11) and a shop's (B31). It fills at once and goes back if the
+// - `useKeeping`: keeping a pack, and following a shop (ADR-100; src/shops/following.ts), which is the same favourite in
+//   the shopper's own words.
+// - `useHeart`: the heart on a pack's page (B11). It fills at once and goes back if the
 //   server says otherwise. A guest signs in first and lands on the same page; nothing is kept in their place.
-// - `FavouritesScreen`: all of them as they are now. One removed keeps its place, its heart empty, until the
+// - `FavouritesScreen`: all the packs as they are now; the shops are in « Mes boutiques ». One removed keeps its place, its heart empty, until the
 //   list is read again, so one press undoes it.
 // - `SavingsScreen`: the total proved, then each purchase with the price it's measured against.
 // - `useSavedLines`: Moi's two lines, each once it holds something.
@@ -29,6 +31,7 @@ import {
   type Favourite,
   type Favourites,
   type Keepable,
+  type Kept,
 } from "../api/saved.ts";
 import type { Send } from "../api/session.ts";
 import { tb } from "../copy/index.ts";
@@ -37,7 +40,6 @@ import { noneIsKnown, staleOf, stoppedOf, useReadAgain } from "../daily/read.ts"
 import type { Destination } from "../nav/destination.ts";
 import { failureOf } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
-import { toShop } from "../requests/open.ts";
 import { tooManyTitle } from "../screens/failures.ts";
 import type { HeartProps } from "../screens/Heart.tsx";
 import { FavouritesPage, SavingsPage } from "../screens/Saved.tsx";
@@ -57,7 +59,7 @@ function changeList(client: QueryClient, to: (items: Favourite[]) => Favourite[]
 
 /** What the server just said of one, on every page that shows it; each reads the server again the next time it
  * opens. */
-async function putKept(client: QueryClient, what: Keepable, as: string | null) {
+async function putKept(client: QueryClient, what: Keepable, as: Kept | null) {
   // A read of these still out would draw it as it was over the answer; another heart's own check goes on.
   const list = client.getQueryState(keys.favouriteList());
   const behind = list !== undefined && (list.fetchStatus !== "idle" || list.error !== null);
@@ -66,12 +68,16 @@ async function putKept(client: QueryClient, what: Keepable, as: string | null) {
       client.cancelQueries({ queryKey }),
     ),
   );
+  const isIt = (one: Keepable) => one.type === what.type && one.id === what.id;
   changeList(client, (items) =>
-    items.map((one) => (one.type === what.type && one.id === what.id ? { ...one, keptAs: as } : one)),
+    items.some(isIt) || as === null
+      ? items.map((one) => (isIt(one) ? { ...one, keptAs: as?.keptAs ?? null } : one))
+      : // Kept from its own page or from « Les boutiques »: the last kept is first.
+        [as, ...items],
   );
-  client.setQueryData<Fetched<string | null>>(keys.favouriteOf(what.type, what.id), { data: as, at: null });
+  client.setQueryData<Fetched<Kept | null>>(keys.favouriteOf(what.type, what.id), { data: as, at: null });
   // Moi's line is there from the first one, whether or not its own read goes through.
-  if (as !== null) client.setQueryData<Fetched<boolean>>(keys.anyFavourite(), { data: true, at: null });
+  if (as?.type === "pack") client.setQueryData<Fetched<boolean>>(keys.anyFavourite(), { data: true, at: null });
   void client.invalidateQueries({ queryKey: keys.favourites(), refetchType: "none" });
   // The list was being read again, or couldn't be: it still has to be, or an older copy would pass for the last
   // one (T2, T49).
@@ -79,7 +85,7 @@ async function putKept(client: QueryClient, what: Keepable, as: string | null) {
 }
 
 /** Whether it's kept, as the server says it now; undefined when it can't be read. */
-async function keptNow(client: QueryClient, send: Send, what: Keepable): Promise<string | null | undefined> {
+async function keptNow(client: QueryClient, send: Send, what: Keepable): Promise<Kept | null | undefined> {
   const queryKey = keys.favouriteOf(what.type, what.id);
   try {
     // One sent before the press would answer for before it.
@@ -112,11 +118,17 @@ function stopOf(error: unknown): Stop {
   return { text: tb("favourites.failed") };
 }
 
+/** What a press came to, in the words of what it's about. */
+const WORDS = {
+  pack: { added: "favourites.added", removed: "favourites.removed", offline: "favourites.offline" },
+  shop: { added: "follow.added", removed: "follow.removed", offline: "follow.offline" },
+} as const;
+
 /** How long « Ajouté à tes favoris, dans Moi. » stays (ux §03: transient). It's also said aloud. */
 const ADDED_MS = 6000;
 
 /** Keeping and removing, from a page's heart or the list's. */
-function useKeeping() {
+export function useKeeping() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -159,7 +171,7 @@ function useKeeping() {
   }
 
   /** What it's kept as once the server has answered; undefined when nobody knows. */
-  async function change(what: Keepable, keptAs: string | null): Promise<string | null | undefined> {
+  async function change(what: Keepable, keptAs: string | null): Promise<Kept | null | undefined> {
     const name = nameOf(what);
     if (keptAs !== null) {
       // Kept again after this, it's another command: the last one's key would answer what it did then.
@@ -179,7 +191,7 @@ function useKeeping() {
   }
 
   /** One command, judged: what it's kept as after it; undefined when it stops there, the page saying why. */
-  async function once(what: Keepable, keptAs: string | null, still: () => boolean): Promise<string | null | undefined> {
+  async function once(what: Keepable, keptAs: string | null, still: () => boolean): Promise<Kept | null | undefined> {
     const name = nameOf(what);
     const readLater = () => {
       void client.invalidateQueries({ queryKey: keys.favourites() });
@@ -225,7 +237,7 @@ function useKeeping() {
       return;
     }
     if (!online) {
-      say(name, { text: tb("favourites.offline"), offline: true });
+      say(name, { text: tb(WORDS[what.type].offline), offline: true });
       return;
     }
     setStop(null);
@@ -238,15 +250,16 @@ function useKeeping() {
         const after = await once(what, as, still);
         if (after === undefined) return;
         // Said to be gone and still in the list: nothing more is sent on its own.
-        if (after === as && wishes.current.get(name) !== (after !== null)) {
+        const now = after?.keptAs ?? null;
+        if (now === as && wishes.current.get(name) !== (now !== null)) {
           say(name, { text: tb("favourites.failed") });
           return;
         }
-        as = after;
+        as = now;
       }
       // Not over another page opened meanwhile.
       if (navigation.isFocused())
-        AccessibilityInfo.announceForAccessibility(tb(as === null ? "favourites.removed" : "favourites.added"));
+        AccessibilityInfo.announceForAccessibility(tb(WORDS[what.type][as === null ? "removed" : "added"]));
       if (as !== null) setAdded(name);
     } finally {
       wishes.current.delete(name);
@@ -271,7 +284,7 @@ function useKeeping() {
   };
 }
 
-/** The heart of a pack's page or a shop's: null while nobody knows whether it's kept. `next`: where a guest
+/** The heart of a pack's page, or a shop's « Suivre »: null while nobody knows whether it's kept. `next`: where a guest
  * lands once signed in; `before`: what that page needs carried there. */
 export function useHeart(what: Keepable, next: Destination, before?: () => void): HeartProps | null {
   const router = useRouter();
@@ -294,8 +307,9 @@ export function useHeart(what: Keepable, next: Destination, before?: () => void)
         router.push({ pathname: "/connexion", params: { next } });
       },
     };
-  const keptAs = session.status === "signedIn" ? query.data?.data : undefined;
-  if (keptAs === undefined) return null;
+  const known = session.status === "signedIn" ? query.data?.data : undefined;
+  if (known === undefined) return null;
+  const keptAs = known?.keptAs ?? null;
   return {
     kept: keeping.shows(what, keptAs),
     added: keeping.added(what),
@@ -329,7 +343,9 @@ export function FavouritesScreen() {
     enabled: focused && session.status === "signedIn",
   });
   const read = query.data?.data;
-  const packs = read?.items.flatMap((one) => (one.type === "pack" ? [one.pack] : [])) ?? [];
+  // The shops followed are in « Mes boutiques » (ADR-100).
+  const packsOnly = read?.items.flatMap((one) => (one.type === "pack" ? [one] : []));
+  const packs = packsOnly?.map((one) => one.pack) ?? [];
   const now = useServerNow(read?.serverTime, query.dataUpdatedAt, endsOfPacks(packs));
   useReadAgain(client, queryKey, pastOf(packs, now), focused);
   // Those removed here leave with the page.
@@ -348,19 +364,17 @@ export function FavouritesScreen() {
     <FavouritesPage
       onBack={onBack}
       items={
-        read?.items.map((one) => ({ ...favouriteViewOf(one, now, known), kept: keeping.shows(one, one.keptAs) })) ??
-        null
+        packsOnly?.map((one) => ({ ...favouriteViewOf(one, now, known), kept: keeping.shows(one, one.keptAs) })) ?? null
       }
       stopped={stoppedOf(query, online, retry)}
       stale={read ? staleOf(query, read.serverTime, online, retry) : null}
       notice={keeping.notice}
-      onOpen={({ type, id }) => {
-        if (type === "pack") router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
-        else toShop(router, id)?.();
+      onOpen={({ id }) => {
+        router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
       }}
-      onHeart={({ type, id }) => {
-        const one = read?.items.find((item) => item.type === type && item.id === id);
-        if (one) void keeping.toggle({ type, id }, one.keptAs);
+      onHeart={({ id }) => {
+        const one = packsOnly?.find((item) => item.id === id);
+        if (one) void keeping.toggle({ type: "pack", id }, one.keptAs);
       }}
     />
   );

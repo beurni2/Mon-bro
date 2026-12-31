@@ -530,8 +530,9 @@ export function DayPricesScreen() {
   );
 }
 
-/** « Élargir mes zones »: Mes zones ticked and fixed, and the city's others to add for this visit (T17). */
-export function DayZonesScreen() {
+/** « Élargir mes zones »: Mes zones ticked and fixed, and the city's others to add for this visit (T17); for the page at
+ * `list`, titled as it is. */
+function ZonesOfVisit({ list, title, added }: { list: typeof LIST | "/boutiques"; title: string; added: string }) {
   const router = useRouter();
   const send = useApi();
   const zones = useDayZones();
@@ -544,19 +545,19 @@ export function DayZonesScreen() {
   });
   const back = () => {
     if (router.canGoBack()) router.back();
-    else router.replace(LIST);
+    else router.replace(list);
   };
   if (zones.kind === "loading") return null;
-  // Nothing to add to: B10 says what's missing.
-  if (zones.kind !== "ready") return <Redirect href={LIST} />;
+  // Nothing to add to: that page says what's missing.
+  if (zones.kind !== "ready") return <Redirect href={list} />;
   return (
     <ZonesForm
-      header={{ title: tb("daily.title"), back: tb("daily.back") }}
+      header={{ title, back: tb("daily.back") }}
       onBack={back}
       defaults={zones.defaults}
       extra={zones.extra}
       added={{
-        title: tb("daily.added"),
+        title: added,
         note: tb(zones.extra.length === 1 ? "daily.addedNote" : "daily.addedNoteMany"),
       }}
       others={
@@ -573,3 +574,10 @@ export function DayZonesScreen() {
     />
   );
 }
+
+export const DayZonesScreen = () => <ZonesOfVisit list={LIST} title={tb("daily.title")} added={tb("daily.added")} />;
+
+/** « Les boutiques »' own (ADR-100): the same zones, for the visit of its stack (app/boutiques/_layout.tsx). */
+export const ShopsZonesScreen = () => (
+  <ZonesOfVisit list="/boutiques" title={tb("shops.title")} added={tb("shops.added")} />
+);

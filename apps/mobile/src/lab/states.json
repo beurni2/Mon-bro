@@ -128,6 +128,9 @@
     "reference": "design/reference/screens/B04-plan-en-cours.png"
   },
   {
+    "id": "B04-mes-boutiques"
+  },
+  {
     "id": "B04-bons-plans-des-zones"
   },
   {
@@ -1242,9 +1245,6 @@
     "id": "B26-expire"
   },
   {
-    "id": "B26-boutique-indisponible"
-  },
-  {
     "id": "B26-aucun-favori"
   },
   {
@@ -1560,6 +1560,81 @@
   },
   {
     "id": "B31-introuvable"
+  },
+  {
+    "id": "B31-suivie"
+  },
+  {
+    "id": "B31-ne-plus-suivre"
+  },
+  {
+    "id": "B31-suivre-hors-connexion"
+  },
+  {
+    "id": "B31-un-produit"
+  },
+  {
+    "id": "B31-un-produit-bas"
+  },
+  {
+    "id": "B31-produit-parti"
+  },
+  {
+    "id": "B36-les-boutiques"
+  },
+  {
+    "id": "B36-une-categorie"
+  },
+  {
+    "id": "B36-introuvable"
+  },
+  {
+    "id": "B36-aucune-boutique"
+  },
+  {
+    "id": "B36-chargement"
+  },
+  {
+    "id": "B36-sans-zone"
+  },
+  {
+    "id": "B36-erreur"
+  },
+  {
+    "id": "B36-hors-connexion"
+  },
+  {
+    "id": "B36-ne-plus-suivre"
+  },
+  {
+    "id": "B36-voir-plus"
+  },
+  {
+    "id": "B37-actualites"
+  },
+  {
+    "id": "B37-actualites-bas"
+  },
+  {
+    "id": "B37-actualites-terminees"
+  },
+  {
+    "id": "B37-boutiques"
+  },
+  {
+    "id": "B37-boutique-indisponible"
+  },
+  {
+    "id": "B37-pas-de-nouveaute"
+  },
+  {
+    "id": "B37-aucune-boutique"
+  },
+  {
+    "id": "B37-hors-connexion"
+  },
+  {
+    "id": "B37-erreur"
   },
   {
     "id": "B22-mes-reservations",
@@ -3197,6 +3272,24 @@
   {
     "id": "M21-invitation-recue",
     "reference": "design/reference/screens/M21-invitation-recue.png"
+  },
+  {
+    "id": "M24-mon-audience"
+  },
+  {
+    "id": "M24-personne"
+  },
+  {
+    "id": "M24-pas-publiee"
+  },
+  {
+    "id": "M24-hors-connexion"
+  },
+  {
+    "id": "M25-mon-qr-code"
+  },
+  {
+    "id": "M25-indisponible"
   },
   {
     "id": "components-boutons",

@@ -1,0 +1,149 @@
+// The words of what changed at the shops a buyer follows (ADR-100; docs/plans/stage-6-app-mes-boutiques.md): which shop, when,
+// what, and the price of now. The server says each (`listMyShopNews`), and nothing here is worked out but what time it is, by
+// the server's clock (T1): a price past its 24 hours is no longer said (T2), and a plan that has ended says how, never that it
+// can be joined (T28, T36).
+import { formatAmountShort, formatConfirmedAt, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
+
+import type { BuyerEntry } from "../api/requests.ts";
+import type { ShopNews } from "../api/shops.ts";
+import { tb } from "../copy/index.ts";
+import { counts } from "../daily/dayWords.ts";
+import { endsOfPlan, planLineOf, stageAt } from "../plans/planWords.ts";
+import { entryLine } from "../requests/termWords.ts";
+
+export type NewsView = {
+  id: string;
+  /** What it opens: this shop's product, or, for one without a price of now, where one is asked for; or the plan. */
+  opens:
+    | { kind: "product"; publicId: string; variantId: string; zoneId: string }
+    | { kind: "ask"; variantId: string }
+    | { kind: "plan"; id: string };
+  shop: string;
+  shopPhoto: string | null;
+  /** « Aujourd'hui à 09:20 ». */
+  when: string;
+  /** « Baisse de prix », « Nouveau produit », « De retour », « Nouveau bon plan ». */
+  what: string;
+  /** A price put down, on sunshine: a real chance to pay less. */
+  drop: boolean;
+  entry: BuyerEntry;
+  title: string;
+  /** What tells the exact product and its title doesn't say (T64). */
+  exact: string;
+  price: string | null;
+  /** The price before, crossed out; only beside a price that still counts. */
+  before: string | null;
+  /** « Confirmé aujourd'hui à 09:20 », « Peut encore baisser à 6 000 F », « Ce plan est terminé », « Demander le prix ». */
+  line: string | null;
+  /** « Et 3 autres baisses de prix dans la boutique ». */
+  more: string | null;
+  simulated: boolean;
+  spoken: string;
+};
+
+const WHAT = {
+  price_drop: "myShops.drop",
+  new_product: "myShops.product",
+  back_in_stock: "myShops.back",
+  new_plan: "myShops.plan",
+} as const;
+
+/** What its card says of the thing itself. */
+type Now = Pick<NewsView, "price" | "before" | "line" | "opens"> & { spoken: (string | null)[] };
+
+function planNow(plan: Extract<ShopNews, { kind: "new_plan" }>["plan"], now: number, readAt: string): Now {
+  const opens = { kind: "plan" as const, id: plan.id };
+  const live = planLineOf(plan, now, readAt, false);
+  if (live) {
+    const { price, held, when } = live;
+    const lower = price.lower && `${tb("plan.lower")} ${price.lower.text}`;
+    return {
+      opens,
+      price: price.amount.text,
+      before: null,
+      // Why nobody new can join now comes before how low it may go.
+      line: held ?? lower ?? when,
+      spoken: [
+        price.label,
+        price.amount.spoken,
+        held ?? (price.lower && `${tb("plan.lower")} ${price.lower.spoken}`),
+        when,
+      ],
+    };
+  }
+  const stage = stageAt(plan, now, readAt);
+  const final = plan.finalPrice;
+  const how = tb(
+    stage === "cancelled" ? "plan.cancelled" : stage === "verifying" ? "plan.verifying.title" : "plan.ended",
+  );
+  const line = final === null ? how : `${tb("plan.price.final")} · ${how}`;
+  return {
+    opens,
+    price: final === null ? null : formatAmountShort(final),
+    before: null,
+    line,
+    spoken: [final === null ? null : spokenAmount(final), line],
+  };
+}
+
+/** The instants at which one of them says something else: its price's last, its plan's ends. */
+export const endsOfNews = (one: ShopNews, readAt: string): string[] =>
+  one.kind === "new_plan" ? endsOfPlan(one.plan, readAt) : one.price ? [one.price.expiresAt] : [];
+
+/** One of them as of `now`, by the server's clock in milliseconds; null for a price put down that no longer counts. */
+export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView | null {
+  const entry = one.kind === "new_plan" ? one.plan.entry : one.entry;
+  const what = tb(WHAT[one.kind]);
+  const priceNow = (): Now | null => {
+    if (one.kind === "new_plan") return planNow(one.plan, now, readAt);
+    const price = one.price && counts(one.price, now) ? one.price : null;
+    if (one.kind === "price_drop" && !price) return null;
+    if (price) {
+      const before = one.kind === "price_drop" ? one.before : null;
+      // Every price says when it was confirmed (T4): the news's own time says it when the two are one.
+      const confirmed =
+        price.confirmedAt === one.at
+          ? null
+          : tb("daily.tileConfirmed", {
+              when: formatConfirmedAt(price.confirmedAt, { now: new Date(now).toISOString(), start: false }),
+            });
+      return {
+        opens: { kind: "product", publicId: one.shop.id, variantId: entry.id, zoneId: one.shop.zoneId },
+        price: formatAmountShort(price.amount),
+        before: before === null ? null : formatAmountShort(before),
+        line: confirmed,
+        spoken: [
+          spokenAmount(price.amount),
+          before === null ? null : tb("myShops.before", { amount: spokenAmount(before) }),
+          confirmed,
+        ],
+      };
+    }
+    const line = tb(one.kind !== "price_drop" && !one.available ? "myShops.soldOut" : "shop.noPrice");
+    return { opens: { kind: "ask", variantId: entry.id }, price: null, before: null, line, spoken: [line] };
+  };
+  const said = priceNow();
+  if (!said) return null;
+  const exact = entryLine(entry);
+  const when = formatConfirmedAt(one.at, { now: new Date(now).toISOString(), start: true });
+  const more =
+    one.more === 0 ? null : one.more === 1 ? tb("myShops.oneMore") : tb("myShops.others", { count: one.more });
+  const { spoken, ...shown } = said;
+  return {
+    id: one.id,
+    ...shown,
+    shop: one.shop.name,
+    shopPhoto: one.shop.photo,
+    when,
+    what,
+    drop: one.kind === "price_drop",
+    entry,
+    title: entry.title,
+    exact,
+    more,
+    simulated: one.kind === "new_plan" && one.plan.simulated,
+    spoken: [what, one.shop.name, entry.title, exact, ...spoken, formatFullDateTime(one.at), more]
+      .filter(Boolean)
+      .join(". "),
+  };
+}

@@ -11,13 +11,11 @@
 // - A listing's page reads that product in its shop's zone again, and « Réserver » opens the review of that price
 //   (src/daily/ReservePriceFlow.tsx; T27).
 // - Le Prix du Jour's pages, its zones and its searches are left alone (T66).
-import { formatAmount, spokenAmount } from "@monbro/domain/format";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { dayPricesQuery } from "../api/daily.ts";
 import { intentBody, termsBody } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { listedQuery, type Listed } from "../api/listed.ts";
@@ -25,39 +23,32 @@ import { useOnline } from "../api/online.ts";
 import { categoriesQuery } from "../api/profile.ts";
 import type { Fetched } from "../api/query.ts";
 import type { ListedSearchBody } from "../api/shapes.ts";
-import { hearDetails } from "../api/shopDetails.ts";
 import { tb } from "../copy/index.ts";
-import { confirmedWhen, counts } from "../daily/dayWords.ts";
+import { counts } from "../daily/dayWords.ts";
 import { cut, unread, useReadAgain } from "../daily/read.ts";
-import { sawPrice } from "../daily/seen.ts";
 import { listedPage, listedReview } from "../nav/destination.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { failureOf } from "../prefs/save.ts";
 import { tooManyTitle } from "../screens/failures.ts";
-import { ListedOne, ListedPage, SentPage, type ListedPageProps, type ListedStopped } from "../screens/Listed.tsx";
+import { ListedPage, SentPage, type ListedPageProps, type ListedStopped } from "../screens/Listed.tsx";
 import { ContactWarning, CountStop, mayHavePublished, PublishStop, retried, type Count } from "../screens/Publish.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAsked } from "./asked.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { seemsToHoldContact } from "./contact.ts";
-import { useDetailsReport } from "./detailsReport.ts";
 import { bodyMark, carryUntil, priceOf, searchWords, useFindDraft, type Chosen, type FindDraft } from "./draft.ts";
 import {
   askedOf,
   listedViewOf,
   missingOf,
-  movedOf,
   piecesIn,
   priceIn,
   requestViewOf,
-  totalFor,
   triedViewOf,
   type Reached,
 } from "./listedWords.ts";
-import { toShop } from "./open.ts";
+import { OneAtShop } from "./OneAtShop.tsx";
 import { useSearchZones } from "./searchZones.ts";
-import { shopSays } from "./shopSays.ts";
-import { useSound } from "./sound.ts";
 import {
   neededOf,
   openOf,
@@ -458,14 +449,10 @@ function heldItem(client: ReturnType<typeof useQueryClient>, priceId: string) {
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** B05 · One product at one shop. */
+/** B05 · One product at one shop, as Trouve-moi ça found it. */
 export function ListedOneScreen() {
   const router = useRouter();
-  const send = useApi();
   const client = useQueryClient();
-  const online = useOnline();
-  const focused = useIsFocused();
-  const { session } = useSession();
   const change = useChange();
   const params = useLocalSearchParams<{ id?: string; prix?: string; zone?: string; nombre?: string }>();
   const variantId = text(params.id);
@@ -473,95 +460,21 @@ export function ListedOneScreen() {
   const zoneId = text(params.zone);
   const quantity = piecesIn(text(params.nombre));
   const [item] = useState(() => heldItem(client, priceId));
-  const queryKey = keys.listedPrices(variantId, zoneId);
-  const queryFn = dayPricesQuery(send, variantId, zoneId);
-  const prices = useQuery({
-    queryKey,
-    queryFn,
-    enabled: focused && variantId !== "" && zoneId !== "",
-    refetchOnMount: "always",
-  });
-  const read = prices.data?.data;
-  const price = read ? read.prices.find((one) => one.id === priceId) : item?.price;
-  const entry = read?.entry ?? item?.entry;
-  const now = useServerNow(
-    read?.serverTime ?? item?.serverTime,
-    read ? prices.dataUpdatedAt : (item?.at ?? 0),
-    price ? [price.expiresAt] : [],
-  );
-  const holds = price !== undefined && counts(price, now);
-  useReadAgain(client, queryKey, read && price && !holds ? 1 : 0, focused);
-  const here = listedPage(variantId, priceId, zoneId, quantity);
-  const sound = useSound();
-  /** What a shop said is gone, or changed: the page keeps saying so, and its next visit reads it again. */
-  const detailsGone = () => void client.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
-  const carry = () => void change({ carryUntil: carryUntil() });
-  const reportOf = useDetailsReport(price?.details ? [price.details.id] : [], {
-    next: here,
-    onSignIn: carry,
-    onRefused: () => void client.invalidateQueries({ queryKey, exact: true }),
-  });
   const toResults = () => {
     router.dismissTo(RESULTS);
   };
-  const back = () => {
-    if (router.canGoBack()) router.back();
-    else toResults();
-  };
-  const retry = () => void prices.refetch();
-  const stopped = (): Parameters<typeof ListedOne>[0]["stopped"] => {
-    if (variantId === "" || priceId === "" || zoneId === "") return { kind: "gone", onBack: toResults };
-    if (price && entry && holds) return null;
-    if (read && prices.fetchStatus !== "fetching" && !unread(prices)) return { kind: "gone", onBack: toResults };
-    if (cut(prices, online)) return { kind: "offline", onRetry: retry };
-    return unread(prices) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
-  };
-  const stopping = stopped();
   return (
-    <ListedOne
-      onBack={back}
-      one={
-        !stopping && price && entry
-          ? {
-              entry,
-              amount: { text: formatAmount(price.amount), spoken: spokenAmount(price.amount) },
-              total: totalFor(quantity, price.amount * quantity),
-              moved: movedOf(item?.price.amount, price.amount),
-              says: {
-                text: tb("daily.confirmed", { when: confirmedWhen(price.confirmedAt, now).text }),
-                spoken: tb("daily.confirmed", { when: confirmedWhen(price.confirmedAt, now).spoken }),
-              },
-              shop: { name: price.shop.name, zone: price.shop.zone },
-              told: shopSays(price.details, {
-                shop: tb("daily.place", { shop: price.shop.name, zone: price.shop.zone }),
-                sound,
-                hear: (id) => hearDetails(send, id, detailsGone),
-                reportOf,
-              }),
-              reservable: price.reservable,
-            }
-          : null
-      }
-      stopped={stopping}
-      onShop={() => {
-        toShop(router, price?.shop.publicId)?.();
-      }}
-      onReserve={
-        online && price
-          ? () => {
-              // What it cost where the buyer found it: another price since is accepted before it's reserved (T27).
-              sawPrice(price.id, item?.price.amount ?? price.amount);
-              const review = listedReview(variantId, priceId, zoneId, quantity);
-              if (session.status === "signedIn") {
-                router.push(review);
-                return;
-              }
-              void change({ carryUntil: carryUntil() }).then(() => {
-                router.push({ pathname: "/connexion", params: { next: review } });
-              });
-            }
-          : null
-      }
+    <OneAtShop
+      variantId={variantId}
+      zoneId={priceId === "" ? "" : zoneId}
+      pick={(price) => price.id === priceId}
+      item={item}
+      quantity={quantity}
+      here={listedPage(variantId, priceId, zoneId, quantity)}
+      reviewOf={(id) => listedReview(variantId, id, zoneId, quantity)}
+      header={{ title: tb("find.title"), back: tb("find.back") }}
+      gone={{ label: tb("listed.backResults"), onPress: toResults }}
+      onSignIn={() => change({ carryUntil: carryUntil() })}
     />
   );
 }

@@ -113,6 +113,10 @@ export const keys = {
    * through the phone's own image cache as every product's do, under addresses that name no shop; sign-out can't empty
    * it (docs/LIMITATIONS.md, 2026-12-29). */
   shop: (publicId: string) => ["shop", publicId] as const,
+  /** « Les boutiques » (ADR-100): the shops of those zones: memory only. */
+  shops: (zones: string) => ["shops", zones] as const,
+  /** What changed at the shops this buyer follows: memory only, as what they follow is. */
+  shopNews: () => ["shop-news"] as const,
   /** The same branch's reviews, their own kind so that reading the page again never cancels them. */
   shopReviews: (publicId: string) => ["shop-reviews", publicId] as const,
   /** Slice 10 (B30): one of the buyer's support cases, and their list (src/api/support.ts): what they

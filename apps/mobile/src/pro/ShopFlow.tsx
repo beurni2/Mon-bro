@@ -307,6 +307,11 @@ export function ShopHome() {
   const toHours = () => {
     router.push("/pro/boutique/horaires");
   };
+  // An address added since the file was sent has its own check, shown in place of the business's until
+  // it's approved. A business refused can't send one: its own page says so.
+  const check = status === "rejected" ? null : openCheckOf(read.data, active.branch.id);
+  /** Buyers see nothing of a shop before it's verified: there's no audience to read until then (ADR-100). */
+  const seen = (status === "approved" || status === "restricted") && check === null;
   const ways: Ways = {
     onProducts: () => {
       router.push("/pro/boutique/produits");
@@ -316,6 +321,12 @@ export function ShopHome() {
           router.push("/pro/boutique/prix");
         }
       : undefined,
+    onAudience:
+      seen && mayManage(active)
+        ? () => {
+            router.push("/pro/boutique/audience");
+          }
+        : undefined,
     onCases,
     onFiche: mayManage(active)
       ? () => {
@@ -331,9 +342,6 @@ export function ShopHome() {
         }
       : undefined,
   };
-  // An address added since the file was sent has its own check, shown in place of the business's until
-  // it's approved. A business refused can't send one: its own page says so.
-  const check = status === "rejected" ? null : openCheckOf(read.data, active.branch.id);
   const itsCheck = check ? (
     <AddressCheckFlow
       key={active.branch.id}
@@ -433,6 +441,13 @@ function RoleView({ context, active }: { context: ProContextState; active: Branc
         mayConfirmPrices(active)
           ? () => {
               router.push("/pro/boutique/prix");
+            }
+          : undefined
+      }
+      onAudience={
+        mayManage(active) && branch !== undefined && uncheckedOf(branch.data.check_state) === undefined
+          ? () => {
+              router.push("/pro/boutique/audience");
             }
           : undefined
       }

@@ -26,7 +26,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { News, useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { color, hairline, touch } from "../ui/theme.ts";
+import { color, hairline } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { EntryPhotos } from "./Find.tsx";
@@ -44,20 +44,7 @@ import {
   StateHead,
   Steps,
 } from "./PlanParts.tsx";
-
-/** « Partager », in the bar at the top. */
-const Share = ({ label, onPress }: { label: string; onPress: () => void }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    hitSlop={4}
-    style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
-    testID="plan-share"
-  >
-    <Icon name="share" color={color.forest} />
-  </Pressable>
-);
+import { ShareButton } from "./Share.tsx";
 
 /** When it ends, when to collect, what comes back, and the way to the conditions; `joins`: what is paid to take part is
  * beside « Je participe », else it's first here (T28); `ruled`: the lines above end with their own rule. */
@@ -387,7 +374,7 @@ export function PlanPage({
       onBack={onBack}
       backLabel={tb("daily.back")}
       plain
-      action={share ? <Share {...share} /> : undefined}
+      action={share ? <ShareButton {...share} testID="plan-share" /> : undefined}
       dock={dock ?? undefined}
       testID={view ? "plan" : gone ? "plan-gone" : "plan-waiting"}
     >
@@ -510,7 +497,6 @@ const styles = StyleSheet.create({
   lines: { gap: 4 },
   grow: { flex: 1 },
   pressed: { opacity: 0.7 },
-  hit: { width: touch, minHeight: touch, alignItems: "center", justifyContent: "center" },
   facts: { gap: 10 },
   factsRule: { borderTopWidth: 1, borderTopColor: hairline.row, paddingTop: 14 },
   // Side by side where they fit, one under the other on a narrow phone or at large text.

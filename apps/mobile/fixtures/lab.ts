@@ -1481,7 +1481,12 @@ const awaGounghinShop = {
 const awaShop = {
   front: awaFront,
   photos: [] as { small: string; large: string }[],
-  prices: [],
+  categories: [
+    { id: "cat_electronique", name: "Électronique" },
+    { id: "cat_maison", name: "Maison" },
+  ],
+  products: [],
+  productCount: 0,
   plans: [],
   others: [awaPissyShop],
   serverTime: "2026-12-02T08:40:00.000Z",
@@ -1511,7 +1516,6 @@ export const labShop = {
   sunday: { ...awaShop, serverTime: "2026-12-06T14:00:00.000Z" },
   closed: { ...awaShop, front: { ...awaFront, standing: "closed" as const } },
   restricted: { ...awaShop, front: { ...awaFront, standing: "restricted" as const } },
-  categories: "Électronique · Maison",
   review: {
     id: "rev_awa_a",
     ratings: { priceCompliance: 5, accuracy: 5, availability: 4, service: 5, collection: 4 },
@@ -2371,23 +2375,23 @@ export const labDay = {
 /** B31 with the shop's prices of the day (Stage 3, slice 4b): Maison Awa's rice, as handoff 3's F56 has it,
  * and the five prices it confirmed that morning. */
 const awaPrice = (entry: typeof dayRice, amount: number) => ({
-  id: `prq_awa_${entry.id}`,
   entry,
-  amount,
-  confirmedAt: "2026-12-02T08:40:00.000Z",
-  expiresAt: "2026-12-03T08:40:00.000Z",
+  price: { amount, confirmedAt: "2026-12-02T08:40:00.000Z", expiresAt: "2026-12-03T08:40:00.000Z" },
 });
 const awaRice = awaPrice(dayRice, 14_500);
 export const labShopPrices = {
-  one: { ...labShop.shop, prices: [awaRice] },
+  one: { ...labShop.shop, products: [awaRice], productCount: 1 },
   several: {
     ...labShop.shop,
-    prices: [
+    // The last has no price of the day: « Demander le prix ».
+    products: [
       awaRice,
       awaPrice(dayEntry(oil5.id, oil5.title), 5_700),
       awaPrice(dayEntry(broken25.id, broken25.title), 16_500),
-      awaPrice(dayEntry(broken50.id, broken50.title), 32_000),
+      { entry: dayEntry(broken50.id, broken50.title), price: null },
+      awaPrice(dayEntry("var_farine", "Farine de blé"), 9_000),
     ],
+    productCount: 5,
   },
 };
 
@@ -2524,14 +2528,6 @@ const ricePack = {
     lowest: { ...wendPrice, confirmedAt: "2026-12-04T08:10:00.000Z", expiresAt: "2026-12-05T08:10:00.000Z" },
   },
 };
-const keptAwa = {
-  type: "shop" as const,
-  id: "sto_awa",
-  keptAs: "fav_awa",
-  name: "Maison Awa",
-  zone: gounghin.name,
-  closed: false,
-};
 const flourPack = {
   type: "pack" as const,
   id: flour.id,
@@ -2541,7 +2537,7 @@ const flourPack = {
 };
 export const labSaved = {
   now: savedAt,
-  favourites: [ricePack, flourPack, keptAwa],
+  favourites: [ricePack, flourPack],
   /** Its price has ended, and the oil isn't followed any more. */
   ended: [
     { ...ricePack, pack: { entry: dayRice, shops: 0, lowest: null } },
@@ -2553,7 +2549,6 @@ export const labSaved = {
       pack: { ...flourPack.pack, entry: dayEntry(oil5.id, oil5.title) },
     },
   ],
-  closed: [ricePack, { ...keptAwa, closed: true }],
   total: 500,
   savings: [
     {
@@ -4195,3 +4190,111 @@ export const labShopPlans = {
     serverTime: "2026-12-03T15:05:00Z",
   },
 } satisfies Record<string, ShopPlan>;
+
+/** M24 · Mon audience: what the server counts for Maison Awa this month; and the QR code of its page in Gounghin, as the
+ * public site draws it, kept here because the emulator has no network. */
+export const labAudience = {
+  counts: { followers: 428, newFollowers: 32, visits: 1_240, productViews: 786 },
+  none: { followers: 0, newFollowers: 0, visits: 6, productViews: 1 },
+  code: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUgAAAFIAQAAAAAab1qeAAABj0lEQVR42u2aQXLDQAgEqfz/z8SOFmbkk8DHtFxlW1pOXcAMu4p8egWRRBJJJJGfkXFdr5v3d16/79teeV0/8fT6z5Eh/H88z90FUyvwnPHsdKwMjeJ5VuC54Hmy8wC8nsDzm/ysfvr3CJ5f9k+TIscLzylP6fvnB31f8GzzdEQojhzdFuE56p+SpMKpnkp+jnm226zuaQaK/jmu9zaeKUsfp32Sn4v+GWWT9L8HJXjO9d1sktzSqXj0aF7vaXWv0ciJwvM5T3XKHt/DHsNzyvM4JKt17wHwHOdn7YaY4qufwnOqR2Xq2yndkKLv83qvuagHJbl59GilRykLKjXSJj08p/4zXeUjlajU+6J/ttf0tUh4Lv28WaYWfKt+eM76pwbN3rPXGjxn9Z6340z39FX18JztLylNbYJXscNzqO8l7JqSwpspPGf1nnlPydvWCPW+P3/X8Ud41sJzwzPCR6ToQ054Lnma6+zzOPaX9u+HhG/e1fYS+bl/PyT1QoOlK/m585+8dUwkkUQS+TjyF/uOR0BBmY2HAAAAAElFTkSuQmCC",
+};
+
+/** « Les boutiques » and « Mes boutiques » (ADR-100): the founder's own example of 31 December 2026, his shops, their zones and
+ * what each sells; no photo, as every fixture (FQ19). */
+const kinds = {
+  food: { id: "cat_alimentation", name: "Alimentation" },
+  tech: { id: "cat_electronique", name: "Électronique" },
+  home: { id: "cat_maison", name: "Maison" },
+  wear: { id: "cat_mode", name: "Mode" },
+};
+const shopCard = (id: string, name: string, zone: string, categories: { id: string; name: string }[]) => ({
+  id: `bq_${id}`,
+  name,
+  zone,
+  closed: false,
+  photo: null,
+  categories,
+});
+const debbyShop = shopCard("debby", "Debby Shop", "Gounghin", [kinds.tech, kinds.food]);
+const wendShop = shopCard("wend", "Maison Wend", "Pissy", [kinds.home]);
+const fasoShop = shopCard("faso", "Faso Market", "Patte d’Oie", [kinds.food]);
+const elegance = shopCard("elegance", "Élégance Faso", "Gounghin", [kinds.wear]);
+const newsShop = ({ id, name }: { id: string; name: string }) => ({ id, name, zoneId: "zone_gounghin", photo: null });
+const newsAt = "2026-12-02T09:40:00.000Z";
+const nowPrice = (amount: number) => ({
+  amount,
+  confirmedAt: "2026-12-02T09:20:00.000Z",
+  expiresAt: "2026-12-03T09:20:00.000Z",
+});
+export const labShops = {
+  zones: ["Gounghin", "Pissy", "Patte d’Oie"],
+  categories: [kinds.food, kinds.tech, kinds.home, kinds.wear],
+  all: [debbyShop, elegance, fasoShop, wendShop],
+  /** Those that sell food. */
+  food: [debbyShop, fasoShop],
+  followed: [debbyShop, wendShop, fasoShop],
+  /** Its owner closed it since. */
+  closed: [debbyShop, { ...wendShop, closed: true }],
+  now: newsAt,
+  news: [
+    {
+      id: "news_prix",
+      kind: "price_drop" as const,
+      at: "2026-12-02T09:20:00.000Z",
+      shop: newsShop(debbyShop),
+      more: 3,
+      entry: dayEntry(oil5.id, oil5.title),
+      before: 6_200,
+      price: nowPrice(5_700),
+    },
+    {
+      id: "news_plan",
+      kind: "new_plan" as const,
+      at: "2026-12-02T08:15:00.000Z",
+      shop: newsShop(wendShop),
+      more: 0,
+      plan: { ...labPlans.fan, simulated: false },
+    },
+    {
+      id: "news_retour",
+      kind: "back_in_stock" as const,
+      at: "2026-12-01T17:05:00.000Z",
+      shop: newsShop(fasoShop),
+      more: 0,
+      entry: dayRice,
+      available: true,
+      price: nowPrice(14_500),
+    },
+    {
+      id: "news_nouveau",
+      kind: "new_product" as const,
+      at: "2026-11-30T10:30:00.000Z",
+      shop: newsShop(fasoShop),
+      more: 0,
+      entry: dayEntry(broken25.id, broken25.title),
+      available: true,
+      price: null,
+    },
+  ],
+  /** What was news and has ended since: a plan at its final price, a product sold out. */
+  over: [
+    {
+      id: "news_plan_fini",
+      kind: "new_plan" as const,
+      at: "2026-11-28T08:15:00.000Z",
+      shop: newsShop(wendShop),
+      more: 0,
+      plan: { ...labPlans.fan, simulated: false, state: "successful" as const, price: null, finalPrice: 12_000 },
+    },
+    {
+      id: "news_epuise",
+      kind: "back_in_stock" as const,
+      at: "2026-11-27T10:30:00.000Z",
+      shop: newsShop(fasoShop),
+      more: 0,
+      entry: dayRice,
+      available: false,
+      price: null,
+    },
+  ],
+};

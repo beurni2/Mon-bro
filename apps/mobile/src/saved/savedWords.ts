@@ -1,8 +1,7 @@
 // Favoris and « Mes économies » in the buyer's words (tu), as handoff 6 draws B26 and B27, its differences in
 // docs/design/handoff-6/check.md (Stage 3, slice 9; docs/plans/stage-3-favourites-savings.md). The screens only
 // draw what these give.
-// - A favourite says what it is now, by the server's clock: a pack's line is B10's (T2), a shop says when it
-//   welcomes nobody for now.
+// - A favourite says what it is now, by the server's clock: its line is B10's (T2).
 // - A saving names its reference: the lowest price another merchant had confirmed in the buyer's zones when they
 //   reserved, whose, where and when (D11; FQ109). Without one, the purchase says so and proves nothing.
 // - Money given back since is said once, in a confirmed refund's own words (A13, T34). It's never a saving, and nothing
@@ -21,29 +20,26 @@ import { packViewOf } from "../daily/dayWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { entryLine } from "../requests/termWords.ts";
 
+export type KeptPack = Extract<Favourite, { type: "pack" }>;
+
 export type FavouriteView = {
   /** What's kept, by `nameOf` (src/api/saved.ts). */
   key: string;
-  type: Favourite["type"];
   id: string;
   title: string;
   /** What tells a pack from another of the same name; empty for most. */
   detail: string;
-  /** « 3 boutiques · dès 14 000 F », « Aucun prix récent »; null for a shop as usual. */
-  line: string | null;
+  /** « 3 boutiques · dès 14 000 F », « Aucun prix récent ». */
+  line: string;
   spoken: string;
   /** False once removed here: its heart puts it back. */
   kept: boolean;
 };
 
-/** `noneKnown`: whether « Aucun prix récent » can be said from this read (src/daily/read.ts). */
-export function favouriteViewOf(one: Favourite, now: number, noneKnown: boolean): FavouriteView {
-  const same = { key: nameOf(one), type: one.type, id: one.id, kept: one.keptAs !== null };
-  if (one.type === "shop") {
-    const title = tb("daily.place", { shop: one.name, zone: one.zone });
-    const line = one.closed ? tb("shop.standing.closed.title") : null;
-    return { ...same, title, detail: "", line, spoken: [title, line].filter(Boolean).join(". ") };
-  }
+/** A pack kept, on its line: the shops followed are in « Mes boutiques » (ADR-100). `noneKnown`: whether « Aucun prix
+ * récent » can be said from this read (src/daily/read.ts). */
+export function favouriteViewOf(one: KeptPack, now: number, noneKnown: boolean): FavouriteView {
+  const same = { key: nameOf(one), id: one.id, kept: one.keptAs !== null };
   const { title } = one.pack.entry;
   if (!one.followed) {
     const line = tb("ask.notFollowed");

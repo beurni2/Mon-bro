@@ -1,8 +1,8 @@
 // Favoris and « Mes économies » as a buyer uses them (Stage 3, slice 9; B26, B27;
 // docs/plans/stage-3-favourites-savings.md), over Expo Router's testing library and the fake API:
-// - the heart keeps a pack or a shop once, whatever happens to its answer (T54), and holds, asks and reserves
-//   nothing (A12);
-// - the list says what each is now: its prices by the server's clock (T2), a shop that closed;
+// - the heart keeps a pack once, whatever happens to its answer (T54), and holds, asks and reserves
+//   nothing (A12); a shop is followed the same way (tests/shops.test.tsx; ADR-100);
+// - the list says what each is now: its prices by the server's clock (T2);
 // - a saving is the server's, against a dated price at another shop, never a budget (T45, A13);
 // - all of it is its buyer's alone: never on the phone's storage, another's reads like none (T7, T14).
 import { onlineManager } from "@tanstack/react-query";
@@ -275,18 +275,6 @@ test("« Ajouté à tes favoris, dans Moi. » leaves after a moment, and the pag
   forgetLayout();
 });
 
-test("the heart of a shop's page keeps the shop by its public id", async () => {
-  shop();
-  await open(shopPage);
-  expect(heartSays()).toBe(ADD);
-  await press("heart");
-  expect(sent("POST", FAVOURITES)[0]?.body).toEqual({ type: "shop", public_id: AWA.id });
-  expect(heartSays()).toBe(REMOVE);
-  expect(screen.getByTestId("heart-added")).toHaveTextContent(tb("favourites.added"));
-  await go("/favoris");
-  expect(words("favourite-shop-sto_awa")).toBe("Maison Awa · Gounghin");
-});
-
 test("kept, taken off, then kept again, even after an answer lost: the server holds what the heart shows (T54)", async () => {
   rice();
   await open(page);
@@ -378,15 +366,11 @@ test("a guest signs in from the heart and comes back to the zones they were comp
   expect(screen.getByTestId("day-zones")).toHaveTextContent("Patte d’Oie, Pissy et Gounghin");
 });
 
-test.each([
-  ["a pack", page, { type: "pack", variant_id: RIZ.id }],
-  ["a shop", shopPage, { type: "shop", public_id: AWA.id }],
-])("a guest signs in and lands on the same page of %s; nothing is kept in their place (T19)", async (_, url, body) => {
+test("a guest signs in and lands on the same pack's page; nothing is kept in their place (T19)", async () => {
   rice();
-  shop();
   world.profile = ben();
   await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
-  await renderRouter(app, { initialUrl: url });
+  await renderRouter(app, { initialUrl: page });
   await settle();
   expect(heartSays()).toBe(ADD);
   expect(sent("GET", FAVOURITES)).toEqual([]);
@@ -397,20 +381,11 @@ test.each([
   await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
   await press("signin-code-submit");
   await settle();
-  expect(screen).toHavePathname(url);
+  expect(screen).toHavePathname(page);
   expect(heartSays()).toBe(ADD);
   expect(sent("POST", FAVOURITES)).toEqual([]);
   await press("heart");
-  expect(sent("POST", FAVOURITES)[0]?.body).toEqual(body);
-});
-
-test("a new account signed in from a shop's heart is asked its preferences, as from a pack's", async () => {
-  shop();
-  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
-  world.profile = { ...ben(), profile_complete: false, zones: [] };
-  await renderRouter(app, { initialUrl: shopPage });
-  await settle();
-  expect(screen).toHavePathname("/preferences");
+  expect(sent("POST", FAVOURITES)[0]?.body).toEqual({ type: "pack", variant_id: RIZ.id });
 });
 
 test("the answer lost though it was kept: it stays filled, said as kept, and nothing is sent twice", async () => {
@@ -539,7 +514,6 @@ test("offline, nothing is sent, and the page says so (T52)", async () => {
 });
 
 test("Favoris: each as it is now, its line opening its page (B26 / Enregistré)", async () => {
-  shop();
   keepIn({ shop: AWA });
   keepIn({ pack: follow(FARINE) });
   keepIn({ pack: rice() });
@@ -547,14 +521,10 @@ test("Favoris: each as it is now, its line opening its page (B26 / Enregistré)"
   expect(words("favourite-pack-var_riz_25")).toBe(`${RIZ.title} 2 boutiques · dès 14 000 F`);
   expect(spoken("favourite-pack-var_riz_25")).toBe(`${RIZ.title}. 2 boutiques · dès 14000 francs CFA`);
   expect(words("favourite-pack-var_farine_50")).toBe(`${FARINE.title} Aucun prix récent`);
-  expect(words("favourite-shop-sto_awa")).toBe("Maison Awa · Gounghin");
-  expect(spoken("favourite-heart-shop-sto_awa")).toBe("Retirer des favoris · Maison Awa · Gounghin");
+  // The shops followed are in « Mes boutiques » (ADR-100).
+  expect(screen.queryByText(/Maison Awa/u)).toBeNull();
   await press("favourite-pack-var_riz_25");
   expect(screen).toHavePathname(page);
-  expect(heartSays()).toBe(REMOVE);
-  await back();
-  await press("favourite-shop-sto_awa");
-  expect(screen).toHavePathname(shopPage);
   expect(heartSays()).toBe(REMOVE);
   expect(writes()).toEqual([]);
 });
@@ -682,11 +652,10 @@ test("one heart's answer lost, another's coming meanwhile: the check of the firs
 });
 
 test("more than a page of them: all are read", async () => {
-  shop();
-  keepIn({ shop: AWA });
+  keepIn({ pack: rice() });
   for (let more = 0; more < 120; more += 1) keepIn({ shop: { ...AWA, id: `sto_${String(more)}` } });
   await open("/favoris");
-  expect(screen.getByTestId("favourite-shop-sto_awa")).toBeTruthy();
+  expect(screen.getByTestId("favourite-pack-var_riz_25")).toBeTruthy();
   expect(sent("GET", FAVOURITES)).toHaveLength(2);
 });
 
@@ -727,16 +696,14 @@ test("« Aucun prix récent » isn't said from an old copy: with no connection, 
   expect(words("favourite-pack-var_farine_50")).toBe(`${FARINE.title} ${tb("daily.outdated")}`);
 });
 
-test("a pack no longer followed and a shop that closed say so, and can be removed (CAT-07, FQ42)", async () => {
+test("a pack no longer followed says so, and can be removed (CAT-07)", async () => {
   const one = rice();
   one.followed = false;
   keepIn({ pack: one });
-  keepIn({ shop: { ...AWA, standing: "closed" } });
   await open("/favoris");
   expect(words("favourite-pack-var_riz_25")).toBe(`${RIZ.title} ${tb("ask.notFollowed")}`);
-  expect(words("favourite-shop-sto_awa")).toBe("Maison Awa · Gounghin Boutique indisponible");
   await press("favourite-heart-pack-var_riz_25");
-  expect(kept()).toEqual([AWA.id]);
+  expect(kept()).toEqual([]);
   // Put back, it can't be: the server says why, and the heart stays empty.
   await press("favourite-heart-pack-var_riz_25");
   expect(screen.getByTestId("ask-notice")).toHaveTextContent(tb("ask.notFollowed"));

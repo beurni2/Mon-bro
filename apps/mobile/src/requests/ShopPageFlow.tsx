@@ -6,11 +6,12 @@
 // published alike (T7, T16). Read, then offline or a failed read again: the page as last read, with
 // when (T49, T52). Closed today is the server's clock against the shop's hours (T1, T4), moved on
 // while the page is open.
-// Its prices of the day (Stage 3, slice 4b) come with the page: each leaves at its last instant by the
-// server's clock (T1, T2), and its card, « Comparer », opens that pack in Le Prix du Jour, in the buyer's own zones.
+// What it sells comes with the page (Stage 3, slice 4b; ADR-100): a price of the day leaves at its last instant by the
+// server's clock (T1, T2), and its card opens that product at this shop (src/shops/ShopProductFlow.tsx); a product without
+// one leads to « Demander le prix ».
 // Its Plans d'offre (Stage 6, slice 11) come with it too, a section apart (T66): each opens its own page, and leaves at
 // its end. Others pay meanwhile, so while there's one the page is read again as a plan's is.
-// Its heart keeps the branch in Favoris (Stage 3, slice 9; src/saved/SavedFlow.tsx).
+// « Suivre la boutique » follows it (ADR-100; src/shops/following.ts), « Partager » sends its public page's address.
 // « Changer de succursale » opens another branch over this one, naming the branch it came from (`de`),
 // so Android's Back leads there (F57's note), and choosing the branch under this one goes back to it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,17 +21,20 @@ import { useState } from "react";
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { categoriesQuery } from "../api/profile.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
+import { counts } from "../daily/dayWords.ts";
 import { useReadAtEnd } from "../daily/read.ts";
 import { agedOf, FOLLOW_MS } from "../plans/follow.ts";
 import { endsOfPlan, pastOfPlan } from "../plans/planWords.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
 import { ShopPage, type ShopReviewsProps } from "../screens/Shop.tsx";
-import { useHeart } from "../saved/SavedFlow.tsx";
+import { shopProduct } from "../nav/destination.ts";
+import { canShare, shareShop } from "../shops/share.ts";
+import { useFollow } from "../shops/following.ts";
+import { useVisit } from "../shops/visit.ts";
 import { useServerNow } from "./CompareFlow.tsx";
 import { refreshedOf } from "./pickupWords.ts";
-import { categoryLine, newestLine, reviewViewOf, shopViewOf } from "./shopWords.ts";
+import { newestLine, reviewViewOf, shopViewOf } from "./shopWords.ts";
 
 export function ShopPageScreen() {
   // A new account signed in from the heart is asked its preferences, as from a pack's page.
@@ -60,18 +64,17 @@ export function ShopPageScreen() {
     refetchOnMount: "always",
   });
   const [listed, setListed] = useState(false);
-  const [allPrices, setAllPrices] = useState(false);
+  const [allProducts, setAllProducts] = useState(false);
   const [allPlans, setAllPlans] = useState(false);
-  const categories = useQuery({ queryKey: keys.categories(), queryFn: categoriesQuery(send) });
-
-  const heart = useHeart({ type: "shop", id: publicId }, `/boutique/${publicId}`);
 
   const shop = page.data?.data ?? null;
+  const { follow, stop } = useFollow(publicId, shop?.front.name ?? "");
   const gone = publicId === "" || page.data?.data === null;
+  useVisit(publicId, shop !== null && online);
   const readAt = shop?.serverTime ?? "";
   const plans = shop?.plans ?? [];
   const now = useServerNow(shop?.serverTime, page.dataUpdatedAt, [
-    ...(shop?.prices ?? []).map((one) => one.expiresAt),
+    ...(shop?.products ?? []).flatMap(({ price }) => price?.expiresAt ?? []),
     ...plans.flatMap((one) => endsOfPlan(one, readAt)),
   ]);
   const view = shop && !gone ? shopViewOf(shop, now) : null;
@@ -79,7 +82,8 @@ export function ShopPageScreen() {
   // again (T1, T2).
   const over =
     view && shop
-      ? shop.prices.length - view.prices.length + plans.reduce((sum, one) => sum + pastOfPlan(one, readAt, now), 0)
+      ? shop.products.filter(({ price }) => price && !counts(price, now)).length +
+        plans.reduce((sum, one) => sum + pastOfPlan(one, readAt, now), 0)
       : 0;
   useReadAtEnd(client, keys.shop(publicId), over, focused);
   const offline = !online || page.fetchStatus === "paused";
@@ -125,17 +129,23 @@ export function ShopPageScreen() {
         else router.replace("/accueil");
       }}
       view={view}
-      prices={{
-        all: allPrices,
+      onShare={
+        shop && canShare
+          ? () => {
+              shareShop({ publicId, name: shop.front.name });
+            }
+          : null
+      }
+      products={{
+        all: allProducts,
         onAll: () => {
-          setAllPrices(true);
+          setAllProducts(true);
         },
-        onCompare: (id) => {
-          // Back to that pack's comparison when this page was opened from it, with the zones added there.
-          const day = under();
-          const pack = day?.name === "prix-du-jour" ? day.state?.routes.at(-1) : undefined;
-          if (pack?.name === "[id]" && (pack.params as { id?: unknown } | undefined)?.id === id) router.back();
-          else router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
+        onOpen: (id) => {
+          // Without a price here, the way to ask for one.
+          if (!view?.products.find((one) => one.id === id)?.tile)
+            router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
+          else if (shop) router.push(shopProduct(publicId, id, shop.front.zone.id));
         },
       }}
       plans={{
@@ -159,12 +169,9 @@ export function ShopPageScreen() {
                 : { kind: "loading" }
       }
       stale={old ?? aged}
-      heart={heart}
+      follow={follow}
+      stop={stop}
       changed={changed}
-      categories={categoryLine(
-        shop?.front.category_ids ?? [],
-        new Map((categories.data?.data.items ?? []).map((one) => [one.id, one.name])),
-      )}
       reviews={reviewsProps}
       branches={{
         open: listed,

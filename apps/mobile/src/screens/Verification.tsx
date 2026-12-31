@@ -122,6 +122,8 @@ export type Ways = {
   onProducts?: (() => void) | undefined;
   /** M08 · Confirmer mes prix, with `confirm_prices` at the active branch (Stage 3). */
   onPrices?: (() => void) | undefined;
+  /** M24 · Mon audience, with `manage_branches` at the active branch, once buyers see the shop (ADR-100). */
+  onAudience?: (() => void) | undefined;
   /** M19 · Assistance, once the shop has a case this person may read (Stage 4, slice 6a). */
   onCases?: (() => void) | undefined;
 };
@@ -386,7 +388,7 @@ export function SendDock({ resend, label = tp("resend.send") }: { resend: Resend
 }
 
 /** The ways on from Boutique, each on its own line. */
-export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onPrices, onCases }: Ways) {
+export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onPrices, onAudience, onCases }: Ways) {
   return (
     <>
       {onFiche ? (
@@ -415,6 +417,15 @@ export function WaysOn({ onFiche, onTeam, onAddBranch, onProducts, onPrices, onC
       ) : null}
       {onPrices ? (
         <Link label={tp("prices.entry")} onPress={onPrices} chevron style={styles.wide} testID="verification-prices" />
+      ) : null}
+      {onAudience ? (
+        <Link
+          label={tp("audience.title")}
+          onPress={onAudience}
+          chevron
+          style={styles.wide}
+          testID="verification-audience"
+        />
       ) : null}
       {onCases ? (
         <Link label={tp("cases.title")} onPress={onCases} chevron style={styles.wide} testID="verification-cases" />

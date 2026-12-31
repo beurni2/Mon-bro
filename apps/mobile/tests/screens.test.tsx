@@ -3705,15 +3705,24 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
       .map((text) => text.replace(/[\u00a0\u202f\u2060]/g, " ").trim())
       .filter((text) => text !== "");
 
-  test("F56: the name, what it sells, what Mon Bro checked, the details, its other branches, then the reviews with their five ratings", async () => {
+  // Since ADR-100, on the founder's drawing of 31 December 2026: what it sells is said beside its zone, « Suivre » comes
+  // before the details, the day's hours are the card's own line, and a shop without a photo has its first letter.
+  test("F56: the name, what it sells, what Mon Bro checked, Suivre, the details, its other branches, then the reviews with their five ratings", async () => {
     await show("B31-fiche");
     const order = drawn().filter((id) => id.startsWith("shop-"));
-    const at = ["shop-photo", "shop-name", "shop-categories", "shop-standing", "shop-details", "shop-change"].map(
-      (id) => order.indexOf(id),
-    );
+    const said = [
+      "shop-face",
+      "shop-name",
+      "shop-place",
+      "shop-standing",
+      "shop-follow",
+      "shop-details",
+      "shop-change",
+    ];
+    const at = said.map((id) => order.indexOf(id));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(screen.queryByTestId("shop-closed-today")).toBeNull();
+    expect(words("shop-place")).toEqual(["Électronique, Maison · Gounghin"]);
 
     const review = order.find((id) => id.startsWith("shop-review-"));
     expect(review && words(review)[0]).toBe("Achat vérifié · Novembre 2026");
@@ -3722,17 +3731,18 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
   });
 
   test("F57: the branch changed to says the pickup is confirmed with it, and names the reviews as its own", async () => {
-    await show("B31-autre-succursale");
+    await show("B31-autre-succursale-bas");
     expect(words("shop-confirm-pickup")).toEqual(["Un retrait doit être confirmé auprès de cette succursale."]);
     screen.getByText("Avis de cette succursale");
     expect(screen.queryByText("Avis issus d’achats terminés")).toBeNull();
   });
 
-  test("F58: closed today is said inside the hours' card, with smaller corners, after the week", async () => {
+  test("F58: closed today is said inside the hours' card, with when it opens, before the week", async () => {
     await show("B31-fermee-aujourd-hui");
-    const inside = ids(screen.getByTestId("shop-details"));
-    expect(inside.indexOf("shop-closed-today")).toBeGreaterThan(inside.indexOf("shop-hours-0"));
-    expect(style("shop-closed-today")).toMatchObject(nested);
+    const said = words("shop-details");
+    const closed = said.findIndex((one) => one.startsWith("Fermée · ouvre demain à"));
+    expect(closed).toBeGreaterThan(-1);
+    expect(closed).toBeLessThan(said.findIndex((one) => one.startsWith("Lundi")));
   });
 
   test("F59: an inactive branch has no forest edge and nothing to reserve, and keeps its details; no button is held", async () => {

@@ -213,6 +213,9 @@ export const OWNER_CAPABILITIES = [
   "manage_staff",
 ];
 
+/** A shop nobody follows or has looked at. */
+const NOBODY_YET = { followers: 0, new_followers: 0, visits: 0, product_views: 0 };
+
 export const world: {
   profile: Profile;
   open: Record<string, boolean>;
@@ -245,6 +248,8 @@ export const world: {
   shopReviews: Map<string, Record<string, unknown>>;
   /** Slice 7a: fields a test plants in the storefront preview's answer. */
   preview: Record<string, unknown>;
+  /** What `getShopAudience` counts for any branch (M24). */
+  audience: Record<string, unknown>;
   /** Slice 7b: every merchant's staff grants, as the server keeps them (the owners' own included). */
   grants: Grant[];
   /** Slice 3a (catalog v2, M07): the published variants, the shop types, each branch's registrations. */
@@ -274,6 +279,8 @@ export const world: {
   alertLimit: number;
   /** Slice 9 (B26, B27): what buyers keep, another's among them, and what Ben's purchases saved. */
   favourites: FakeFavourite[];
+  /** What changed at the shops followed, as the contract's answer has it (ADR-100). */
+  shopNews: Record<string, unknown>[];
   savings: FakeSaving[];
   /** The total the server says, where it isn't what the purchases listed add up to. */
   savingsTotal: number | null;
@@ -403,6 +410,7 @@ export const world: {
   stock: new Map(),
   movements: [],
   preview: {},
+  audience: { ...NOBODY_YET },
   shops: new Map(),
   shopReviews: new Map(),
   grants: [],
@@ -422,6 +430,7 @@ export const world: {
   alerts: [],
   alertLimit: 10,
   favourites: [],
+  shopNews: [],
   savings: [],
   savingsTotal: null,
   payments: [],
@@ -1299,6 +1308,15 @@ export const photoOf = (uploadId: string) => ({
   height: 900,
 });
 
+/** `GET /v1/branches/{id}/audience` (M24): counts, for whoever holds `manage_branches` there. `world.audience` is what
+ * they are, with whatever a test plants beside them. */
+function audienceAnswer(branchId: string): Response {
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  if (!access.capabilities.includes("manage_branches")) return refusal(403, "FORBIDDEN");
+  return json(200, { ...world.audience, server_time: SERVER_TIME });
+}
+
 /** `GET /v1/branches/{id}/storefront-preview` (M20 / Aperçu public): the contract's PublicStorefront
  * for whoever holds `manage_branches` there, published once the merchant is approved. `world.preview`
  * adds what a test plants in the answer (a field the contract doesn't name, say). */
@@ -1330,7 +1348,28 @@ function previewAnswer(branchId: string): Response {
 
 /** `GET /v1/storefronts/{public_id}` and its reviews (B31): public, so a guest reads them too; an
  * unknown id and one not published answer alike (T7, T16). */
-function shopAnswer(method: string, path: string): Response | null {
+function shopAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  if (method === "GET" && path === "/v1/storefronts") {
+    const zones = query.getAll("zone_id");
+    const items = [...world.shops.values()].flatMap((shop) => {
+      const front = shop.storefront as {
+        public_id: string;
+        name: string;
+        zone: Place;
+        standing: string;
+        photos: object[];
+      };
+      if (!zones.includes(front.zone.id)) return [];
+      const { public_id, name, zone, standing, photos } = front;
+      const [photo] = photos;
+      return [
+        { public_id, name, zone, standing, categories: shop.categories ?? [], ...(photo ? { photo } : {}), ...planted },
+      ];
+    });
+    return json(200, { ...paged(items, query), server_time: SERVER_TIME });
+  }
+  // A page of the shop's opened: only counted.
+  if (method === "POST" && /^\/v1\/storefronts\/[^/]+\/visits$/.test(path)) return new Response(null, { status: 204 });
   const route = /^\/v1\/storefronts\/([^/]+)(\/reviews)?$/.exec(path);
   if (method !== "GET" || !route) return null;
   const id = decodeURIComponent(route[1] ?? "");
@@ -1344,6 +1383,9 @@ function shopAnswer(method: string, path: string): Response | null {
   );
   return json(200, {
     server_time: plans.length > 0 ? world.priceTime : SERVER_TIME,
+    categories: [],
+    products: [],
+    product_count: 0,
     ...found,
     ...(plans.length > 0 ? { campaigns: plans.map(planCardBody) } : {}),
   });
@@ -1376,6 +1418,8 @@ function proAnswer(method: string, path: string, ifMatch: string | undefined, bo
   }
   const preview = /^\/v1\/branches\/([^/]+)\/storefront-preview$/.exec(path);
   if (method === "GET" && preview) return previewAnswer(preview[1] ?? "");
+  const audience = /^\/v1\/branches\/([^/]+)\/audience$/.exec(path);
+  if (method === "GET" && audience) return audienceAnswer(audience[1] ?? "");
   const match = proRoute.exec(path);
   if (!match) return null;
   const [, kind, id = "", sub] = match;
@@ -4125,7 +4169,7 @@ function planPriceOf(plan: FakePlan) {
   return plan.steps.filter(([from]) => from <= reached).at(-1)?.[1] ?? 0;
 }
 
-function planCardBody(plan: FakePlan) {
+export function planCardBody(plan: FakePlan) {
   const state = planStateOf(plan);
   const unit = planPriceOf(plan);
   return {
@@ -4645,7 +4689,14 @@ function alertsAnswer(method: string, path: string, ifMatch: string | undefined,
 // Stage 3, slice 9 (B26, B27): what a buyer keeps and what their purchases saved, as the contract describes
 // them (`listMyFavourites`, `saveFavourite`, `removeFavourite`, `getMySavings`): each once, as it is now in
 // Mes zones; a saving is the reference's total less what was paid, never under 0, and none without one.
-export type FakeShop = { id: string; name: string; zone: Place; standing?: "verified" | "restricted" | "closed" };
+export type FakeShop = {
+  id: string;
+  name: string;
+  zone: Place;
+  standing?: "verified" | "restricted" | "closed";
+  categories?: { id: string; name: string }[];
+  photo?: { url: string; small_url?: string };
+};
 export type FakeFavourite = {
   id: string;
   /** Someone else's: never told from one that isn't there (T7). */
@@ -4682,8 +4733,15 @@ const keptId = (one: FakeFavourite) => ("pack" in one ? one.pack.entry.id : one.
 function favouriteBody(one: FakeFavourite) {
   const same = { id: one.id, saved_at: one.savedAt, ...SAVED_SENTINELS, ...planted };
   if ("shop" in one) {
-    const { id: publicId, name, zone, standing = "verified" } = one.shop;
-    return { type: "shop", ...same, shop: { public_id: publicId, name, zone, ...planted }, standing };
+    const { id: publicId, name, zone, standing = "verified", categories = [], photo } = one.shop;
+    return {
+      type: "shop",
+      ...same,
+      shop: { public_id: publicId, name, zone, ...planted },
+      standing,
+      categories,
+      ...(photo ? { photo } : {}),
+    };
   }
   const prices = dayPricesOf(
     one.pack,
@@ -4735,6 +4793,9 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
       server_time: world.priceTime,
     });
   }
+  // ADR-100: what changed at the shops they follow, the latest first.
+  if (method === "GET" && path === "/v1/me/shop-news")
+    return json(200, { ...paged(world.shopNews, query), server_time: world.priceTime });
   const route = /^\/v1\/me\/favourites(?:\/([^/]+))?$/.exec(path);
   if (!route) return null;
   const mine = world.favourites.filter((one) => !one.other);
@@ -4757,9 +4818,11 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
     const pack = world.packs.find((one) => one.entry.id === asked.variant_id);
     return pack?.followed ? answer(keepIn({ pack })) : refusal(409, "NOT_FOLLOWED");
   }
-  const front = world.shops.get(asked.public_id ?? "")?.storefront as Omit<FakeShop, "id"> | undefined;
+  const found = world.shops.get(asked.public_id ?? "");
+  const front = found?.storefront as Omit<FakeShop, "id"> | undefined;
   if (!front) return refusal(404, "NOT_FOUND", { param: "public_id" });
-  return answer(keepIn({ shop: { ...front, id: asked.public_id ?? "" } }));
+  const kinds = (found?.categories ?? []) as { id: string; name: string }[];
+  return answer(keepIn({ shop: { ...front, categories: kinds, id: asked.public_id ?? "" } }));
 }
 
 // Stage 4, slice 2 (B28): a buyer's payments, as the contract describes them (listMyPayments, getPaymentAttempt,
@@ -7122,7 +7185,7 @@ export function answer(
     paymentsAnswer(method, path, query) ??
     leadsAnswer(method, path, query) ??
     voiceAnswer(method, path, body) ??
-    shopAnswer(method, path) ??
+    shopAnswer(method, path, query) ??
     guidanceAnswer(method, path, ifMatch, body) ??
     selectionAnswer(method, path, ifMatch, body) ??
     dayGuideAnswer(method, path, ifMatch, body) ??
@@ -7209,6 +7272,7 @@ export async function installFakeApi(): Promise<void> {
   world.stock = new Map();
   world.movements = [];
   world.preview = {};
+  world.audience = { ...NOBODY_YET };
   world.shops = new Map();
   world.shopReviews = new Map();
   world.grants = [];
@@ -7227,6 +7291,7 @@ export async function installFakeApi(): Promise<void> {
   world.alerts = [];
   world.alertLimit = 10;
   world.favourites = [];
+  world.shopNews = [];
   world.savings = [];
   world.savingsTotal = null;
   world.payments = [];

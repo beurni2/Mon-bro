@@ -66,7 +66,8 @@ export const HeartTrouble = ({ notice }: { notice: HeartNotice | null }) => (
   <NoticeLine notice={notice && { ...notice, onZones: null }} />
 );
 
-export function KeptLine({ heart }: { heart: HeartProps | null }) {
+/** `added`: what a press that kept it says, « Ajouté à tes favoris, dans Moi. » without them. */
+export function KeptLine({ heart, added: kept }: { heart: HeartProps | null; added?: string }) {
   const words = useRef<ComponentRef<typeof View>>(null);
   const added = heart?.added && heart.kept;
   useBroughtUp(heart?.notice?.turn ?? null, words);
@@ -75,7 +76,7 @@ export function KeptLine({ heart }: { heart: HeartProps | null }) {
       <HeartTrouble notice={heart.notice} />
       {added ? (
         <Txt variant="sub" testID="heart-added">
-          {tb("favourites.added")}
+          {kept ?? tb("favourites.added")}
         </Txt>
       ) : null}
     </View>
