@@ -37,6 +37,15 @@ describe("pageOf", () => {
     }
     for (const path of ["/", "/aide", "/constructor/x"]) expect(pageOf(path), path).toBeNull();
   });
+
+  it("reads a shop's poster as its shop, and no plan's", () => {
+    expect(pageOf("/boutique/id_1/affiche")).toEqual({ kind: "storefront", id: "id_1" });
+    expect(pageOf("/boutique/id_1/affiche/")).toEqual({ kind: "storefront", id: "id_1" });
+    expect(pageOf("/boutique/affiche")).toEqual({ kind: "storefront", id: "affiche" });
+    for (const path of ["/plan-offre/id_1/affiche", "/boutique/id_1/qr", "/boutique/id_1/affiche/x"]) {
+      expect(pageOf(path), path).toBeNull();
+    }
+  });
 });
 
 describe("ownUrl", () => {

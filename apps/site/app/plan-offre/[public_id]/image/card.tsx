@@ -6,11 +6,7 @@ import type { CSSProperties } from "react";
 import { tokens } from "@monbro/design-tokens";
 
 import type { PlanImage } from "../../../../src/plan-image.ts";
-
-export const SIZE = { width: 1200, height: 630 } as const;
-export const FONT = "Source Sans 3";
-/** The same font's other letters, each group a file apart. */
-export const FONT_MORE = ["Source Sans 3 Ext", "Source Sans 3 Accents"] as const;
+import { FONTS, LINE, SIZE, wide } from "../../../../src/share-image.ts";
 
 const { forest, cream, ink, sunshine } = tokens.color;
 const MARGIN = 68;
@@ -24,11 +20,6 @@ const at = (top: number, height: number): CSSProperties => ({
   height,
   display: "flex",
 });
-/** One line, cut with "…" where it's longer than its place. */
-const LINE: CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
-
-/** Roughly how wide a name is at a size of one: a capital takes more than a small letter. */
-const wide = (name: string): number => name.length * 0.5 + (name.match(/[\p{Lu}\p{N}]/gu)?.length ?? 0) * 0.12;
 
 /** A name whole, on as few lines as it can be: the catalog's longest, 120 characters, takes three. */
 export function nameSize(name: string): { readonly fontSize: number; readonly lineClamp: number } {
@@ -55,7 +46,7 @@ export function Card({ image, wordmark }: { readonly image: PlanImage; readonly 
         position: "relative",
         background: cream,
         color: ink,
-        fontFamily: [FONT, ...FONT_MORE].join(", "),
+        fontFamily: FONTS,
       }}
     >
       {/* next/og draws it: no browser ever loads this address. */}

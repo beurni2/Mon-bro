@@ -1,7 +1,7 @@
 /* The public site's styles: the founder's tokens only (packages/design-tokens/generated/tokens.css),
-   mobile first, one column (ux §02, "Layout across devices"). The header, the footer, W03's photos and
-   « Service indisponible » follow handoff 4's part 8 (F44 to F49; its editable/part8.css), the rest of
-   W03 handoff 6's F20, its prices and plans in cards since 29 December 2026, and the not-found page handoff 3's F14; the home
+   mobile first, one column (ux §02, "Layout across devices"). The header, the footer and
+   « Service indisponible » follow handoff 4's part 8 (F44 to F49; its editable/part8.css), W03 the founder's
+   Mes boutiques and the app's own page of a shop (ADR-101), and the not-found page handoff 3's F14; the home
    and the legal pages are built from spec until Stage 7's public pages and their frames. */
 
 /* The brand's type scale in rem, so text follows the reader's own size and 200 % text (T51). Each
@@ -310,56 +310,84 @@ a {
   border-radius: 50%;
 }
 
-.photo {
+/* The shop's first photo across the page, whole, or several beside each other: each on the pale panel where its shape
+   leaves room, and none so tall that the name goes below the screen. */
+.branch-photo {
   display: block;
   width: 100%;
-  border-radius: var(--mon_bro-radius-control);
+  height: auto;
+  max-height: min(20rem, 55vh);
+  object-fit: contain;
+  /* The words a browser prints in place of a photo that doesn't load. */
+  color: var(--mon_bro-secondary);
+  border-radius: var(--mon_bro-radius-card);
+  background: color-mix(in srgb, var(--mon_bro-forest) 9%, var(--mon_bro-surface)); /* #EAEFE9 */
 }
 
-.photo.missing {
+.branch-photos .branch-photo {
+  height: 100%;
+  max-height: none;
+  aspect-ratio: 4 / 3;
+}
+
+.identity {
   display: flex;
   flex-direction: column;
+  gap: var(--mon_bro-space-4);
+}
+
+.who {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--mon_bro-space-2);
-  padding: var(--mon_bro-space-5) var(--mon_bro-space-3);
-  text-align: center;
-  color: var(--mon_bro-secondary);
-  background: var(--mon_bro-cream);
-  border: 1px dashed var(--mon_bro-control);
+  gap: var(--mon_bro-space-4);
+}
+
+.who .major {
+  min-width: 0;
+  gap: var(--mon_bro-space-1);
+}
+
+/* The name's first letter, where the shop has no photo, as in the app. */
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--mon_bro-forest) 9%, var(--mon_bro-surface)); /* #EAEFE9 */
+  color: var(--mon_bro-forest);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.verified {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mon_bro-forest);
   font-size: var(--type-secondary-size);
   line-height: var(--type-secondary-line-height);
   font-weight: 600;
 }
 
-.photo.missing .icon {
-  width: 1.75rem;
-  height: 1.75rem;
-}
-
-/* The branch's photos (F45 to F47): one under the other at every width, each whole and never cropped,
-   in its own proportions, with its caption under it. A photo taller than the screen is fitted into
-   its height, still whole, so the address and the hours never sit screens below it. */
-.photos {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.practical {
   gap: var(--mon_bro-space-4);
 }
 
-.branch-photo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--mon_bro-space-2);
+.practical > div {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-3);
 }
 
-.photo.shown {
-  height: auto;
-  max-height: 100svh;
-  object-fit: contain;
-  /* The words a browser prints in place of a photo that doesn't load are its caption's, just below. */
-  color: transparent;
-  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 14%, transparent);
-  background: var(--mon_bro-surface);
+.practical > div > div {
+  min-width: 0;
+}
+
+.practical .icon {
+  color: var(--mon_bro-forest);
 }
 
 .section {
@@ -380,15 +408,15 @@ a {
   padding: 0;
 }
 
-.lines > li,
-.averages {
+.lines > li {
   padding: var(--mon_bro-space-3) 0;
   border-bottom: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
 }
 
 .averages {
-  padding-top: 0;
-  margin-bottom: calc(-1 * var(--mon_bro-space-3));
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-1);
 }
 
 /* The shop's prices and plans, a card each as in the app (the founder's pictures of 29 December 2026): the photo at
@@ -406,7 +434,7 @@ a {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }
 
-/* What « Voir tous les prix » opens keeps the size of the cards above it, one alone too. */
+/* What « Voir tous les produits » opens keeps the size of the cards above it, one alone too. */
 .others .cards:not(.wide) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 }
@@ -552,7 +580,7 @@ a {
   font-weight: 700;
 }
 
-/* "Voir tous les prix": the browser's own disclosure, so the others open without a script. */
+/* « Voir tous les produits », « Lire les avis »: the browser's own disclosure, so the others open without a script. */
 .others summary {
   display: list-item;
   padding: var(--mon_bro-space-3) 0;
@@ -602,7 +630,48 @@ a {
   min-height: var(--mon_bro-touch-target);
 }
 
-/* A plan's card on its shop's page: its name's link takes the whole card under a finger. */
+/* A plan's card on its shop's page, as the app's: its price on the pale panel, and its name's link over the whole
+   card under a finger. */
+.pale {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-1);
+  margin: var(--mon_bro-space-1) 0;
+  padding: var(--mon_bro-space-3);
+  border-radius: var(--mon_bro-radius-control);
+  background: color-mix(in srgb, var(--mon_bro-forest) 9%, var(--mon_bro-surface)); /* #EAEFE9 */
+}
+
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mon_bro-space-1) var(--mon_bro-space-3);
+  margin-top: var(--mon_bro-space-2);
+}
+
+.card-foot > * {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.go {
+  color: var(--mon_bro-forest);
+  font-weight: 700;
+}
+
+.go .icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+.listed h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .listed h3 a::after {
   content: "";
   position: absolute;
@@ -617,6 +686,7 @@ a {
 }
 
 /* Several photos slide beside each other: the next one shows its edge, so that it's seen to be there. */
+.branch-photos,
 .plan-photos {
   display: flex;
   gap: var(--mon_bro-space-3);
@@ -625,6 +695,12 @@ a {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   list-style: none;
+}
+
+/* As wide as leaves the name on the first screen, on a phone held sideways too. */
+.branch-photos li {
+  flex: 0 0 min(88%, calc(55vh * 4 / 3));
+  scroll-snap-align: start;
 }
 
 .plan-photos li {

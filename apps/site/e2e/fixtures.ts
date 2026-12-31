@@ -251,8 +251,18 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     }),
     reviews: TWO_OF_24,
   },
+  // A shop with all of it: one photo, taller than it's wide, a plan, two prices and its reviews.
+  sf_complete: {
+    storefront: storefront(
+      "sf_complete",
+      { photos: [{ url: `${STORAGE}public/branch-photos/inside.webp`, width: 900, height: 1200 }] },
+      allOf([RIZ, HUILE]),
+      [plan("pl_ventilateur", "Ventilateur sur pied 16 pouces")],
+    ),
+    reviews: TWO_OF_24,
+  },
   // W03's plans: one open with a deposit, one that opens later, one without a free place and paid in full, and
-  // two more behind « Voir tous les plans ».
+  // two more behind « Voir tous les bons plans ».
   sf_plans: {
     storefront: storefront("sf_plans", {}, allOf([]), [
       plan(
@@ -308,7 +318,7 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     ]),
     reviews: NO_REVIEWS,
   },
-  // W03 / Prix du Jour (F20): two current prices, their packs without a photograph, and one whose 24
+  // W03 / Produits: two current prices, their packs without a photograph, and one whose 24
   // hours end at the very time of the read, which an API must not send (T2).
   sf_prix: {
     storefront: storefront(

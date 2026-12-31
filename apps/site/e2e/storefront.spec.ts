@@ -1,6 +1,6 @@
 // W03 · the public storefront against a test double of the API (e2e/fake-api.ts; spec §21; ux §21,
-// W03; FQ42, FQ44; T2, T7, T9, T11, T16, T71): the page as handoff 6's F20 draws it with the shop's
-// current prices, in each of its states: Fiche, Prix du Jour, Photos (handoff 4's F45 to F47), Avis
+// W03; FQ42, FQ44; T2, T7, T9, T11, T16, T71): the page as the founder's Mes boutiques orders it (ADR-101), in each
+// of its states: Fiche, Produits, Bons plans, Photos, Avis
 // indisponibles, Restreinte ou fermée and Sections vides; Service indisponible as handoff 4's F49 and
 // Introuvable as handoff 3's F14. Only the model's fields reach the HTML; an unknown, an unpublished
 // and a malformed id answer the site's one missing page; the page reads the same without JavaScript.
@@ -60,7 +60,7 @@ test("every fixture is an answer its operation's contract allows", () => {
 /** What a visitor sends that the API must never hear (T16). */
 const PLANTED = "PLANTED-by-the-visitor";
 
-test("W03 / Fiche: the verified branch, its hours, empty sections and reviews from completed purchases", async ({
+test("W03 / Fiche: the verified branch, its address and hours, and the reviews from completed purchases, nothing empty", async ({
   page,
 }) => {
   const origins = new Set<string>();
@@ -86,26 +86,41 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
     "content",
     "Boutique vérifiée · Gounghin · Ouagadougou",
   );
-  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+    "content",
+    "http://localhost:3100/boutique/sf_boutique_a/image",
+  );
 
   await expect(page.getByText("La boutique", { exact: true })).toBeVisible();
   await expect(heading(page, 1, "Boutique A")).toBeVisible();
-  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
-  await expect(page.getByText("Adresse et façade examinées.")).toBeVisible();
-  // The labelled missing photo (FQ19), said once.
-  await expect(page.getByRole("figure")).toHaveCount(0);
+  await expect(page.getByText("Gounghin · Ouagadougou", { exact: true })).toBeVisible();
+  await expect(page.getByText("Boutique vérifiée", { exact: true })).toBeVisible();
+  // Without a photo, its name's first letter, which says nothing more to a screen reader.
+  await expect(page.locator(".letter")).toHaveText("B");
+  await expect(page.locator(".letter")).toHaveAttribute("aria-hidden", "true");
   await expect(page.getByRole("main").getByRole("img")).toHaveCount(0);
-  await expect(page.getByText(/photo de la boutique/iu)).toHaveCount(1);
-  await expect(page.getByText("Photo de la boutique · visuel non disponible")).toBeVisible();
-  await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
-  await expect(page.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
-  await expect(page.getByText("Face à la station-service")).toBeVisible();
-  await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
-  await expect(page.getByText("Dimanche · fermé")).toBeVisible();
-  // The API didn't say its plans: the page doesn't say « aucun » (docs/plans/stage-6-web.md).
-  await expect(page.getByText("Plans d’offre actifs")).toHaveCount(0);
-  await expect(heading(page, 3, "Aucun prix en ce moment")).toBeVisible();
+  const practical = page.getByRole("region", { name: "Adresse et horaires" });
+  await expect(practical.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
+  await expect(practical.getByText("Face à la station-service")).toBeVisible();
+  await expect(practical.getByText(/^Ouverte jusqu’à 18\sh$/u)).toBeVisible();
+  await expect(practical.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
+  await expect(practical.getByText("Dimanche · fermé")).toBeVisible();
+  // No plan, no price: no section, and no word about it.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Avis issus d’achats terminés"]);
 
+  // Each rating's average over all 24, without a decimal that is zero (F44); the reviews themselves at a press.
+  await expect(heading(page, 3, "24 avis · moyenne de chaque note")).toBeVisible();
+  await expect(page.locator(".averages").getByRole("definition")).toHaveText([
+    /^4,6\s\/\s5$/u,
+    /^5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+    /^4,5\s\/\s5$/u,
+    /^4\s\/\s5$/u,
+  ]);
+  await expect(page.getByText("Produit conforme, retrait bien organisé.")).toBeHidden();
+  await accessible(page);
+  await shoot(page, "W03-fiche");
+  await page.getByText("Lire les avis", { exact: true }).click();
   const reviews = page.getByRole("list").filter({ hasText: "Achat vérifié" });
   await expect(reviews.getByRole("listitem")).toHaveCount(2);
   const first = reviews.getByRole("listitem").first();
@@ -130,16 +145,6 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   const second = reviews.getByRole("listitem").nth(1);
   await expect(second.getByRole("heading", { level: 3, name: "Achat vérifié · Octobre 2026" })).toBeVisible();
   await expect(second.getByText("Réponse de la boutique")).toHaveCount(0);
-  await expect(heading(page, 3, "24 avis")).toBeVisible();
-  // Each rating's average over all 24, above the newest reviews, without a decimal that is zero (F44).
-  await expect(heading(page, 4, "Moyenne de chaque note")).toBeVisible();
-  await expect(page.locator(".averages").getByRole("definition")).toHaveText([
-    /^4,6\s\/\s5$/u,
-    /^5\s\/\s5$/u,
-    /^4\s\/\s5$/u,
-    /^4,5\s\/\s5$/u,
-    /^4\s\/\s5$/u,
-  ]);
   await expect(page.getByText("Les 2 avis les plus récents sont affichés.")).toBeVisible();
   await expect(page.getByText(/^Informations actualisées le 2\sdécembre à 10\sh$/u)).toBeVisible();
 
@@ -181,32 +186,29 @@ test("W03 / Fiche: the verified branch, its hours, empty sections and reviews fr
   await page.waitForLoadState("networkidle");
   expect([...origins]).toEqual(["http://localhost:3100"]);
   await accessible(page);
-  await shoot(page, "W03-fiche");
+  await shoot(page, "W03-avis");
 });
 
-test("W03 / Sections vides: no address, no review yet, and the two sections to come", async ({ page }) => {
+test("W03 / Sections vides: a shop with no address, plan, price or review shows no empty section", async ({ page }) => {
   await page.goto("/boutique/sf_vide");
-  await expect(page.getByText("Adresse détaillée et repère non renseignés.")).toBeVisible();
-  await expect(heading(page, 2, "Plans d’offre actifs")).toBeVisible();
-  await expect(page.getByText("Les prochains plans de cette boutique apparaîtront ici.")).toBeVisible();
-  await expect(heading(page, 2, "Le Prix du Jour")).toBeVisible();
-  await expect(page.getByText("Les prix confirmés par cette boutique apparaîtront ici.")).toBeVisible();
-  await expect(heading(page, 3, "Aucun avis pour le moment")).toBeVisible();
-  await expect(page.getByText("Les avis issus d’achats vérifiés apparaîtront ici.")).toBeVisible();
-  await expect(page.getByText(/avis les plus récents/u)).toHaveCount(0);
+  await expect(heading(page, 1, "Boutique A")).toBeVisible();
+  // It gave its hours: they stand alone on the card.
+  await expect(page.getByRole("region", { name: "Adresse et horaires" })).toHaveText(
+    /^Ouverte jusqu’à 18\shLundi–samedi · 8\sh–18\shDimanche · fermé$/u,
+  );
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
+  await expect(page.getByRole("main")).not.toContainText(/aucun|apparaîtront|non renseigné|indisponible/iu);
+  await expect(page.getByText(/^Informations actualisées le 2\sdécembre à 10\sh$/u)).toBeVisible();
   await accessible(page);
   await shoot(page, "W03-sections-vides");
 });
 
 test("W03 / Restreinte ou fermée: a restricted branch stays verified, with FQ42's line", async ({ page }) => {
   await page.goto("/boutique/sf_restreinte");
-  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+  await expect(page.getByText("Boutique vérifiée", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Certaines activités de la boutique sont restreintes par l’équipe Mon Bro."),
   ).toBeVisible();
-  await expect(page.getByText("Adresse et façade examinées.")).toHaveCount(0);
-  // The API didn't say its plans: the page doesn't say « aucun ».
-  await expect(page.getByText("Plans d’offre actifs")).toHaveCount(0);
   await accessible(page);
   await shoot(page, "W03-restreinte");
 });
@@ -217,16 +219,18 @@ test("W03 / Restreinte ou fermée: a closed branch explains itself and offers no
   expect(response?.status()).toBe(200);
   await expect(heading(page, 2, "Boutique indisponible")).toBeVisible();
   await expect(page.getByText("La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment.")).toBeVisible();
-  await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
+  await expect(page.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
   await expect(page.getByText(/^Informations actualisées le 2\sdécembre à 10\sh$/u)).toBeVisible();
   for (const absent of [
     "14500",
-    "Photo de la boutique · visuel non disponible",
-    "Plans d’offre actifs",
-    "Le Prix du Jour",
+    "Boutique vérifiée",
+    /^Ouverte|^Fermée/u,
+    "Les bons plans",
+    "Produits",
     "Avis issus d’achats terminés",
   ]) {
-    await expect(page.getByText(absent), absent).toHaveCount(0);
+    await expect(page.getByText(absent), String(absent)).toHaveCount(0);
   }
   // Its reviews aren't even read.
   expect((await seenByApi()).map((r) => r.path)).toEqual(["/v1/storefronts/sf_fermee", "/v1/storefronts/sf_fermee"]);
@@ -237,17 +241,17 @@ test("W03 / Restreinte ou fermée: a closed branch explains itself and offers no
 /** Each price's row, in the page's order. */
 const priceRows = (page: Page) => page.locator(".price");
 
-test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amount and when it was confirmed", async ({
+test("W03 / Produits: the shop's current prices, each with its pack, its amount and when it was confirmed", async ({
   page,
 }) => {
   const response = await page.goto("/boutique/sf_prix");
-  await expect(heading(page, 2, "Le Prix du Jour")).toBeVisible();
+  await expect(heading(page, 2, "Produits")).toBeVisible();
   const rows = priceRows(page);
   await expect(rows).toHaveCount(2);
   await expect(
     rows.nth(0).getByRole("heading", { level: 3, name: /^Riz parfumé Marque du Marché · sac de 25\skg$/u }),
   ).toBeVisible();
-  await expect(rows.nth(0).getByText(/^14\s500\sF\sCFA$/u)).toBeVisible();
+  await expect(rows.nth(0).getByText(/^14\s500\sF$/u)).toBeVisible();
   // Read as one number (ux §22).
   await expect(rows.nth(0).getByText("14500 francs CFA", { exact: true })).toHaveCount(1);
   // By its day and hour: "aujourd'hui" would be false on a page left open overnight (T48).
@@ -258,36 +262,29 @@ test("W03 / Prix du Jour: the shop's current prices, each with its pack, its amo
   await expect(
     rows.nth(1).getByRole("heading", { level: 3, name: /^Huile végétale Marque du Marché · bidon de 5\sL$/u }),
   ).toBeVisible();
-  await expect(rows.nth(1).getByText(/^5\s700\sF\sCFA$/u)).toBeVisible();
+  await expect(rows.nth(1).getByText(/^5\s700\sF$/u)).toBeVisible();
   await expect(page.getByText("Prix en boutique, valables 24 heures après leur confirmation.")).toBeVisible();
   // The third the API sent reached its 24th hour at the time of the read: gone at the hour (T2).
   await expect(page.getByText("Farine de blé")).toHaveCount(0);
   // Two prices: nothing more to open, no comparison, and nothing to press but the page's own links.
-  await expect(page.getByText("Voir tous les prix")).toHaveCount(0);
-  await expect(page.getByText("Aucun prix en ce moment")).toHaveCount(0);
+  await expect(page.getByText("Voir tous les produits")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
-  // The section comes right after the hours, before the reviews.
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-    "Boutique vérifiée",
-    "Adresse et repère",
-    "Horaires",
-    "Le Prix du Jour",
-    "Avis issus d’achats terminés",
-  ]);
+  // It has no plan: its products, then its reviews, without an empty section.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Produits", "Avis issus d’achats terminés"]);
   // No id, no field the page doesn't read, and no price in what a messenger keeps of the page (T9, T11).
   const html = (await response?.text()) ?? "";
   expect(html).not.toContain(SENTINEL);
   const told = html.match(/<title>[^<]*<\/title>|<meta (?:name|property)="[^>]*>/gu)?.join("\n") ?? "";
   expect(told).toContain("og:description");
-  for (const absent of ["Riz", "500", "CFA", "Prix du Jour"]) expect(told, absent).not.toContain(absent);
+  for (const absent of ["Riz", "500", "CFA", "Produits"]) expect(told, absent).not.toContain(absent);
   await accessible(page);
-  await shoot(page, "W03-prix-du-jour");
+  await shoot(page, "W03-produits");
 });
 
 /** Each plan's line, in the page's order. */
 const planRows = (page: Page) =>
-  page.getByRole("heading", { level: 2, name: "Plans d’offre actifs" }).locator("xpath=..").getByRole("listitem");
+  page.getByRole("heading", { level: 2, name: "Les bons plans" }).locator("xpath=..").getByRole("listitem");
 
 test("W03 / Plans d'offre: each open plan's photograph, its price and how low it can go, its buyers, until when, and its page", async ({
   page,
@@ -309,6 +306,10 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   await expect(fan).toContainText(/Prix de départ, 15000 francs CFA/u);
   await expect(fan).toContainText(/Peut encore baisser à 10\s000\sF/u);
   await expect(fan).toContainText("17 sur 30 pièces réservées");
+  // The bar says nothing the words don't.
+  await expect(fan.locator("progress")).toHaveAttribute("aria-hidden", "true");
+  expect(await fan.locator("progress").evaluate((bar: HTMLProgressElement) => bar.position)).toBeCloseTo(17 / 30, 3);
+  await expect(fan.getByText("Voir le plan")).toBeVisible();
   // Its photograph whole at the top of its card, without a word (T71), in one copy a phone needs (T52).
   const fanPhoto = fan.getByRole("img", { name: "Ventilateur sur pied, vu de face" });
   const stands = await standing(fanPhoto);
@@ -323,6 +324,7 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   await expect(rice.getByText(/^Ouvre le 3\sdéc\. à 8\sh$/u)).toBeVisible();
   await expect(rice).toContainText(/14\s500\sF.*dès 10 pièces réservées.*Peut encore baisser à 12\s000\sF/u);
   await expect(rice).not.toContainText(/provisoire|sur\s\d+\spièces/u);
+  await expect(rice.locator("progress")).toHaveCount(0);
   const oil = rows.nth(2);
   // Once it's the lowest, nothing lower is promised; the maximum stands beside it (T28).
   await expect(oil).toContainText(/5\s200\sF.*prix provisoire/u);
@@ -332,8 +334,10 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   // The fourth opens in place, without a script.
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeHidden();
   await accessible(page);
+  // The plans, then the reviews: this shop has no price of the day.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Les bons plans"]);
   await shoot(page, "W03-plans-offre");
-  await page.getByText("Voir tous les plans").click();
+  await page.getByText("Voir tous les bons plans").click();
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeVisible();
   await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux acheteurs pour le moment")).toBeVisible();
   expect((await response?.text()) ?? "").not.toContain(SENTINEL);
@@ -353,12 +357,12 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
 test("W03 / Plans d'offre: plans that can't be read are never « aucun »", async ({ page }) => {
   await page.goto("/boutique/sf_plans_illisibles");
   await expect(heading(page, 3, "Plans indisponibles")).toBeVisible();
-  await expect(page.getByText("Aucun Plan d’offre actif")).toHaveCount(0);
+  await expect(page.getByText(/aucun/iu)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "W03-plans-indisponibles");
 });
 
-test("W03 / Prix du Jour: cards two to a row with the product whole at their top, more than four open in place, and a similar product's photograph says so", async ({
+test("W03 / Produits: cards two to a row with the product whole at their top, more than four open in place, and a similar product's photograph says so", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -388,10 +392,10 @@ test("W03 / Prix du Jour: cards two to a row with the product whole at their top
   await expect(rows.nth(1).getByText("Photo représentative", { exact: true })).toBeVisible();
   await expect(rows.nth(2).getByText("Pas de photo", { exact: true })).toBeVisible();
   await accessible(page);
-  await shoot(page, "W03-prix-nombreux");
+  await shoot(page, "W03-produits-nombreux");
 
   const all = page.locator("summary");
-  await expect(all).toHaveText("Voir tous les prix");
+  await expect(all).toHaveText("Voir tous les produits");
   expect((await all.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await all.focus();
   await page.keyboard.press("Enter");
@@ -411,13 +415,13 @@ test("W03 / Prix du Jour: cards two to a row with the product whole at their top
   ]);
   expect(await response?.text()).not.toContain(SENTINEL);
   await accessible(page);
-  await shoot(page, "W03-prix-tous");
+  await shoot(page, "W03-produits-tous");
 });
 
 test.describe("on a phone of three pixels a point", () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
 
-  test("W03 / Prix du Jour: a price's photograph loads its sharper copy (T52)", async ({ page }) => {
+  test("W03 / Produits: a price's photograph loads its sharper copy (T52)", async ({ page }) => {
     const asked = await serveSquares(page);
     await page.goto("/boutique/sf_prix_nombreux");
     await expect
@@ -430,13 +434,13 @@ test.describe("on a phone of three pixels a point", () => {
   });
 });
 
-test("W03 / Prix du Jour: a shop with more than a hundred says that the latest hundred show", async ({ page }) => {
+test("W03 / Produits: a shop with more than a hundred says that the latest hundred show", async ({ page }) => {
   await page.goto("/boutique/sf_prix_cent");
   await expect(priceRows(page)).toHaveCount(100);
-  await expect(page.getByText("Les 100 prix confirmés le plus récemment sont affichés.")).toBeVisible();
+  await expect(page.getByText("Voici les 100 prix confirmés le plus récemment.")).toBeVisible();
 });
 
-test("W03 / Prix du Jour: a photograph that doesn't load leaves its words in its place", async ({ page }) => {
+test("W03 / Produits: a photograph that doesn't load leaves its words in its place", async ({ page }) => {
   await page.route(/\/storage\/v1\/object\//u, (route) => route.abort());
   await page.goto("/boutique/sf_prix_nombreux");
   const photo = priceRows(page).nth(0).getByRole("img", { name: "Sac de riz parfumé de 25 kg, vu de face" });
@@ -447,18 +451,18 @@ test("W03 / Prix du Jour: a photograph that doesn't load leaves its words in its
   expect(width).toBeGreaterThan(90);
   expect(Math.abs(width / height - SHAPES.riz.width / SHAPES.riz.height)).toBeLessThan(0.01);
   await expect(photo).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
-  await shoot(page, "W03-prix-photo-non-chargee");
+  await shoot(page, "W03-produits-photo-non-chargee");
 });
 
-test("W03 / Prix du Jour: prices that can't be read say so, never that there are none", async ({ page }) => {
+test("W03 / Produits: prices that can't be read say so, never that there are none", async ({ page }) => {
   await page.goto("/boutique/sf_prix_casses");
-  await expect(heading(page, 3, "Prix indisponibles")).toBeVisible();
+  await expect(heading(page, 3, "Produits indisponibles")).toBeVisible();
   await expect(page.getByText("Réessaie plus tard.")).toBeVisible();
-  await expect(page.getByText("Aucun prix en ce moment")).toHaveCount(0);
+  await expect(page.getByText(/aucun/iu)).toHaveCount(0);
   await expect(page.getByText("Huile végétale")).toHaveCount(0);
-  await expect(heading(page, 2, "Adresse et repère")).toBeVisible();
+  await expect(page.getByText("Avenue de la Liberté, secteur 4")).toBeVisible();
   await accessible(page);
-  await shoot(page, "W03-prix-indisponibles");
+  await shoot(page, "W03-produits-indisponibles");
 });
 
 test("W03 / Introuvable: an unknown, an unpublished and a malformed id answer the site's one missing page", async ({
@@ -511,12 +515,13 @@ test.describe("without JavaScript", () => {
   test("the storefront and the missing page read the same", async ({ page }) => {
     await page.goto("/boutique/sf_boutique_a");
     await expect(heading(page, 1, "Boutique A")).toBeVisible();
-    await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+    await expect(page.getByText("Boutique vérifiée", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Lundi–samedi · 8\sh–18\sh$/u)).toBeVisible();
+    await page.getByText("Lire les avis", { exact: true }).click();
     await expect(page.getByText("Merci pour votre retour.")).toBeVisible();
     await page.goto("/boutique/sf_prix_nombreux");
     await expect(priceRows(page).nth(4)).toBeHidden();
-    await page.getByText("Voir tous les prix").click();
+    await page.getByText("Voir tous les produits").click();
     await expect(priceRows(page).nth(4)).toBeVisible();
     await servePhotos(page);
     await page.goto("/boutique/sf_photos");
@@ -586,7 +591,7 @@ test("W03 / Photos: a phone of two pixels a point or fewer loads each small copy
   }
 });
 
-test("W03 / Photos: one under the other, each whole in its own proportions, from the Storage prefix alone", async ({
+test("W03 / Photos: beside each other over the name, each whole and as tall as the others, from the Storage prefix alone", async ({
   page,
 }) => {
   const refused: string[] = [];
@@ -600,7 +605,9 @@ test("W03 / Photos: one under the other, each whole in its own proportions, from
   });
   await page.goto("/boutique/sf_photos");
   await expect(heading(page, 1, "Maison Awa")).toBeVisible();
-  await expect(page.getByText("Awa Commerce", { exact: true })).toBeVisible();
+  // The merchant's own name isn't its shop's (ADR-101).
+  await expect(page.getByText("Awa Commerce")).toHaveCount(0);
+  await expect(page.locator(".letter")).toHaveCount(0);
   await expect(page.getByText(/^Lundi–vendredi · 08:30–12\sh, 15\sh–19\sh$/u)).toBeVisible();
   await expect(page.getByText("Samedi–dimanche · fermé")).toBeVisible();
   const photos = page.getByRole("img", { name: /^Photo \d sur 3 de Maison Awa$/u });
@@ -612,47 +619,75 @@ test("W03 / Photos: one under the other, each whole in its own proportions, from
   await expect
     .poll(() => photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).naturalWidth)))
     .toEqual([1200, 900, 1200]);
-  // At every width, each as wide as the column, one under the other; whole in its own proportions
-  // where it fits the screen (F45 to F47), fitted into the screen's height where it doesn't.
+  // At every width: in one row, the next one's edge in sight, each whole in a place as tall as the others'; and the
+  // name under them, still on the first screen.
   const start = page.viewportSize() ?? { width: 1280, height: 720 };
-  for (const [size, ratios] of [
-    [{ width: 390, height: 844 }, [1.5, 0.75, 1.33]],
-    [{ width: 320, height: 640 }, [1.5, 0.75, 1.33]],
-    [{ width: 1280, height: 720 }, [1.5, 0.84, 1.33]],
-  ] as const) {
+  const list = page.getByRole("list", { name: "Photos de la boutique" });
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 320, height: 640 },
+    { width: 1280, height: 720 },
+  ]) {
     await page.setViewportSize(size);
+    await list.evaluate((one) => {
+      one.scrollLeft = 0;
+    });
+    const row = await list.boundingBox();
     const boxes = await photos.evaluateAll((all) =>
       all.map((img) => {
-        const { left, top, bottom, width, height } = img.getBoundingClientRect();
-        const { objectFit } = getComputedStyle(img);
-        // Inside its hairline, which would shift a small photo's proportions.
-        const ratio = Math.round((img.clientWidth / img.clientHeight) * 100) / 100;
-        return { left, top, bottom, width, height, objectFit, ratio };
+        const { left, top, width, height } = img.getBoundingClientRect();
+        return { left, top, size: `${width.toFixed(1)}x${height.toFixed(1)}`, fit: getComputedStyle(img).objectFit };
       }),
     );
-    expect(boxes.map(({ ratio }) => ratio)).toEqual(ratios);
-    expect(new Set(boxes.map(({ left }) => left)).size).toBe(1);
-    expect(new Set(boxes.map(({ width }) => width)).size).toBe(1);
-    expect(boxes.every((box, index) => index === 0 || box.top > (boxes[index - 1]?.bottom ?? 0))).toBe(true);
-    expect(boxes.every(({ height, objectFit }) => height <= size.height && objectFit === "contain")).toBe(true);
+    expect(new Set(boxes.map(({ top }) => top)).size).toBe(1);
+    expect(new Set(boxes.map((box) => box.size)).size).toBe(1);
+    expect(boxes.every(({ fit }) => fit === "contain")).toBe(true);
+    expect(boxes[1]?.left).toBeLessThan((row?.x ?? 0) + (row?.width ?? 0));
+    const name = await heading(page, 1, "Maison Awa").boundingBox();
+    expect(name?.y).toBeGreaterThan((row?.y ?? 0) + (row?.height ?? 0));
+    expect((name?.y ?? 0) + (name?.height ?? 0)).toBeLessThan(size.height);
   }
   await page.setViewportSize(start);
-  // Each caption says what its photo's `alt` says, so only the `alt` is read.
-  for (const n of [1, 2, 3]) {
-    const caption = page.locator("figcaption").nth(n - 1);
-    await expect(caption).toHaveText(`Photo ${String(n)} sur 3 de Maison Awa`);
-    await expect(caption).toHaveAttribute("aria-hidden", "true");
-  }
-  await expect(page.getByText("Photo de la boutique · visuel non disponible")).toHaveCount(0);
+  // The keyboard slides them too.
+  await list.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => list.evaluate((one) => one.scrollLeft)).toBeGreaterThan(0);
+  await list.evaluate((one: HTMLElement) => {
+    one.blur();
+    one.scrollLeft = 0;
+  });
   expect(asked.every((url) => url.startsWith(STORAGE))).toBe(true);
   expect(refused).toEqual([]);
   await accessible(page);
   await shoot(page, "W03-photos");
 });
 
+test("W03 / Complète: one photo whole over the name, then the shop, its plans, its products and its reviews, in that order", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await servePhotos(page);
+  await page.goto("/boutique/sf_complete");
+  const photo = page.getByRole("img", { name: "Photo de Boutique A", exact: true });
+  await expect(photo).toHaveCSS("object-fit", "contain");
+  const [picture, name] = [await photo.boundingBox(), await heading(page, 1, "Boutique A").boundingBox()];
+  // An upright photo leaves the name on the first screen.
+  expect(name?.y).toBeGreaterThan((picture?.y ?? 0) + (picture?.height ?? 0));
+  expect((name?.y ?? 0) + (name?.height ?? 0)).toBeLessThan(500);
+  await expect(page.getByRole("list", { name: "Photos de la boutique" })).toHaveCount(0);
+  await expect(page.locator(".letter")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Les bons plans",
+    "Produits",
+    "Avis issus d’achats terminés",
+  ]);
+  await accessible(page);
+  await shoot(page, "W03-complete");
+});
+
 test("W03 / Avis indisponibles: reviews that don't load say so, and the rest of the page stands", async ({ page }) => {
   await page.goto("/boutique/sf_avis_indisponibles");
-  await expect(heading(page, 2, "Boutique vérifiée")).toBeVisible();
+  await expect(page.getByText("Boutique vérifiée", { exact: true })).toBeVisible();
   await expect(heading(page, 2, "Avis issus d’achats terminés")).toBeVisible();
   await expect(heading(page, 3, "Avis indisponibles")).toBeVisible();
   await expect(page.getByText("Réessaie plus tard.")).toBeVisible();

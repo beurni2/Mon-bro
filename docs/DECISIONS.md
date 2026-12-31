@@ -1403,3 +1403,22 @@ Alternatives:
 - **Keeping the minimum under « plus d'options »:** the founder asked for it to go.
 Consequences: 18 new states, built from components after the drawing they approved (T50; ADR-088); a new component, `src/ui/Stepper.tsx`. Plans kept on phones are read again once. The app needs the server of ADR-095: it refuses an answer that doesn't say the number. To undo: put the minimum's field back, which the server still takes, and publish plans of one piece each; the pages then read as before, but in pieces.
 Links: B15 to B17, B20, B21, B23, B28, M13 to M15, M17; spec §10.1, §11 to §13; T10, T24, T27, T28, T31 to T39, T54, T62, T67; FQ160, FQ162; ADR-085, ADR-086, ADR-088, ADR-095; `docs/plans/stage-6-app-plan-pieces.md`.
+
+## ADR-101 · A shop's link and its QR code open one short public page · 2026-12-31 · the founder's words
+Context: the founder asked for « Mes boutiques » on 31 December 2026 at 05:16 UTC, « very simple, easily understandable and navigable ». Every branch gets « a unique public link and a corresponding QR code », which open its page in Mon Bro, or « a lightweight public boutique webpage » where the app isn't installed. Its page is identity, address and hours, Les bons plans, products; « Do not display empty sections »; « no additional storefront builder ». They approved the app's drawing of it at 05:32 UTC, and chose « No number for now » at 05:36 UTC. W03 already is a public page of a shop, longer than that: it says what the shop doesn't have, and the merchant's business name beside the shop's.
+Decision: that page, redrawn, is the one page of a shop on the web. Its address is the shop's link, and what its code holds.
+- **What a visitor came for, in the drawing's order:** the photo and the name, the address and whether it's open, Les bons plans, Produits, then the reviews, folded under their averages.
+- **What's empty is absent; what couldn't be read says so.** Silence for a section that failed would read as « this shop has none ».
+- **Open or closed is said now, at the server's time** (T1), with the next opening's day by its name when it's another day (T48).
+- **No phone number and no « Contact »** (the founder), and no business name: buyers know the shop by its own name.
+- **Shared on WhatsApp, the link shows a picture made by the site,** as a plan's does: the shop, its place, its photo or its first letter. A messenger keeps it for long, so nothing on it soon changes: no price, no plan, no product, no « Boutique vérifiée » (T9). The site's server reads that photo's public copy from Storage, as a visitor's browser does (ADR-056), and nothing else there (T15).
+- **The QR code and the poster to print are the site's,** at `/boutique/<public_id>/qr` and `/affiche`. The app shows and shares them, so it carries no package for them, and there's one drawing of each.
+- **No button for what a visitor can't do here.** « Suivre » is the app's, for a buyer who's signed in.
+Alternatives:
+- **A second, lighter page beside W03:** two pages of one shop to keep true, and two links in circulation.
+- **Keeping « Aucun … » sections:** a new shop's page would be mostly what it lacks.
+- **The code drawn in the app:** a package more in Expo Go, and a second maker of the same code.
+- **The app's own sheet to print:** few merchants print from their phone; a page opens on any computer.
+- **« Suivre » leading to the stores:** the app isn't in them yet.
+Consequences: Studio's QR package (`qrcode`) enters the site too, and the API's `sharp`, which Next already carried: a picture with a photograph in it must stay light enough for WhatsApp to show. Five sentences leave the site's copy and the page is shorter in every state. A printed code can't be changed once the site moves to its own domain (FQ165). A shop's kinds, its own words, its products without a price and its visits come with the api lane's contract; so does Studio's review of price drops. To undo: the page's parts and copy alone; the link stays the same.
+Links: W03; spec §18, §21; ux §21, §27; T1, T2, T4, T7, T9, T15, T16, T28, T47, T48, T50 to T52, T63, T71; FQ15, FQ42, FQ44, FQ165; ADR-086, ADR-088; `docs/plans/stage-6-web-boutiques.md`.
