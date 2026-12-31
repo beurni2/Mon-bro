@@ -84,8 +84,8 @@ const lines = () => screen.queryAllByTestId(/^plan-pl_/u).map((one) => String(on
 /** The page's price, how low it can go and all, as a screen reader hears it: the first words of its ground. */
 const price = () =>
   plain(within(screen.getByTestId("plan-price")).getAllByLabelText(/^Prix/u)[0]?.props.accessibilityLabel);
-/** The fan's, while enough have paid and its price is the maximum. */
-const FAN_NOW = "Prix provisoire, 13500 francs CFA. Peut encore baisser à 10000 francs CFA";
+/** The fan's, while enough have paid and its price is the first one. */
+const FAN_NOW = "Prix de départ, 13500 francs CFA. Peut encore baisser à 10000 francs CFA";
 const status = () => screen.getByTestId("plan-status");
 const noAnswer = () => Promise.reject<Response>(new TypeError("Network request failed"));
 const RICE = { ...TCL, id: "var_riz_25", title: "Riz parfumé · sac de 25 kg", attributes: [] };
@@ -197,10 +197,10 @@ test("others pay meanwhile: the page is read again every half minute, until the 
   await pass(31_000);
   expect(sent("GET", mine(fan)).length).toBe(first + 1);
   expect(price()).toBe(
-    "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA",
+    "Prix de départ, 13500 francs CFA. Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA",
   );
   expect(screen.getByTestId("plan-price")).toHaveTextContent(
-    /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,
+    /Prix de départ : 13 500 F.*12 000 F prix provisoire.*Peut encore baisser à 10 000 F/u,
   );
   expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
     "20 pièces réservées sur 30. Encore 10 pièces pour passer à 10000 francs CFA.",
@@ -235,8 +235,8 @@ test("the server's word on it follows: the last payments being checked, then the
   const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
   await pass(61_000);
   expect(status()).toHaveTextContent(new RegExp(tb("plan.verifying.title"), "u"));
-  // Nothing promises a lower price any more: the one of those who have paid so far is the maximum.
-  expect(price()).toBe("Prix maximum, 13500 francs CFA");
+  // Nothing promises a lower price any more: the one of those who have paid so far is still the first.
+  expect(price()).toBe("Prix de départ, 13500 francs CFA");
   fan.ended = "unsuccessful";
   fan.confirmed = 7;
   await pass(31_000);
@@ -326,10 +326,10 @@ test("others pay meanwhile: the list in front is read again every half minute (T
   await pass(31_000);
   expect(sent("GET", "/v1/campaigns")).toHaveLength(before + 1);
   expect(plain(screen.getByTestId(`plan-${fan.id}`).props.accessibilityLabel)).toContain(
-    "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA. 20 pièces",
+    "Prix de départ, 13500 francs CFA. Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. 20 pièces",
   );
   expect(screen.getByTestId(`plan-${fan.id}`)).toHaveTextContent(
-    /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,
+    /Prix de départ : 13 500 F.*12 000 F prix provisoire.*Peut encore baisser à 10 000 F/u,
   );
 });
 

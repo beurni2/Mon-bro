@@ -3611,8 +3611,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // keeps of it (ux §26).
   "B04-deux-paiements-en-attente": () => homePayment(paymentCardOf(labPayments.checking), true),
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
-  // The second as a server that gives no count of the next price has it.
-  "B04-plan-en-cours": () => homePlans([homePlan(labPlans.joined, true), homePlan({ ...labPlans.rice, next: null })]),
+  "B04-plan-en-cours": () => homePlans([homePlan(labPlans.joined, true), homePlan(labPlans.rice)]),
   // Built from components (Stage 6, slice 11): someone who takes part in none, a guest included.
   "B04-bons-plans-des-zones": () => homePlans([homePlan(labPlans.several), homePlan(labPlans.fan)]),
   "B04-donnees-anciennes": () =>

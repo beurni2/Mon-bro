@@ -26,7 +26,8 @@ export type PlanFields = {
   minimum: string;
   /** From the highest price down. The first is from one piece, and its row's `from` stays empty. */
   rows: PlanRow[];
-  /** « Prix de départ (facultatif) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
+  /** Not a field any more: the first price is the starting one (ADR-106). Only a plan sent before that, whose answer isn't
+   * known, still says it, for the same reason. */
   starting: string;
   upfront: "" | "deposit" | "full";
   deposit: string;
@@ -170,7 +171,6 @@ const PAGES: Record<string, PlanPage> = {
   max_each: "pieces",
   warranty_months: "pieces",
   tiers: "prices",
-  starting_xof: "prices",
   upfront: "prices",
   deposit_xof: "prices",
 };
@@ -181,20 +181,14 @@ export const pageOf = (problem: PlanProblem): PlanPage => PAGES[problem.field] ?
 const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): unknown =>
   problem.field === "tiers"
     ? tiers
-    : problem.field === "starting_xof"
-      ? [terms.starting_xof, tiers?.[0]?.unit_xof]
-      : problem.field === "upfront" || problem.field === "deposit_xof"
-        ? [upfront, terms.deposit_xof, tiers]
-        : problem.field === "max_each"
-          ? // The plan's pieces may bound it, or else what one buyer would have to pay.
-            [
-              terms.max_each,
-              terms.places,
-              ...(problem.most === terms.places ? [] : [tiers, upfront, terms.deposit_xof]),
-            ]
-          : problem.field === "product"
-            ? null
-            : (terms as Record<string, unknown>)[problem.field];
+    : problem.field === "upfront" || problem.field === "deposit_xof"
+      ? [upfront, terms.deposit_xof, tiers]
+      : problem.field === "max_each"
+        ? // The plan's pieces may bound it, or else what one buyer would have to pay.
+          [terms.max_each, terms.places, ...(problem.most === terms.places ? [] : [tiers, upfront, terms.deposit_xof])]
+        : problem.field === "product"
+          ? null
+          : (terms as Record<string, unknown>)[problem.field];
 
 /** The problems still true of what's typed now. */
 export const standing = (check: PlanCheck, terms: PlanTerms): PlanProblem[] =>
@@ -207,7 +201,6 @@ export type PlanErrors = Partial<
     | "each"
     | "warranty"
     | "table"
-    | "starting"
     | "upfront"
     | "deposit"
     | "endDay"
@@ -292,13 +285,6 @@ function tableWords({ problem, least, most }: PlanProblem): string {
   return tp("plans.errors.table");
 }
 
-/** Above the first price, which it's compared with, and at most twice it (ADR-087; FQ154). */
-function startingWords({ problem, most }: PlanProblem, highest: number | null): string {
-  if (problem === "too_low" && highest !== null) return tp("plans.errors.startLow", { amount: formatAmount(highest) });
-  if (problem === "too_high" && most !== null) return tp("plans.errors.startHigh", { amount: formatAmount(most) });
-  return tp("plans.errors.other");
-}
-
 function depositErrors({ problem }: PlanProblem, { deposit }: Around): string {
   if (problem === "missing") return tp("plans.errors.deposit");
   return deposit ? depositWords(deposit) : tp("plans.errors.other");
@@ -349,7 +335,6 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
       const index = one.row - 1;
       errors.rows[index] = { ...rowErrors(one, fields), ...errors.rows[index] };
     } else if (one.field === "tiers") say("table", tableWords(one));
-    else if (one.field === "starting_xof") say("starting", startingWords(one, francsOf(fields.rows[0]?.price ?? "")));
     else if (one.field === "upfront")
       say("upfront", tp(one.problem === "full_only" ? "plans.errors.fullOnly" : "plans.errors.upfront"));
     else if (one.field === "deposit_xof") say("deposit", depositErrors(one, around));

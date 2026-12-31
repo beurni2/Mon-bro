@@ -1495,20 +1495,19 @@ Alternatives:
 Consequences: a bad photo can be seen until someone reports it and Studio decides (FQ168). A copy already fetched by a phone can't be recalled, and a cache of Mon Bro's own host may serve a removed one up to an hour more. To undo: the server before this one runs on migration 0115 and shows none of them; the public copies made stay until the founder approves their removal.
 Links: M07, B09, B11, B31, S04; spec §18, §19, §25; T6 to T9, T14, T15, T24, T47, T52, T62, T63, T65, T68, T71 to T73; FQ40, FQ89, FQ157, FQ168; ADR-010, ADR-046, ADR-056, ADR-090 to ADR-092; `docs/plans/stage-6-own-photos.md`.
 
-## ADR-106 · Accueil's bon plan: the price beside the product, and a bar to the next price · 2026-12-31 · approved with its PR
-Context: the founder sent a picture of a plan's card on 31 December 2026 (`design/reference/screens/founder-plans-d-offre/bon-plan-accueil.jpeg`): « On accueil I want the bon plan to look like this but without the green background ». Shown it built, they asked: « can you propose me something better than this? » Three cards were put to them, the first one among them. It amends ADR-086's card for Accueil alone.
+## ADR-106 · A plan's price in three amounts at most, its first price the starting one; Accueil's card · 2026-12-31 · approved with its PR
+Context: the founder sent a picture of a plan's card on 31 December 2026 (`design/reference/screens/founder-plans-d-offre/bon-plan-accueil.jpeg`): « On accueil I want the bon plan to look like this but without the green background ». Shown it built, they asked: « can you propose me something better than this? » Then, on the price panel of a plan's page (19:50 UTC): « I want the wording to be like this, but remove maximum: 7500 F, because there are so many prices and it becomes confusing. And also during the plan creation remove the prix de depart cause a partir de 1 is already le prix de depart ». It amends ADR-086's words of a price and replaces ADR-087.
 Decision:
-- **The words on the left, the product large on the right, on the white of every card,** as in the picture: the name, the shop and its zone, the price of one piece, the largest thing there, with what it is.
-- **Under them, across the card, a bar that leads to the next price,** which stands at its end on sunshine, and one line: « Encore 3 pièces pour passer à 6 500 F. » The bar is full when that price is reached. While the server's line gives no count, the bar is that of all the pieces and the line says « 3/8 pièces réservées. Peut encore baisser à 6 000 F. »
-- **The next price is the step after the one reached,** never the lowest unless it's the next.
-- **One card for every plan there.** One the buyer takes part in has « Tu participes » over it, and now its price.
-- **What the picture leaves out leaves Accueil:** « Prix de départ », the last day, « Voir le plan ». All three are on the plan's page, one press away; the whole card opens it.
-- **What stays:** « Maximum : … » once the price is below it (T28), what tells the exact product when its name doesn't (T64), « représentative » under such a photo (T71), « Simulation » (T44).
-- **At large text** the product stands over the words, across the card (T51).
+- **A plan's price says three amounts at most, in one order everywhere** (Accueil, « Bons plans », the plan's page, a shop's page, the shop's own plan, the public page): « Prix de départ : 7 500 F », its amount crossed out; the price, large, with « prix provisoire »; « Peut encore baisser à 6 000 F » while it can.
+- **The starting price is the plan's own first price,** the one « à partir de 1 ». It's crossed out only once the price is below it. Until then it stands alone, large, with « prix de départ ». Never beside « Prix final ».
+- **« Maximum : … » is said beside no price any more.** The first price is that maximum, and « Les conditions du plan » says so: « Le prix de départ : 7 500 F CFA. Le prix ne peut pas monter plus haut. », with « frais à part » when there are fees, which the price itself no longer says: the line of what is paid now does (T38).
+- **Checkout keeps « au maximum »:** there the buyer agrees to a sum (T33; FQ170).
+- **A shop's form no longer asks for a starting price** and sends none. A plan published with one shows its first price instead. One sent just before the change, whose answer never came, goes again as it was (T54).
+- **Two older cases:** a plan that needs several pieces names its price by them until they're reserved (« dès 3 pièces réservées »); a plan of one price says « le même prix pour tous ».
+- **Accueil's card,** the same for every plan: on the left the name, the shop and its zone, and the price, the largest thing there; the product large on the right, on the white of every card; under them, across the card, how low the price can go, how many pieces are reserved and their bar. One the buyer takes part in has « Tu participes » over it. Its last day, its steps and what is paid now are on its page: the whole card opens it. At large text the product stands over the words (T51).
 Alternatives:
-- **The picture as it was,** a pill « 12 500 F à 10 pièces », a short bar and « 5/10 pièces réservées »: two counts to compare, where one line says what's missing.
-- **The product over the words:** larger, and a taller card that pushes Le Prix du Jour down.
-- **The same card in « Bons plans » and on a shop's page:** the founder spoke of Accueil; those keep the last day, which helps to choose among many.
-- **Reading each plan's page for the count:** two more requests on every Accueil, on a weak connection.
-Consequences: T28 and T49 name the next price on Accueil. To undo: `HomePlans` draws `PlanTile` and `MyPlanTile` again.
-Links: B04; ux §04; T28, T30, T44, T49, T51, T64, T71; ADR-086, ADR-091, ADR-098; `docs/plans/stage-6-app-home-plan.md`.
+- **Accueil's bar to the next price, « Encore 3 pièces pour passer à 6 500 F. »** (built first): a fourth price.
+- **Crossing out the price a shop typed, on plans that have one:** two starting prices on one page, 7 600 F over a first step of 7 500 F.
+- **« prix provisoire » from the start:** the same figure would change its name for nothing the buyer sees.
+Consequences: T28 says it so. The server stops sending `starting_xof` in a change of its own. To undo: the shop's field, the crossed-out price from `starting_xof`, and the maximum's line come back from ADR-086 and ADR-087.
+Links: B04, B15, B16, M13, M14, W01; ux §04, §10; T28, T31, T33, T38, T48, T49, T51, T54; ADR-085 to ADR-087, ADR-091, ADR-095, ADR-098; FQ154, FQ170; `docs/plans/stage-6-app-home-plan.md`.

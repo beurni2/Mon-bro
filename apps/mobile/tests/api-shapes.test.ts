@@ -2620,40 +2620,6 @@ test("the lowest a plan's price can go is an amount, no higher than its price, a
   expect([undefined, last, last - 1, last + 1].map(opened)).toEqual([true, true, false, false]);
 });
 
-test("a card's next price, when it's said, is under the maximum and within its places (ADR-106)", () => {
-  type Body = Record<string, unknown>;
-  const [page] = examples("listCampaigns") as Body[];
-  const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
-  const [left, most] = [(line.places as number) - (line.confirmed as number), line.maximum_xof as number];
-  const listed = (next: unknown) => isCampaignPage({ ...page, items: [{ ...line, next }] });
-  expect([undefined, { missing: left, unit_xof: line.lowest_xof }].map(listed)).toEqual([true, true]);
-  const wrong = [
-    null,
-    {},
-    { missing: 0, unit_xof: 1 },
-    { missing: left + 1, unit_xof: 1 },
-    { missing: 1, unit_xof: most },
-    { missing: 1, unit_xof: (line.lowest_xof as number) - 1 },
-  ];
-  expect(wrong.map(listed)).toEqual(wrong.map(() => false));
-});
-
-test("what one costs without the plan is an amount above the most anyone pays in it (ADR-086)", () => {
-  type Body = Record<string, unknown>;
-  const [page] = examples("listCampaigns") as Body[];
-  const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
-  const plan = (examples("getCampaign") as Body[]).find((one) => one.state === "open") as Body;
-  const listed = (starting_xof: unknown) => isCampaignPage({ ...page, items: [{ ...line, starting_xof }] });
-  const opened = (starting_xof: unknown) => isCampaign({ ...plan, starting_xof });
-  for (const [reads, most] of [
-    [listed, line.maximum_xof as number],
-    [opened, plan.maximum_xof as number],
-  ] as const) {
-    expect([undefined, most + 1, most * 2].map(reads)).toEqual([true, true, true]);
-    expect([most, most - 1, 0, null, String(most * 2), most + 0.5].map(reads)).toEqual(Array(6).fill(false));
-  }
-});
-
 test("a plan's steps start at one buyer, or at the fewest it needs, and may be a single one (T31, T36)", () => {
   type Body = Record<string, unknown>;
   type Step = { from: number; to: number; unit_xof: number; current: boolean };
@@ -2674,8 +2640,6 @@ test("a plan's steps start at one buyer, or at the fewest it needs, and may be a
       tiers,
       full_for_now: confirmed === 30,
       maximum_xof: maximum,
-      // The example's own is above its own first price, not these.
-      starting_xof: undefined,
       lowest_xof: tiers.at(-1)?.unit_xof,
       provisional_xof: now,
       balance: { now_xof: now - deposit, most_xof: maximum - deposit },
@@ -2985,8 +2949,6 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     say({ places: 31 }),
     say({ tiers: [first] }),
     say({ minimum: 31 }),
-    // A starting price that isn't above the first (ADR-087).
-    say({ starting_xof: first.unit_xof }),
     // A deposit above the lowest price, or fees that aren't counted (T38).
     say({ upfront: { ...(says.upfront as Body), amount_xof: 10_001, total_xof: 10_001 } }),
     say({ upfront: { ...(says.upfront as Body), fees_xof: 100 } }),
@@ -2995,7 +2957,6 @@ test("every example of a shop's plan passes its guard, and one that doesn't hold
     say({ cancel_before: "2027-01-01T00:00:00Z" }),
   ] as Body[])
     expect([bad, isCampaignPreview({ ...good, ...bad })]).toEqual([bad, false]);
-  expect(isCampaignPreview({ ...good, ...say({ starting_xof: (first.unit_xof as number) + 1 }) })).toBe(true);
   // A reason of a later version still reads: the page says it in general words.
   const later = checks.find((one) => (one.problems as unknown[]).length > 0) as Body;
   expect(isCampaignPreview({ ...later, problems: [{ field: "opens_at", problem: "on_a_holiday" }] })).toBe(true);
@@ -3053,7 +3014,6 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { provisional_xof: undefined },
     { provisional_xof: 13_500 },
     { maximum_xof: undefined },
-    { starting_xof: open.maximum_xof },
     { if_cancelled: undefined },
     { if_cancelled: { buyers: 23, pieces: 23, back_xof: 69_000 } },
     { if_cancelled: { buyers: open.confirmed, back_xof: (open.if_cancelled as Body).back_xof } },

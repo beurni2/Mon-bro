@@ -678,7 +678,7 @@ describe("the plans they take part in (B04, B15)", () => {
     ];
     await open("/accueil");
     expect(plain(screen.getByTestId(`my-plan-${fan.id}`).props.accessibilityLabel)).toMatch(
-      /^Tu participes\. Ventilateur sur pied 16 pouces.*Prix provisoire par pièce, 13500 francs CFA\..* 18 pièces réservées sur 30\. Peut encore baisser à 10000 francs CFA/u,
+      /^Tu participes\. Ventilateur sur pied 16 pouces.*Prix de départ, 13500 francs CFA\. Peut encore baisser à 10000 francs CFA\. 18 pièces réservées sur 30$/u,
     );
     expect(screen.queryByTestId(`my-plan-${last.id}`)).toBeNull();
     await press("home-plans-all");

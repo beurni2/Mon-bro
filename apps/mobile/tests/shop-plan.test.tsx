@@ -169,7 +169,7 @@ describe("Offres", () => {
     const page = shown();
     expect(page.indexOf(tp("plans.own.section"))).toBeLessThan(page.indexOf(tp("plans.own.private")));
     expect(page.lastIndexOf("shop-plans-item-")).toBeLessThan(page.indexOf("offers-item-"));
-    // Its price never goes without its maximum (T28), and both are the simulated partner's (T44).
+    // Its price never goes without what it is (T28), and both are the simulated partner's (T44).
     expect(says("12 000 F")).toBe(1);
     expect(says("24/30")).toBe(1);
     expect(screen.getAllByText("pièces réservées", { exact: false }).length).toBeGreaterThan(0);
@@ -333,7 +333,7 @@ describe("Offres", () => {
 });
 
 describe("the plan's page", () => {
-  test("M14: three figures apart, the price with its maximum, what brings the next, until when (T28, T37)", async () => {
+  test("M14: three figures apart, the price under its first one, what brings the next, until when (T28, T37)", async () => {
     boutique();
     has(example("running"));
     await open(PAGE);
@@ -341,8 +341,6 @@ describe("the plan's page", () => {
     for (const line of [
       "Prix provisoire",
       "12 000 F",
-      // The contract's own figure: the highest price of a plan is the server's to say.
-      `Maximum : ${plain(formatAmountShort(Number(example("running").maximum_xof)))}`,
       "Acompte · 3 000 F CFA",
       "24/30",
       "pièces réservées",
@@ -351,8 +349,8 @@ describe("the plan's page", () => {
       "Jusqu’au vendredi 4 décembre à 18 h",
     ])
       expect(words).toContain(line);
-    // Its price without the plan: its amount alone is crossed out (T49, ADR-087).
-    const start = formatAmountShort(Number(example("running").starting_xof));
+    // Its first price: its amount alone is crossed out (T49, ADR-106).
+    const start = formatAmountShort(Number(example("running").maximum_xof));
     expect(words).toContain("Prix de départ :");
     expect(plain(String(screen.getByTestId("shop-plan-start").props.children))).toBe(plain(start));
     expect(screen.getByTestId("shop-plan-start")).toHaveStyle({ textDecorationLine: "line-through" });
@@ -884,7 +882,6 @@ describe("another plan", () => {
     const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
     const first = tiers.filter((one) => one.from <= minimum).at(-1);
     expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(String(first?.unit_xof));
-    expect(plain(screen.getByTestId("plan-starting").props.value)).toBe(String(example("cancelled").starting_xof));
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/publier");
     expect(screen.queryByTestId("plan-edition")).toBeNull();

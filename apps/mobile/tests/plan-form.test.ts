@@ -317,25 +317,9 @@ test("an end out of its days is said on the day, one out by hours on the hour, e
   expect(words([late], { ...fan, endDay: "2026-12-05" }).endTime).toBeUndefined();
 });
 
-test("the starting price goes as typed, or not at all, and its refusal says which price it's judged by (ADR-087)", () => {
-  const typed = termsOf({ ...fan, starting: "18 000" }, NONE);
-  expect(typed).toMatchObject({ starting_xof: 18_000 });
+test("a plan sent with a starting price of its own, before the first one was it, goes again as it was (T54, ADR-106)", () => {
+  expect(termsOf({ ...fan, starting: "18 000" }, NONE)).toMatchObject({ starting_xof: 18_000 });
   expect(termsOf(fan, NONE)).not.toHaveProperty("starting_xof");
-  const low = problem("starting_xof", "too_low", { least: 15_001 });
-  expect(pageOf(low)).toBe("prices");
-  expect(plain(words([low]).starting)).toBe("Il doit être plus haut que 15 000 F CFA, votre premier prix.");
-  expect(plain(words([problem("starting_xof", "too_high", { most: 30_000 })]).starting)).toBe(
-    "30 000 F CFA au plus : le double de votre premier prix.",
-  );
-  expect(hasErrors(words([low]))).toBe(true);
-  // Judged beside the first price alone: it stands until one of the two changes.
-  const check = { terms: typed, problems: [low] } as unknown as PlanCheck;
-  const after = (more: Partial<PlanFields>) => standing(check, termsOf({ ...fan, starting: "18 000", ...more }, NONE));
-  type Row = PlanFields["rows"][number];
-  const [first, second, third] = fan.rows as [Row, Row, Row];
-  expect(after({ rows: [first, { ...second, price: "13 000" }, third] })).toEqual([low]);
-  expect(after({ starting: "19 000" })).toEqual([]);
-  expect(after({ rows: [{ ...first, price: "14 000" }, second, third] })).toEqual([]);
 });
 
 test("whether a page has something to correct", () => {
@@ -351,7 +335,6 @@ const edition: PlanEdition = {
   places: 30,
   each: 1,
   warrantyMonths: 12,
-  start: null,
   highest: 15_000,
   lowest: 10_000,
   upfront: { kind: "deposit", amount: 3_000, fees: 0 },

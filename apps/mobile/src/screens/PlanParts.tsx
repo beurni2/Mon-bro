@@ -24,18 +24,17 @@ export const Panel = ({ children, testID }: { children: ReactNode; testID?: stri
 );
 
 /** « Peut encore baisser à 12 500 F », its amount in forest. */
-const Lower = ({ lower }: { lower: NonNullable<PriceView["lower"]> }) => (
+export const Lower = ({ lower }: { lower: NonNullable<PriceView["lower"]> }) => (
   <Txt>
     {tb("plan.lower")}{" "}
     <Txt variant="strong" tone="forest">
       {lower.text}
     </Txt>
-    {lower.after}
     <Room />
   </Txt>
 );
 
-/** « Prix de départ : 15 000 F », the amount alone crossed out: its name says what it is, never the line through it
+/** « Prix de départ : 14 000 F », the amount alone crossed out: its name says what it is, never the line through it
  * (T49). */
 const Start = ({ start }: { start: Said }) => (
   <Txt variant="sub">
@@ -65,7 +64,7 @@ const Amount = ({ price, large }: { price: PriceView; large: boolean }) => (
   </View>
 );
 
-/** The page's one price: what it starts from, the amount, how low it can still go, and the most it can be. */
+/** The page's one price: what it started from, the amount, and how low it can still go. */
 export function PagePrice({ price, children }: { price: PriceView; children?: ReactNode }) {
   const stacked = useStacked();
   return (
@@ -77,7 +76,6 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
           {price.beside === null ? <Txt>{price.label}</Txt> : null}
           <Amount price={price} large={!stacked} />
           {price.lower ? <Lower lower={price.lower} /> : null}
-          {price.most ? <Txt>{price.most.text}</Txt> : null}
         </View>
         {children}
       </View>
@@ -88,11 +86,17 @@ export function PagePrice({ price, children }: { price: PriceView; children?: Re
 /** The same on a card. */
 export const CardPrice = ({ price }: { price: PriceView }) => (
   <View style={styles.panel}>
-    {price.start ? <Start start={price.start} /> : null}
-    <Amount price={price} large={false} />
+    <PriceNow price={price} />
     {price.lower ? <Lower lower={price.lower} /> : null}
-    {price.most ? <Txt>{price.most.text}</Txt> : null}
   </View>
+);
+
+/** What it started from and the price now: on Accueil, `large`, the amount leads its card. */
+export const PriceNow = ({ price, large = false }: { price: PriceView; large?: boolean }) => (
+  <>
+    {price.start ? <Start start={price.start} /> : null}
+    <Amount price={price} large={large} />
+  </>
 );
 
 /** « 5 sur 10 pièces réservées », and its bar. `inCard`: a card is read as one, its count with the rest. */

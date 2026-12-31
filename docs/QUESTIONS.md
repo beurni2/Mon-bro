@@ -866,6 +866,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The founder wants buyers to see the original price beside a plan's (29 December 2026, 04:37 UTC), and no source says which price that may be, nor who checks it. Nobody pays it, so a shop could write any.
     - Answered by the founder on 29 December 2026 at 04:40 UTC, by choosing « Its normal price, up to double » on « Which starting price may a shop show on its plan? »: the shop types its price for one piece without the plan, at most twice its plan's highest price.
     - As built (ADR-087, `docs/plans/stage-6-starting-price.md`): optional, above the plan's highest price, and read in Studio on the plan.
+    - Changed by the founder on 31 December 2026 at 19:50 UTC: « remove the prix de depart cause a partir de 1 is already le prix de depart ». A shop types none any more; the plan's first price is the one crossed out (ADR-106).
     - The other readings: no limit; or only a price the shop had confirmed in Le Prix du Jour that month.
     - To check before the pilot, with counsel (FQ22): what the law of Burkina Faso asks of a price shown for comparison. Its law n° 016-2017/AN forbids misleading advertising, prices included, by a summary of it (leconomistedufaso.com, 22 January 2018); its text hasn't been read here.
     - Needed by: Stage 6.
@@ -979,4 +980,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default,** as for a shop's words and voice (FQ157) and its page's photos (FQ89): shown at once; buyers can report them and Studio takes them off, with what the shop says there. Buyers find them beside that shop's price of the day, said to be the shop's; never as the product's own picture, nor on an offer, a plan or the shop's web page. On a product sold new only. A photo the shop replaced, or Studio took off, stays in private storage, its public copy removed.
     - The other readings: Studio looks at each photo first; the shop's photo in place of the catalog's in its own lists; on a used product too, shown on its offers; delete a photo taken away once no report waits on it.
     - To check before the pilot, with counsel (FQ22): how long a photo a shop took away may be kept, since it may show a person.
+    - Needed by: the pilot.
+- **FQ170. Where « au maximum » stays, now that a plan's price no longer says it.**
+    - The founder asked on 31 December 2026 at 19:50 UTC to remove « Maximum : 7 500 F » from a plan's price, on its page (ADR-106). At checkout the buyer agrees to a sum before the final price is known (T33).
+    - **Default:** checkout keeps « Prix maximum », « Reste à payer au maximum » and « J'accepte de payer … au maximum », and the page of someone who takes part « Reste à payer au maximum »; nothing else says it.
+    - The other reading: « prix de départ » there too, « J'accepte de payer … ou moins ».
     - Needed by: the pilot.

@@ -292,31 +292,31 @@
     "each": "{amount} par pièce",
     "price": {
       "provisional": "Prix provisoire",
+      "provisionalShort": "prix provisoire",
       "provisionalEach": "Prix provisoire par pièce",
-      "final": "Prix final",
-      "short": "prix provisoire",
-      "shortEach": "prix provisoire par pièce"
+      "provisionalEachShort": "prix provisoire par pièce",
+      "first": "Prix de départ",
+      "firstShort": "prix de départ",
+      "firstEach": "Prix de départ par pièce",
+      "firstEachShort": "prix de départ par pièce",
+      "only": "Le même prix pour tous",
+      "onlyShort": "le même prix pour tous",
+      "onlyEach": "Prix par pièce, le même pour tous",
+      "onlyEachShort": "par pièce, le même prix pour tous",
+      "final": "Prix final"
     },
     "start": "Prix de départ :",
     "startSpoken": "Prix de départ, {amount}",
     "most": "Prix maximum",
-    "mostShort": "maximum",
     "from": "dès {count} pièces réservées",
     "fromSpoken": "Prix dès {count} pièces réservées",
-    "mostFrom": "Prix maximum, dès {count} pièces réservées",
     "lower": "Peut encore baisser à",
-    "lowerFees": ", frais à part",
-    "maximum": "Maximum : {amount}",
-    "maximumFees": "Maximum : {amount}, frais à part",
-    "maximumSpoken": "Maximum, {amount}",
-    "maximumFeesSpoken": "Maximum, {amount}, frais à part",
     "marks": {
       "current": "Prix actuel",
       "best": "Meilleur prix"
     },
     "count": "{count} sur {places}",
     "countWhat": "pièces réservées",
-    "countShort": "{count}/{places} pièces réservées",
     "countSpoken": "{count} pièces réservées sur {places}",
     "countOneSpoken": "{count} pièce réservée sur {places}",
     "next": "Encore {count} pièces pour passer à {amount}.",
@@ -341,7 +341,7 @@
       "full": "Moins de {count} pièces réservées à la fin : ton argent te revient.",
       "fees": "Moins de {count} pièces réservées à la fin : ce que tu as payé pour le produit te revient."
     },
-    "difference": "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
+    "difference": "Tu paies le prix de départ ; si le prix est plus bas à la fin, la différence te revient.",
     "full": {
       "title": "Toutes les places sont prises pour le moment",
       "body": "Une place peut se libérer avant la fin."
@@ -384,14 +384,8 @@
     "terms": {
       "start": {
         "title": "Le prix de départ",
-        "body": "{amount} : le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
-      },
-      "maximum": {
-        "title": "Le maximum",
-        "body": "{amount} pour ce produit.",
-        "bodyFees": "{amount} pour ce produit, frais à part.",
-        "each": "{amount}.",
-        "eachFees": "{amount}, frais à part."
+        "body": "{amount}. Le prix ne peut pas monter plus haut.",
+        "bodyFees": "{amount}, frais à part. Le prix ne peut pas monter plus haut."
       },
       "price": {
         "title": "Le prix",
@@ -402,12 +396,11 @@
         "rises": "Il peut remonter si quelqu’un annule."
       },
       "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
-      "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "full": "Pour participer, tu paies le prix de départ, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
       "feesOnce": "Les frais, {amount}, se paient une seule fois.",
       "balance": {
         "title": "Au retrait",
-        "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
-        "most": "Il te reste {most} à payer au maximum.",
+        "body": "Il te reste {most} à payer, ou moins si le prix baisse.",
         "none": "Rien à payer.",
         "when": "Du {from} au {until}."
       },

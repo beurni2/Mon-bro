@@ -111,15 +111,17 @@ test("one draft the app didn't write goes, and those beside it stay", async () =
   expect(planDraft("brn_1", "bpr_a").sent).toEqual(sent(1));
 });
 
-test("a draft kept before the form asked for a starting price isn't lost: it has none yet (ADR-087)", async () => {
+test("a draft kept with a starting price of its own loses it, but one already sent keeps it (T54, ADR-106)", async () => {
   await holdSent(TAG, "brn_1", "bpr_a", typed("30"), sent(1));
   const note = JSON.parse(SecureStore.__items.get(NOTE) ?? "") as {
-    drafts: Record<string, { fields: Record<string, unknown> }>;
+    drafts: Record<string, { fields: object; sent: unknown }>;
   };
-  delete note.drafts["brn_1 bpr_a"]?.fields.starting;
+  const fields = { ...typed("30"), starting: "18000" };
+  note.drafts = { "brn_1 bpr_a": { fields, sent: sent(1) }, "brn_1 bpr_b": { fields, sent: null } };
   SecureStore.__items.set(NOTE, JSON.stringify(note));
   await again();
-  expect(planDraft("brn_1", "bpr_a")).toEqual({ fields: typed("30"), sent: sent(1) });
+  expect(planDraft("brn_1", "bpr_a").fields.starting).toBe("18000");
+  expect(planDraft("brn_1", "bpr_b").fields.starting).toBe("");
 });
 
 test("a key the phone can't keep leaves the draft as it was, and the plan unsent", async () => {
