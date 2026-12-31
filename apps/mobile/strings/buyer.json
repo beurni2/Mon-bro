@@ -108,7 +108,7 @@
     "zoneGone": "Une zone choisie n’est plus disponible. Vérifie ta sélection puis réessaie.",
     "interestGone": "Une catégorie choisie n’est plus proposée. Vérifie ta sélection puis réessaie.",
     "interestsTitle": "Qu’est-ce qui t’intéresse ?",
-    "interestsLead": "Facultatif · tu pourras changer tes choix.",
+    "interestsLead": "Optionnel · tu pourras changer tes choix.",
     "interestsHint": "Choisis ce qui t’intéresse pour commencer.",
     "finish": "Terminer",
     "skip": "Passer cette étape",
@@ -782,7 +782,7 @@
     "budgetZero": "Saisis un montant supérieur à zéro.",
     "budgetWhole": "Saisis un montant entier en {currency}.",
     "budgetTooBig": "Saisis un montant d’au plus {amount}.",
-    "photo": "Photo de référence · facultatif",
+    "photo": "Photo de référence · optionnel",
     "photoAdd": "Ajouter une photo privée",
     "photoCamera": "Prendre une photo",
     "photoHint": "Partagée uniquement avec les boutiques autorisées à répondre, jamais en public.",
@@ -804,9 +804,9 @@
     },
     "next": "Valider",
     "precisions": {
-      "title": "Tes précisions · facultatif",
+      "title": "Tes précisions · optionnel",
       "add": "Ajouter une précision",
-      "hint": "Facultatif : garantie, description, photo…",
+      "hint": "Optionnel : garantie, description, photo…",
       "change": "Modifier mes précisions",
       "preferred": "Garantie souhaitée",
       "required": "Garantie obligatoire",
@@ -1385,7 +1385,7 @@
         "other": "Autre motif"
       },
       "note": "Ton commentaire",
-      "noteHint": "Facultatif, sauf pour « Autre motif ».",
+      "noteHint": "Optionnel, sauf pour « Autre motif ».",
       "private": "La boutique ne saura pas que tu as signalé ce message.",
       "send": "Envoyer le signalement",
       "sending": "Envoi du signalement…",
@@ -1581,7 +1581,7 @@
         "collection": "Retrait"
       },
       "score": "{score} sur 5",
-      "commentLabel": "Ton commentaire · facultatif",
+      "commentLabel": "Ton commentaire · optionnel",
       "commentPlaceholder": "Raconte ton expérience…",
       "publicTitle": "Ton avis sera public",
       "publicBody": "Tes cinq notes, ton commentaire et le badge « Achat vérifié », avec le mois de ton achat, seront visibles sur la fiche de cette boutique. Ton nom ne sera pas affiché. La boutique pourra ajouter une seule réponse.",
@@ -1669,6 +1669,9 @@
     "compare": "Comparer avec d’autres boutiques"
   },
   "shopSays": {
+    "photos": "Photos de la boutique",
+    "photoOne": "Photo de la boutique",
+    "photoSpoken": "Photo de {shop}",
     "title": "Détails de la boutique",
     "quoted": "« {note} »",
     "listen": "Écouter la boutique",
@@ -1678,7 +1681,7 @@
     "gone": "Ce message n’est plus disponible.",
     "report": {
       "action": "Signaler",
-      "actionSpoken": "Signaler ce que dit {shop}",
+      "actionSpoken": "Signaler les détails de {shop}",
       "title": "Signaler ces détails",
       "question": "Pourquoi signales-tu ces détails ?",
       "private": "La boutique ne saura pas que tu les as signalés.",

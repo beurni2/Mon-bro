@@ -166,6 +166,9 @@
     "id": "B05-un-produit"
   },
   {
+    "id": "B05-un-produit-photos"
+  },
+  {
     "id": "B05-un-produit-bas"
   },
   {
@@ -922,6 +925,9 @@
   },
   {
     "id": "B11-details"
+  },
+  {
+    "id": "B11-details-photos"
   },
   {
     "id": "B11-details-ecoute"
@@ -2432,6 +2438,18 @@
   },
   {
     "id": "M07-variante-photos"
+  },
+  {
+    "id": "M07-photos"
+  },
+  {
+    "id": "M07-photos-choix"
+  },
+  {
+    "id": "M07-photos-trois"
+  },
+  {
+    "id": "M07-photos-a-corriger"
   },
   {
     "id": "M07-details"

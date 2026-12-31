@@ -6,7 +6,7 @@
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
-import { shopDetails, type ShopDetails } from "./shopDetails.ts";
+import { shopProductDetails, type ShopDetails } from "./shopDetails.ts";
 import {
   isDailyPriceComparison,
   isDailyProductPage,
@@ -79,7 +79,7 @@ export const dayPrice = (price: PriceBody): DayPrice => ({
   confirmedAt: price.confirmed_at,
   expiresAt: price.expires_at,
   reservable: price.reservable,
-  ...shopDetails(price.details),
+  ...shopProductDetails(price.details),
 });
 
 /** A pack with its lowest price in the buyer's zones: a line of B10, or of Favoris (B26). */

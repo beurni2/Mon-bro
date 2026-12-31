@@ -12,7 +12,8 @@
 // - Whoever may not count the stock says « En stock » or « Stock épuisé » (FQ35). A paused product, one Studio archived
 //   and a condition it no longer lists take nothing: the page says which, and leads to what can be done.
 // - What the shop tells the buyers besides is optional too (ADR-092): a few written words, and its voice
-//   (src/pro/voiceBox.ts), whose recording goes up at the save, just before it, and never on its own.
+//   (src/pro/voiceBox.ts), whose recording goes up at the save, just before it, and never on its own. Its own photos of the
+//   product, three at most, go the same way (src/pro/ownPhotos.ts; ADR-105).
 // - Offline nothing is sent (T52), and a save whose answer was lost keeps its key for the next press (T54).
 import { formatAmount } from "@monbro/domain/format";
 import { holdsLink, holdsPhoneNumber, tidyNote } from "@monbro/domain/text";
@@ -24,7 +25,7 @@ import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { shownDetails } from "../api/shopDetails.ts";
+import { shownDetails, type OwnPhoto } from "../api/shopDetails.ts";
 import {
   branchProductQuery,
   saveProduct,
@@ -56,6 +57,7 @@ import {
   useLost,
   useOpenedFor,
 } from "./ProductsFlow.tsx";
+import { useOwnPhotos } from "./ownPhotos.ts";
 import { conditionWord, exactLine } from "./productWords.ts";
 import { countHint, isOut, noPriceWords, priceHint } from "./shelfWords.ts";
 import { unitsOf } from "./StockFlow.tsx";
@@ -63,6 +65,7 @@ import { useVoiceBox } from "./voiceBox.ts";
 import { hasCapability } from "./words.ts";
 
 type Stands = "available" | "unavailable";
+const NO_PHOTO: readonly OwnPhoto[] = [];
 /** What was typed or pressed; null where the page still shows what the server had. */
 type Typed = { price: string | null; count: string | null; stands: Stands | null; note: string | null };
 const UNTOUCHED: Typed = { price: null, count: null, stands: null, note: null };
@@ -172,6 +175,9 @@ function Item({
   const voice = useVoiceBox(branchId, own, () => {
     setStopped(null);
   });
+  const photos = useOwnPhotos(active.branch.merchant_id, own?.photos ?? NO_PHOTO, () => {
+    setStopped(null);
+  });
   const now = useServerNow(
     sheet?.serverTime,
     read?.receivedAt ?? 0,
@@ -219,12 +225,15 @@ function Item({
   const priced = line ? line.price : lines.find((one) => one.price)?.price && { version: 0 };
 
   function save() {
-    // While it records, only « Arrêter » ends it: saving would send the page without what's being said.
-    if (sheet === undefined || flying.current || voice.recording) return;
-    setAttempt((n) => n + 1);
+    // While it records, only « Arrêter » ends it: saving would send the page without what's being said. Nor without a
+    // photo the phone is still copying.
+    if (sheet === undefined || flying.current || voice.recording || photos.picking) return;
+    const turn = attempt + 1;
+    setAttempt(turn);
     setRefusal(null);
     setStopped(null);
     voice.leaves();
+    photos.leaves();
     const amount = priced && units !== 0 && priceText.trim() !== "" ? priceOf(priceText) : null;
     const recount =
       counts &&
@@ -233,10 +242,12 @@ function Item({
       (counted === null || counted !== unitsOf(shown.count));
     // As the server keeps it, so what's compared with it is what it would hold.
     const note = tidyNote(noteText);
+    // Only one sold new has photos, whatever was picked before a rereading left « Neuf ».
+    const pictured = line?.condition === "new" && photos.changed;
     const renoted = typed.note !== null && note !== (own?.note ?? "");
     // The words Mon Bro took off, typed again alone, change nothing for the server: buyers still wouldn't read them.
     const off = line?.details?.takenOffAt === undefined ? undefined : line.details;
-    const again = renoted && off?.note === note && !off.voice && !voice.fresh;
+    const again = renoted && off?.note === note && !off.voice && !voice.fresh && !pictured;
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
@@ -245,7 +256,7 @@ function Item({
       ...(again ? { note: tp("products.page.details.sameWords") } : {}),
     };
     setErrors(wrong);
-    if (line === null || Object.keys(wrong).length > 0) return;
+    if ((pictured && photos.tooMany(turn)) || line === null || Object.keys(wrong).length > 0) return;
     const said: ProductSave = {
       variant_id: sheet.variant.id,
       condition: line.condition,
@@ -259,11 +270,11 @@ function Item({
       ...(!recount && stands !== null && stands !== line.registration?.availability ? { availability: stands } : {}),
     };
     // What's told of the product goes whole, or not at all: what's left out of it is taken away.
-    void post(said, renoted || voice.changed ? note : null);
+    void post(said, renoted || voice.changed || pictured ? note : null, turn);
   }
 
   /** Pressed, a save goes on though the page is left, as an offer's photos do; another branch chosen stops it (T20). */
-  async function post(said: ProductSave, told: string | null) {
+  async function post(said: ProductSave, told: string | null, turn: number) {
     const chosen = context.chosen();
     let sure = false;
     flying.current = true;
@@ -271,11 +282,25 @@ function Item({
     try {
       let body = said;
       if (told !== null) {
-        const recording = await voice.toSend();
-        if (recording === null) return;
+        // Both at once: the recording is read before the page can be left, which takes it off the phone.
+        // One that fails waits for the other: nothing of this save is still on its way when the next is pressed (T54).
+        const none: Awaited<ReturnType<typeof photos.toSend>> = {};
+        const [spoken, drawn] = await Promise.allSettled([
+          voice.toSend(),
+          said.condition === "new" ? photos.toSend(turn) : none,
+        ]);
+        if (spoken.status === "rejected") throw spoken.reason;
+        if (drawn.status === "rejected") throw drawn.reason;
+        const [recording, pictures] = [spoken.value, drawn.value];
+        if (recording === null || pictures === null) return;
         body = {
           ...said,
-          details: { ...(told ? { note: told } : {}), ...(recording.id ? { recording_id: recording.id } : {}) },
+          details: {
+            ...(told ? { note: told } : {}),
+            ...(recording.id ? { recording_id: recording.id } : {}),
+            // Left out, they stay as they are.
+            ...pictures,
+          },
         };
       }
       const since = context.chosen();
@@ -292,6 +317,7 @@ function Item({
       });
       // Saved: its copy on the phone goes now.
       voice.clear();
+      photos.clear();
       setDone(true);
     } catch (error) {
       command.settle(error);
@@ -314,8 +340,14 @@ function Item({
             if (data?.data && !isError) setRead({ sheet: data.data, receivedAt: dataUpdatedAt, before: besides() });
           });
           break;
-        default:
-          if (failure.kind === "rule" && failure.code === "MEDIA_NOT_READY") {
+        default: {
+          const at = "param" in failure ? /^details\.photo_upload_ids\.(\d+)$/.exec(failure.param ?? "") : null;
+          const notReady = failure.kind === "rule" && failure.code === "MEDIA_NOT_READY";
+          if (at && (notReady || failure.kind === "missing")) {
+            photos.refusedAt(Number(at[1]), notReady ? "slow" : "again", turn);
+            break;
+          }
+          if (notReady) {
             voice.stillChecking();
             break;
           }
@@ -332,6 +364,7 @@ function Item({
           setRefusal(refusedPro(failure.kind));
           if (failure.kind === "forbidden" || failure.kind === "missing")
             void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+        }
       }
     } finally {
       flying.current = false;
@@ -428,8 +461,10 @@ function Item({
         if (condition !== null && value !== condition) {
           setTyped(UNTOUCHED);
           voice.clear();
+          photos.clear();
           setRead((held) => held && { sheet: held.sheet, receivedAt: held.receivedAt });
         }
+        if (value !== "new") photos.clear();
         setPressed(value);
         setErrors({});
         setRefusal(null);
@@ -438,6 +473,8 @@ function Item({
       conditionError={errors.condition}
       price={priceBox()}
       count={countBox()}
+      // A used one has no price of the day to show them under: its offers have their own photos (ADR-104).
+      own={closed || condition !== "new" ? null : photos.view}
       details={details}
       short={short > 0 ? { units: short, ahead } : null}
       listed={registration !== undefined}

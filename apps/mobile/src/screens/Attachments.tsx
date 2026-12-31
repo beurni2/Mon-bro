@@ -56,6 +56,9 @@ export type PhotoCardProps = Actions & {
   onRemove: () => void;
 };
 
+/** A refused photo's words, where the page says them itself. */
+export const photoErrorWords = (error: AttachError) => errorWords(error, "photo");
+
 function errorWords(error: AttachError, of: "photo" | "document", goesWith?: GoesWith): string {
   if (error === "needed" && goesWith === "check")
     return tp(of === "photo" ? "attach.errors.photoMissing" : "attach.errors.documentMissing");
