@@ -1263,6 +1263,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "reasons": [
@@ -1276,6 +1277,7 @@
                           "reference": "H6WN-2PQD",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T15:20:00Z",
                           "reasons": [
@@ -1296,6 +1298,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "reasons": [
@@ -1308,6 +1311,7 @@
                           "reference": "H6WN-2PQD",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T15:20:00Z",
                           "reasons": [
@@ -11748,6 +11752,7 @@
                           "sale_id": "ord_kit_b6qn",
                           "reference": "B6QN-7WTL",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 75000,
                           "collected_at": "2026-12-03T10:00:00Z"
                         },
@@ -11755,6 +11760,7 @@
                           "sale_id": "ord_kit_d2fx",
                           "reference": "D2FX-9MRV",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 35000,
                           "collected_at": "2026-12-03T16:40:00Z"
                         },
@@ -11762,6 +11768,7 @@
                           "sale_id": "ord_debby_ventilateur",
                           "reference": "V5KD-8HWN",
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-04T18:30:00Z"
                         }
@@ -49670,6 +49677,7 @@
                             }
                           },
                           "title": "Écranor 43EX1 · 43 pouces",
+                          "quantity": 1,
                           "total_xof": 165000,
                           "handed_over_at": "2026-12-03T09:15:00Z",
                           "on_hold": false,
@@ -49697,6 +49705,7 @@
                             }
                           },
                           "title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "total_xof": 10000,
                           "handed_over_at": "2026-12-05T11:04:00Z",
                           "on_hold": false,
@@ -88159,6 +88168,7 @@
                             }
                           },
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "amount_xof": 1000,
                           "state": "held",
                           "since": "2026-12-05T08:00:00Z",
@@ -88180,6 +88190,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "payment_id": "pay_ben_ventilateur",
@@ -88211,6 +88222,7 @@
                           "reference": "H6WN-2PQD",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T15:20:00Z",
                           "payment_id": "pay_ventilateur_ecart",
@@ -88260,6 +88272,7 @@
                             }
                           },
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "amount_xof": 1000,
                           "state": "held",
                           "since": "2026-12-05T08:00:00Z",
@@ -88291,6 +88304,7 @@
                             }
                           },
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 75000,
                           "state": "waiting",
                           "since": "2026-12-06T18:00:00Z",
@@ -88311,6 +88325,7 @@
                             }
                           },
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 45000,
                           "state": "waiting",
                           "since": "2026-12-06T18:30:00Z",
@@ -88323,6 +88338,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "payment_id": "pay_ben_ventilateur",
@@ -88354,6 +88370,7 @@
                           "reference": "H6WN-2PQD",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T15:20:00Z",
                           "payment_id": "pay_ventilateur_ecart",
@@ -88403,6 +88420,7 @@
                             }
                           },
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 75000,
                           "state": "waiting",
                           "since": "2026-12-06T18:00:00Z",
@@ -88423,6 +88441,7 @@
                             }
                           },
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 45000,
                           "state": "waiting",
                           "since": "2026-12-06T18:30:00Z",
@@ -88435,6 +88454,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "payment_id": "pay_ben_ventilateur",
@@ -88466,6 +88486,7 @@
                           "reference": "H6WN-2PQD",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T15:20:00Z",
                           "payment_id": "pay_ventilateur_ecart",
@@ -88523,6 +88544,7 @@
                             }
                           },
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "amount_xof": 1000,
                           "state": "held",
                           "since": "2026-12-05T08:00:00Z",
@@ -88570,6 +88592,7 @@
                           "simulated": true,
                           "payment_id": "pay_awa_kit",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 28500,
                           "collected_at": "2026-12-07T11:00:00Z",
                           "payable_from": "2026-12-09T11:00:00Z",
@@ -88598,6 +88621,7 @@
                           "simulated": true,
                           "payment_id": "pay_awa_ventilateur",
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-08T16:00:00Z",
                           "payable_from": "2026-12-10T16:00:00Z",
@@ -88642,6 +88666,7 @@
                           "simulated": true,
                           "payment_id": "pay_awa_kit_2",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 60000,
                           "state": "waiting",
                           "since": "2026-12-09T18:00:00Z",
@@ -88674,6 +88699,7 @@
                           "reference": "J5RX-9KTC",
                           "simulated": true,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-05T11:00:00Z",
                           "payment_id": "pay_ben_ventilateur",
@@ -88714,6 +88740,7 @@
                             }
                           },
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "amount_xof": 1000,
                           "state": "held",
                           "since": "2026-12-08T15:00:00Z",
@@ -91987,6 +92014,7 @@
                           "state": "to_verify",
                           "amount_xof": 3000,
                           "product_title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -92007,6 +92035,7 @@
                           "state": "confirmed",
                           "amount_xof": 15000,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -92029,6 +92058,7 @@
                           "state": "confirmed",
                           "amount_xof": 1000,
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_maison_awa_gounghin",
                             "merchant_id": "mer_maison_awa",
@@ -92050,6 +92080,7 @@
                           "state": "confirmed",
                           "amount_xof": 6000,
                           "product_title": "Huile végétale · 5 L",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -92081,6 +92112,7 @@
                           "state": "to_verify",
                           "amount_xof": 3000,
                           "product_title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -92628,6 +92660,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -92748,6 +92781,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -93070,6 +93104,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Polo en coton · taille M",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_maison_awa_gounghin",
                             "merchant_id": "mer_maison_awa",
@@ -95051,6 +95086,7 @@
                           "reference": "C4TM-8NXR",
                           "payment_id": "pay_kit_c4tm",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 40000,
                           "collected_at": "2026-12-05T17:00:00Z"
                         }
@@ -95108,6 +95144,7 @@
                           "reference": "C4TM-8NXR",
                           "payment_id": "pay_kit_c4tm",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 40000,
                           "collected_at": "2026-12-05T17:00:00Z"
                         }
@@ -95166,6 +95203,7 @@
                           "reference": "W5RD-8NHL",
                           "payment_id": "pay_kit_w5rd",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 75000,
                           "collected_at": "2026-12-03T09:20:00Z"
                         }
@@ -95227,6 +95265,7 @@
                           "reference": "C4TM-8NXR",
                           "payment_id": "pay_kit_c4tm",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 40000,
                           "collected_at": "2026-12-05T17:00:00Z"
                         }
@@ -95297,6 +95336,7 @@
                           "reference": "N4XC-7QRB",
                           "payment_id": "pay_kit_n4xc",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 40000,
                           "collected_at": "2026-12-05T17:00:00Z"
                         }
@@ -95386,6 +95426,7 @@
                           "sale_id": "ord_kit_b6qn",
                           "reference": "B6QN-7WTL",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 75000,
                           "collected_at": "2026-12-03T10:00:00Z",
                           "payment_id": "pay_kit_b6qn"
@@ -95394,6 +95435,7 @@
                           "sale_id": "ord_kit_d2fx",
                           "reference": "D2FX-9MRV",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 35000,
                           "collected_at": "2026-12-03T16:40:00Z",
                           "payment_id": "pay_kit_d2fx"
@@ -95402,6 +95444,7 @@
                           "sale_id": "ord_debby_ventilateur",
                           "reference": "V5KD-8HWN",
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "amount_xof": 10000,
                           "collected_at": "2026-12-04T18:30:00Z",
                           "payment_id": "pay_debby_ventilateur"
@@ -95490,6 +95533,7 @@
                           "reference": "K7DV-2HWM",
                           "payment_id": "pay_kit_k7dv",
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "amount_xof": 40000,
                           "collected_at": "2026-12-05T17:00:00Z"
                         }
@@ -95726,6 +95770,7 @@
                             "reference": "N4XC-7QRB",
                             "payment_id": "pay_kit_n4xc",
                             "product_title": "Kit solaire",
+                            "quantity": 1,
                             "amount_xof": 40000,
                             "collected_at": "2026-12-05T17:00:00Z"
                           }
@@ -95838,6 +95883,7 @@
                             "reference": "N4XC-7QRB",
                             "payment_id": "pay_kit_n4xc",
                             "product_title": "Kit solaire",
+                            "quantity": 1,
                             "amount_xof": 40000,
                             "collected_at": "2026-12-05T17:00:00Z"
                           }
@@ -97490,6 +97536,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -97524,6 +97571,7 @@
                           "trouble": "refused",
                           "no_trace": false,
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -97562,6 +97610,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Huile végétale · 5 L",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -97596,6 +97645,7 @@
                           "simulated": true,
                           "no_trace": false,
                           "product_title": "Ventilateur sur pied 16 pouces",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -97625,6 +97675,7 @@
                           "trouble": "refused",
                           "no_trace": false,
                           "product_title": "Kit solaire",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -97792,6 +97843,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -97875,6 +97927,7 @@
                       "trouble": "refused",
                       "no_trace": false,
                       "product_title": "Kit solaire",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -97942,6 +97995,7 @@
                       "trouble": "refused",
                       "no_trace": false,
                       "product_title": "Kit solaire",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98010,6 +98064,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Ventilateur sur pied 16 pouces",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98072,6 +98127,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98171,6 +98227,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98285,6 +98342,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Ventilateur sur pied 16 pouces",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98491,6 +98549,7 @@
                       "simulated": true,
                       "no_trace": false,
                       "product_title": "Huile végétale · 5 L",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -98753,6 +98812,7 @@
                         "simulated": true,
                         "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -98855,6 +98915,7 @@
                         "simulated": true,
                         "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -98941,6 +99002,7 @@
                         "simulated": true,
                         "no_trace": false,
                         "product_title": "Huile végétale · 5 L",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -99184,6 +99246,7 @@
                       "late": false,
                       "no_trace": false,
                       "product_title": "Kit solaire",
+                      "quantity": 1,
                       "branch": {
                         "id": "br_boutique_a_gounghin",
                         "merchant_id": "mer_boutique_a",
@@ -102726,6 +102789,7 @@
                             "name": "Pissy"
                           }
                         },
+                        "quantity": 1,
                         "reservation_state": "reserved",
                         "purchase_state": "ready",
                         "total_xof": 160000,
@@ -103271,6 +103335,7 @@
                             "name": "Pissy"
                           }
                         },
+                        "quantity": 1,
                         "reservation_state": "reserved",
                         "purchase_state": "ready",
                         "total_xof": 160000,
@@ -106209,6 +106274,7 @@
                             "name": "Pissy"
                           }
                         },
+                        "quantity": 1,
                         "reservation_state": "resolved",
                         "purchase_state": "cancelled",
                         "total_xof": 160000,
@@ -111531,6 +111597,11 @@
             "type": "string",
             "description": "As accepted (T59)."
           },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
+          },
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
@@ -112509,7 +112580,7 @@
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "description": "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it."
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "final_price_xof": {
             "type": "integer",
@@ -113631,6 +113702,11 @@
           "product_title": {
             "type": "string",
             "description": "As accepted (T59)."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "amount_xof": {
             "type": "integer",
@@ -126370,7 +126446,7 @@
           "quantity": {
             "type": "integer",
             "minimum": 1,
-            "description": "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it."
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -128409,6 +128485,11 @@
           "title": {
             "type": "string",
             "description": "The product's title, as reserved."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "total_xof": {
             "type": "integer",
@@ -135476,6 +135557,11 @@
             "type": "string",
             "description": "As accepted (T59)."
           },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
+          },
           "amount_xof": {
             "type": "integer",
             "minimum": 1,
@@ -137097,6 +137183,11 @@
           "product_title": {
             "type": "string"
           },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
+          },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
           },
@@ -137627,6 +137718,11 @@
           "product_title": {
             "type": "string",
             "description": "As accepted (T59)."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "amount_xof": {
             "type": "integer",
@@ -138323,6 +138419,11 @@
             "type": "string",
             "description": "Absent for a debit no order explains."
           },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
+          },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
           },
@@ -138681,6 +138782,11 @@
           "product_title": {
             "type": "string",
             "description": "Absent for a debit no order explains."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -140302,6 +140408,11 @@
           "title": {
             "type": "string",
             "description": "The product's title."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"

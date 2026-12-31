@@ -88,6 +88,8 @@ export interface PaidSale {
   readonly reference: string;
   readonly payment_id: string;
   readonly product_title: string;
+  /** How many pieces its buyer took (ADR-095). */
+  readonly quantity: number;
   readonly amount_xof: number;
   readonly collected_us: string;
 }
@@ -164,6 +166,7 @@ export async function payoutRows(tx: Tx, rest: Sql, now: ServerNow, whole: boole
                  ? tx`coalesce(json_agg(json_build_object(
                         'order_id', o.id, 'reference', o.reference, 'amount_xof', l.amount_xof,
                         'collected_us', ${us(tx, tx`o.handed_over_at`)}, 'product_title', accepted.title,
+                        'quantity', COALESCE((SELECT r.quantity FROM app.participation r WHERE r.order_id = o.id), 1),
                         'payment_id', (SELECT y.id FROM app.payment y WHERE y.debit_id = o.paid_by)
                       ) ORDER BY o.handed_over_at, o.id COLLATE "C"), '[]'::json)`
                  : tx`'[]'::json`
@@ -286,6 +289,7 @@ export async function studioPayout(
       reference: line.reference,
       payment_id: line.payment_id,
       product_title: line.product_title,
+      quantity: line.quantity,
       amount_xof: line.amount_xof,
       collected_at: instantOf(line.collected_us),
     })),
@@ -372,6 +376,7 @@ export interface HeldSaleRow {
   readonly zone_id: string;
   readonly zone_name: string;
   readonly product_title: string;
+  readonly quantity: number;
   readonly amount_xof: number;
   /** What's left of it at the partner. */
   readonly there_xof: number;
@@ -407,7 +412,9 @@ export async function heldSaleRows(
       WHERE each.state = ANY (${of.state === undefined ? ["waiting", "held"] : [of.state]})
     )
     SELECT s.order_id, s.reference, s.simulated, y.id AS payment_id, o.branch_id, s.merchant_id, o.branch_name,
-           o.zone_id, o.zone_name, accepted.title AS product_title, s.amount_xof, s.there_xof, s.state,
+           o.zone_id, o.zone_name, accepted.title AS product_title,
+           COALESCE((SELECT r.quantity FROM app.participation r WHERE r.order_id = o.id), 1) AS quantity,
+           s.amount_xof, s.there_xof, s.state,
            ${us(tx, tx`s.since`)} AS since_us,
            ${us(tx, tx`s.handed_over_at`)} AS collected_us, ${us(tx, tx`s.payable_from`)} AS payable_from_us, s.own_holds,
            s.shop_holds
@@ -446,6 +453,7 @@ export const heldSale = (row: HeldSaleRow) => ({
   payment_id: row.payment_id,
   branch: branchOf(row),
   product_title: row.product_title,
+  quantity: row.quantity,
   amount_xof: row.amount_xof,
   state: row.state,
   since: instantOf(row.since_us),

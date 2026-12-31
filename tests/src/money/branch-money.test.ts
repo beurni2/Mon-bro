@@ -547,7 +547,7 @@ describe("the branch's payouts (listBranchPayouts, getBranchPayout; M18)", () =>
         prepared_at: expect.any(String) as unknown,
         lines: [first, second].map((sale) => ({
           ...{ sale_id: sale.order, amount_xof: sale.xof, reference: expect.any(String) as unknown },
-          ...{ product_title: expect.any(String) as unknown, collected_at: expect.any(String) as unknown },
+          ...{ product_title: expect.any(String) as unknown, quantity: 1, collected_at: expect.any(String) as unknown },
         })),
       });
       await sendNow(world, operator, [made.id]);

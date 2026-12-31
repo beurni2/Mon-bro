@@ -748,6 +748,7 @@ export const PLAN_PURCHASE_EXAMPLES: Record<string, Examples> = {
             state: "collected",
             branch: branches.boutiqueAGounghin,
             title: products.ventilateur.variant.title,
+            quantity: 1,
             total_xof: 10_000,
             handed_over_at: handedOver,
             on_hold: false,

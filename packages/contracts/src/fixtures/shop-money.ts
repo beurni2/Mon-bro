@@ -69,6 +69,7 @@ const disputed = {
   reference: "J5RX-9KTC",
   simulated: true,
   product_title: fan.variant.title,
+  quantity: 1,
   amount_xof: 10_000,
   collected_at: COLLECTED,
   reasons: ["dispute"],
@@ -80,6 +81,7 @@ const otherSum = {
   reference: "H6WN-2PQD",
   simulated: true,
   product_title: fan.variant.title,
+  quantity: 1,
   amount_xof: 10_000,
   collected_at: "2026-12-05T15:20:00Z",
   reasons: ["partner_difference"],
@@ -126,6 +128,7 @@ const line = (sale: string, reference: string, title: string, amount: number, co
   sale_id: sale,
   reference,
   product_title: title,
+  quantity: 1,
   amount_xof: amount,
   collected_at: collectedAt,
 });

@@ -10,13 +10,28 @@ import {
   pickPlace,
   pickSale,
   REFUND_STATES,
+  soldOf,
   type PaymentState,
   type Place,
   type RefundState,
   type Sale,
 } from "./payments.ts";
 import { PAYOUT_STATES, type PayoutState } from "./payouts.ts";
-import { amount, each, flag, idOf, instant, may, must, oneOf, operatorOf, ours, record, text } from "./reading.ts";
+import {
+  amount,
+  each,
+  flag,
+  idOf,
+  instant,
+  may,
+  must,
+  oneOf,
+  operatorOf,
+  ours,
+  pieces,
+  record,
+  text,
+} from "./reading.ts";
 
 /** What a buyer reports about a payment (the contract's PaymentProblem). */
 export const PROBLEMS = [
@@ -270,7 +285,7 @@ function pickCaseSale(value: unknown): CaseSale {
   const sale = record(value);
   return {
     reference: must(sale["reference"], ours),
-    product: must(sale["product_title"], text),
+    product: soldOf(must(sale["product_title"], text), may(sale["quantity"], pieces)),
     finalXof: may(sale["final_price_xof"], amount),
     shareXof: may(sale["share_xof"], amount),
     atCounterXof: may(sale["at_counter_xof"], amount),

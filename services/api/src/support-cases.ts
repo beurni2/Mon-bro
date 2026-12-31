@@ -213,6 +213,7 @@ interface SubjectRow {
   readonly purchase_id: string;
   readonly reference: string;
   readonly title: string;
+  readonly quantity: number;
   readonly branch_id: string;
   readonly reservation_state: string;
   readonly purchase_state: string;
@@ -238,7 +239,7 @@ async function counterSubject(
     SELECT r.id AS reservation_id, pc.id AS purchase_id, pc.reference,
            (SELECT v.title FROM app.catalog_version v
             WHERE v.entry_id = ${agreedVariant(tx)} AND v.number = ${agreedVersion(tx)}) AS title,
-           r.branch_id,
+           r.quantity, r.branch_id,
            ${readState(tx, at)} AS reservation_state,
            (CASE WHEN d.id IS NOT NULL THEN 'collected'
                  WHEN ${heldAt(tx, at)} THEN 'ready'
@@ -306,6 +307,7 @@ export async function subjectOf(
     branch: await readBranchRef(tx, found.branch_id),
   };
   if (studio) {
+    subject["quantity"] = found.quantity;
     subject["reservation_state"] = found.reservation_state;
     subject["purchase_state"] = found.purchase_state;
     subject["total_xof"] = found.total_xof;

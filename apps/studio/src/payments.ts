@@ -19,6 +19,7 @@ import {
   operatorOf,
   ours,
   pickPage,
+  pieces,
   record,
   REFERENCE_MAX,
   text,
@@ -139,6 +140,16 @@ export function pickWord(value: unknown): Word {
   return { status: must(word["status"], oneOf(PARTNER_STATUSES)), at: may(word["effective_at"], instant) ?? heard };
 }
 
+/** What a sale is of, as every page names it: the product, and how many pieces when there are several, since the amounts
+ * beside it are for all of them (ADR-095). An answer from before the contract said how many leaves the product alone. */
+export const soldOf = (product: string, count: number | null): string =>
+  count === null || count === 1 ? product : t("payments.several", { product, count });
+/** The same, from a row that leaves it out for a debit no order explains. */
+export function maySoldOf(row: Readonly<Record<string, unknown>>): string | null {
+  const product = mayText(row["product_title"]);
+  return product === null ? null : soldOf(product, may(row["quantity"], pieces));
+}
+
 // ---- The payments to check ----
 
 /** What's wrong with a payment, since when, and who acts next. */
@@ -235,7 +246,7 @@ function pickFound(value: unknown): FoundPayment {
     state: must(row["state"], oneOf(PAYMENT_STATES)),
     amountXof: may(row["amount_xof"], amount),
     receivedXof: may(row["received_xof"], amount),
-    product: mayText(row["product_title"]),
+    product: maySoldOf(row),
     place: may(row["branch"], pickPlace),
     refund: may(row["refund_state"], oneOf(REFUND_STATES)),
     at: may(row["started_at"], instant) ?? updated,
@@ -320,7 +331,7 @@ export function pickSale(value: unknown): Sale {
   return {
     reference: must(order["reference"], ours),
     state: must(order["state"], oneOf(ORDER_STATES)),
-    product: must(record(product["variant"])["title"], text),
+    product: soldOf(must(record(product["variant"])["title"], text), may(product["quantity"], pieces)),
     place: pickPlace(product["branch"]),
     maximumXof: must(order["maximum_price_xof"], amount),
     finalXof: may(order["final_price_xof"], amount),

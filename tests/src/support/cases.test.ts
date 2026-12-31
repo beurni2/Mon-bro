@@ -761,7 +761,10 @@ describe("Studio's queue and steps (S04; spec §19, §32; FQ71; T13, T54)", () =
     const read = (await seen(support, idOf(held))).json<Json>();
     expect(read).toMatchObject({
       opened_by: "buyer",
-      subject: { type: "reservation", reservation_state: "reserved", purchase_state: "ready", amount_due_xof: 152_500 },
+      subject: {
+        ...{ type: "reservation", quantity: 1, reservation_state: "reserved", purchase_state: "ready" },
+        amount_due_xof: 152_500,
+      },
     });
     expect(JSON.stringify(read)).not.toContain(bought.code);
     expect(JSON.stringify(read)).not.toContain(String(BUDGET));
