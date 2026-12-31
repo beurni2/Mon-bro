@@ -1760,7 +1760,8 @@
       "expired": "Expirée",
       "cancelled": "Annulée",
       "collected": "Retirée",
-      "resolved": "Clôturée"
+      "resolved": "Clôturée",
+      "over": "Terminée"
     },
     "details": "{attributes} · {condition}",
     "line": "{details} · quantité {count}",

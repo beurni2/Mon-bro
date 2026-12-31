@@ -92,10 +92,13 @@ export function useShopReservations(context: ProContextState) {
 
 const viewOf = (named: string | undefined): SalesView => SALES_VIEWS.find((view) => view === named) ?? "ready";
 
-/** The server's card and the list's say the same of what the counter does: then the list's stays, which knows more (the
- * shelf short, a case's end). */
+/** The server's card and the list's say the same of what the counter does, a handover's receipt included: then the list's
+ * stays, which knows more (the shelf short, why it ended). */
 const agree = (a: SaleCardView, b: SaleCardView) =>
-  a.amount?.text === b.amount?.text && a.held === b.held && (a.status === null) === (b.status === null);
+  a.amount?.text === b.amount?.text &&
+  a.held === b.held &&
+  (a.status === null) === (b.status === null) &&
+  a.opens === b.opens;
 
 /** What the number typed finds: in the list kept, at once; then, for a whole one, what the server says of it now, since
  * it may have ended, or be of a reservation made since (another branch's lists nothing, T7). */
@@ -266,8 +269,8 @@ export function ReleasedPage() {
       />
     );
   // One the list holds but not released (still reserved, handed over or closed by a case) has no page
-  // here: the list, where its card says where it stands (a reserved one opens the counter's M17).
-  if (one && !released) return <ToHome home={SALES} />;
+  // here: the list, at the view that holds its card, which says where it stands (a reserved one opens the counter's M17).
+  if (one && !released) return <ToHome home={one.state === "reserved" ? SALES : `${SALES}?vue=done`} />;
   const mayMoveStock = hasCapability(active.capabilities, "adjust_stock");
   return (
     <ReleasedReservation

@@ -56,3 +56,10 @@ One fresh reviewer, on `95acf52`: no leak, no wrong handover, no wrong amount at
 7. The search's three other states and a plan's one past its last day are in the Lab; what's found is tested as heard; the field writes capitals; comments and the journal's test names say what's there.
 
 Left to part 2, which draws Accueil again: its line says « contestée » where the card says « problème signalé ».
+
+A second fresh reviewer read those fixes: nothing that must be fixed, two that should, two small ones, all fixed with a test:
+
+1. **A reservation handed over at another phone, whose deadline then passed on this one's list, could read « Expirée » for its whole number.** The server's answer stands: « Retirée », and its receipt.
+2. **A number the server finds over said « Annulée », though the server says the same of one whose time passed or that a case closed.** It says « Terminée », unless the list knows why.
+3. One a case closed since the list was read opened Ventes at « À remettre », without its card. It opens at « Terminées », where the card says « Clôturée ».
+4. The list that can't be read again before a released reservation is shown now has its test.

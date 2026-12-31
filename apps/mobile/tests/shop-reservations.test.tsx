@@ -346,12 +346,29 @@ describe("the number a buyer shows", () => {
     expect(screen.getByTestId(`sale-${one.id}-amount`)).toBeTruthy();
     await type(one.reference);
     const card = `sale-${String(one.purchase_id)}`;
-    expect(screen.getByTestId(`${card}-status`)).toHaveTextContent(tp("reservations.badges.cancelled"));
+    expect(screen.getByTestId(`${card}-status`)).toHaveTextContent(tp("reservations.badges.over"));
     expect(screen.queryByTestId(`${card}-amount`)).toBeNull();
     await press(`${card}-open`);
     await settle();
     expect(screen).toHavePathname("/pro/ventes/reservation");
     expect(screen.getByTestId("shop-reservation-cancelled")).toBeTruthy();
+  });
+
+  test("handed over at another phone, then past its deadline by the list's clock: the whole number opens its receipt, never « Expirée »", async () => {
+    awa();
+    const one = at(BRANCH, { deadline: "2026-12-09T08:00:10.000Z" });
+    await open();
+    const id = String(one.purchase_id);
+    Object.assign(one, { state: "collected", amount_due_xof: 0 });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(10_000);
+    });
+    await type(one.reference.slice(0, 6));
+    expect(screen.getByTestId(`sale-${one.id}-status`)).toHaveTextContent(tp("reservations.badges.expired"));
+    await type(one.reference);
+    expect(screen.getByTestId(`sale-${id}-status`)).toHaveTextContent(tp("reservations.badges.collected"));
+    await press(`sale-${id}-open`);
+    expect(screen).toHavePathname("/pro/ventes/remise");
   });
 
   test("what it finds, or that there's none, is said to a screen reader", async () => {
@@ -379,6 +396,32 @@ test("one cancelled since the list was read, opened from its card: the counter l
   await press("shop-reservation-back");
   expect(screen).toHavePathname("/pro/ventes");
   expect(screen.queryByTestId(`sale-${one.id}`)).toBeNull();
+});
+
+test("one a case closed since the list was read: Ventes opens on « Terminées », where its card says « Clôturée »", async () => {
+  awa();
+  const one = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+  await open();
+  Object.assign(one, { state: "resolved", amount_due_xof: 0 });
+  await press(`sale-${one.id}-open`);
+  await settle();
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen.getByTestId(`sale-${one.id}-status`)).toHaveTextContent(tp("reservations.badges.resolved"));
+});
+
+test("the list that can't be read again before a released one is shown says so, with Réessayer and a way back", async () => {
+  awa();
+  const one = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+  await open();
+  Object.assign(one, { state: "cancelled", amount_due_xof: 0 });
+  reply(`GET /v1/branches/${BRANCH}/reservations`, json(500, { code: "INTERNAL", message: "x", request_id: "r" }));
+  await press(`sale-${one.id}-open`);
+  await settle();
+  expect(screen.getByTestId("reservation-waiting")).toBeTruthy();
+  expect(screen.queryByTestId("shop-reservation-cancelled")).toBeNull();
+  await fireEvent.press(screen.getByText("Réessayer"));
+  await settle();
+  expect(screen.getByTestId("shop-reservation-cancelled")).toBeTruthy();
 });
 
 test("an expired one opens M12 / Libérée: its units back once, when, and M11's line for a role that manages stock", async () => {

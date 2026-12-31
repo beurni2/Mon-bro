@@ -113,7 +113,10 @@ export function purchaseCardOf(purchase: ShopPurchase, now: number): SaleCardVie
           }
         : null;
   const held = state === "held" ? tp("sales.held") : null;
-  const status = open ? null : tp(`reservations.badges.${purchase.state === "ready" ? "expired" : purchase.state}`);
+  // The server says `cancelled` of every one that ended without a handover, whether its buyer cancelled it, its time passed
+  // or a case closed it: only that it's over is known here (T48).
+  const over = purchase.state === "ready" ? "expired" : purchase.state === "cancelled" ? "over" : purchase.state;
+  const status = open ? null : tp(`reservations.badges.${over}`);
   return {
     id: purchase.id,
     simulated: open && (purchase.plan?.simulated ?? false),
