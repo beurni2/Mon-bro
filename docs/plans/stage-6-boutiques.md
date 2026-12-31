@@ -27,13 +27,16 @@ Sources: that specification (its proposals on tables and routes are its author's
 | `getShopAudience` (new)                                               | « Mon audience »: four totals, for the owner and the manager                                                                |
 | `getBranch`, `updateBranch` (changed)                                 | `presentation`: what the shop says of itself, for its staff to read, for the owner and the manager to change                |
 | `getShopRecording`, `reportShopDetails`, and Studio's reports (wider) | The same calls as for a product's own words (ADR-092), for what a shop says of itself                                       |
+| `listStudioPriceDrops`, `showStudioPriceDrop` (new)                   | The prices cut by more than half that wait for Studio, and showing one to the shop's followers                              |
+| `getStudioOverview` (changed)                                         | `price_drops`: how many wait, for whoever reads them                                                                        |
 
-## Four slices
+## Five slices
 
 1. **`api/st6-boutiques`:** this plan, the whole contract and its mock, then finding shops, the shop's page and following. No migration.
 2. **`api/st6-boutiques-news`:** the news, migration `0111`.
 3. **`api/st6-boutiques-audience`:** visits and audience, migration `0112`.
-4. **`api/st6-boutiques-presentation`:** the shop's short text and voice, migration `0113`, with the web lane's part of Studio's report. Then **Studio's price drops to look at**, in one pull request with the web lane's page.
+4. **`api/st6-boutiques-presentation`:** the shop's short text and voice, migration `0113`, with the web lane's part of Studio's report.
+5. **`api/st6-price-drops`:** Studio's price drops to look at, migration `0114`, in one pull request with the web lane's page.
 
 ## The rules of slice 1
 
@@ -55,7 +58,7 @@ Sources: that specification (its proposals on tables and routes are its author's
 - **Few:** fourteen days, and at most three of a kind for one shop on one day, the last with how many more. Twenty prices lowered at once are three lines.
 - **Private both ways:** the news names no buyer; a shop never learns who follows it. It's made from the shops followed as it's read: following shows what a shop did lately, no longer following takes all of it off at once.
 - **Asked again on each read:** nothing of a shop that takes no buyers now, of a product it took out, or of a price that ended.
-- **More than half off** isn't shown until Studio says so: most often a zero forgotten.
+- **More than half off** isn't shown until Studio says so: most often a zero forgotten (slice 5).
 
 ## The rules of the audience (slice 3)
 
@@ -72,6 +75,15 @@ Sources: that specification (its proposals on tables and routes are its author's
 - **A recording is said of one thing:** a product's can't become the shop's, nor the other way round.
 - **Hidden by Studio,** it's gone from the page and from its address at once, with any other the shop had with the same words or the same recording. Its products' words stay, even the same ones: each was reported or it wasn't. The shop reads that it was taken off, and may say something else.
 
+## The rules of the price drops Studio looks at (slice 5)
+
+- **Which:** a price drop as the news works it out, cut by more than half. By half or less, it's told at once. Worked out as it's read, by the same query as the news (`services/api/src/price-drops.ts`), so Studio reads the « before » a follower would.
+- **Studio decides one thing: show it.** An administrator who sees it isn't a mistake shows it to the shop's followers; support reads the list (as FQ121). Not showing it is doing nothing: there's no « refuse », and nobody has to come back to it. The price stands in Le Prix du Jour either way: it's the shop's.
+- **It's that amount that's shown,** by its version: confirmed again unchanged, it stays shown, and it's one line in Studio before that. Its next amount is judged by itself: held if it's cut by more than half from a price that counted six hours, this one included, and told at once if not (FQ163).
+- **It leaves the list by itself:** shown; its price ended, changed or was taken down by a check; the shop out of it; its prices no longer reaching buyers, a suspension included; or fourteen days after it was lowered.
+- **The followers read it as any other,** dated from when the shop lowered it, while its price counts. A drop shown late takes its place in the past, not at the top.
+- **Kept:** that an administrator showed that amount, who and when (`app.price_drop_shown`), for good, with its line in Studio's trail. The shop isn't told, and Studio isn't told who follows it, nor how many.
+
 ## Tests first
 
 - `packages/contracts/src/contract.test.ts`: every new answer's fields, whole; no buyer in what a shop reads, no count of followers in what a buyer reads.
@@ -79,6 +91,7 @@ Sources: that specification (its proposals on tables and routes are its author's
 - The privacy matrix and world for every operation and role; the scanner's lists for each new field.
 - The news and the audience, in their slices: what makes one and what doesn't, twice at once, the thirty days, the six hours, the last second of a price, a plan that ends, a shop suspended; the totals, the staff not counted, nobody kept.
 
+- `tests/src/studio/price-drops.test.ts` and `tests/src/db/price-drops.test.ts` (new): half and more than half; shown once, replayed, at another amount; confirmed again before and after; out, corrected, ended; the list's order and pages; who reads, who shows, who counts.
 - `tests/src/pro/shop-presentation.test.ts` (new): the note, the recording or both; the same, not sent, emptied, with another change of the shop; a number, a link, nothing to read; a recording not ready, another branch's, another person's, a product's; two pages at once; who reads and hears it, before the page is published, suspended, after a change; the reports, kept, hidden with what says the same, and while a save is under way.
 
 ## Not in it

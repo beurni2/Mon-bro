@@ -3,7 +3,7 @@
 //
 // Nobody writes a news, the server no more than a shop: the page is worked out as it's read, from the histories already
 // kept, so it can't disagree with what the shop's own page says. Four kinds, over fourteen days:
-// - a price lowered, under what it was and what it counted at in the thirty days before the change (`priceDrops`);
+// - a price lowered, under what it was and what it counted at in the thirty days before the change (./price-drops.ts);
 // - a product the branch never had before (`firsts`);
 // - a product back after six hours or more without it, that the shop has now (`comebacks`);
 // - a Plan d'offre published, as it stands now, ended or cancelled included (0080).
@@ -21,6 +21,7 @@ import { campaignCardOf, campaignRows, type CampaignRow } from "./campaign-view.
 import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { countedUntil, micros, shopPrice } from "./daily-prices.ts";
 import type { Deps } from "./deps.ts";
+import { NEWS_DAYS, priceDrops } from "./price-drops.ts";
 import { allowed } from "./pro.ts";
 import { send } from "./respond.ts";
 import { branchLines, type BranchLine } from "./storefront-facts.ts";
@@ -31,13 +32,10 @@ type Tx = postgres.TransactionSql;
 type Fragment = postgres.PendingQuery<postgres.Row[]>;
 
 const PAGE = 20;
-/** How long a news is one, and how many of a kind a shop shows for one day (FQ163). */
-const DAYS = 14;
+/** How many news of a kind a shop shows for one day (FQ163). */
 const A_DAY = 3;
-/** How long a product was out to be back, how long a price counted to be one lowered from, and how far back (FQ163). */
+/** How long a product was out to be back (FQ163). */
 const OUT_HOURS = 6;
-const COUNTED_HOURS = 6;
-const PRICE_DAYS = 30;
 
 /** A cursor as listMyShopNews writes it: when the last one shown happened, in microseconds, and its id. */
 const CURSOR = /^([0-9]{1,17}):(snw_[0-9a-f]{32})$/u;
@@ -59,53 +57,6 @@ interface NewsRow {
   readonly confirmed_us: string;
 }
 type News = NewsRow & { readonly type: NonNullable<NewsRow["type"]> };
-
-/**
- * The prices these branches lowered between `since` and `now`, as SQL to read from: `price_id`, `branch_id`, `variant_id`,
- * `at` and `before_xof` (T2, T28, FQ163). A price is lowered when it's under the one just before it, and under the lowest
- * amount at which, or under which, the shop's price of that pack counted for six hours in the thirty days before: that's
- * the one it's lowered from. Nothing is said when the price didn't count six hours at that amount, or above it, either: so
- * a price confirmed again says nothing, nor does one raised to be cut, nor one after an amount typed wrong for a while. Nor
- * is anything said when a check of Studio's found another amount than that one at the counter. A price cut by more than
- * half isn't among them: most often a zero forgotten, it waits for Studio. Whether the price still counts is the reader's
- * to ask.
- */
-const priceDrops = (tx: Tx, branches: Fragment, since: string, now: string) => tx`(
-  SELECT q.id AS price_id, q.branch_id, q.variant_id, changed.confirmed_at AS at, lowest.amount_xof AS before_xof
-  FROM app.retail_quote q
-  JOIN app.retail_quote_version changed ON changed.quote_id = q.id AND changed.version = q.amount_version
-  JOIN app.retail_quote_version previous ON previous.quote_id = q.id AND previous.version = q.amount_version - 1
-  CROSS JOIN LATERAL (SELECT changed.confirmed_at - make_interval(days => ${PRICE_DAYS}) AS from_then) looked
-  CROSS JOIN LATERAL (
-    SELECT a.amount_xof, a.at_least
-    FROM (
-      SELECT s.amount_xof, sum(s.hours) OVER (ORDER BY s.amount_xof) AS at_most,
-             sum(s.hours) OVER (ORDER BY s.amount_xof DESC) AS at_least
-      FROM (
-        SELECT v.amount_xof, sum(v.until - greatest(v.confirmed_at, looked.from_then)) AS hours
-        FROM (
-          SELECT w.version, w.availability, w.amount_xof, w.confirmed_at,
-                 least(w.confirmed_at + interval '24 hours', lead(w.confirmed_at) OVER (ORDER BY w.version), down.recorded_at)
-                   AS until
-          FROM app.retail_quote_version w
-          LEFT JOIN app.price_check down ON down.price_id = w.quote_id AND down.withdrawn_version = w.version
-          WHERE w.quote_id = q.id AND w.version <= q.amount_version AND w.confirmed_at > looked.from_then - interval '24 hours'
-        ) v
-        WHERE v.version < q.amount_version AND v.availability = 'in_stock' AND v.until > looked.from_then
-        GROUP BY v.amount_xof
-      ) s
-    ) a
-    WHERE a.at_most >= make_interval(hours => ${COUNTED_HOURS})
-    ORDER BY a.amount_xof LIMIT 1
-  ) lowest
-  WHERE q.branch_id = ANY(${branches}) AND q.amount_version > 1
-    AND changed.confirmed_at > ${since} AND changed.confirmed_at <= ${now}
-    AND lowest.at_least >= make_interval(hours => ${COUNTED_HOURS})
-    AND q.amount_xof < previous.amount_xof AND q.amount_xof < lowest.amount_xof AND q.amount_xof * 2 >= lowest.amount_xof
-    AND NOT EXISTS (SELECT FROM app.price_check c
-                    JOIN app.retail_quote_version w ON w.quote_id = c.price_id AND w.version = c.price_version
-                    WHERE c.price_id = q.id AND c.outcome = 'different_amount' AND w.amount_xof = lowest.amount_xof
-                      AND w.confirmed_at > looked.from_then - interval '24 hours'))`;
 
 /**
  * The products these branches never had before, as SQL to read from: `branch_id`, `variant_id` and `at`, when the shop first
@@ -186,13 +137,14 @@ const newsAt = (
   take: number,
 ) => {
   const until = pgInstant(now.epochMicroseconds);
-  const since = pgInstant(now.epochMicroseconds - BigInt(DAYS) * 86_400_000_000n);
+  const since = pgInstant(now.epochMicroseconds - BigInt(NEWS_DAYS) * 86_400_000_000n);
   const told: Lines = { branches, variants: tx`ARRAY(SELECT t.variant_id FROM told t WHERE t.variant_id IS NOT NULL)` };
   return tx<NewsRow[]>`
     WITH told AS MATERIALIZED (
       SELECT 'price_drop' AS type, d.price_id::text AS source, d.at, d.branch_id, d.variant_id::text AS variant_id,
              NULL::text AS campaign_id, d.before_xof
-      FROM ${priceDrops(tx, branches, since, until)} d
+      FROM ${priceDrops(tx, tx`q.branch_id = ANY(${branches})`, since, until)} d
+      WHERE NOT d.held
       UNION ALL
       SELECT 'new_product', f.branch_id || ':' || f.variant_id, f.at, f.branch_id, f.variant_id, NULL, NULL
       FROM ${firsts(tx, branches, since, until)} f

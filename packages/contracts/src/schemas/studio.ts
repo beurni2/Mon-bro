@@ -189,6 +189,11 @@ export const StudioOverview = named(
         "Reports of a shop's own details, on a product or on itself, still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are.",
       ),
     ),
+    price_drops: opt(
+      count(
+        "Prices cut by more than half that nobody has shown to their shop's followers yet (`listStudioPriceDrops`; ADR-099), for whoever reads that list.",
+      ),
+    ),
     ai_spending: opt(StudioAiSpendingLine),
     finance: opt(StudioFinanceWork),
     late_since: opt(

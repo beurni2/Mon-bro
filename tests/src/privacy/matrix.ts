@@ -5312,6 +5312,21 @@ function finding(outcome: "honoured" | "different_amount", keyless = false) {
   };
 }
 
+/** A price cut by more than half, of the world's (`PlantedWorld["lowered"]`), or an unknown one, for the path. */
+const dropAt = (which: "held" | "shown" | "unknown") => (world: World) => ({
+  price_id: which === "unknown" ? unknownId("prc") : planted(world).lowered[which],
+});
+/** What showing a price drop takes (showStudioPriceDrop): its version, under a key unless `keyless`. */
+const showing =
+  (version: number | undefined, keyless = false) =>
+  (): Promise<Prepared> =>
+    Promise.resolve({
+      headers: {
+        ...keyed(keyless).headers,
+        ...(version === undefined ? {} : { "if-match": `"${String(version)}"` }),
+      },
+    });
+
 /** A report of a reported request of S05's (`Requests["flagged"]`), and its request, for the path. */
 const flaggedAt = (which: "flagged" | "dismissed" | "removed" | "editing") => intentAt(which);
 
@@ -20508,6 +20523,69 @@ export const MATRIX: readonly Row[] = [
         params: checkAt("closed"),
         request: finding("different_amount"),
         cells: ADMIN_ONLY(studio(201)),
+      },
+    ],
+  },
+  {
+    // S05 / Baisses de prix (ADR-099, FQ163; T7, T9): support's and admin's, the prices cut by more than half, what they were
+    // and what they are; finance FORBIDDEN. Never who follows the shop. The world's two, and the other parts' worlds'.
+    operationId: "listStudioPriceDrops",
+    states: [
+      { name: "those nobody has shown yet", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not an id" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Showing one to the shop's followers (S05; FQ121; T54): the admin's; support and finance FORBIDDEN before anything is
+    // looked up. The followers' page then says it, as the news' row reads it.
+    operationId: "showStudioPriceDrop",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: dropAt("shown"),
+        request: showing(2, true),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no If-Match",
+        database: "answers",
+        params: dropAt("shown"),
+        request: showing(undefined),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown price",
+        database: "answers",
+        params: dropAt("unknown"),
+        request: showing(2),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "another amount than the one read",
+        database: "answers",
+        params: dropAt("held"),
+        request: showing(1),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "one to look at",
+        database: "answers",
+        params: dropAt("shown"),
+        request: showing(2),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "one shown already",
+        database: "answers",
+        params: dropAt("shown"),
+        request: showing(2),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
     ],
   },

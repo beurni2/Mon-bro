@@ -128,7 +128,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(335);
+    expect(OPERATIONS.length).toBe(337);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -2095,6 +2095,44 @@ describe("the projection rules (T9, T13, T14)", () => {
             a.variant.title.localeCompare(b.variant.title, "fr"),
         ),
       );
+    }
+  });
+
+  it("show Studio the prices cut by more than half, and let an administrator alone show one to followers (ADR-099, FQ163; T6, T9, T54)", () => {
+    const ops = OPERATIONS.filter((op) => op.path.startsWith("/v1/studio/price-drops"));
+    expect(Object.fromEntries(ops.map((op) => [op.id, op.studioRoles]))).toEqual({
+      listStudioPriceDrops: ["admin", "support"],
+      showStudioPriceDrop: ["admin"],
+    });
+    // Nothing is written in it: what's shown is the drop they read, by its version.
+    const show = ops.find((op) => op.id === "showStudioPriceDrop");
+    expect([show?.versioned, show?.idempotent, show?.body]).toEqual([true, true, undefined]);
+    expect(Object.keys((schemas["StudioPriceDrop"] as JsonObject).properties as JsonObject).sort()).toEqual([
+      "amount_xof",
+      "before_xof",
+      "expires_at",
+      "id",
+      "lowered_at",
+      "shop",
+      "variant",
+      "version",
+    ]);
+    interface Drop {
+      before_xof: number;
+      amount_xof: number;
+      lowered_at: string;
+      expires_at: string;
+    }
+    const pages = Object.values(SUCCESS_EXAMPLES["listStudioPriceDrops"] ?? {}).map(
+      ({ value }) => value as { items: Drop[]; server_time: string },
+    );
+    expect(pages.length).toBeGreaterThan(0);
+    for (const { items, server_time } of pages) {
+      expect(items).toEqual([...items].sort((a, b) => Date.parse(b.lowered_at) - Date.parse(a.lowered_at)));
+      for (const { before_xof, amount_xof, expires_at } of items) {
+        expect(amount_xof * 2).toBeLessThan(before_xof);
+        expect(Date.parse(expires_at)).toBeGreaterThan(Date.parse(server_time));
+      }
     }
   });
 

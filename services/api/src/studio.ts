@@ -20,6 +20,7 @@ import { GUEST } from "./authz/actor.ts";
 import { decide } from "./authz/decide.ts";
 import type { Deps } from "./deps.ts";
 import { lateSince } from "./late-work.ts";
+import { priceDropsToLookAt } from "./price-drops.ts";
 import { send } from "./respond.ts";
 import { shopAppeals } from "./side-state.ts";
 import { spendingLine } from "./studio-ai.ts";
@@ -94,6 +95,7 @@ export async function getStudioOverview(
       aiSpending: await spendingLine(tx, actor, now),
       // Beside the queues, for who lists them.
       detailsReports: decided("listStudioDetailsReports").allowed ? (counts?.details_reports ?? 0) : undefined,
+      priceDrops: decided("listStudioPriceDrops").allowed ? await priceDropsToLookAt(tx, now) : undefined,
       finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now, !everyCase) : undefined,
       lateSince: decided("getStudioServiceHealth").allowed ? await lateSince(tx, now) : undefined,
       now,
@@ -108,6 +110,7 @@ export async function getStudioOverview(
     queues: answer.queues,
     environment: deps.environment,
     details_reports: answer.detailsReports,
+    price_drops: answer.priceDrops,
     ai_spending: answer.aiSpending,
     finance: answer.finance,
     late_since: answer.lateSince === undefined ? undefined : contractInstant(answer.lateSince),

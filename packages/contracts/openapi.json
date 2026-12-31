@@ -93570,6 +93570,7 @@
                           "open": 1
                         }
                       ],
+                      "price_drops": 2,
                       "environment": "dev",
                       "server_time": "2026-12-02T08:40:00Z"
                     }
@@ -98889,6 +98890,429 @@
                 "examples": {
                   "IDEMPOTENCY_MISMATCH": {
                     "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/price-drops": {
+      "get": {
+        "operationId": "listStudioPriceDrops",
+        "summary": "List the price drops to look at",
+        "description": "The prices cut by more than half that nobody has shown yet (S05; ADR-099, FQ163), of every shop, for support and administrators. One leaves by itself once it's shown, once its price ends, changes or was taken down, once the shop has the product no more, or while the shop's prices reach no buyer; and fourteen days after it was lowered, when it's no news any more. Studio roles: admin, support.",
+        "x-studio-roles": [
+          "admin",
+          "support"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque: pass the last page's `next_cursor` to read the next page.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page: 20 unless asked.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List the price drops to look at",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPriceDropPage"
+                },
+                "examples": {
+                  "to_look_at": {
+                    "summary": "Two prices cut by more than half: a zero forgotten, and a real clearance",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "prc_wend_riz_25kg",
+                          "version": 9,
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "shop": {
+                            "branch_id": "br_alimentation_wend_pissy",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "before_xof": 14300,
+                          "amount_xof": 1430,
+                          "lowered_at": "2026-12-03T11:00:00Z",
+                          "expires_at": "2026-12-04T11:00:00Z"
+                        },
+                        {
+                          "id": "prc_maison_awa_huile_5l",
+                          "version": 4,
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "shop": {
+                            "branch_id": "br_maison_awa_gounghin",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "before_xof": 5700,
+                          "amount_xof": 2500,
+                          "lowered_at": "2026-12-03T09:20:00Z",
+                          "expires_at": "2026-12-04T09:20:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-03T12:00:00Z"
+                    }
+                  },
+                  "none": {
+                    "summary": "Nothing to look at",
+                    "value": {
+                      "items": [],
+                      "server_time": "2026-12-03T08:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/studio/price-drops/{price_id}/publication": {
+      "post": {
+        "operationId": "showStudioPriceDrop",
+        "summary": "Show a price drop to the shop's followers",
+        "description": "For an administrator (S05; FQ121, FQ163), with the version of the drop they read: it isn't a mistake. The shop's followers read it from then on among the news, dated from when the shop lowered it, while its price counts. For that amount alone, whatever the shop confirms of it again. Nothing of the price changes, and the shop is told nothing. VERSION_CONFLICT once the shop asks another amount; STATE_CONFLICT once the drop isn't to look at any more. Studio roles: admin.",
+        "x-studio-roles": [
+          "admin"
+        ],
+        "parameters": [
+          {
+            "name": "price_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Show a price drop to the shop's followers",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioPriceDrop"
+                },
+                "examples": {
+                  "shown": {
+                    "summary": "The clearance, shown to the shop's followers",
+                    "value": {
+                      "id": "prc_maison_awa_huile_5l",
+                      "version": 4,
+                      "variant": {
+                        "id": "var_huile_vegetale_5l",
+                        "title": "Huile végétale · 5 L",
+                        "generic": true,
+                        "pack": {
+                          "count": 1,
+                          "size": {
+                            "value": 5,
+                            "unit": "l"
+                          },
+                          "container": "bidon"
+                        },
+                        "attributes": []
+                      },
+                      "shop": {
+                        "branch_id": "br_maison_awa_gounghin",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "before_xof": 5700,
+                      "amount_xof": 2500,
+                      "lowered_at": "2026-12-03T09:20:00Z",
+                      "expires_at": "2026-12-04T09:20:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, STATE_CONFLICT",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "VERSION_CONFLICT": {
+                    "$ref": "#/components/examples/VERSION_CONFLICT"
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
@@ -139127,6 +139551,11 @@
             "minimum": 0,
             "description": "Reports of a shop's own details, on a product or on itself, still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are."
           },
+          "price_drops": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Prices cut by more than half that nobody has shown to their shop's followers yet (`listStudioPriceDrops`; ADR-099), for whoever reads that list."
+          },
           "ai_spending": {
             "$ref": "#/components/schemas/StudioAiSpendingLine"
           },
@@ -140529,6 +140958,90 @@
             "format": "date-time",
             "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
             "description": "With `outcome`."
+          }
+        }
+      },
+      "StudioPriceDrop": {
+        "description": "A price a shop cut by more than half, most often a zero forgotten: its followers don't read that it was lowered until an administrator shows it (ADR-099, FQ163). The price itself is the shop's, and buyers read it in Le Prix du Jour meanwhile.",
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "variant",
+          "shop",
+          "before_xof",
+          "amount_xof",
+          "lowered_at",
+          "expires_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "The price's."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The amount's, for `showStudioPriceDrop`'s `If-Match`: a price confirmed again unchanged keeps it, another amount has another."
+          },
+          "variant": {
+            "$ref": "#/components/schemas/CatalogVariantSummary"
+          },
+          "shop": {
+            "$ref": "#/components/schemas/StudioCheckedShop"
+          },
+          "before_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "What it's lowered from, as its followers would read it (`ShopNews`). In whole F CFA."
+          },
+          "amount_xof": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000,
+            "description": "What the shop asks now, for one pack. In whole F CFA."
+          },
+          "lowered_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "When the shop confirmed that amount first."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "Its 24 hours' end, moved each time the shop confirms it again. It leaves the list then."
+          }
+        }
+      },
+      "StudioPriceDropPage": {
+        "description": "The price drops to look at, the last lowered first; then id.",
+        "type": "object",
+        "required": [
+          "items",
+          "server_time"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudioPriceDrop"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "The next page's cursor; absent on the last page."
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$",
+            "description": "The server's clock when it answered. Countdowns and expiries run from it, never from the device's clock (T1)."
           }
         }
       },
