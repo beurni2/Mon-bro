@@ -873,6 +873,139 @@
                       "version": 2,
                       "check_state": "to_send"
                     }
+                  },
+                  "presented": {
+                    "summary": "Maison Awa · Gounghin with what it says of itself",
+                    "value": {
+                      "id": "br_maison_awa_gounghin",
+                      "merchant_id": "mer_maison_awa",
+                      "name": "Maison Awa",
+                      "locality": {
+                        "id": "loc_ouagadougou",
+                        "name": "Ouagadougou"
+                      },
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "address": "Adresse fictive, Gounghin",
+                      "hours": [
+                        {
+                          "day": "monday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "tuesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "wednesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "thursday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "08:00",
+                          "closes": "12:30"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "15:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "saturday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        }
+                      ],
+                      "photos": [],
+                      "version": 4,
+                      "landmark": "Repère fictif",
+                      "presentation": {
+                        "id": "sdt_maison_awa_page",
+                        "note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                        "voice": {
+                          "recording_id": "upl_maison_awa_voix_page",
+                          "seconds": 18
+                        },
+                        "saved_at": "2026-12-02T08:20:00Z"
+                      }
+                    }
+                  },
+                  "presentation_taken_off": {
+                    "summary": "Mon Bro took off what it said of itself: no buyer reads or hears it, and it may say something else",
+                    "value": {
+                      "id": "br_maison_awa_gounghin",
+                      "merchant_id": "mer_maison_awa",
+                      "name": "Maison Awa",
+                      "locality": {
+                        "id": "loc_ouagadougou",
+                        "name": "Ouagadougou"
+                      },
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "address": "Adresse fictive, Gounghin",
+                      "hours": [
+                        {
+                          "day": "monday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "tuesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "wednesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "thursday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "08:00",
+                          "closes": "12:30"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "15:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "saturday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        }
+                      ],
+                      "photos": [],
+                      "version": 5,
+                      "landmark": "Repère fictif",
+                      "presentation": {
+                        "id": "sdt_maison_awa_page",
+                        "note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                        "voice": {
+                          "recording_id": "upl_maison_awa_voix_page",
+                          "seconds": 18
+                        },
+                        "saved_at": "2026-12-02T08:20:00Z",
+                        "taken_off_at": "2026-12-02T08:35:00Z"
+                      }
+                    }
                   }
                 }
               }
@@ -966,7 +1099,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours and photos; and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A business name, branch name, address or landmark holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -1060,6 +1193,72 @@
                       "photos": [],
                       "version": 3,
                       "landmark": "Repère fictif"
+                    }
+                  },
+                  "presented": {
+                    "summary": "Its words and its voice saved",
+                    "value": {
+                      "id": "br_maison_awa_gounghin",
+                      "merchant_id": "mer_maison_awa",
+                      "name": "Maison Awa",
+                      "locality": {
+                        "id": "loc_ouagadougou",
+                        "name": "Ouagadougou"
+                      },
+                      "zone": {
+                        "id": "zone_gounghin",
+                        "name": "Gounghin"
+                      },
+                      "address": "Adresse fictive, Gounghin",
+                      "hours": [
+                        {
+                          "day": "monday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "tuesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "wednesday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "thursday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "08:00",
+                          "closes": "12:30"
+                        },
+                        {
+                          "day": "friday",
+                          "opens": "15:00",
+                          "closes": "19:00"
+                        },
+                        {
+                          "day": "saturday",
+                          "opens": "08:00",
+                          "closes": "19:00"
+                        }
+                      ],
+                      "photos": [],
+                      "version": 4,
+                      "landmark": "Repère fictif",
+                      "presentation": {
+                        "id": "sdt_maison_awa_page",
+                        "note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                        "voice": {
+                          "recording_id": "upl_maison_awa_voix_page",
+                          "seconds": 18
+                        },
+                        "saved_at": "2026-12-02T08:20:00Z"
+                      }
                     }
                   }
                 }
@@ -21757,7 +21956,7 @@
       "post": {
         "operationId": "createShopRecording",
         "summary": "Get a signed URL for a shop's recording",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product is saved with it, and one no product took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
         "parameters": [
           {
             "name": "branch_id",
@@ -21952,7 +22151,7 @@
       "get": {
         "operationId": "getShopRecordingUpload",
         "summary": "Read a recording's state",
-        "description": "For whoever sent it: whether it's ready to save, and how long it lasts. It never carries an address to hear it. One no product took within a day is removed, and then answers NOT_FOUND: record again.",
+        "description": "For whoever sent it: whether it's ready to save, and how long it lasts. It never carries an address to hear it. One nothing took within a day is removed, and then answers NOT_FOUND: record again.",
         "parameters": [
           {
             "name": "branch_id",
@@ -58484,7 +58683,7 @@
       "get": {
         "operationId": "getShopRecording",
         "summary": "Hear a shop's recording",
-        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
+        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19) or on the shop's page, published and not suspended (B31, W03); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page, the branch's own or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
         "security": [],
         "parameters": [
           {
@@ -58614,7 +58813,7 @@
       "post": {
         "operationId": "reportShopDetails",
         "summary": "Report a shop's details",
-        "description": "For a signed-in account: reports these details to Studio, the note and the recording together, with a reason (ADR-092; spec §19). It takes the ones the product has now, the ones it had until a day ago, whether or not a price still stands beside them, and the ones on an offer `getOffer` gives the caller: so what someone just read or heard can still be reported. Any others, and ones Studio took off, answer NOT_FOUND (T7); staff of the shop, at any of its branches, get FORBIDDEN. The shop isn't told who reported them. While Studio hasn't decided, an account's second report of the same details counts once and answers the first's receipt; ones Studio kept may be reported again. Counted: an account makes 20 such reports in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
+        "description": "For a signed-in account: reports these details to Studio, the note and the recording together, with a reason (ADR-092; spec §19). It takes the ones the product has now, the ones it had until a day ago, whether or not a price still stands beside them, a shop's presentation the same way once its page is published, suspended since or not, and the ones on an offer `getOffer` gives the caller: so what someone just read or heard can still be reported. Any others, and ones Studio took off, answer NOT_FOUND (T7); staff of the shop, at any of its branches, get FORBIDDEN. The shop isn't told who reported them. While Studio hasn't decided, an account's second report of the same details counts once and answers the first's receipt; ones Studio kept may be reported again. Counted: an account makes 20 such reports in ten minutes from the first, then RATE_LIMITED with `retry_after_seconds`, before anything is looked up (nothing kept, so the same key may be sent again); a retry under a key already answered is never limited, and answers the report it made.",
         "parameters": [
           {
             "name": "details_id",
@@ -64072,6 +64271,210 @@
                             "name": "Vêtements"
                           }
                         ]
+                      },
+                      "other_branches": [
+                        {
+                          "public_id": "bq_5Tn4Vd2Ye8",
+                          "name": "Boutique Awa",
+                          "zone": {
+                            "id": "zone_pissy",
+                            "name": "Pissy"
+                          },
+                          "standing": "closed"
+                        }
+                      ],
+                      "prices": [
+                        {
+                          "id": "prq_maison_awa_huile_5l",
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 5750,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        },
+                        {
+                          "id": "prq_maison_awa_riz_25kg",
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "amount_xof": 14500,
+                          "confirmed_at": "2026-12-02T09:05:00Z",
+                          "expires_at": "2026-12-03T09:05:00Z"
+                        }
+                      ],
+                      "price_count": 2,
+                      "counted_until": "2026-12-03T09:05:00Z",
+                      "products": [
+                        {
+                          "variant": {
+                            "id": "var_huile_vegetale_5l",
+                            "title": "Huile végétale · 5 L",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 5,
+                                "unit": "l"
+                              },
+                              "container": "bidon"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_huile_5l",
+                            "amount_xof": 5750,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z"
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_riz_parfume_marque_du_marche_25kg",
+                            "title": "Riz parfumé Marque du Marché · sac de 25 kg",
+                            "brand": "Marque du Marché",
+                            "grade": "parfumé",
+                            "generic": false,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 25,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          },
+                          "price": {
+                            "id": "prq_maison_awa_riz_25kg",
+                            "amount_xof": 14500,
+                            "confirmed_at": "2026-12-02T09:05:00Z",
+                            "expires_at": "2026-12-03T09:05:00Z"
+                          }
+                        },
+                        {
+                          "variant": {
+                            "id": "var_farine_ble_50kg",
+                            "title": "Farine de blé · sac de 50 kg",
+                            "generic": true,
+                            "pack": {
+                              "count": 1,
+                              "size": {
+                                "value": 50,
+                                "unit": "kg"
+                              },
+                              "container": "sac"
+                            },
+                            "attributes": []
+                          }
+                        }
+                      ],
+                      "product_count": 3,
+                      "campaigns": [],
+                      "server_time": "2026-12-02T09:10:00Z"
+                    }
+                  },
+                  "presented": {
+                    "summary": "The same page, with what the shop says of itself: a note, and 18 seconds to hear",
+                    "value": {
+                      "storefront": {
+                        "public_id": "bq_7Rk2Lm9Xa4",
+                        "business_name": "Maison Awa",
+                        "name": "Maison Awa",
+                        "locality": {
+                          "id": "loc_ouagadougou",
+                          "name": "Ouagadougou"
+                        },
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        },
+                        "address": "Adresse fictive, Gounghin",
+                        "landmark": "Repère fictif",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "12:30"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "15:00",
+                            "closes": "19:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "19:00"
+                          }
+                        ],
+                        "photos": [],
+                        "category_ids": [
+                          "cat_vetements",
+                          "cat_alimentation"
+                        ],
+                        "standing": "verified",
+                        "categories": [
+                          {
+                            "id": "cat_alimentation",
+                            "name": "Alimentation"
+                          },
+                          {
+                            "id": "cat_vetements",
+                            "name": "Vêtements"
+                          }
+                        ],
+                        "presentation": {
+                          "id": "sdt_maison_awa_page",
+                          "note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                          "voice": {
+                            "seconds": 18
+                          }
+                        }
                       },
                       "other_branches": [
                         {
@@ -82281,7 +82684,7 @@
       "get": {
         "operationId": "listStudioDetailsReports",
         "summary": "Review reported shop details",
-        "description": "S04 (ADR-092; spec §19): the reports of what shops say of a product in their own words, a note or a recording, each as it was when reported. Studio roles: support, admin.",
+        "description": "S04 (ADR-092; spec §19): the reports of what shops say in their own words, of a product or of themselves on their page (ADR-099), a note or a recording, each as it was when reported. Studio roles: support, admin.",
         "x-studio-roles": [
           "support",
           "admin"
@@ -82364,6 +82767,66 @@
                           "reason": "contact_details",
                           "note": "La boutique donne son numéro dans l'enregistrement.",
                           "received_at": "2026-12-02T09:40:00Z"
+                        }
+                      ],
+                      "server_time": "2026-12-02T10:00:00Z"
+                    }
+                  },
+                  "with_presentation": {
+                    "summary": "The same, and what another shop says of itself on its page",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "rpt_details_wend_riz",
+                          "state": "open",
+                          "details_id": "sdt_alimentation_wend_riz_25kg",
+                          "branch": {
+                            "id": "br_alimentation_wend_pissy",
+                            "merchant_id": "mer_alimentation_wend",
+                            "name": "Alimentation Wend",
+                            "zone": {
+                              "id": "zone_pissy",
+                              "name": "Pissy"
+                            }
+                          },
+                          "variant": {
+                            "id": "var_riz_parfume_25kg",
+                            "title": "Riz parfumé Marque du Marché · 25 kg"
+                          },
+                          "shop_note": "Riz de cette année, sac bien fermé. On peut le mettre sur ta moto.",
+                          "voice": {
+                            "seconds": 14
+                          },
+                          "saved_at": "2026-12-02T08:40:00Z",
+                          "shown": true,
+                          "hidden": false,
+                          "reason": "contact_details",
+                          "note": "La boutique donne son numéro dans l'enregistrement.",
+                          "received_at": "2026-12-02T09:40:00Z"
+                        },
+                        {
+                          "id": "rpt_details_awa_page",
+                          "state": "open",
+                          "details_id": "sdt_maison_awa_page",
+                          "branch": {
+                            "id": "br_maison_awa_gounghin",
+                            "merchant_id": "mer_maison_awa",
+                            "name": "Maison Awa",
+                            "zone": {
+                              "id": "zone_gounghin",
+                              "name": "Gounghin"
+                            }
+                          },
+                          "shop_note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                          "voice": {
+                            "seconds": 18
+                          },
+                          "saved_at": "2026-12-02T08:20:00Z",
+                          "shown": true,
+                          "hidden": false,
+                          "reason": "contact_details",
+                          "note": "Un numéro est dit dans l'enregistrement.",
+                          "received_at": "2026-12-02T09:45:00Z"
                         }
                       ],
                       "server_time": "2026-12-02T10:00:00Z"
@@ -82569,6 +83032,33 @@
                         "decided_at": "2026-12-02T10:20:00Z"
                       }
                     }
+                  },
+                  "presentation": {
+                    "summary": "What a shop says of itself on its page, reported",
+                    "value": {
+                      "id": "rpt_details_awa_page",
+                      "state": "open",
+                      "details_id": "sdt_maison_awa_page",
+                      "branch": {
+                        "id": "br_maison_awa_gounghin",
+                        "merchant_id": "mer_maison_awa",
+                        "name": "Maison Awa",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "shop_note": "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+                      "voice": {
+                        "seconds": 18
+                      },
+                      "saved_at": "2026-12-02T08:20:00Z",
+                      "shown": true,
+                      "hidden": false,
+                      "reason": "contact_details",
+                      "note": "Un numéro est dit dans l'enregistrement.",
+                      "received_at": "2026-12-02T09:45:00Z"
+                    }
                   }
                 }
               }
@@ -82684,7 +83174,7 @@
       "post": {
         "operationId": "decideStudioDetailsReport",
         "summary": "Keep or hide a shop's details",
-        "description": "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
+        "description": "Keep the details or hide them, the note and the recording together, with the reason (ADR-092; spec §19). Every report not decided yet of what this decides is decided with it, the same way. Hidden, no buyer reads or hears them any more, beside the shop's price or on an offer already sent (an address given before stops within ten minutes); nor any other details of that product at that branch with the same recording, or with the same note, word for word, so a change made since the report doesn't keep them there. That recording can't be saved again. The shop reads that they were taken off, may write or record others, and its price and its offers stay as they are; the product's version moves, so a page opened before reads it again rather than save over it. What a shop says of itself (ADR-099) is hidden the same way: from its page, with any other of its own that has the same recording or the same note, never its products'; and the branch's version moves. A report already decided answers STATE_CONFLICT. A retry with the same key answers the decision it made. Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -112890,7 +113380,7 @@
         "additionalProperties": false
       },
       "Branch": {
-        "description": "A physical branch: where stock is, where buyers collect, and the name every priced item shows (spec §2, §18). One active zone at a time (T17).",
+        "description": "A physical branch: where stock is, where buyers collect, and the name every priced item shows (spec §2, §18). One active zone at a time (T17). What it says of itself (`presentation`; ADR-099) is in `getBranch` and `updateBranch` alone: Studio judges it from a report (`getStudioDetailsReport`).",
         "type": "object",
         "required": [
           "id",
@@ -112944,6 +113434,9 @@
               "$ref": "#/components/schemas/PublicPhoto"
             },
             "description": "Empty shows the labelled missing-photo state (FQ19)."
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/BranchProductDetails"
           },
           "check_state": {
             "$ref": "#/components/schemas/BranchCheckState"
@@ -114156,6 +114649,9 @@
             "maxItems": 6,
             "uniqueItems": true,
             "description": "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40)."
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/BranchProductDetailsSave"
           }
         },
         "additionalProperties": false,
@@ -115906,7 +116402,7 @@
         "additionalProperties": false
       },
       "BranchProductDetails": {
-        "description": "The shop's own details on the product, for its staff (M07; ADR-092): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
+        "description": "The shop's own details on the product, for its staff (M07; ADR-092), or on itself (`Branch.presentation`; ADR-099): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
         "type": "object",
         "required": [
           "id",
@@ -115942,7 +116438,7 @@
         }
       },
       "BranchProductDetailsSave": {
-        "description": "The shop's own details as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, the product has none. The same as the product's now, they change nothing.",
+        "description": "The shop's own details on a product, or on itself (`presentation`), as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, there are none. The same as now, they change nothing.",
         "type": "object",
         "properties": {
           "note": {
@@ -115950,12 +116446,12 @@
             "minLength": 1,
             "maxLength": 300,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
-            "description": "What the shop adds for buyers, as written. A link or an e-mail address in it is refused: INVALID_REQUEST naming `details.note`."
+            "description": "What the shop adds for buyers, as written. A link or an e-mail address in it is refused, and so is a phone number in a shop's presentation (T13): INVALID_REQUEST naming `details.note`, or `presentation.note`."
           },
           "recording_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product has (`voice.recording_id`), to keep it, unless Studio took it off."
+            "description": "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product, or the presentation, has (`voice.recording_id`), to keep it, unless Studio took it off."
           }
         },
         "additionalProperties": false
@@ -116112,7 +116608,7 @@
         "additionalProperties": false
       },
       "BranchProductRecording": {
-        "description": "The product's recording, for the branch's staff.",
+        "description": "The product's recording, or the branch's own, for the branch's staff.",
         "type": "object",
         "required": [
           "recording_id",
@@ -116122,7 +116618,7 @@
           "recording_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Sent back in `details.recording_id` to keep it."
+            "description": "Sent back in `details.recording_id`, or `presentation.recording_id`, to keep it."
           },
           "seconds": {
             "type": "integer",
@@ -129763,7 +130259,7 @@
         }
       },
       "PublicStorefront": {
-        "description": "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",
+        "description": "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark, and the note of its `presentation`) refuses phone numbers where it's written (T13).",
         "type": "object",
         "required": [
           "public_id",
@@ -129817,6 +130313,9 @@
               "$ref": "#/components/schemas/StorefrontPhoto"
             },
             "description": "Empty shows the labelled missing-photo state (FQ19)."
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/ShopDetails"
           },
           "category_ids": {
             "type": "array",
@@ -131536,7 +132035,7 @@
         }
       },
       "ShopDetails": {
-        "description": "What a shop says of a product it sells, in its own words (ADR-092): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, or where Studio took it off.",
+        "description": "What a shop says of a product it sells, or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
         "type": "object",
         "required": [
           "id"
@@ -131669,7 +132168,7 @@
         }
       },
       "ShopRecordingCreate": {
-        "description": "Ask where to put a recording for a product the branch sells: 30 seconds at most.",
+        "description": "Ask where to put a recording for a product the branch sells, or for its page: 30 seconds at most.",
         "type": "object",
         "required": [
           "content_type",
@@ -131740,7 +132239,7 @@
           "recording_id": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
-            "description": "Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`."
+            "description": "Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`, or `presentation.recording_id`."
           },
           "upload_url": {
             "type": "string",
@@ -136678,14 +137177,13 @@
         }
       },
       "StudioDetailsReport": {
-        "description": "A report of a shop's own details on a product (S04; ADR-092): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Never who reported them.",
+        "description": "A report of a shop's own details on a product (S04; ADR-092), or of what it says of itself on its page (ADR-099): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Without a product (`variant`), it's of the shop's presentation. Never who reported them.",
         "type": "object",
         "required": [
           "id",
           "state",
           "details_id",
           "branch",
-          "variant",
           "saved_at",
           "shown",
           "hidden",
@@ -136727,7 +137225,7 @@
           },
           "shown": {
             "type": "boolean",
-            "description": "Whether they're still the product's at that branch. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too."
+            "description": "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too."
           },
           "hidden": {
             "type": "boolean",
@@ -138627,7 +139125,7 @@
           "details_reports": {
             "type": "integer",
             "minimum": 0,
-            "description": "Reports of a shop's own details on a product still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are."
+            "description": "Reports of a shop's own details, on a product or on itself, still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are."
           },
           "ai_spending": {
             "$ref": "#/components/schemas/StudioAiSpendingLine"

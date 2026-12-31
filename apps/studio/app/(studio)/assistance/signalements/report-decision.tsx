@@ -27,6 +27,9 @@ import { StatusPanel } from "../../status.tsx";
 import { review } from "./report-check.ts";
 import type { DecisionState, ReportKind, Result } from "./report-steps.ts";
 
+/** Whose words the decision takes: its kind's, and what a shop says of itself, on its page, in place of a product. */
+export type ReportWords = ReportKind | "shop";
+
 /** Each kind's own words, and the operation a refusal names. */
 const WORDS = {
   review: {
@@ -65,9 +68,21 @@ const WORDS = {
     note: { kept: "details.decision.everyReport", hidden: "details.decision.everyHidden" },
     operation: "decideStudioDetailsReport",
   },
+  shop: {
+    kept: "details.decision.kept",
+    keptHelp: "details.decision.keptHelp",
+    hidden: "details.decision.hidden",
+    hiddenHelp: "details.decision.hiddenHelpOfItself",
+    keptConfirm: "details.decision.keptConfirm",
+    hiddenConfirm: "details.decision.hiddenConfirm",
+    missingOutcome: "details.decision.missingOutcome",
+    label: "details.report.saidTitle",
+    note: { kept: "details.decision.everyReport", hidden: "details.decision.everyHidden" },
+    operation: "decideStudioDetailsReport",
+  },
 } as const satisfies Readonly<
   Record<
-    ReportKind,
+    ReportWords,
     Readonly<
       Record<
         "kept" | "keptHelp" | "keptConfirm" | "hidden" | "hiddenHelp" | "hiddenConfirm" | "missingOutcome" | "label",
@@ -187,7 +202,7 @@ export function ReportFlow({
   admin,
   initial,
 }: {
-  readonly kind: ReportKind;
+  readonly kind: ReportWords;
   readonly record: ReportRecord;
   /** The page's server action, which runs ./report-steps.ts for its kind. */
   readonly action: (previous: unknown, form: FormData) => Promise<DecisionState>;

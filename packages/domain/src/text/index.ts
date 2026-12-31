@@ -3,4 +3,4 @@
 export { holdsContactAddress, holdsContactDetails, holdsLink, REMOVED, withoutContactDetails } from "./contact.ts";
 export { fill } from "./fill.ts";
 export { tidyNote } from "./note.ts";
-export { holdsPhoneNumber, PHONE_DIGITS } from "./phone.ts";
+export { givesPhoneNumber, holdsPhoneNumber, PHONE_DIGITS } from "./phone.ts";

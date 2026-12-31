@@ -1,12 +1,13 @@
-// S04 / Détails signalés: what a shop says of a product, reported, as support and admin read it (ADR-092; spec §19;
-// studio §8.4; T9, T13, T14): the product and the branch; what the shop wrote, quoted as evidence, and its recording,
-// heard at the press (./recording.tsx); when the shop added them and where they stand now; the report (why, its note,
-// when it came), never who made it; then the decision, ../../report-decision.tsx's, or the one recorded. A decision
-// settles these details' other open reports too (the contract's decideStudioDetailsReport). Only the fields shown reach
-// the page (src/details-reports.ts pickDetailsReport). The last refresh is the answer's `Date` header: a report carries
-// no `server_time` (T52). The way back above the title keeps the list's choice and page (../../../../wayfinding.tsx). A
-// session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403) shows the refused
-// state; a report the API doesn't show, or an id Studio wouldn't send, is missing (T7).
+// S04 / Détails signalés: what a shop says of a product, or of itself on its page, reported, as support and admin
+// read it (ADR-092; spec §19; studio §8.4; T9, T13, T14): the product, or that it's the shop's own, and the branch;
+// what the shop wrote, quoted as evidence, and its recording, heard at the press (./recording.tsx); when the shop
+// added them and where they stand now; the report (why, its note, when it came), never who made it; then the
+// decision, ../../report-decision.tsx's, or the one recorded. A decision settles these details' other open reports
+// too (the contract's decideStudioDetailsReport). Only the fields shown reach the page (src/details-reports.ts
+// pickDetailsReport). The last refresh is the answer's `Date` header: a report carries no `server_time` (T52). The
+// way back above the title keeps the list's choice and page (../../../../wayfinding.tsx). A session the API no longer
+// takes (401) is signed out at /deconnexion; a role the page lacks (403) shows the refused state; a report the API
+// doesn't show, or an id Studio wouldn't send, is missing (T7).
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +22,7 @@ import {
   pickDetailsReport,
   saidInShort,
   standingWords,
+  subjectWords,
 } from "../../../../../../src/details-reports.ts";
 import { stateFilterOf } from "../../../../../../src/report-queue.ts";
 import { cursorIn, reasonWords, reportIdOf } from "../../../../../../src/review-reports.ts";
@@ -118,7 +120,7 @@ export default async function DetailsReportPage({
       <PageHead title={title}>
         <div className="head-line">
           <p>
-            {report.product} · {report.branch.name}
+            {subjectWords(report)} · {report.branch.name}
           </p>
           <p className="badge">{decision === null ? t("details.queue.open") : detailsOutcomeWords(decision.outcome)}</p>
         </div>
@@ -134,7 +136,7 @@ export default async function DetailsReportPage({
         {report.written === null ? null : <blockquote className="reported-text kept-text">{report.written}</blockquote>}
         {report.voice === null ? null : <Recording report={report.id} length={lengthWords(report.voice)} />}
         <p className="secondary">{t("details.report.savedLine", { when: when(report.savedAt) })}</p>
-        <p>{standingWords(report.standing)}</p>
+        <p>{standingWords(report)}</p>
       </section>
     ),
     report: (
@@ -166,7 +168,7 @@ export default async function DetailsReportPage({
   };
   return (
     <ReportFlow
-      kind="details"
+      kind={report.product === null ? "shop" : "details"}
       record={record}
       action={decisionStep}
       reportId={report.id}

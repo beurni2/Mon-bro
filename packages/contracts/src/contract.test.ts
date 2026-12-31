@@ -671,6 +671,12 @@ describe("the projection rules (T9, T13, T14)", () => {
         "StorefrontPhoto.small_url",
         "StorefrontPhoto.width",
         "StorefrontPhoto.height",
+        // What the shop says of itself (ADR-099): its words, and how long its voice lasts, never where it's kept.
+        "PublicStorefront.presentation",
+        "ShopDetails.id",
+        "ShopDetails.note",
+        "ShopDetails.voice",
+        "ShopRecording.seconds",
         "PublicStorefront.category_ids",
         "PublicStorefront.categories",
         "CategoryRef.id",

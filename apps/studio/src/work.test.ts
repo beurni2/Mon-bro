@@ -66,8 +66,8 @@ describe("workGroups", () => {
         .flatMap((group) => group.rows)
         .filter(({ queue }) => queue === "details_reports")
         .map(({ title, waiting, link }) => [t(title), waiting, link?.href ?? null]);
-    expect(row(["support"], 3)).toEqual([["Détails de produits signalés", 3, "/assistance/signalements/details"]]);
-    expect(row(["admin"], 0)).toEqual([["Détails de produits signalés", 0, null]]);
+    expect(row(["support"], 3)).toEqual([["Détails de boutiques signalés", 3, "/assistance/signalements/details"]]);
+    expect(row(["admin"], 0)).toEqual([["Détails de boutiques signalés", 0, null]]);
     // An API that doesn't count them yet, or a role that doesn't read them: nothing said.
     expect(row(["admin"])).toEqual([]);
     expect(row(["finance"], 3)).toEqual([]);

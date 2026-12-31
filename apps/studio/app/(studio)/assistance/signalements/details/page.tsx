@@ -1,14 +1,14 @@
-// S04 / Détails de produits signalés: the queue of what shops say of a product, written or recorded, that a buyer
-// reported (ADR-092; spec §19; studio §8.4; T9, T13, T14), in the contract's order (the oldest open first). It opens
-// on "À examiner", with "Décidés" and "Tous" to choose (`?etat=decided`, `?etat=tous`). A line per report: what the
-// shop wrote, cut to one line (its page shows it whole), or that it's a recording and how long; the product and the
-// branch; why it was reported, never by whom; when the report came; where it stands; and "Examiner", or "Voir" once
-// decided (its link carries the choice and the page, so its way back finds the queue as it was). "Dernière
-// actualisation" from the answer's `server_time` (T52); an empty queue and a choice that finds nothing say different
-// things. Pages follow the API's cursor (`?curseur=`), opaque to Studio; one the API refuses (INVALID_REQUEST naming
-// `cursor`) reads the first page. Only the fields shown reach the page (src/details-reports.ts pickDetailsReportPage).
-// A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403) shows the refused
-// state and keeps the session.
+// S04 / Détails de boutiques signalés: the queue of what shops say of a product, or of themselves, written or
+// recorded, that a buyer reported (ADR-092; spec §19; studio §8.4; T9, T13, T14), in the contract's order (the oldest
+// open first). It opens on "À examiner", with "Décidés" and "Tous" to choose (`?etat=decided`, `?etat=tous`). A line
+// per report: what the shop wrote, cut to one line (its page shows it whole), or that it's a recording and how long;
+// the product, or that it's the shop's own, and the branch; why it was reported, never by whom; when the report came;
+// where it stands; and "Examiner", or "Voir" once decided (its link carries the choice and the page, so its way back
+// finds the queue as it was). "Dernière actualisation" from the answer's `server_time` (T52); an empty queue and a
+// choice that finds nothing say different things. Pages follow the API's cursor (`?curseur=`), opaque to Studio; one
+// the API refuses (INVALID_REQUEST naming `cursor`) reads the first page. Only the fields shown reach the page
+// (src/details-reports.ts pickDetailsReportPage). A session the API no longer takes (401) is signed out at
+// /deconnexion; a role the page lacks (403) shows the refused state and keeps the session.
 import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -23,6 +23,7 @@ import {
   detailsReportHref,
   pickDetailsReportPage,
   saidInShort,
+  subjectWords,
 } from "../../../../../src/details-reports.ts";
 import { DEFAULT_STATE, stateApiQuery, stateFilterOf, stateFilterValue } from "../../../../../src/report-queue.ts";
 import { cursorIn, reasonWords } from "../../../../../src/review-reports.ts";
@@ -166,7 +167,7 @@ export default async function DetailsReportQueuePage({
                       <span className="cell-line">{said.voice}</span>
                     )}
                     <span className="cell-line secondary">
-                      {item.product} · {item.branch.name}
+                      {subjectWords(item)} · {item.branch.name}
                     </span>
                   </th>
                   <td data-label={t("details.queue.colReport")}>{reasonWords(item.reason)}</td>
@@ -182,11 +183,16 @@ export default async function DetailsReportQueuePage({
                         {item.decision === null ? t("details.queue.examine") : t("details.queue.view")}
                         <span className="visually-hidden">
                           {" "}
-                          {t("details.queue.ofDetails", {
-                            product: item.product,
-                            branch: item.branch.name,
-                            when: when(item.receivedAt),
-                          })}
+                          {item.product === null
+                            ? t("details.queue.ofShopDetails", {
+                                branch: item.branch.name,
+                                when: when(item.receivedAt),
+                              })
+                            : t("details.queue.ofDetails", {
+                                product: item.product,
+                                branch: item.branch.name,
+                                when: when(item.receivedAt),
+                              })}
                         </span>
                       </span>
                     </Link>

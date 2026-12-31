@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { holdsPhoneNumber } from "./phone.ts";
+import { givesPhoneNumber, holdsPhoneNumber } from "./phone.ts";
 
 describe("a phone number in published text (T13)", () => {
   it("is found however it's written", () => {
@@ -62,5 +62,56 @@ describe("a phone number in published text (T13)", () => {
   it("counts eight digits: seven aren't a number", () => {
     expect(holdsPhoneNumber("70 12 34 5")).toBe(false);
     expect(holdsPhoneNumber("70 12 34 56")).toBe(true);
+  });
+});
+
+describe("a phone number in what a shop says of itself (T13; ADR-099, FQ163)", () => {
+  it("is found however it's written, but in a list, an hour or an amount", () => {
+    for (const text of [
+      "70123456",
+      "Appelez le 70 12 34 56, nous livrons",
+      "Tél : +226 70.12.34.56",
+      "00226-70-12-34-56",
+      "(70) 12/34/56",
+      "７０１２３４５６",
+      "Boutique 70\u200b12\u200b34\u200b56",
+      "70 \u2022 12 \u2022 34 \u2022 56",
+      "70 12 \ud83d\udcde 34 56",
+      "Dès 15 000 F. Appelez le 70 12 34 56.",
+      "70 12 34 56 Fatou",
+      "70,12,34,56",
+      "+226:70:12:34:56",
+      // An amount after it doesn't take it with it.
+      "Appelez le 70 12 34 56\n15 000 F le sac",
+      "Appelez 70123456. 500 F la livraison",
+      "WhatsApp 70 12 34 56\n\n2 500 FCFA le sac",
+      "70 123 456\n500 F la livraison",
+      "70 12 34 56 F. Ouédraogo",
+      "70123456F",
+      // Read as one, though it isn't: the shop writes it another way.
+      "Fermé le 24/12/2026",
+      "Ouvert 08.30-12.30",
+    ]) {
+      expect(givesPhoneNumber(text), text).toBe(true);
+    }
+  });
+
+  it("leaves what shops say of themselves alone", () => {
+    for (const text of [
+      "Écrans 32, 43, 50, 55 pouces",
+      "Téléphones 64, 128, 256 Go",
+      "Ouvert 08:00-18:00, le samedi 09:00-13:00",
+      "Ouvert depuis 2019. 3 500 clients servis",
+      "Ouvert depuis 2019 ! 3 500 clients servis",
+      "Depuis 2019\n3 500 clients",
+      "Réfrigérateurs dès 125 000 F, congélateurs dès 1 250 000 FCFA",
+      "Un lot à 13 250 000 F CFA",
+      "De 15.000 à 250.000 francs",
+      "Un sac de 100 000 - 150 000 F",
+      "Du neuf, essayé devant vous au comptoir.",
+      "",
+    ]) {
+      expect(givesPhoneNumber(text), text).toBe(false);
+    }
   });
 });

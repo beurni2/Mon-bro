@@ -186,7 +186,7 @@ export const StudioOverview = named(
     }),
     details_reports: opt(
       count(
-        "Reports of a shop's own details on a product still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are.",
+        "Reports of a shop's own details, on a product or on itself, still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are.",
       ),
     ),
     ai_spending: opt(StudioAiSpendingLine),

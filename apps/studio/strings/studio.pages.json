@@ -50,7 +50,7 @@
       "intent_reports": "Demandes signalées",
       "review_reports": "Avis signalés",
       "message_reports": "Messages signalés",
-      "details_reports": "Détails de produits signalés",
+      "details_reports": "Détails de boutiques signalés",
       "payments_to_check": "Paiements à vérifier",
       "refunds_to_check": "Remboursements à vérifier",
       "payouts_to_send": "Versements à envoyer",
@@ -1047,21 +1047,23 @@
   },
   "details": {
     "queue": {
-      "title": "Détails de produits signalés",
+      "title": "Détails de boutiques signalés",
       "open": "À examiner",
       "decided": "Décidés",
       "all": "Tous",
-      "caption": "Détails de produits signalés",
-      "captionFiltered": "Détails de produits signalés filtrés",
+      "caption": "Détails de boutiques signalés",
+      "captionFiltered": "Détails de boutiques signalés filtrés",
       "examine": "Examiner",
       "view": "Voir",
       "ofDetails": "les détails de {product}, {branch}, signalés le {when}",
+      "ofShopDetails": "les détails de la boutique {branch}, signalés le {when}",
+      "ofItself": "Présentation de la boutique",
       "voice": "Enregistrement de {length}",
       "emptyTitle": "Aucun détail à examiner",
       "empty": "Les textes et les enregistrements de boutiques signalés apparaîtront ici.",
       "filteredTitle": "Aucun résultat pour ces filtres",
       "filtered": "Modifiez ou effacez les filtres.",
-      "unavailableTitle": "Détails de produits signalés indisponibles",
+      "unavailableTitle": "Détails de boutiques signalés indisponibles",
       "colSaid": "Ce que dit la boutique",
       "colReport": "Signalé pour",
       "colReceived": "Reçu",
@@ -1072,6 +1074,11 @@
     "outcomes": {
       "kept": "Détails conservés",
       "hidden": "Détails masqués"
+    },
+    "standingOfItself": {
+      "shown": "Ces détails sont encore ceux de la boutique.",
+      "replaced": "Ces détails ne sont plus sur la page de la boutique. De nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement.",
+      "hidden": "Les acheteurs ne voient plus ces détails."
     },
     "standing": {
       "shown": "Ces détails sont encore sur le produit de la boutique.",

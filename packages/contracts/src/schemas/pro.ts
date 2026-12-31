@@ -21,6 +21,7 @@ import {
 } from "../common.ts";
 import { VerificationItem } from "../errors.ts";
 import { named, opt } from "../registry.ts";
+import { BranchProductDetails, BranchProductDetailsSave, ShopDetails } from "./shop-details.ts";
 
 export const StaffRole = named(
   "StaffRole",
@@ -117,7 +118,7 @@ export const PublicPhoto = named(
 
 export const Branch = named(
   "Branch",
-  "A physical branch: where stock is, where buyers collect, and the name every priced item shows (spec §2, §18). One active zone at a time (T17).",
+  "A physical branch: where stock is, where buyers collect, and the name every priced item shows (spec §2, §18). One active zone at a time (T17). What it says of itself (`presentation`; ADR-099) is in `getBranch` and `updateBranch` alone: Studio judges it from a report (`getStudioDetailsReport`).",
   Type.Object({
     id: id(),
     merchant_id: id(),
@@ -128,6 +129,7 @@ export const Branch = named(
     landmark: opt(Type.String({ description: "A landmark that helps find it." })),
     hours: Type.Array(OpeningHours),
     photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
+    presentation: opt(BranchProductDetails),
     check_state: opt(BranchCheckState),
     version: version(),
   }),
@@ -181,7 +183,7 @@ export const PickupPlace = named(
 
 export const PublicStorefront = named(
   "PublicStorefront",
-  "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark) refuses phone numbers where it's written (T13).",
+  "A branch's storefront as guests see it (W03; spec §18: verified branch information; later stages add its Plans d’offre, fresh prices and verified-purchase reviews). These are the only fields a public page, a share card or the owner's preview of them may carry (T9, T16): never a phone number, a member of staff, a document, Studio's correspondence, or the merchant's or branch's own id. The shop's free text (names, address, landmark, and the note of its `presentation`) refuses phone numbers where it's written (T13).",
   Type.Object({
     public_id: id(
       "The storefront's stable opaque id: its page is `/boutique/<public_id>` from Stage 2 (docs/TECH-DESIGN.md section 7; T16). It names nothing else and grants nothing.",
@@ -194,6 +196,7 @@ export const PublicStorefront = named(
     landmark: opt(Type.String({ description: "A landmark that helps find it." })),
     hours: Type.Array(OpeningHours),
     photos: Type.Array(StorefrontPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
+    presentation: opt(ShopDetails),
     category_ids: Type.Array(id(), {
       description: "The categories the merchant sells, named by `GET /v1/categories`.",
     }),
@@ -267,6 +270,7 @@ export const BranchChange = named(
           "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
         ),
       ),
+      presentation: opt(BranchProductDetailsSave),
     },
     { minProperties: 1 },
   ),

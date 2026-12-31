@@ -695,12 +695,15 @@ export interface PlantedWorld extends World {
    * `counted`, the requests place's on the pack whose price counts, everyone's beside it; `offered`, the place's of its
    * registration of the catalog's variant, sent with its offer `within` and taken away since, so its clerk's and that
    * offer's buyer's; `own`, the first branch's, without a price that counts, so its staff's alone; and `hidden`, the
-   * rival's, sent with its offer `rivals`, then taken off by Studio, so its clerk's alone. Reported: `open`, the owning
-   * buyer's report of `counted`, undecided; `decided`, the other buyer's of `hidden`. And recordings no product took, at
-   * the first branch: the manager's `waiting`, not checked yet, and the revoked manager's, `revoked`.
+   * rival's, sent with its offer `rivals`, then taken off by Studio, so its clerk's alone. What shops say of themselves,
+   * the same way (0113; ADR-099): `page`, the requests place's, everyone's on its published page; `unpublished`, the
+   * first branch's, its staff's alone; and `closed`, the place's suspended branch's, on no page now. Reported: `open`, the
+   * owning buyer's report of `counted`, undecided; `decided`, the other buyer's of `hidden`; `page`, the owning buyer's of
+   * `page`, undecided. And recordings no product took, at the first branch: the manager's `waiting`, not checked yet, and
+   * the revoked manager's, `revoked`.
    */
   readonly details: Readonly<Record<DetailsOf, { readonly id: string; readonly recording: string }>> & {
-    readonly reports: { readonly open: string; readonly decided: string };
+    readonly reports: Readonly<Record<DetailsReportOf, string>>;
     readonly waiting: string;
     readonly revoked: string;
     /** A new recording of the role's at the branch, checked, that no product took; its id, planted for `readers`. */
@@ -1464,8 +1467,9 @@ export interface Requests {
   };
 }
 
-/** What a shop says of a product (`PlantedWorld["details"]`). */
-export type DetailsOf = "counted" | "offered" | "own" | "hidden";
+/** What a shop says of a product, or of itself (`PlantedWorld["details"]`), and the reports of it. */
+export type DetailsOf = "counted" | "offered" | "own" | "hidden" | "page" | "unpublished" | "closed";
+export type DetailsReportOf = "open" | "decided" | "page";
 
 /** The reservations of `Requests["reservations"]`. */
 export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
@@ -3191,7 +3195,10 @@ export async function plantWorld(
     offered: { id: random("pdt"), recording: random("upl") },
     own: { id: random("pdt"), recording: random("upl") },
     hidden: { id: random("pdt"), recording: random("upl") },
-    reports: { open: random("drp"), decided: random("drp") },
+    page: { id: random("pdt"), recording: random("upl") },
+    unpublished: { id: random("pdt"), recording: random("upl") },
+    closed: { id: random("pdt"), recording: random("upl") },
+    reports: { open: random("drp"), decided: random("drp"), page: random("drp") },
     waiting: random("upl"),
     revoked: random("upl"),
   };
@@ -3341,21 +3348,22 @@ export async function plantWorld(
   }
 
   /**
-   * What a shop says of a product (`PlantedWorld["details"]`), as saveBranchProduct writes it: its id and its note for
-   * `readers`, and for `alsoTo`; its recording's id, for its branch's staff alone (`keepers`), who send it back, and
-   * within its address for whoever hears it (`hearers`: its readers, unless named).
+   * What a shop says of a product (`PlantedWorld["details"]`), as saveBranchProduct writes it, or of itself, as
+   * updateBranch does (no registration named): its id and its note for `readers`, and for `alsoTo`; its recording's id,
+   * for its branch's staff alone (`keepers`), who send it back, and within its address for whoever hears it (`hearers`:
+   * its readers, unless named).
    */
   async function plantDetails(
     tx: TransactionSql,
     which: DetailsOf,
-    at: { readonly branch: string; readonly registration: string; readonly by: string },
+    at: { readonly branch: string; readonly registration?: string; readonly by: string },
     keepers: readonly Role[],
     readers: readonly Role[] = keepers,
     alsoTo: readonly Reading[] = [],
     hearers: readonly Role[] = readers,
   ): Promise<void> {
     const { id, recording } = said[which];
-    const label = `what a shop says of a product (${which})`;
+    const label = `what a shop says (${which})`;
     const note = { ...nameSentinel(`${label}, its note`, readers), alsoTo };
     sentinels.push(
       note,
@@ -3370,15 +3378,16 @@ export async function plantWorld(
       },
     );
     await plantRecording(tx, recording, at.branch, at.by);
-    await tx`INSERT INTO app.product_details (id, registration_id, note, upload_id, saved_by, saved_at)
-             VALUES (${id}, ${at.registration}, ${note.name}, ${recording}, ${at.by}, ${AT})`;
+    await tx`INSERT INTO app.product_details (id, registration_id, branch_id, note, upload_id, saved_by, saved_at)
+             VALUES (${id}, ${at.registration ?? null}, ${at.registration === undefined ? at.branch : null},
+                     ${note.name}, ${recording}, ${at.by}, ${AT})`;
   }
 
   /** A buyer's report of what a shop says, as reportShopDetails writes it: its id and its note, Studio's (S04; T13). */
   async function reportDetails(
     tx: TransactionSql,
     which: DetailsOf,
-    report: "open" | "decided",
+    report: DetailsReportOf,
     by: { readonly user: string; readonly role: Role },
   ): Promise<void> {
     const label = `a buyer's report of what a shop says (${report})`;
@@ -4065,6 +4074,25 @@ export async function plantWorld(
         DETAILS_IN_PUBLIC.roles,
       );
       await reportDetails(tx, "counted", "open", { user: owner, role: "buyer.owner" });
+      // What the place says of itself, on its page; and its suspended branch, on none (ADR-099).
+      await plantDetails(
+        tx,
+        "page",
+        { branch: own.branch, by: staffUsers[own.clerk] },
+        [own.clerk],
+        [own.clerk],
+        [PUBLIC_STOREFRONT, STUDIO_DETAILS],
+        PUBLIC_STOREFRONT.roles,
+      );
+      await plantDetails(
+        tx,
+        "closed",
+        { branch: ownClosed.branch, by: staffUsers[own.clerk] },
+        [],
+        [],
+        [STUDIO_DETAILS],
+      );
+      await reportDetails(tx, "page", "page", { user: owner, role: "buyer.owner" });
       const placed = { shop: own, buyer: "buyer.owner" } as const;
       await offer({
         ...placed,
@@ -5457,6 +5485,7 @@ export async function plantWorld(
       }
       const by = staffUsers["staff.owner"];
       await plantDetails(tx, "own", { branch, registration: ids.first, by }, FIRST_BRANCH_STAFF);
+      await plantDetails(tx, "unpublished", { branch, by }, FIRST_BRANCH_STAFF);
       sentinels.push(
         shopSentinel("the manager's recording not checked yet's id", [said.waiting], ["staff.manager"]),
         shopSentinel("the revoked manager's recording's id", [said.revoked], []),

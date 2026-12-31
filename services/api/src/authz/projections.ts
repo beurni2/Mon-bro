@@ -1177,6 +1177,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:PublicPhoto[]",
+      "presentation:BranchProductDetails",
       "check_state",
       "version",
     ],
@@ -1901,10 +1902,13 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "landmark",
       "hours:OpeningHours[]",
       "photos:StorefrontPhoto[]",
+      "presentation:ShopDetails",
       "category_ids[]",
       "categories:CategoryRef[]",
       "standing",
     ],
+    ShopDetails: ["id", "note", "voice:ShopRecording"],
+    ShopRecording: ["seconds"],
     // Les boutiques (listStorefronts; ADR-099): a line of the public page's own words, never how many follow the shop.
     StorefrontCardPage: ["items:StorefrontCard[]", "next_cursor", "server_time"],
     StorefrontCard: [

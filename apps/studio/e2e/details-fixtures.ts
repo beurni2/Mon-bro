@@ -1,4 +1,4 @@
-// S04 / Détails de produits signalés' answers for Studio's smoke tests that the contract's examples don't give
+// S04 / Détails de boutiques signalés' answers for Studio's smoke tests that the contract's examples don't give
 // (e2e/fixtures.ts says how the test front serves them, and e2e/geography.spec.ts checks each against the contract;
 // ADR-092). The story is the contract's own (packages/contracts src/fixtures/support.ts): on 2 December at 09:40, a
 // buyer reports what Alimentation Wend · Pissy says of its rice, written and recorded, for a phone number in the
@@ -56,18 +56,21 @@ const awaGounghin = {
   zone: { id: "zone_gounghin", name: "Gounghin" },
 };
 
-/** What every report here says, but the words, the recording and the reporter's note. */
-const report = {
+/** What every report here says, but the product, the words, the recording and the reporter's note. */
+const about = {
   id: "rpt_details_wend_riz",
   state: "open",
   details_id: "sdt_alimentation_wend_riz_25kg",
   branch: wendPissy,
-  variant: { id: "var_riz_parfume_25kg", title: "Riz parfumé Marque du Marché · 25 kg" },
   saved_at: "2026-12-02T08:40:00Z",
   shown: true,
   hidden: false,
   reason: "contact_details",
   received_at: "2026-12-02T09:40:00Z",
+};
+const report = {
+  ...about,
+  variant: { id: "var_riz_parfume_25kg", title: "Riz parfumé Marque du Marché · 25 kg" },
 };
 // The contract's report: words and a recording.
 const riceOpen = {
@@ -114,6 +117,18 @@ const sugarKept = {
   },
 };
 
+// What a shop says of itself, on its page: no product.
+const shopOpen = {
+  ...about,
+  id: "rpt_details_awa_boutique",
+  details_id: "sdt_maison_awa_boutique",
+  branch: awaGounghin,
+  shop_note: "Ouverts depuis 2015, face à la station-service.",
+  voice: { seconds: 20 },
+  reason: "spam",
+  received_at: "2026-12-02T09:55:00Z",
+};
+
 /** Where the recording is heard, for ten minutes: the tests' storage (./storage.ts), answered by the spec. */
 export const RECORDING = `${STORAGE}/storage/v1/object/sign/monbro-private/voice/upl_wend_voix_1?token=web-voice`;
 const link = {
@@ -126,6 +141,8 @@ const link = {
 export const DETAILS_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // The queue's first page, open reports, the oldest first, with a next page.
   "web-details-queue": { ...list, body: { items: [riceOpen, oilOpen], next_cursor: "page-2", server_time: READ } },
+  // A product's, then what a shop says of itself.
+  "web-details-with-shop": { ...list, body: { items: [oilOpen, shopOpen], server_time: READ } },
   // Every report, open and decided.
   "web-details-all": {
     ...list,
@@ -147,6 +164,7 @@ export const DETAILS_FIXTURES: Readonly<Record<string, WebFixture>> = {
     body: error("INVALID_REQUEST", "La demande est incomplète ou mal formée.", "req_web_details_cursor", "cursor"),
   },
   "web-details-open": { ...read, body: riceOpen },
+  "web-details-shop": { ...read, body: shopOpen },
   // The report read again after a decision: open first, then as the decision left it.
   "web-details-open-then-hidden": { ...read, body: riceHidden, inTurn: [riceOpen, riceHidden] },
   "web-details-recorded": { ...read, body: oilOpen },

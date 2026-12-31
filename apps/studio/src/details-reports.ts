@@ -1,10 +1,10 @@
-// S04's reports of what a shop says of a product, written or recorded, on Studio's server and in its pages (ADR-092;
-// spec §19; ux §19; T9, T13, T14): the fields the queue and a report show, picked from the contract's answers
-// (listStudioDetailsReports, getStudioDetailsReport, decideStudioDetailsReport), each checked, so a field the contract
-// adds later never reaches a page unread (T9); where these details stand now; and the words. A report is what the shop
-// said as it was when reported, never who reported it. The recording is only its length here: its address is asked for
-// at the press (./recording.ts). The decision's body, the branch and the decision are a reported review's
-// (src/review-reports.ts). src/details-reports.test.ts tests it.
+// S04's reports of what a shop says of a product or of itself, written or recorded, on Studio's server and in its
+// pages (ADR-092; spec §19; ux §19; T9, T13, T14): the fields the queue and a report show, picked from the contract's
+// answers (listStudioDetailsReports, getStudioDetailsReport, decideStudioDetailsReport), each checked, so a field the
+// contract adds later never reaches a page unread (T9); where these details stand now; and the words. A report is
+// what the shop said as it was when reported, never who reported it. The recording is only its length here: its
+// address is asked for at the press (./recording.ts). The decision's body, the branch and the decision are a reported
+// review's (src/review-reports.ts). src/details-reports.test.ts tests it.
 import { queueHref, reportHref, type StateFilter } from "./report-queue.ts";
 import {
   excerpt,
@@ -51,7 +51,8 @@ function pickVoice(value: unknown): number | null {
     : null;
 }
 
-/** Where reported details stand now: on the product still, no longer (an offer sent may show them), or hidden. */
+/** Where reported details stand now: on the product, or on the shop's page, still; no longer (an offer sent may show a
+ * product's); or hidden. */
 export type Standing = "shown" | "replaced" | "hidden";
 
 /** Reported details (StudioDetailsReport), as the queue and their page show them. */
@@ -60,8 +61,8 @@ export interface DetailsReport {
   readonly id: string;
   readonly state: ReportState;
   readonly branch: ReportBranch;
-  /** The product's name, as shown. */
-  readonly product: string;
+  /** The product's name, as shown; null when the shop speaks of itself, on its page. */
+  readonly product: string | null;
   /** What the shop wrote, and how long what it recorded lasts, in seconds: one of them at least. */
   readonly written: string | null;
   readonly voice: number | null;
@@ -80,8 +81,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
   const state = oneOf(REPORT_STATES, value["state"]);
   const reason = oneOf(REPORT_REASONS, value["reason"]);
   const branch = pickBranch(value["branch"]);
-  const variant = value["variant"];
-  const product = isRecord(variant) ? text(variant["title"]) : null;
+  const product = optional(value["variant"], (variant) => (isRecord(variant) ? text(variant["title"]) : null));
   const written = optional(value["shop_note"], text);
   const voice = optional(value["voice"], pickVoice);
   const note = optional(value["note"], text);
@@ -91,7 +91,7 @@ export function pickDetailsReport(value: unknown): DetailsReport | null {
     state === null ||
     reason === null ||
     branch === null ||
-    product === null ||
+    product === undefined ||
     written === undefined ||
     voice === undefined ||
     note === undefined ||
@@ -163,7 +163,11 @@ export function saidInShort({ written, voice }: Pick<DetailsReport, "written" | 
   return { words: written === null ? null : excerpt(written), voice: voice === null ? null : voiceWords(voice) };
 }
 
+/** What these details are about: a product, by its name, or the shop itself. */
+export const subjectWords = ({ product }: Pick<DetailsReport, "product">): string =>
+  product ?? t("details.queue.ofItself");
 /** Where these details stand now, as their page says it. */
-export const standingWords = (standing: Standing): string => t(`details.standing.${standing}`);
+export const standingWords = ({ product, standing }: Pick<DetailsReport, "product" | "standing">): string =>
+  t(product === null ? `details.standingOfItself.${standing}` : `details.standing.${standing}`);
 /** "Détails conservés" or "Détails masqués". */
 export const detailsOutcomeWords = (outcome: "kept" | "hidden"): string => t(`details.outcomes.${outcome}`);

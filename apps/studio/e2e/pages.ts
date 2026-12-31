@@ -395,7 +395,7 @@ export const PAGES: readonly Shown[] = [
   },
   {
     path: "/assistance/signalements/details",
-    heading: "Détails de produits signalés",
+    heading: "Détails de boutiques signalés",
     forms: 2,
     choices: { listStudioDetailsReports: "example=web-details-queue" },
   },

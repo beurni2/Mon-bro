@@ -41,7 +41,7 @@ test("each queue is a line: its name, how many wait, and one thing to do", async
     /^Demandes signalées\s*4 à traiter\s*Examiner\s:\sDemandes signalées$/u,
     /^Avis signalés\s*1 à traiter\s*Examiner\s:\sAvis signalés$/u,
     /^Messages signalés\s*2 à traiter\s*Examiner\s:\sMessages signalés$/u,
-    /^Détails de produits signalés\s*1 à traiter\s*Examiner\s:\sDétails de produits signalés$/u,
+    /^Détails de boutiques signalés\s*1 à traiter\s*Examiner\s:\sDétails de boutiques signalés$/u,
   ]);
   // One link a queue, to the list where they wait; nothing else to press but "Actualiser".
   for (const [name, href] of [
@@ -52,7 +52,7 @@ test("each queue is a line: its name, how many wait, and one thing to do", async
     ["Examiner : Demandes signalées", "/assistance/signalements/demandes"],
     ["Examiner : Avis signalés", "/assistance/signalements/avis"],
     ["Examiner : Messages signalés", "/assistance/signalements/messages"],
-    ["Examiner : Détails de produits signalés", "/assistance/signalements/details"],
+    ["Examiner : Détails de boutiques signalés", "/assistance/signalements/details"],
   ] as const) {
     await expect(page.locator("main").getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }

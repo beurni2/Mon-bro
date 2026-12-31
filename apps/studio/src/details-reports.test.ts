@@ -14,7 +14,9 @@ import {
   pickDetailsReportPage,
   saidInShort,
   standingWords,
+  subjectWords,
   type DetailsReport,
+  type Standing,
 } from "./details-reports.ts";
 
 const SENTINEL = "SENTINEL_NE_DOIT_PAS_PARAITRE";
@@ -48,6 +50,10 @@ describe("a report of a shop's own details", () => {
       receivedAt: open()["received_at"],
       decision: null,
     });
+  });
+
+  it("reads what a shop says of itself, which names no product", () => {
+    expect(picked(without(open(), "variant"))).toEqual({ ...picked(open()), product: null });
   });
 
   it("reads a decided report's decision: the outcome, its reason, who and when", () => {
@@ -89,6 +95,7 @@ describe("a report of a shop's own details", () => {
       { ...open(), reason: "rude" },
       { ...open(), state: "closed" },
       { ...open(), variant: { id: "var_x" } },
+      { ...open(), variant: null },
       { ...open(), shop_note: "" },
       { ...open(), shop_note: 12 },
       { ...open(), voice: { seconds: 0 } },
@@ -137,12 +144,23 @@ describe("the words", () => {
     expect(saidInShort({ written: "é".repeat(200), voice: 30 }).words?.length).toBeLessThanOrEqual(121);
   });
 
+  it("say what the details are about: the product's name, or the shop itself", () => {
+    expect(subjectWords({ product: "Riz parfumé" })).toBe("Riz parfumé");
+    expect(subjectWords({ product: null })).toBe("Présentation de la boutique");
+  });
+
   it("say where the details stand, and the decision", () => {
-    expect(standingWords("shown")).toBe("Ces détails sont encore sur le produit de la boutique.");
-    expect(standingWords("replaced")).toBe(
+    const standing = (at: Standing, product: string | null = "Riz parfumé") => standingWords({ product, standing: at });
+    expect(standing("shown")).toBe("Ces détails sont encore sur le produit de la boutique.");
+    expect(standing("replaced")).toBe(
       "Ces détails ne sont plus sur le produit. Une offre déjà envoyée ou de nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement.",
     );
-    expect(standingWords("hidden")).toBe("Les acheteurs ne voient plus ces détails.");
+    expect(standing("hidden")).toBe("Les acheteurs ne voient plus ces détails.");
+    expect(standing("shown", null)).toBe("Ces détails sont encore ceux de la boutique.");
+    expect(standing("replaced", null)).toBe(
+      "Ces détails ne sont plus sur la page de la boutique. De nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement.",
+    );
+    expect(standing("hidden", null)).toBe("Les acheteurs ne voient plus ces détails.");
     expect(detailsOutcomeWords("kept")).toBe("Détails conservés");
     expect(detailsOutcomeWords("hidden")).toBe("Détails masqués");
   });
