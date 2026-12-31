@@ -69,8 +69,6 @@ export interface Prices {
 
 export interface Storefront {
   readonly name: string;
-  /** The merchant's business name, only where it isn't the branch's own name. */
-  readonly businessName: string | null;
   readonly zone: string;
   readonly locality: string;
   readonly address: string | null;
@@ -210,11 +208,9 @@ export function pickedStorefront(answer: unknown, storage: string | null): Store
   const photos = read("photos");
   if (name === null || zone === null || locality === null || !isStanding(standing)) return null;
   if (!Array.isArray(hours) || !Array.isArray(photos)) return null;
-  const business = words(read("business_name"));
   const periods = hours.map(periodOf);
   return {
     name,
-    businessName: business === null || business === name ? null : business,
     zone,
     locality,
     address: words(read("address")),
@@ -285,6 +281,9 @@ export function pickedReviews(answer: unknown): Reviews | null {
   };
 }
 
+/** The name's first letter, for its circle where the shop has no photo, as in the app. */
+export const initialOf = (name: string): string => (/[\p{L}\p{N}]/u.exec(name)?.[0] ?? "").toLocaleUpperCase("fr");
+
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "8 h" on the hour, "08:30" otherwise (FQ29), from the contract's "HH:MM". */
@@ -295,22 +294,27 @@ export function timeWords(time: string): string {
 
 const dayWords = (day: Day) => t(`storefront.days.${day}` as StringKey);
 
-export interface HoursLine {
-  readonly text: string;
-  readonly closed: boolean;
-}
+/** The day's last minute, which is how a shop open until midnight is written: a period ends on the day it starts (the
+ * contract's OpeningHours; the app's `MIDNIGHT`, apps/mobile/src/pro/words.ts). */
+const MIDNIGHT = "23:59";
+
+const closingWords = (closes: string) => (closes === MIDNIGHT ? t("storefront.midnight") : timeWords(closes));
 
 const dayPeriods = (hours: readonly Period[], day: Day) =>
   hours
     .filter((one) => one.day === day)
     .sort((a, b) => a.opens.localeCompare(b.opens))
-    .map((one) => t("storefront.period", { opens: timeWords(one.opens), closes: timeWords(one.closes) }))
+    .map(({ opens, closes }) =>
+      opens === "00:00" && closes === MIDNIGHT
+        ? t("storefront.allDay")
+        : t("storefront.period", { opens: timeWords(opens), closes: closingWords(closes) }),
+    )
     .join(", ");
 
 /** The week as F12 writes it: consecutive days with the same periods in one line, "Lundi–samedi ·
  * 8 h–18 h", "Dimanche · fermé" (the app's `hoursLines`, apps/mobile/src/pro/hours.ts, with its
  * words). No hours at all: no line. */
-export function hoursLines(hours: readonly Period[]): HoursLine[] {
+export function hoursLines(hours: readonly Period[]): string[] {
   if (hours.length === 0) return [];
   const runs: { days: Day[]; periods: string }[] = [];
   for (const day of DAYS) {
@@ -325,9 +329,70 @@ export function hoursLines(hours: readonly Period[]): HoursLine[] {
     const span = capitalized(
       first === last ? dayWords(first) : t("storefront.daysRange", { from: dayWords(first), to: dayWords(last) }),
     );
-    if (periods === "") return { text: t("storefront.hoursClosedRun", { days: span }), closed: true };
-    return { text: t("storefront.hoursRun", { days: span, periods }), closed: false };
+    return periods === ""
+      ? t("storefront.hoursClosedRun", { days: span })
+      : t("storefront.hoursRun", { days: span, periods });
   });
+}
+
+const DAY = 24 * 60;
+const WEEK = 7 * DAY;
+
+/** A time of the contract's as the day's minute, and back. */
+const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const timeAt = (minute: number) => {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return timeWords(`${two(Math.floor((minute % DAY) / 60))}:${two(minute % 60)}`);
+};
+
+/** The week's hours as minutes from Monday's start, the periods that touch joined: 18 h to midnight, then midnight to
+ * 2 h, is one evening. Sunday's last goes on into Monday's first, past the week's end, and a week without a gap has
+ * no end. */
+function stretchesOf(hours: readonly Period[]): { opens: number; closes: number }[] {
+  const joined: { opens: number; closes: number }[] = [];
+  const periods = hours.map(({ day, opens, closes }) => {
+    const start = DAYS.indexOf(day) * DAY;
+    return { opens: start + minuteOf(opens), closes: start + (closes === MIDNIGHT ? DAY : minuteOf(closes)) };
+  });
+  for (const period of periods.sort((a, b) => a.opens - b.opens)) {
+    const last = joined.at(-1);
+    if (last !== undefined && period.opens <= last.closes) last.closes = Math.max(last.closes, period.closes);
+    else joined.push(period);
+  }
+  const [first] = joined;
+  const last = joined.at(-1);
+  if (first?.opens === 0 && last?.closes === WEEK) {
+    if (first === last) last.closes = Infinity;
+    else {
+      last.closes += first.closes;
+      joined.shift();
+    }
+  }
+  return joined;
+}
+
+/** « Ouverte jusqu’à 18 h », or « Fermée · ouvre lundi à 8 h », at the server's time (T1), which is Ouagadougou's: the
+ * hours a shop gave, whatever keeps it from opening that day. Another day's opening names its day, never « demain »
+ * (T48). Null without hours. */
+export function openWords(hours: readonly Period[], serverTime: string): string | null {
+  const today = (new Date(serverTime).getUTCDay() + 6) % 7; // DAYS starts on Monday
+  const now = today * DAY + minuteOf(serverTime.slice(11, 16));
+  const week = stretchesOf(hours);
+  // This week's, then the next one's, which is also where Sunday's night goes on.
+  for (const at of [now, now + WEEK]) {
+    const open = week.find(({ opens, closes }) => opens <= at && at < closes);
+    if (open === undefined) continue;
+    if (open.closes - at > DAY) return t("storefront.openAllDay");
+    const time = open.closes % DAY === 0 ? t("storefront.midnight") : timeAt(open.closes);
+    return t("storefront.openUntil", { time });
+  }
+  const next = week.find(({ opens }) => opens > now)?.opens ?? (week[0] === undefined ? null : week[0].opens + WEEK);
+  if (next === null) return null;
+  const days = Math.floor(next / DAY) - today;
+  const time = timeAt(next);
+  if (days === 0) return t("storefront.opensAt", { time });
+  const day = dayWords(DAYS[(today + days) % 7] ?? "monday");
+  return days === 7 ? t("storefront.opensNext", { day, time }) : t("storefront.opensOn", { day, time });
 }
 
 /** "Novembre 2026", from the contract's "2026-11" (FQ44). */

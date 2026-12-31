@@ -7,13 +7,17 @@ import { describe, expect, it } from "vitest";
 import { isPublicId } from "./answer.ts";
 import { titleWords } from "./product.ts";
 import {
+  DAYS,
   averageWords,
   hoursLines,
+  initialOf,
   monthWords,
   MOST_PRICES,
+  openWords,
   pickedReviews,
   pickedStorefront,
   ratingWords,
+  type Period,
 } from "./storefront.ts";
 
 const N = String.fromCharCode(0xa0);
@@ -92,7 +96,6 @@ describe("pickedStorefront", () => {
     const picked = pickedStorefront(view({ extra_field: SENTINEL }, { buyer_name: SENTINEL }), STORAGE);
     expect(picked).toEqual({
       name: "Maison Awa",
-      businessName: "Awa Commerce",
       zone: "Gounghin",
       locality: "Ouagadougou",
       address: "Avenue Kwamé N’Krumah",
@@ -106,10 +109,8 @@ describe("pickedStorefront", () => {
     });
     expect(JSON.stringify(picked)).not.toContain(SENTINEL);
     expect(JSON.stringify(picked)).not.toContain("sf_maison_awa");
-  });
-
-  it("leaves the business name out where it is the branch's own", () => {
-    expect(pickedStorefront(view({ business_name: "Maison Awa" }), STORAGE)?.businessName).toBeNull();
+    // The merchant's own name isn't its shop's (ADR-101).
+    expect(JSON.stringify(picked)).not.toContain("Awa Commerce");
   });
 
   it("refuses a server's time the calendar hasn't", () => {
@@ -462,10 +463,7 @@ describe("the words", () => {
   });
 
   it("writes the week as F12 does: runs of days, then a closed day", () => {
-    expect(hoursLines([...WEEK])).toEqual([
-      { text: `Lundi–samedi · 8${N}h–18${N}h`, closed: false },
-      { text: "Dimanche · fermé", closed: true },
-    ]);
+    expect(hoursLines([...WEEK])).toEqual([`Lundi–samedi · 8${N}h–18${N}h`, "Dimanche · fermé"]);
   });
 
   it("writes two periods, minutes, and a run that starts later in the week", () => {
@@ -476,13 +474,84 @@ describe("the words", () => {
       { day: "tuesday", opens: "14:00", closes: "18:30" },
       { day: "saturday", opens: "09:00", closes: "13:00" },
     ] as const;
-    expect(hoursLines(hours).map((line) => line.text)).toEqual([
+    expect(hoursLines(hours)).toEqual([
       `Lundi–mardi · 08:30–12${N}h, 14${N}h–18:30`,
       "Mercredi–vendredi · fermé",
       `Samedi · 9${N}h–13${N}h`,
       "Dimanche · fermé",
     ]);
     expect(hoursLines([])).toEqual([]);
+  });
+});
+
+describe("openWords", () => {
+  // Wednesday 2 December 2026; Ouagadougou keeps UTC. WEEK is Monday to Saturday, 8 h to 18 h.
+  const at = (time: string, hours: readonly Period[] = WEEK) => openWords(hours, `2026-12-${time}:00Z`);
+  const twice = (["wednesday", "saturday"] as const).flatMap((day) => [
+    { day, opens: "15:00", closes: "19:00" },
+    { day, opens: "08:30", closes: "12:00" },
+  ]);
+
+  it("says until when a shop is open, up to its closing minute", () => {
+    expect(at("02T08:00")).toBe(`Ouverte jusqu’à 18${N}h`);
+    expect(at("02T17:59")).toBe(`Ouverte jusqu’à 18${N}h`);
+    expect(at("02T09:00", twice)).toBe(`Ouverte jusqu’à 12${N}h`);
+  });
+
+  it("reads the day's last minute as midnight, and joins an evening that goes past it", () => {
+    const night = [
+      { day: "wednesday", opens: "18:00", closes: "23:59" },
+      { day: "thursday", opens: "00:00", closes: "02:00" },
+      { day: "sunday", opens: "18:00", closes: "23:59" },
+      { day: "monday", opens: "00:00", closes: "02:00" },
+    ] as const;
+    expect(at("02T20:00", night)).toBe(`Ouverte jusqu’à 2${N}h`);
+    expect(at("02T23:59", night)).toBe(`Ouverte jusqu’à 2${N}h`);
+    expect(at("03T01:59", night)).toBe(`Ouverte jusqu’à 2${N}h`);
+    expect(at("03T02:00", night)).toBe(`Fermée · ouvre dimanche à 18${N}h`);
+    // From Sunday's evening into Monday, on each side of the week's end.
+    expect(at("06T23:30", night)).toBe(`Ouverte jusqu’à 2${N}h`);
+    expect(at("07T01:00", night)).toBe(`Ouverte jusqu’à 2${N}h`);
+    const late = [{ day: "wednesday", opens: "18:00", closes: "23:59" }] as const;
+    expect(at("02T23:59", late)).toBe("Ouverte jusqu’à minuit");
+    expect(at("02T12:00", [...late, { day: "wednesday", opens: "08:00", closes: "18:00" }])).toBe(
+      "Ouverte jusqu’à minuit",
+    );
+    expect(at("03T00:00", late)).toBe(`Fermée · ouvre mercredi à 18${N}h`);
+  });
+
+  it("says a shop that doesn't close within the day is open day and night", () => {
+    const always = DAYS.map((day) => ({ day, opens: "00:00", closes: "23:59" }));
+    for (const time of ["02T00:00", "02T23:59", "06T20:00", "07T00:00"]) {
+      expect(at(time, always), time).toBe("Ouverte jour et nuit");
+    }
+    // Closed on Sundays alone.
+    expect(at("05T10:00", always.slice(0, 6))).toBe("Ouverte jusqu’à minuit");
+    expect(at("06T10:00", always.slice(0, 6))).toBe(`Fermée · ouvre lundi à 0${N}h`);
+    expect(at("07T10:00", always.slice(0, 6))).toBe("Ouverte jour et nuit");
+  });
+
+  it("says when it opens next: later the same day by its hour, another day by its name (T48)", () => {
+    expect(at("02T07:59")).toBe(`Fermée · ouvre à 8${N}h`);
+    expect(at("02T12:00", twice)).toBe(`Fermée · ouvre à 15${N}h`);
+    expect(at("02T18:00")).toBe(`Fermée · ouvre jeudi à 8${N}h`);
+    // Over Sunday, and round to the same day a week later.
+    expect(at("05T18:30")).toBe(`Fermée · ouvre lundi à 8${N}h`);
+    expect(at("06T10:00")).toBe(`Fermée · ouvre lundi à 8${N}h`);
+    expect(at("02T19:00", twice)).toBe("Fermée · ouvre samedi à 08:30");
+    expect(at("02T19:00", twice.slice(0, 2))).toBe("Fermée · ouvre mercredi prochain à 08:30");
+  });
+
+  it("says nothing of a shop that gave no hours", () => {
+    expect(at("02T10:00", [])).toBeNull();
+  });
+});
+
+describe("initialOf", () => {
+  it("is the name's first letter or number, in capitals", () => {
+    expect(initialOf("élégance Faso")).toBe("É");
+    expect(initialOf("« 2 Frères »")).toBe("2");
+    expect(initialOf("!")).toBe("");
   });
 
   it("writes the purchase's month, never a day (FQ44)", () => {

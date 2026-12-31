@@ -944,3 +944,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - The other readings: a shorter or longer time for the news; no hold on a large drop; used goods on the page, or products nobody ever gave a price for, which a buyer couldn't open or ask about; a logo in Espace Pro.
     - To check before the pilot, with counsel (FQ22): what the law of Burkina Faso asks of a price shown beside a former one, as for a plan's starting price (FQ154).
     - Needed by: the pilot.
+- **FQ165. When a shop's QR code may be printed for good.**
+    - The code holds the address of the shop's public page. It's the address the code or the poster was opened at. Until the founder registers a domain (FQ15), that's the test site's, and a printed code can't be corrected: once the site moves, a poster printed before opens nothing. Raised by the web lane while building « Mes boutiques » (ADR-101).
+    - **Default:** the code and the poster exist now, to be tried. Posters for the pilot's shops are printed once the domain is there, and any printed before are printed again.
+    - The other readings: no code before the domain; or keep the old address answering, and leading to the new one, for as long as printed posters hang.
+    - Needed by: the first shop that prints its poster.

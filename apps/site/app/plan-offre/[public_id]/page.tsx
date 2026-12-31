@@ -15,10 +15,10 @@ import { ownAddress } from "../../../src/own-address.ts";
 import { planImage } from "../../../src/plan-image.ts";
 import type { Plan } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
+import { SIZE } from "../../../src/share-image.ts";
 import { t } from "../../../src/strings.ts";
 import { SiteHeader } from "../../site-header.tsx";
 import { Unavailable } from "../../unavailable.tsx";
-import { SIZE } from "./image/card.tsx";
 import { PlanPage } from "./parts.tsx";
 
 type Props = { readonly params: Promise<{ public_id: string }> };
