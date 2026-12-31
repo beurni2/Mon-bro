@@ -86,9 +86,10 @@
     "productsUnavailable": "Produits indisponibles",
     "productsUnavailableBody": "Réessaie plus tard.",
     "productsAll": "Voir tous les produits",
-    "productsNewest": "Voici les {shown} prix confirmés le plus récemment.",
+    "productsSome": "Seuls {shown} produits sont affichés ici.",
     "pricesNote": "Prix en boutique, valables 24 heures après leur confirmation.",
     "priceConfirmed": "En stock · confirmé le {when}",
+    "priceInShop": "Prix à voir en boutique",
     "pack": {
       "units": "{count} unités",
       "inContainer": "{container} de {inner}"

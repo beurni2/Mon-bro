@@ -1,7 +1,7 @@
 // W03's parts, in the order of the founder's Mes boutiques (31 December 2026, §4; ADR-101; docs/plans/stage-6-web-boutiques.md)
 // and as the app's page of a shop draws them: the photo, or the name's first letter in its place; the name, the place
-// and the standing (FQ42); one card for the address and the hours; then the shop's Plans d'offre, its products at
-// their prices of the day (T2, T71), and the reviews from completed purchases under their averages (FQ44). A section
+// and the standing (FQ42); one card for the address and the hours; then the shop's Plans d'offre, its products with
+// their prices that count (T2, T71), and the reviews from completed purchases under their averages (FQ44). A section
 // with nothing in it isn't there; one that couldn't be read says so. Each renders only the model's words
 // (src/storefront.ts): no id but a plan's public one, and nothing of a buyer.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
@@ -18,8 +18,8 @@ import {
   RATINGS,
   ratingWords,
   type Photo,
-  type Price as DayPrice,
-  type Prices,
+  type Product,
+  type Products,
   type Review,
   type Reviews,
   type Storefront,
@@ -45,11 +45,15 @@ export function Refreshed({ at }: { readonly at: string }) {
   );
 }
 
-/** The photo, the name, the place and the standing. A shop that welcomes no buyer, or whose activities are
+/** How many of its merchant's kinds a shop says under its name, the first by name, on one line of a phone with its zone. */
+const KINDS_SHOWN = 2;
+
+/** The photo, the name, what the shop sells, its zone and its standing. A shop that welcomes no buyer, or whose activities are
  * restricted, says it in a sentence (FQ42); a verified one in two words. */
 export function Identity({ shop }: { readonly shop: Storefront }) {
   const closed = shop.standing === "closed";
   const pictured = !closed && shop.photos.length > 0;
+  const sold = shop.kinds.slice(0, KINDS_SHOWN).join(", ");
   return (
     <div className="identity">
       {pictured ? <Photos photos={shop.photos} name={shop.name} /> : null}
@@ -61,7 +65,7 @@ export function Identity({ shop }: { readonly shop: Storefront }) {
         )}
         <div className="major">
           <h1>{shop.name}</h1>
-          <p className="sub">{t("storefront.place", { zone: shop.zone, locality: shop.locality })}</p>
+          <p className="sub">{sold === "" ? shop.zone : `${sold} · ${shop.zone}`}</p>
           {closed ? null : (
             <p className="verified">
               <Icon name="check" />
@@ -134,24 +138,21 @@ function Photos({ photos, name }: { readonly photos: readonly Photo[]; readonly 
   );
 }
 
-/** Where the shop is, whether it's open and its week, on one card: a line it hasn't given isn't there, nor the card
- * without any. A shop that welcomes no buyer isn't said to be open. */
+/** Where the shop is, with its city, whether it's open and its week, on one card: a line it hasn't given isn't there. A
+ * shop that welcomes no buyer isn't said to be open. */
 export function Practical({ shop }: { readonly shop: Storefront }) {
   const hours = hoursLines(shop.hours);
   const now = shop.standing === "closed" ? null : openWords(shop.hours, shop.serverTime);
-  const where = shop.address !== null || shop.landmark !== null;
-  if (!where && hours.length === 0) return null;
   return (
     <section className="card practical" aria-label={t("storefront.practical")}>
-      {where ? (
+      <div>
+        <Icon name="pin" />
         <div>
-          <Icon name="pin" />
-          <div>
-            {shop.address === null ? null : <p>{shop.address}</p>}
-            {shop.landmark === null ? null : <p className="sub">{shop.landmark}</p>}
-          </div>
+          {shop.address === null ? null : <p>{shop.address}</p>}
+          {shop.landmark === null ? null : <p className="sub">{shop.landmark}</p>}
+          <p className="sub">{shop.locality}</p>
         </div>
-      ) : null}
+      </div>
       {hours.length === 0 ? null : (
         <div>
           <Icon name="clock" />
@@ -186,41 +187,58 @@ function Unread({ heading, title, body }: { readonly heading: string; readonly t
 const ALONE = "(min-width: 30rem) 11.25rem, 70vw";
 const TILED = "(min-width: 30rem) 11.25rem, (min-width: 20.75rem) 38vw, 70vw";
 
-function PriceRow({ price, now, alone }: { readonly price: DayPrice; readonly now: string; readonly alone: boolean }) {
+function ProductRow({
+  product: { title, pack, photo, price },
+  now,
+  alone,
+}: {
+  readonly product: Product;
+  readonly now: string;
+  readonly alone: boolean;
+}) {
   return (
     <li className="price">
-      <ProductPicture photo={price.photo} sizes={alone ? ALONE : TILED} />
+      <ProductPicture photo={photo} sizes={alone ? ALONE : TILED} />
       <div className="price-words">
-        <PictureWords photo={price.photo} />
-        <h3>{titleWords(price.title)}</h3>
-        {price.pack === null ? null : <p>{price.pack}</p>}
-        <p className="amount">
-          <Price xof={price.amountXof} />
-        </p>
-        <p className="sub">
-          <Said
-            shown={t("storefront.priceConfirmed", { when: formatDateTime(price.confirmedAt, { now }) })}
-            spoken={t("storefront.priceConfirmed", { when: formatFullDateTime(price.confirmedAt) })}
-          />
-        </p>
+        <PictureWords photo={photo} />
+        <h3>{titleWords(title)}</h3>
+        {pack === null ? null : <p>{pack}</p>}
+        {price === null ? (
+          <p className="sub">{t("storefront.priceInShop")}</p>
+        ) : (
+          <>
+            <p className="amount">
+              <Price xof={price.amountXof} />
+            </p>
+            <p className="sub">
+              <Said
+                shown={t("storefront.priceConfirmed", { when: formatDateTime(price.confirmedAt, { now }) })}
+                spoken={t("storefront.priceConfirmed", { when: formatFullDateTime(price.confirmedAt) })}
+              />
+            </p>
+          </>
+        )}
       </div>
     </li>
   );
 }
 
-/** How many cards show at once, the prices two to a row on a phone; the others open in place, without a script. */
-const PRICES_SHOWN = 4;
+/** How many cards show at once, the products two to a row on a phone; the others open in place, without a script. */
+const PRODUCTS_SHOWN = 4;
 const PLANS_SHOWN = 3;
 
 function Listed({
   rows,
   shown,
   all,
+  end = null,
   wide = false,
 }: {
   readonly rows: readonly ReactNode[];
   readonly shown: number;
   readonly all: string;
+  /** What to say after the last card, once they're all open. */
+  readonly end?: string | null;
   /** One to a row on a phone, for cards that say more. */
   readonly wide?: boolean;
 }) {
@@ -236,17 +254,18 @@ function Listed({
           <ul className={kind} role="list">
             {rows.slice(shown)}
           </ul>
+          {end === null ? null : <p className="sub">{end}</p>}
         </details>
       )}
     </>
   );
 }
 
-/** What the shop sells, at its prices that count now (spec §18, §6; T2, T11), each with its confirmation's day and
- * hour, never "aujourd'hui", which a page left open overnight would make false (T48). */
-export function ProductsSection({ prices, now }: { readonly prices: Prices | null; readonly now: string }) {
+/** What the shop has now, the products with a price first (T2, T11): each price with its confirmation's day and hour,
+ * never "aujourd'hui", which a page left open overnight would make false (T48). */
+export function ProductsSection({ products, now }: { readonly products: Products | null; readonly now: string }) {
   const heading = t("storefront.productsTitle");
-  if (prices === null) {
+  if (products === null) {
     return (
       <Unread
         heading={heading}
@@ -255,17 +274,22 @@ export function ProductsSection({ prices, now }: { readonly prices: Prices | nul
       />
     );
   }
-  if (prices.items.length === 0) return null;
-  const rows = prices.items.map((price, index) => (
-    <PriceRow key={index} price={price} now={now} alone={prices.items.length === 1} />
+  const { items, more } = products;
+  if (items.length === 0) return null;
+  const rows = items.map((product, index) => (
+    <ProductRow key={index} product={product} now={now} alone={items.length === 1} />
   ));
   return (
     <section className="section">
       <h2>{heading}</h2>
       <div className="listed">
-        <Listed rows={rows} shown={PRICES_SHOWN} all={t("storefront.productsAll")} />
-        {prices.more ? <p className="sub">{t("storefront.productsNewest", { shown: rows.length })}</p> : null}
-        <p className="sub">{t("storefront.pricesNote")}</p>
+        <Listed
+          rows={rows}
+          shown={PRODUCTS_SHOWN}
+          all={t("storefront.productsAll")}
+          end={more ? t("storefront.productsSome", { shown: rows.length }) : null}
+        />
+        {items.some(({ price }) => price !== null) ? <p className="sub">{t("storefront.pricesNote")}</p> : null}
       </div>
     </section>
   );
