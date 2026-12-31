@@ -112,7 +112,10 @@ export const CampaignPurchase = named(
   "What a Plan d'offre adds to the purchase it made (spec §13; B23, M16, M17; ADR-078). Its buyer paid online before, so nothing is ever taken from them by a deadline (T43).",
   Type.Object({
     campaign_id: id("The plan."),
-    final_xof: amountXof("« Prix final »: the price it's sold at.", 1),
+    final_xof: amountXof(
+      "What it's sold at: the plan's « Prix final » for one piece, times how many its buyer took (ADR-095).",
+      1,
+    ),
     paid_online_xof: amountXof(
       "« Déjà payé en ligne »: the part of the final price paid online. What was paid above it goes back, and isn't here. The rest is what the counter collects. If the shop can't supply it, this is what goes back.",
     ),
@@ -415,7 +418,7 @@ export const Receipt = named(
     fees: Type.Array(OfferFee, {
       description: "The fees of the offer's version reserved, in the total (spec §5): none when empty (T72).",
     }),
-    total_xof: amountXof("The accepted total; a plan's final price."),
+    total_xof: amountXof("The accepted total; a plan's final price, for all its pieces."),
     paid_at_counter_xof: amountXof("Collected at the counter."),
     paid_online_xof: amountXof(
       "The part of the total collected through the payment partner: 0 but for a plan's. What a buyer paid above the final price isn't here: it goes back.",
@@ -466,7 +469,7 @@ export const PurchaseSummary = named(
     state: PurchaseState,
     branch: BranchRef,
     title: Type.String({ description: "The product's title, as reserved." }),
-    total_xof: amountXof("The accepted total; a plan's final price."),
+    total_xof: amountXof("The accepted total; a plan's final price, for all its pieces."),
     handed_over_at: opt(instant("When it was handed over.")),
     on_hold: Type.Boolean(),
     reviewable: Type.Boolean(),

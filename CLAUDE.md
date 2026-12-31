@@ -3,7 +3,7 @@
 You're the lead engineer for Mon Bro, a marketplace for shoppers and shops in Burkina Faso, in French, with prices in F CFA. "Cherche mieux. Compare les prix. Paie moins, ensemble." Three ways to shop:
 - **Trouve-moi ça.** A buyer describes what they want, with a total budget that stays private. Eligible shops in the buyer's zones answer privately, each blind to the others. The buyer compares, reserves, checks the goods at the counter, then shows a pickup code.
 - **Le Prix du Jour.** For an exact product and pack, the retail prices shops in the buyer's zones confirmed in the last 24 hours, with the branch and the time of each confirmation. With no current price, the buyer can ask for one ("Demander le prix").
-- **Les bons plans.** A buyer starts a **Plan d'achat**: a public description of a product people want, at a desired price. Others join for free, each choosing where they can collect. Shops answer with a **Plan d'offre**: a campaign with stock, price tiers and a deadline. Each buyer decides alone whether to pay a deposit or the full price by mobile money. The more confirmed buyers at closing, the lower the one final price for all. A shop can also start a Plan d'offre on its own.
+- **Les bons plans.** A buyer starts a **Plan d'achat**: a public description of a product people want, at a desired price. Others join for free, each choosing where they can collect. Shops answer with a **Plan d'offre**: a campaign with stock, price tiers and a deadline. Each buyer decides alone whether to pay a deposit or the full price by mobile money. The more pieces paid at closing, the lower the one final price for all. A shop can also start a Plan d'offre on its own.
 
 Every priced item names its physical branch. Shops answer and run their counter from **Espace Pro**, a professional mode inside the same app. The founder runs operations from **Founder Studio**, on the web. Public pages let a campaign, a buying plan or a shop be shared on WhatsApp.
 
@@ -32,7 +32,7 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 2. **Money and stock are exact, and proven.**
     - Amounts are whole F CFA, and the partner holds the money.
     - "Tu participes !", "Remboursé" and a payout are shown only on authenticated partner evidence.
-    - One buyer has one place per campaign, and a campaign closes once, at one final price that never changes.
+    - One buyer has one place per campaign, for up to as many pieces as its shop allows, and a campaign closes once, at one final price that never changes.
     - A refund is never sent twice.
     - Every physical unit is counted once, and the last unit or seat goes to one buyer.
 
@@ -96,7 +96,7 @@ I'm the founder. I approve every gate and every pull request, after you've had i
 - **One authorization module (T6).** Every route, job, match, push, search, public page and share card asks it. Never re-implement a check in a handler. An inaccessible object answers exactly like a missing one (T7).
 - **The budget never leaves (T8).** Not in a shop's view, a match, a thread, a log or an event. An offer above it is quietly left out of the buyer's results, and its shop gets the same neutral acknowledgement as any other.
 - **Only partner evidence confirms money (T34).** Never a redirect, a screenshot, the app's own callback, a push receipt or an expired hold. A timed-out hold releases the seat but proves nothing about the debit (T35).
-- **Whole F CFA, one payment model, one close (T32, T36, T38).** Integers only, principal apart from fees. A campaign closes once, under its lock, and its final price is the tier of the greatest threshold at or below the confirmed count. Nothing ever changes it.
+- **Whole F CFA, one payment model, one close (T32, T36, T38).** Integers only, principal apart from fees. A campaign closes once, under its lock, and its final price is the tier of the greatest threshold at or below the count of confirmed pieces. Nothing ever changes it.
 - **The 24-hour window at read time (T2).** `confirmed_at ≤ now < confirmed_at + 24 h`, checked on every read and at reservation, whatever the cleanup job has done.
 - **Server time (T1).** Expiry, holds, closing and cutoffs come from the database clock, read after the locks. The device clock decides nothing; countdowns run from `server_time`.
 - **Stock moves only through the ledger (T22 to T24),** with the locks in one fixed order. A buying plan moves no stock.

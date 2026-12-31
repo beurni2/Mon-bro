@@ -4,11 +4,11 @@
 // of it, the job that gives back the units nobody will collect, and one job for each place still open.
 //
 // At its close a plan has a list: the places paid, and those whose five minutes still ran. The partner is asked about the
-// payments it hasn't settled, for ten minutes at most; then how many count decides, and sets the one final price. Either
-// end is decided whole in its row: every page reads from it at once what became of each place and what comes back. Then
-// each place's job gives a buyer who counted the final price and what they collect, and ends any other with its order; in
-// both, what comes back is owed from there (T39). A buyer whose money goes back after that leaves what they'd have
-// collected to the shop (`endPurchase`; docs/plans/stage-6-purchase-ends.md).
+// payments it hasn't settled, for ten minutes at most; then how many pieces count decides, and sets the one final price
+// (ADR-095). Either end is decided whole in its row: every page reads from it at once what became of each place and what
+// comes back. Then each place's job gives a buyer who counted the final price and what they collect, and ends any other
+// with its order; in both, what comes back is owed from there (T39). A buyer whose money goes back after that leaves what
+// they'd have collected to the shop (`endPurchase`; docs/plans/stage-6-purchase-ends.md).
 
 import { closeOutcome, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -28,8 +28,8 @@ import { fromMicros, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
-/** The version of spec §12's rules a plan is decided by, kept with its end. */
-const CLOSING_RULES = 1;
+/** The version of spec §12's rules a plan is decided by, kept with its end: 1 counted buyers, of one piece each; 2 counts pieces (ADR-095). */
+const CLOSING_RULES = 2;
 
 /** The wait before a job that came early looks again: its hour then, at most an hour away. */
 const MAX_WAIT_MS = 3_600_000;
@@ -64,6 +64,8 @@ export async function lockCampaign(tx: Tx, campaignId: string): Promise<LockedCa
 /** A place of the plan: still open, or on its list at its close. */
 interface PlaceAtEnd {
   readonly id: string;
+  /** How many pieces it's for. */
+  readonly quantity: number;
   /** Its buyer had paid (T34), and nothing before the close undid it (F10). */
   readonly counted: boolean;
   readonly open: boolean;
@@ -73,15 +75,20 @@ interface PlaceAtEnd {
 
 /** The plan's places from its close on: those of its list, and any still open, by what each keeps (0090). */
 const placesAtClose = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
-  SELECT participation_id AS id, counted, still_open AS open, listed AND still_open AND NOT counted AS to_check
-  FROM app.places_at_close(${campaignId})`;
+  SELECT l.participation_id AS id, r.quantity, l.counted, l.still_open AS open,
+         l.listed AND l.still_open AND NOT l.counted AS to_check
+  FROM app.places_at_close(${campaignId}) l JOIN app.participation r ON r.id = l.participation_id`;
 
 /** The plan's places still open, those that are paid counted: what a cancellation ends, and gives back. */
 const openPlaces = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
-  SELECT id, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check
+  SELECT id, quantity, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check
   FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL`;
 
-/** What ends a plan: how many bought it, at which price or too few; or someone who cancels it, of its shop or of Mon Bro. */
+/** How many pieces those that count are for: what a plan ends with, and what sets its price (T36, T37). */
+const piecesCounted = (places: readonly PlaceAtEnd[]): number =>
+  places.reduce((all, { quantity, counted }) => (counted ? all + quantity : all), 0);
+
+/** What ends a plan: how many pieces were bought, at which price or too few; or someone who cancels it, of its shop or of Mon Bro. */
 type End =
   | { readonly outcome: "successful"; readonly finalXof: number }
   | { readonly outcome: "unsuccessful" }
@@ -93,7 +100,7 @@ type End =
     };
 
 /**
- * Ends the plan at `now`, with how many had paid by then (T37): decided, or cancelled. A decision says of each place
+ * Ends the plan at `now`, with how many pieces were paid by then (T37): decided, or cancelled. A decision says of each place
  * whether it counted, and why not (T36). The caller holds its lock, found it running, and read `now` after its locks (T1).
  */
 export async function endCampaign(
@@ -109,7 +116,7 @@ export async function endCampaign(
       id: newId("cen"),
       campaign_id: plan.id,
       outcome: end.outcome,
-      confirmed: places.filter(({ counted }) => counted).length,
+      confirmed: piecesCounted(places),
       final_xof: end.outcome === "successful" ? end.finalXof : null,
       rules: CLOSING_RULES,
       cancelled_by: end.outcome === "cancelled" ? end.cancelledBy : null,
@@ -143,21 +150,21 @@ export type PlaceOutcome = "sold" | "ended" | "settled" | "gone" | "superseded";
 interface EndedPlan extends PlansLine {
   readonly id: string;
   readonly order_id: string;
-  /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
+  /** « Prix final » of all its pieces, for a place that counted in a plan that succeeded; null for any other. */
   readonly final_xof: number | null;
 }
 
 /**
  * The worker's `campaign.place` job, for each place still open when its plan ended. Its buyer counted, and the plan
- * succeeded: their order gets the one final price, what's above it is owed back, and what they collect is made, all at
- * once (T22, T36, T39; F09, F11). Any other ends, with its order, whose money is then owed back. The partner's word or a
+ * succeeded: their order gets the one final price for each of their pieces, what's above it is owed back, and what they
+ * collect is made, all at once (T22, T36, T39; F09, F11). Any other ends, with its order, whose money is then owed back. The partner's word or a
  * case may have come first and ended it (./campaign-places.ts `settlePlace`).
  */
 export async function finishPlace(deps: WorkerDeps, job: ClaimedJob): Promise<PlaceOutcome> {
   return deps.sql.begin(async (tx): Promise<PlaceOutcome> => {
     const [plan] = await tx<EndedPlan[]>`
       SELECT c.id, c.branch_id, c.variant_id, c.condition, r.order_id,
-             CASE WHEN w.counted THEN e.final_xof END::int4 AS final_xof
+             CASE WHEN w.counted THEN e.final_xof * r.quantity END::int4 AS final_xof
       FROM app.participation r
       JOIN app.campaign c ON c.id = r.campaign_id
       JOIN app.campaign_end e ON e.campaign_id = c.id
@@ -255,7 +262,7 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
     if (terms === undefined) throw new Error("campaign-end: a plan went missing under its own lock");
     const decided = closeOutcome(
       { tiers: terms.tiers, capacity: terms.places, minimum: terms.minimum, allocated: terms.places },
-      places.filter(({ counted }) => counted).length,
+      piecesCounted(places),
     );
     const end: End =
       decided.outcome === "successful"
@@ -308,8 +315,8 @@ export type UnitsOutcome = "returned" | "gone" | "superseded";
 
 /**
  * The worker's `campaign.units` job, once a plan has ended: the units nobody will collect go back to its branch's free
- * stock, covering first what the line is short of (./campaign-pool.ts). A plan that succeeded keeps one for each buyer who
- * counted, until their reservation holds it. A second run finds none to give back. And what someone was quoted there
+ * stock, covering first what the line is short of (./campaign-pool.ts). A plan that succeeded keeps those of each buyer who
+ * counted, until their reservation holds them. A second run finds none to give back. And what someone was quoted there
  * without joining goes: it says who looked at the plan, and nothing any more.
  */
 export async function returnUnits(deps: WorkerDeps, job: ClaimedJob): Promise<UnitsOutcome> {

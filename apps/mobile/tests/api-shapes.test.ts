@@ -1431,7 +1431,19 @@ test("a plan's purchase and reservation, at the counter: sums that don't hold ar
   expect(said({}, { amount_due_xof: 0 })).toBe(false);
   expect(said({}, { state: "cancelled", amount_due_xof: 0 })).toBe(true);
   expect(said({ ended_because: "dispute" })).toBe(false);
-  expect(said({}, { quantity: 2 })).toBe(false);
+  // A buyer may take several pieces, all in the same sums, and never none (ADR-095).
+  expect(sales.some((one) => one.quantity === 2)).toBe(true);
+  for (const quantity of [0, -1, 1.5, "2", undefined])
+    expect([quantity, said({}, { quantity })]).toEqual([quantity, false]);
+  // Where one piece's price is said too, on its buyer's page, the plan's is that many times it.
+  const [mine] = (examples("getReservation") as Sale[]).filter((one) => one.campaign !== undefined);
+  const unit = mine?.unit_price_xof as number;
+  const forTwo = (final: number) => {
+    const { paid_online_xof: paid, ...plan } = mine?.campaign as { paid_online_xof: number };
+    const campaign = { ...plan, final_xof: final, paid_online_xof: 2 * paid };
+    return isReservation({ ...mine, quantity: 2, campaign, amount_due_xof: final - 2 * paid });
+  };
+  expect([isReservation(mine), forTwo(2 * unit), forTwo(unit)]).toEqual([true, true, false]);
   for (const field of ["campaign_id", "final_xof", "paid_online_xof", "late"])
     expect([field, said({ [field]: undefined })]).toEqual([field, false]);
   // A reason this app doesn't know yet doesn't hide the sale: it's over, and the page says no more.
@@ -2936,7 +2948,8 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { maximum_xof: undefined },
     { starting_xof: open.maximum_xof },
     { if_cancelled: undefined },
-    { if_cancelled: { buyers: 23, back_xof: 69_000 } },
+    { if_cancelled: { buyers: 23, pieces: 23, back_xof: 69_000 } },
+    { if_cancelled: { buyers: open.confirmed, back_xof: (open.if_cancelled as Body).back_xof } },
     { back_xof: 72_000 },
     { state: "draft" },
     { server_time: "hier" },
@@ -2957,17 +2970,26 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
   ] as const)
     expect([
       back,
-      isBranchPlan({ ...checked, if_cancelled: { buyers: back, back_xof: back * each } }),
+      isBranchPlan({ ...checked, if_cancelled: { buyers: back, pieces: back, back_xof: back * each } }),
       // Any other state has them all.
-      isBranchPlan({ ...open, if_cancelled: { buyers: back, back_xof: back * each } }),
+      isBranchPlan({ ...open, if_cancelled: { buyers: back, pieces: back, back_xof: back * each } }),
     ]).toEqual([back, read, back === open.confirmed]);
-  // What goes back is what each of them paid for the product, never another sum.
+  // What goes back is what was paid for each piece, never another sum, and nobody has bought nothing (ADR-095).
   for (const wrong of [
-    { buyers, back_xof: (buyers - 1) * each },
-    { buyers: buyers - 1, back_xof: buyers * each },
-    { buyers: 0, back_xof: each },
+    { buyers, pieces: buyers, back_xof: (buyers - 1) * each },
+    { buyers: buyers - 1, pieces: buyers - 1, back_xof: buyers * each },
+    { buyers: 0, pieces: 0, back_xof: each },
+    { buyers: 0, pieces: buyers, back_xof: buyers * each },
+    { buyers: 1, pieces: 0, back_xof: 0 },
+    { buyers, pieces: buyers - 1, back_xof: (buyers - 1) * each },
   ])
     expect([wrong, isBranchPlan({ ...checked, if_cancelled: wrong })]).toEqual([wrong, false]);
+  // Fewer buyers than pieces, once each may take several.
+  for (const some of [1, buyers - 1, buyers])
+    expect([
+      some,
+      isBranchPlan({ ...checked, if_cancelled: { buyers: some, pieces: buyers, back_xof: buyers * each } }),
+    ]).toEqual([some, true]);
   const [few, paid] = [missed.confirmed as number, (missed.upfront as Body).amount_xof as number];
   expect(missed.back_xof).toBe(few * paid);
   for (const [back, read] of [
@@ -2984,15 +3006,23 @@ test("a shop's own plans: every example passes, and a figure that doesn't hold i
     { result: undefined },
     { result: { ...result, final_xof: 12_000 } },
     { result: { ...result, buyers: 29 } },
+    { result: { ...result, pieces: 29 } },
+    { result: { ...result, pieces: undefined } },
+    { result: { ...result, buyers: 31, handed_over: 31 - (result.to_hand_over as number) } },
+    { result: { ...result, buyers: 0, to_hand_over: 0, handed_over: 0, ended: 0, late: 0, on_hold: 0 } },
     { result: { ...result, handed_over: 1 } },
     { result: { ...result, left_to_collect_xof: 210_001 } },
     { result: { ...result, late: 31 } },
     { final_xof: undefined },
     { free: 1 },
-    { if_cancelled: { buyers: 30, back_xof: 90_000 } },
+    { if_cancelled: { buyers: 30, pieces: 30, back_xof: 90_000 } },
     { decided_at: undefined },
   ])
     expect([wrong, isBranchPlan({ ...sold, ...wrong })]).toEqual([wrong, false]);
+  // Its 30 pieces went to fewer buyers, each with one purchase; or to 30, one each.
+  expect([result.pieces, result.buyers]).toEqual([30, 17]);
+  const each30 = { ...result, buyers: 30, handed_over: 30 - (result.to_hand_over as number) };
+  expect(isBranchPlan({ ...sold, result: each30 })).toBe(true);
   for (const wrong of [{ back_xof: undefined }, { final_xof: 6_000 }, { confirmed: 20 }])
     expect([wrong, isBranchPlan({ ...missed, ...wrong })]).toEqual([wrong, false]);
   expect(isBranchPlan({ ...gone, cancelled: undefined })).toBe(false);

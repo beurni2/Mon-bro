@@ -24,6 +24,8 @@ export interface Terms {
   readonly shop: { public_id: string; name: string; zone: object };
   readonly places: number;
   readonly minimum: number;
+  /** The most pieces one buyer may take: one each, unless the shop said more (ADR-095). */
+  readonly maxEach?: number;
   /** As the shop writes them: the first from one buyer, each of the others from more than the minimum (ADR-085). */
   readonly steps: readonly Step[];
   /** The shop's price without the plan, when it gave one (ADR-087). */
@@ -85,6 +87,13 @@ export const fanInFull: Terms = {
   id: "pl_ventilateur_boutique_a_total",
   minimum: 5,
   steps: [[1, 15_000], [10, 13_500], ...fan.steps.slice(1)],
+};
+/** The same fan as a shop publishes it since ADR-095: no minimum, and up to three pieces for one buyer. */
+export const fanSeveral: Terms = {
+  ...fan,
+  id: "pl_ventilateur_boutique_a_plusieurs",
+  minimum: 1,
+  maxEach: 3,
 };
 const rice: Terms = {
   id: "pl_riz_alimentation_wend",
@@ -191,6 +200,7 @@ export function plan(terms: Terms, now: Now) {
     suspended,
     confirmed,
     places: terms.places,
+    max_each: terms.maxEach ?? 1,
     minimum: terms.minimum,
     ...(provisional ? { provisional_xof: price } : {}),
     maximum_xof: maximum,
@@ -247,6 +257,7 @@ const paying = {
   id: FAN_PLACE,
   campaign_id: fan.id,
   state: "paying",
+  quantity: 1,
   held_until: at(3, "10:06"),
   payment_id: fanDeposit.id,
   payment_state: "pending",
@@ -285,6 +296,17 @@ const unpaid = { payment_state: "failed", paid_xof: 0 };
 const cancelledByMe = ended("buyer_cancelled", 3_000, "due");
 /** She left before the partner answered. */
 const leftWhileChecking = { ...ended("buyer_cancelled"), payment_state: "pending", paid_xof: 0 };
+
+/** Two pieces of the plan that lets a buyer take three: each amount is for both. */
+const two = (place: typeof confirmed | typeof closed) => ({
+  ...place,
+  id: "ppn_debby_ventilateur_deux",
+  campaign_id: fanSeveral.id,
+  payment_id: "pay_debby_ventilateur_deux",
+  quantity: 2,
+  paid_xof: 6_000,
+  ...("back_if_cancelled_xof" in place ? { back_if_cancelled_xof: 6_000 } : {}),
+});
 
 const open17 = plan(fan, { confirmed: 17 });
 const open18 = plan(fan, { confirmed: 18, readAt: at(3, "10:03") });
@@ -330,20 +352,25 @@ const networks = [
   { id: "net_a", name: NETWORK },
   { id: "net_b", name: "Réseau B" },
 ];
-const quote = ({ page }: ReturnType<typeof plan>, outside = false) => ({
+/** For `quantity` pieces: each amount the plan says for one, that many times (ADR-095). */
+const quote = ({ page }: ReturnType<typeof plan>, outside = false, quantity = 1) => ({
   id: "cqt_debby_1",
   campaign_id: page.id,
+  quantity,
   shop: page.shop,
   terms_hash: HASH,
   simulated: true,
   currency: "XOF",
   kind: page.upfront.kind,
-  due_now_xof: page.upfront.amount_xof,
+  due_now_xof: page.upfront.amount_xof * quantity,
   fees_now_xof: page.upfront.fees_xof,
-  total_now_xof: page.upfront.total_xof,
-  provisional_xof: page.provisional_xof,
-  maximum_xof: page.maximum_xof,
-  balance: page.balance,
+  total_now_xof: page.upfront.amount_xof * quantity + page.upfront.fees_xof,
+  provisional_xof: (page.provisional_xof ?? 0) * quantity,
+  maximum_xof: page.maximum_xof * quantity,
+  balance: {
+    now_xof: (page.balance?.now_xof ?? 0) * quantity,
+    most_xof: (page.balance?.most_xof ?? 0) * quantity,
+  },
   networks,
   pickup: page.pickup,
   outside_my_zones: outside,
@@ -384,6 +411,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     deposit: {
       summary: "The fan, with a deposit: 17 of 30, three more for 12 000",
       value: open17.page,
+    },
+    several_each: {
+      summary: "Up to three pieces each, and no minimum: 5 of 30, fifteen more pieces for 12 000 (ADR-095)",
+      value: plan(fanSeveral, { confirmed: 5 }).page,
     },
     full_payment: {
       summary: "The rice, paid in full: 62 of 75",
@@ -444,6 +475,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     confirmed: {
       summary: "« Tu participes ! »: 18 of 30",
       value: mine(open18.page, confirmed),
+    },
+    two_pieces: {
+      summary: "Two pieces in one place: 6 000 paid, and all of it comes back if she leaves (ADR-095)",
+      value: mine(plan(fanSeveral, { confirmed: 19, readAt: at(3, "10:03") }).page, two(confirmed)),
     },
     paid_too_much: {
       summary: "The partner took 3 500: two people gave her the place, and the 500 are owed back (F13)",
@@ -554,6 +589,24 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       summary: "10 000 F CFA: 7 000 left at the shop",
       value: mine(fanDone.page, counted),
     },
+    counted_two: {
+      summary: "Two pieces at 10 000 F CFA: 14 000 left at the shop",
+      value: mine(
+        plan(fanSeveral, {
+          state: "successful",
+          confirmed: 30,
+          readAt: at(4, "18:12"),
+          decidedAt: at(4, "18:06"),
+        }).page,
+        {
+          ...two(closed),
+          state: "counted",
+          pickup_balance_xof: 14_000,
+          reservation_id: "res_debby_ventilateur_deux",
+          purchase_id: "pur_debby_ventilateur_deux",
+        },
+      ),
+    },
     just_decided: {
       summary: "Decided a moment ago: her purchase isn't ready to open yet",
       value: mine(
@@ -629,6 +682,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     full_payment: {
       summary: "The rice: 14 000 now, nothing at the shop",
       value: quote(riceOpen),
+    },
+    two_pieces: {
+      summary: "Two fans: 6 000 now, 27 000 at most, so 21 000 at most at the shop (ADR-095)",
+      value: quote(plan(fanSeveral, { confirmed: 17 }), false, 2),
     },
     with_fees: {
       summary: "Were the partner to charge the buyer: 100 beside the 3 000, never in the price",

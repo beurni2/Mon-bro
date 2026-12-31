@@ -157,8 +157,10 @@ export const StudioPaidOrder = named(
     state: PaidOrderState,
     for: PaymentProduct,
     campaign_id: opt(id("The Plan d’offre it comes from (S06). Absent for a purchase of another origin.")),
-    maximum_price_xof: amountXof("The highest price accepted.", 1),
-    final_price_xof: opt(amountXof("Its final price, once set (T36).", 1)),
+    maximum_price_xof: amountXof("The highest price accepted, for all its pieces (`for.quantity`).", 1),
+    final_price_xof: opt(
+      amountXof("Its final price, once set (T36): for all its pieces, so a plan's « Prix final » times them.", 1),
+    ),
     collected_at: opt(instant("When it was handed over.")),
     share: ShopShare,
   }),
@@ -234,7 +236,7 @@ export const StudioRefund = named(
     provider_reference: opt(providerReference("The refund's reference at the partner.")),
     received_xof: amountXof("What the partner took for that payment, fees included."),
     fees_xof: amountXof("The buyer's fees in it."),
-    final_price_xof: opt(amountXof("The order's final price, once set.", 1)),
+    final_price_xof: opt(amountXof("The order's final price, once set: for all its pieces.", 1)),
     confirmed_back_xof: amountXof(
       "What already went back from that payment, on the partner's word, this one included.",
     ),

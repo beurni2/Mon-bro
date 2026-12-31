@@ -40,10 +40,10 @@ describe("planImage", () => {
       shop: "Boutique A",
       zone: "Gounghin",
       panel: {
-        label: "Prix maximum, dès 10 acheteurs",
+        label: "Prix maximum, dès 10 pièces réservées",
         main: "13 500 F CFA",
         amount: true,
-        lines: ["Peut encore baisser à 10 000 F CFA", "17 sur 30 acheteurs confirmés"],
+        lines: ["Peut encore baisser à 10 000 F CFA", "17 sur 30 pièces réservées"],
       },
       foot: "Simulation — aucun argent réel · 3 décembre à 10 h · Voir le prix actuel dans Mon Bro",
     });
@@ -52,17 +52,17 @@ describe("planImage", () => {
   it("never says a price of the moment without the most a buyer can pay (T28), nor what is paid now (ADR-086)", () => {
     const { panel, foot } = said(plan("first_buyers"));
     expect(panel).toEqual({
-      label: "Prix maximum, dès 10 acheteurs",
+      label: "Prix maximum, dès 10 pièces réservées",
       main: "13 500 F CFA",
       amount: true,
-      lines: ["Peut encore baisser à 10 000 F CFA", "4 sur 30 acheteurs confirmés"],
+      lines: ["Peut encore baisser à 10 000 F CFA", "4 sur 30 pièces réservées"],
     });
     const lower = plan("deposit", { confirmed: 20, priceXof: 12_000 });
     expect(said(lower).panel).toEqual({
       label: "Prix provisoire",
       main: "12 000 F CFA",
       amount: true,
-      lines: ["Peut encore baisser à 10 000 F CFA", "Maximum · 13 500 F CFA", "20 sur 30 acheteurs confirmés"],
+      lines: ["Peut encore baisser à 10 000 F CFA", "Maximum · 13 500 F CFA", "20 sur 30 pièces réservées"],
     });
     for (const name of Object.keys(EXAMPLES)) expect(everyWord(plan(name)), name).not.toMatch(/Acompte|Paiement /u);
     expect(foot).toContain("Voir le prix actuel");
@@ -71,9 +71,9 @@ describe("planImage", () => {
     // One buyer is enough; and a price at the minimum below the most anyone pays (ADR-085).
     expect(said(plan("first_buyers", { minimum: 1, confirmed: 0 })).panel.label).toBe("Prix maximum");
     const kept = said(plan("first_buyers", { maximumXof: 15_000 })).panel;
-    expect([kept.label, kept.lines[1]]).toEqual(["Dès 10 acheteurs", "Maximum · 15 000 F CFA"]);
+    expect([kept.label, kept.lines[1]]).toEqual(["Dès 10 pièces réservées", "Maximum · 15 000 F CFA"]);
     // One price for all falls to nothing lower.
-    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toEqual(["4 sur 30 acheteurs confirmés"]);
+    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toEqual(["4 sur 30 pièces réservées"]);
   });
 
   it("says why nobody new can take part now, and nothing lower where the price can't fall for whoever joins", () => {
@@ -84,7 +84,7 @@ describe("planImage", () => {
     ] as const) {
       const at = (priceXof: number) => said(plan(name, { priceXof, maximumXof: 13_500, lowestXof: 10_000 }));
       expect(at(13_500).head).toBe(head);
-      expect(at(13_500).panel.label).toBe("Prix maximum, dès 10 acheteurs");
+      expect(at(13_500).panel.label).toBe("Prix maximum, dès 10 pièces réservées");
       expect(at(12_000).panel.label).toBe("Prix provisoire");
       expect(at(12_000).panel.lines).toContain("Maximum · 13 500 F CFA");
       expect(at(12_000).panel.lines.includes("Peut encore baisser à 10 000 F CFA"), name).toBe(falls);
@@ -107,7 +107,7 @@ describe("planImage", () => {
     expect(said(plan("deposit", withFees)).panel.lines).toEqual([
       "Peut encore baisser à 10 000 F CFA",
       "Frais à part",
-      "17 sur 30 acheteurs confirmés",
+      "17 sur 30 pièces réservées",
     ]);
     const lower = plan("deposit", { ...withFees, confirmed: 20, priceXof: 12_000 });
     expect(said(lower).panel.lines[1]).toBe("Maximum · 13 500 F CFA, frais à part");
@@ -128,9 +128,16 @@ describe("planImage", () => {
 
   it("says « Prix final » after a success alone, and no amount once a plan failed or was cancelled", () => {
     const done = said(plan("successful"));
-    expect(done.panel).toEqual({ label: "Prix final", main: "10 000 F CFA", amount: true, lines: ["30 acheteurs"] });
+    expect(done.panel).toEqual({
+      label: "Prix final",
+      main: "10 000 F CFA",
+      amount: true,
+      lines: ["30 pièces réservées"],
+    });
     expect(done.foot).not.toContain("prix actuel");
-    expect(said(plan("successful", { confirmed: 1 })).panel.lines).toEqual(["1 acheteur"]);
+    expect(said(plan("successful", { confirmed: 1 })).panel.lines).toEqual(["1 pièce réservée"]);
+    // A plan that asks for no minimum missed none (ADR-095).
+    expect(said(plan("unsuccessful", { minimum: 1, confirmed: 0 })).panel.main).toBe("Ce plan est terminé");
     for (const [name, main] of [
       ["unsuccessful", "Minimum non atteint"],
       ["cancelled", "Ce plan a été annulé."],

@@ -13,7 +13,7 @@ import type { Actor } from "./authz/actor.ts";
 import { cancellationIn, decisionsOf, stopIn, type Act } from "./campaign-decisions.ts";
 import { endCampaign, lockCampaign, type LockedCampaign } from "./campaign-end.ts";
 import { campaignPage } from "./campaign-list.ts";
-import { pickupsOf, type Pickups } from "./campaign-result.ts";
+import { purchasesOf, type Pickups } from "./campaign-result.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
 import { backOf, branchCardOf, campaignRows, termsOf, type CampaignRow } from "./campaign-view.ts";
 import {
@@ -142,7 +142,7 @@ const REASONS = [
 ];
 
 /**
- * What became of each place of its list (the contract's StudioCampaignClose; spec §12; T36), from its close on: what the
+ * What became of the pieces of its list (the contract's StudioCampaignClose; spec §12; T36; ADR-095), from its close on: what the
  * list says until it's decided, then what the decision said for good. A plan cancelled after its close counted those it
  * gave their money back; any other place ended before it, or had no answer yet. None for one cancelled before its close.
  */
@@ -151,16 +151,16 @@ async function closeOf(tx: Tx, row: CampaignRow, now: ServerNow): Promise<Record
   if (until < BigInt(row.closes_us)) return undefined;
   const decided = row.state === "successful" || row.state === "unsuccessful";
   const listed = decided
-    ? tx`SELECT CASE WHEN w.counted THEN 'counted' ELSE w.because END AS became
-         FROM app.campaign_roll w WHERE w.campaign_id = ${row.id} AND w.listed`
+    ? tx`SELECT CASE WHEN w.counted THEN 'counted' ELSE w.because END AS became, r.quantity
+         FROM app.campaign_roll w JOIN app.participation r ON r.id = w.participation_id WHERE w.campaign_id = ${row.id} AND w.listed`
     : row.state === "cancelled"
       ? tx`SELECT CASE WHEN r.confirmed_at IS NOT NULL AND COALESCE(r.ended_because, 'plan_cancelled') = 'plan_cancelled'
-                       THEN 'counted' ELSE COALESCE(r.ended_because, 'plan_cancelled') END AS became
+                       THEN 'counted' ELSE COALESCE(r.ended_because, 'plan_cancelled') END AS became, r.quantity
            FROM app.places_at_close(${row.id}) l JOIN app.participation r ON r.id = l.participation_id WHERE l.listed`
-      : tx`SELECT CASE WHEN l.counted THEN 'counted' WHEN l.still_open THEN 'to_check' ELSE l.because END AS became
-           FROM app.places_at_close(${row.id}) l WHERE l.listed`;
+      : tx`SELECT CASE WHEN l.counted THEN 'counted' WHEN l.still_open THEN 'to_check' ELSE l.because END AS became, r.quantity
+           FROM app.places_at_close(${row.id}) l JOIN app.participation r ON r.id = l.participation_id WHERE l.listed`;
   const counts = await tx<{ became: string; places: number }[]>`
-    SELECT its.became, count(*)::int4 AS places FROM (${listed}) its GROUP BY its.became`;
+    SELECT its.became, sum(its.quantity)::int4 AS places FROM (${listed}) its GROUP BY its.became`;
   const places = new Map(counts.map(({ became, places: many }) => [became, many]));
   return {
     listed: counts.reduce((all, { places: many }) => all + many, 0),
@@ -174,7 +174,7 @@ async function closeOf(tx: Tx, row: CampaignRow, now: ServerNow): Promise<Record
 }
 
 /**
- * How many of its places its end hasn't reached yet: their order is still open, so nothing is owed back, or their purchase
+ * How many of its buyers its end hasn't reached yet: their order is still open, so nothing is owed back, or their purchase
  * isn't made (./campaign-end.ts `finishPlace`, which never gives up). Its buyers read its end from the first instant.
  */
 async function unsettledOf(tx: Tx, { id }: CampaignRow): Promise<number> {
@@ -194,7 +194,8 @@ async function pageOf(tx: Tx, deps: Pick<Deps, "storage">, id: string, viewer: R
   const [row] = await campaignRows(tx, tx`c.id = ${id}`, now);
   if (row === undefined) throw new Error("studio-campaigns: a plan went missing under its own lock");
   const ended = row.ended_us !== null;
-  const pickups: Pickups | undefined = row.state === "successful" ? await pickupsOf(tx, row, now) : undefined;
+  const pickups: Pickups | undefined =
+    row.state === "successful" ? (await purchasesOf(tx, row, now)).pickups : undefined;
   const close = await closeOf(tx, row, now);
   const decisions = await decisionsOf(tx, id);
   return {

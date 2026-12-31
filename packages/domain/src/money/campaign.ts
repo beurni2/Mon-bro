@@ -1,5 +1,7 @@
 // A Plan d'offre's money: its price tiers, its close and what each buyer pays or gets back
-// (T31, T32, T36, T38, T39; spec §10.1, §10.2, §12, §13; F07, F09). Product principal only: fees
+// (T31, T32, T36, T38, T39; spec §10.1, §10.2, §12, §13; F07, F09). A plan counts the pieces its buyers
+// take, and every price here is one piece's: a buyer of several pays and gets back as many times these
+// amounts (ADR-095). Product principal only: fees
 // are separate, disclosed components (spec §13) and never enter these sums. What a failure, a
 // cancellation or an inability to supply returns is all the remaining principal: `refundable`
 // (./refunds.ts), never a figure worked out here.
@@ -7,7 +9,7 @@
 // Amounts are whole francs (XOF), each checked to be a safe integer, and only added, subtracted
 // and compared, so no floating-point arithmetic touches money (T38).
 
-/** One price band: from `threshold` confirmed buyers, the unit price is `price` francs. */
+/** One price band: from `threshold` confirmed pieces, the unit price is `price` francs. */
 export interface Tier {
   readonly threshold: number;
   readonly price: number;
@@ -15,17 +17,17 @@ export interface Tier {
 
 /** The price schedule a campaign's terms fix (spec §10.1). */
 export interface Schedule {
-  /** Ordered by threshold; the first at one buyer. A plan can end only at those its minimum reaches (`attainable`). */
+  /** Ordered by threshold; the first at one piece. A plan can end only at those its minimum reaches (`attainable`). */
   readonly tiers: readonly Tier[];
-  /** The most places: the greatest number of confirmed buyers. */
+  /** The plan's places: the greatest number of confirmed pieces. */
   readonly capacity: number;
-  /** The fewest confirmed buyers for the campaign to succeed. */
+  /** The fewest confirmed pieces for the campaign to succeed. */
   readonly minimum: number;
   /** The units the branch sets aside. */
   readonly allocated: number;
 }
 
-/** One payment model for every participant (T32): a deposit D, or the maximum price M (`maximumPrice`) upfront. */
+/** One payment model for every participant (T32): a deposit D, or the maximum price M (`maximumPrice`) upfront, for each piece. */
 export type PaymentModel = { readonly kind: "deposit"; readonly deposit: number } | { readonly kind: "prepaid" };
 
 /** A close's result (T36): below the minimum it fails; otherwise one final price for everyone. */
@@ -36,7 +38,7 @@ export type CloseOutcome =
 /** A successful close: the only kind after which a buyer pays the final price. */
 export type SuccessfulClose = Extract<CloseOutcome, { readonly outcome: "successful" }>;
 
-/** What a confirmed buyer pays at pickup and gets back, in principal, once the campaign succeeds. */
+/** What a confirmed buyer pays at pickup and gets back for each piece, in principal, once the campaign succeeds. */
 export interface AfterSuccess {
   readonly dueAtPickup: number;
   readonly returned: number;
@@ -133,7 +135,7 @@ function confirmedCount(schedule: Schedule, confirmed: number): number {
   return confirmed;
 }
 
-/** The tier in force at `n` confirmed buyers, n ≥ 1: the one with the greatest threshold ≤ n. */
+/** The tier in force at `n` confirmed pieces, n ≥ 1: the one with the greatest threshold ≤ n. */
 function tierAt(schedule: Schedule, n: number): Tier {
   let found: Tier | undefined;
   for (const tier of schedule.tiers) {
@@ -145,7 +147,7 @@ function tierAt(schedule: Schedule, n: number): Tier {
 
 /**
  * The prices a successful campaign can end at (ADR-085): the tier in force at the minimum, from the
- * minimum, then those above it. A price for fewer buyers than the minimum is nobody's: a close there
+ * minimum, then those above it. A price for fewer pieces than the minimum is nobody's: a close there
  * fails and gives the money back.
  */
 export function attainable(schedule: Schedule): readonly [Tier, ...Tier[]] {
@@ -156,13 +158,13 @@ export function attainable(schedule: Schedule): readonly [Tier, ...Tier[]] {
   ];
 }
 
-/** The maximum price M: the most a buyer can pay, at the minimum of buyers (ADR-085). Full prepayment collects it. */
+/** The maximum price M: the most a piece can cost, at the minimum (ADR-085). Full prepayment collects it. */
 export function maximumPrice(schedule: Schedule): number {
   return attainable(schedule)[0].price;
 }
 
 /**
- * The price shown while the campaign is open, at `confirmed` buyers: the tier in force, and the
+ * The price shown while the campaign is open, at `confirmed` pieces: the tier in force, and the
  * maximum while the minimum isn't reached (spec §10.3; ADR-085). It can rise when a buyer leaves.
  */
 export function provisionalPrice(schedule: Schedule, confirmed: number): number {
@@ -171,7 +173,7 @@ export function provisionalPrice(schedule: Schedule, confirmed: number): number 
 }
 
 /**
- * The next price below the one shown at `confirmed` buyers, and how many more buyers unlock it ("Three
+ * The next price below the one shown at `confirmed` pieces, and how many more pieces unlock it ("Three
  * more unlock 12 000 F", spec §10.3); null at the lowest price.
  */
 export function nextTier(schedule: Schedule, confirmed: number): { readonly tier: Tier; readonly more: number } | null {
@@ -183,7 +185,7 @@ export function nextTier(schedule: Schedule, confirmed: number): { readonly tier
 }
 
 /**
- * The close at `n` eligible buyers (T36, spec §12 step 4): below the minimum the campaign fails;
+ * The close at `n` eligible pieces (T36, spec §12 step 4): below the minimum the campaign fails;
  * otherwise everyone pays the price of the greatest threshold at or below `n`.
  */
 export function closeOutcome(schedule: Schedule, n: number): CloseOutcome {
@@ -193,14 +195,14 @@ export function closeOutcome(schedule: Schedule, n: number): CloseOutcome {
   return { outcome: "successful", confirmed, finalPrice: tierAt(schedule, confirmed).price };
 }
 
-/** The principal each buyer pays to hold a place: the deposit D, or the maximum M (spec §10.2). */
+/** The principal paid to hold each piece: the deposit D, or the maximum M (spec §10.2). */
 export function upfront(schedule: Schedule, model: PaymentModel): number {
   valid(schedule, model);
   return model.kind === "deposit" ? model.deposit : maximumPrice(schedule);
 }
 
 /**
- * What a confirmed buyer pays at pickup and gets back after `close`, this schedule's successful
+ * What a confirmed buyer pays at pickup and gets back for each piece after `close`, this schedule's successful
  * close (T39, spec §13): a deposit leaves P − D at pickup; full prepayment returns M − P and leaves
  * nothing at pickup. It takes the close, not a bare price, so a provisional price can't stand in
  * for the final one (T28), and checks it is the close this schedule gives at its count.

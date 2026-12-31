@@ -33,6 +33,8 @@ export interface Operation {
   unavailable?: true;
   query?: TObject;
   body?: TSchema;
+  /** Its body may be left out, and is then read as an empty one: for an operation that took none before. */
+  optionalBody?: true;
   ok: Success;
   /** The errors it returns beyond those every endpoint of its kind returns. */
   errors?: ErrorCodeName[];

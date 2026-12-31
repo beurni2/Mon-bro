@@ -40,7 +40,7 @@ function Most({ xof, fees }: { readonly xof: number; readonly fees: boolean }) {
   );
 }
 
-/** Which price it is. « dès 3 acheteurs » until enough have paid, since with fewer the plan brings nothing, and on a
+/** Which price it is. « dès 3 pièces réservées » until there are as many, since with fewer the plan brings nothing, and on a
  * card while it's the most anyone pays. Then « prix provisoire », which never stands alone: the line under it says
  * how low it can go or the maximum, and a price at its highest that can't fall any more is « maximum » (T28). */
 function About({ price, card }: { readonly price: PriceSaid; readonly card: boolean }) {

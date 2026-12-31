@@ -131,9 +131,9 @@ function Effects({ act, plan }: { readonly act: PlanAct; readonly plan: Plan }) 
       />
     );
   }
-  const buyers = ifCancelled?.buyers ?? 0;
-  // Those whose payment the partner gave back after the close: they count for the price, and get nothing more.
-  const givenBack = confirmed - buyers;
+  const { buyers, pieces, backXof } = ifCancelled ?? { buyers: 0, pieces: 0, backXof: 0 };
+  // Those whose payment the partner gave back after the close: they count for the price, and bring nothing more.
+  const givenBack = confirmed - pieces;
   return (
     <What
       lines={[
@@ -154,8 +154,9 @@ function Effects({ act, plan }: { readonly act: PlanAct; readonly plan: Plan }) 
       {confirmed === 0 ? null : (
         <Facts
           facts={[
-            { label: t("plans.acts.cancel.buyers"), value: String(confirmed), figure: true },
-            { label: t("plans.page.back"), value: formatAmount(ifCancelled?.backXof ?? 0), figure: true },
+            { label: t("plans.acts.cancel.buyers"), value: String(buyers), figure: true },
+            plan.maxEach === 1 ? null : { label: t("plans.acts.cancel.bought"), value: String(pieces), figure: true },
+            { label: t("plans.page.back"), value: formatAmount(backXof), figure: true },
           ]}
         />
       )}

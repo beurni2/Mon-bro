@@ -31,7 +31,9 @@ interface PlaceRow {
   readonly ended_because: string | null;
   /** Its plan has ended, and the place hasn't yet: what it paid comes back, all of it or what's above the final price. */
   readonly comes_back: boolean;
-  /** « Prix final », for a place that counted in a plan that succeeded; null for any other. */
+  /** How many pieces it's for: every amount here is for them all (ADR-095). */
+  readonly quantity: number;
+  /** « Prix final » of its pieces, for a place that counted in a plan that succeeded; null for any other. */
   readonly final_xof: number | null;
   /** What it became a moment after its plan's decision, with its purchase (./campaign-purchases.ts); null before, and for one that didn't count. */
   readonly reservation_id: string | null;
@@ -49,11 +51,11 @@ export interface Place extends PlaceRow {
 export async function placesAt(tx: Tx, rest: Rest, now: ServerNow): Promise<Place[]> {
   const at = pgInstant(now.epochMicroseconds);
   const rows = await tx<PlaceRow[]>`
-    SELECT r.id, r.campaign_id, r.order_id, p.id AS payment_id, r.confirmed_at IS NOT NULL AS confirmed,
+    SELECT r.id, r.campaign_id, r.order_id, r.quantity, p.id AS payment_id, r.confirmed_at IS NOT NULL AS confirmed,
            (r.held_until > ${at} AND c.closes_at > ${at}) AS held, ${us(tx, tx`r.held_until`)} AS held_us,
            COALESCE(r.ended_because, says.because) AS ended_because,
            (r.ended_at IS NULL AND e.campaign_id IS NOT NULL) AS comes_back,
-           CASE WHEN r.ended_at IS NULL AND says.because IS NULL THEN e.final_xof END::int4 AS final_xof,
+           CASE WHEN r.ended_at IS NULL AND says.because IS NULL THEN e.final_xof * r.quantity END::int4 AS final_xof,
            bought.reservation_id, bought.id AS purchase_id,
            (e.campaign_id IS NULL AND ${at}::timestamptz < c.cancel_before) AS leaves
     FROM app.participation r
@@ -119,6 +121,7 @@ export function participationOf(place: Place): Record<string, unknown> {
     id: place.id,
     campaign_id: place.campaign_id,
     state,
+    quantity: place.quantity,
     ...(place.ended_because === null ? {} : { ended_because: place.ended_because }),
     ...(state === "paying" ? { held_until: contractInstant(BigInt(place.held_us)) } : {}),
     payment_id: place.payment_id,

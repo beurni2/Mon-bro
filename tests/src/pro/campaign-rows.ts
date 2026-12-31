@@ -178,7 +178,7 @@ export async function plantEnd(
     campaign_id: end.campaignId,
     outcome: end.by === undefined ? "unsuccessful" : "cancelled",
     confirmed: 0,
-    rules: 1,
+    rules: 2,
     cancelled_by: end.by ?? null,
     ended_at: end.at,
     ...end.change,
@@ -197,7 +197,7 @@ export interface PlantedPlace {
   readonly paymentId: string;
 }
 
-/** The place `userId` takes in the plan at `now`, by a quote read then or at `read`, its payment asked of `partner`. */
+/** The place `userId` takes in the plan at `now`, for `pieces` or one, by a quote read then or at `read`, its payment asked of `partner`. */
 export async function plantPlace(
   tx: TransactionSql,
   of: {
@@ -205,14 +205,15 @@ export async function plantPlace(
     readonly userId: string;
     readonly partner: PartnerAdapter;
     readonly read?: ServerNow;
+    readonly pieces?: number;
   },
   now: ServerNow,
 ): Promise<PlantedPlace> {
-  const { campaignId, userId, partner, read = now } = of;
+  const { campaignId, userId, partner, read = now, pieces = 1 } = of;
   const [plan] = await tx<(Omit<OrderTerms, "source" | "buyerId"> & { readonly hash: string })[]>`
     SELECT branch_id AS "branchId", variant_id AS "variantId", catalog_version AS "catalogVersion", condition,
-           upfront AS "paymentModel", upfront_xof::int AS "dueNowXof",
-           CASE upfront WHEN 'full' THEN upfront_xof ELSE app.price_at(tiers, minimum) END::int AS "maximumXof",
+           upfront AS "paymentModel", (upfront_xof * ${pieces})::int AS "dueNowXof",
+           (CASE upfront WHEN 'full' THEN upfront_xof ELSE app.price_at(tiers, minimum) END * ${pieces})::int AS "maximumXof",
            0 AS "buyerFeesXof", terms_hash AS hash
     FROM app.campaign WHERE id = ${campaignId} FOR UPDATE`;
   const [network] = partner.collectionNetworks;
@@ -223,7 +224,7 @@ export async function plantPlace(
   await tx`INSERT INTO app.campaign_quote ${tx({
     ...{ id: quoteId, campaign_id: campaignId, user_id: userId, terms_hash: hash, maximum_xof: terms.maximumXof },
     ...{ due_now_xof: terms.dueNowXof, buyer_fees_xof: 0, provisional_xof: terms.maximumXof, networks: [network.id] },
-    ...{ outside_zones: false, made_at: instant(read.epochMicroseconds) },
+    ...{ outside_zones: false, made_at: instant(read.epochMicroseconds), quantity: pieces },
     expires_at: instant(read.epochMicroseconds + 10n * MINUTE_US),
   })}`;
   // Its order is opened at the place's own instant, which the database holds them to.
@@ -231,7 +232,13 @@ export async function plantPlace(
   const orderId = await openOrder(tx, { ...terms, source: "campaign", buyerId: userId }, then);
   await tx`INSERT INTO app.participation ${tx({
     ...{ id, campaign_id: campaignId, user_id: userId, quote_id: quoteId, network: network.id, order_id: orderId },
-    ...{ taken_at: at, held_until: instant(now.epochMicroseconds + 5n * MINUTE_US), version: 1, updated_at: at },
+    ...{
+      quantity: pieces,
+      taken_at: at,
+      held_until: instant(now.epochMicroseconds + 5n * MINUTE_US),
+      version: 1,
+      updated_at: at,
+    },
   })}`;
   const started = await startPayment(tx, await lockOrder(tx, orderId), partner, now);
   if (started.outcome !== "started") throw new Error("campaign-rows: a new order already had a payment");

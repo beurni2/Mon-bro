@@ -185,6 +185,7 @@ const CAMPAIGN_LINE: readonly string[] = [
   "being_paid",
   "free",
   "places",
+  "max_each",
   "minimum",
   "provisional_xof",
   "maximum_xof",
@@ -201,7 +202,7 @@ const CAMPAIGN_SHAPES: Readonly<Record<string, readonly string[]>> = {
   CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
   CampaignPickup: ["place:PickupPlace", "from", "until"],
   CampaignNext: ["missing", "unit_xof"],
-  CampaignIfCancelled: ["buyers", "back_xof"],
+  CampaignIfCancelled: ["buyers", "pieces", "back_xof"],
 };
 
 /** A payout as its shop reads it (the contract's BranchPayoutSummary): its account by two digits (T13). */
@@ -225,6 +226,7 @@ const BRANCH_CASE_SALE: readonly string[] = [
   "reference",
   "product_title",
   "condition",
+  "quantity",
   "final_price_xof",
   "share_xof",
   "at_counter_xof",
@@ -272,6 +274,8 @@ const PLAN_LINE_FIELDS = [
   "suspended",
   "confirmed",
   "places",
+  // « Jusqu'à 3 par personne »: a term of the plan, the same for everyone (ADR-095).
+  "max_each",
   "minimum",
   "provisional_xof",
   "maximum_xof",
@@ -419,6 +423,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "id",
       "campaign_id",
       "state",
+      "quantity",
       "ended_because",
       "held_until",
       "payment_id",
@@ -440,6 +445,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "campaign_id",
       "shop:DailyPriceShop",
       "terms_hash",
+      "quantity",
       "simulated",
       "currency",
       "kind",
@@ -919,7 +925,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "sent_at",
       "confirmed_at",
     ],
-    PaymentProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "branch:BranchRef"],
+    PaymentProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "quantity", "branch:BranchRef"],
     PurchaseSummary: [
       "id",
       "reference",
@@ -1500,6 +1506,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CampaignLimits: [
       "places_min",
       "places_max",
+      "max_each",
       "tiers_min",
       "tiers_max",
       "opens_within_days",
@@ -1527,6 +1534,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CampaignYield: ["from", "unit_xof", "online_xof", "counter_xof"],
     CampaignWillSay: [
       "places",
+      "max_each",
       "minimum",
       "warranty_months",
       "tiers:CampaignTier[]",
@@ -1554,6 +1562,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "if_cancelled:CampaignIfCancelled",
       "decided_at",
       "back_xof",
+      "back_buyers",
       "stopped:BranchCampaign.stopped",
       "cancelled:BranchCampaign.cancelled",
       "result:CampaignResult",
@@ -1566,6 +1575,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     CampaignResult: [
       "final_xof",
       "buyers",
+      "pieces",
       "online_xof",
       "counter_xof",
       "left_to_collect_xof",
@@ -3230,7 +3240,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "collected_at",
       "share:ShopShare",
     ],
-    PaymentProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "branch:BranchRef"],
+    PaymentProduct: ["variant:CatalogVariantSummary", "catalog_version", "condition", "quantity", "branch:BranchRef"],
     ShopShare: ["amount_xof", "state", "reasons[]", "payable_from"],
     // S06: the plans, their numbers, their pieces and what Mon Bro decided there. Counts alone: no buyer, no payment (T13).
     StudioCampaignPage: ["items:StudioCampaignSummary[]", "next_cursor", "server_time"],
@@ -3253,6 +3263,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "pickups:StudioCampaignPickups",
       "if_cancelled:CampaignIfCancelled",
       "back_xof",
+      "back_buyers",
       "unsettled",
       "cancelled:StudioCampaign.cancelled",
       "decisions:StudioCampaign.decisions[]",

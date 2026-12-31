@@ -303,12 +303,12 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   );
   // While the price is still the most anyone pays, that's what it says, before the minimum and after it (T28); how
   // it's paid is on the plan's own page.
-  await expect(fan).toContainText(/13\s500\sF.*dès 10 acheteursprix maximum, dès 10 acheteurs/u);
+  await expect(fan).toContainText(/13\s500\sF.*dès 10 pièces réservéesprix maximum, dès 10 pièces réservées/u);
   await expect(fan).not.toContainText("provisoire");
   await expect(fan.locator("s")).toHaveText(/^15\s000\sF$/u);
   await expect(fan).toContainText(/Prix de départ, 15000 francs CFA/u);
   await expect(fan).toContainText(/Peut encore baisser à 10\s000\sF/u);
-  await expect(fan).toContainText("17 sur 30 acheteurs confirmés");
+  await expect(fan).toContainText("17 sur 30 pièces réservées");
   // Its photograph whole at the top of its card, without a word (T71), in one copy a phone needs (T52).
   const fanPhoto = fan.getByRole("img", { name: "Ventilateur sur pied, vu de face" });
   const stands = await standing(fanPhoto);
@@ -321,8 +321,8 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   // Not open yet: when it opens, and no price of the moment.
   const rice = rows.nth(1);
   await expect(rice.getByText(/^Ouvre le 3\sdéc\. à 8\sh$/u)).toBeVisible();
-  await expect(rice).toContainText(/14\s500\sF.*dès 10 acheteurs.*Peut encore baisser à 12\s000\sF/u);
-  await expect(rice).not.toContainText(/provisoire|confirmés/u);
+  await expect(rice).toContainText(/14\s500\sF.*dès 10 pièces réservées.*Peut encore baisser à 12\s000\sF/u);
+  await expect(rice).not.toContainText(/provisoire|sur\s\d+\spièces/u);
   const oil = rows.nth(2);
   // Once it's the lowest, nothing lower is promised; the maximum stands beside it (T28).
   await expect(oil).toContainText(/5\s200\sF.*prix provisoire/u);

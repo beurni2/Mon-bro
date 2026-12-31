@@ -1,7 +1,7 @@
 // What a buyer collects from a Plan d'offre that succeeded (spec §13, §14; ADR-078; B23, M12, M16; T22, T36, T39, T43;
 // docs/plans/stage-6-purchase.md): a reservation as any other, of a source of its own. Each place that counted makes one:
-// its unit from the plan's pool, the plan's terms as published, at the one final price, with a purchase, a code and a
-// reference. So the shop's board, its counter and the buyer's list are those they already know.
+// all of its units from the plan's pool, the plan's terms as published, each at the one final price, with a purchase, a code
+// and a reference. So the shop's board, its counter and the buyer's list are those they already know.
 //
 // What's its own: its buyer paid online before, so the counter collects what's left of the final price, or nothing; and
 // no deadline ends it (./reservation-holds.ts `heldAt`). Its last day of collection passed, it reads `late`, it's still
@@ -11,7 +11,7 @@
 // always reads why, and in the shop whoever reads a sale's case (M19).
 
 import type postgres from "postgres";
-import { allotUnit } from "./campaign-pool.ts";
+import { allotUnits } from "./campaign-pool.ts";
 import { newId } from "./ids.ts";
 import { jobAt } from "./jobs.ts";
 import { us } from "./money/reads.ts";
@@ -31,7 +31,7 @@ type Tx = postgres.TransactionSql;
 export interface PlanPart {
   readonly plan_id: string | null;
   readonly plan_simulated: boolean | null;
-  /** « Déjà payé en ligne »: the part of the final price paid online. What was above it goes back, and isn't here. */
+  /** « Déjà payé en ligne »: the part of its pieces' final price paid online. What was above it goes back, and isn't here. */
   readonly plan_paid_xof: number | null;
   readonly plan_payment_id: string | null;
   /** Past its last day of collection, and still there to hand over. */
@@ -101,7 +101,10 @@ interface Counted {
   readonly variant_id: string;
   readonly catalog_version: number;
   readonly condition: Condition;
+  /** The plan's final price, of one piece. */
   readonly final_xof: number;
+  readonly quantity: number;
+  /** What the counter collects for them all. */
   readonly due_xof: number;
   readonly until: string;
   readonly until_us: string;
@@ -111,7 +114,7 @@ interface Counted {
 
 /**
  * Makes what the buyer of the place `placeId` collects, once its plan has succeeded with them counted: their reservation
- * with one unit of the plan's pool (`allot`; T22), its purchase, its first code (T13) and its event (T46). The database
+ * with its units of the plan's pool (`allot`; T22), its purchase, its first code (T13) and its event (T46). The database
  * takes one for a place, and only of one that counted and hasn't ended since (0091). The caller holds the plan, shared,
  * the variant, shared, and `line`, the plan's own, and read `now` after its locks (T1, T24). It gives the buyer's order the
  * plan's final price in the same transaction: a commit with one and not the other is refused (0092).
@@ -125,7 +128,8 @@ export async function makePurchase(
   const { now } = command;
   const [its] = await tx<Counted[]>`
     SELECT r.user_id, c.id AS campaign_id, c.branch_id, c.registration_id, c.variant_id, c.catalog_version, c.condition,
-           e.final_xof::int4 AS final_xof, GREATEST(0, e.final_xof - o.due_now_xof)::int4 AS due_xof,
+           e.final_xof::int4 AS final_xof, r.quantity,
+           GREATEST(0, e.final_xof * r.quantity - o.due_now_xof)::int4 AS due_xof,
            c.pickup_until::text AS until, ${us(tx, tx`c.pickup_until`)} AS until_us, o.id AS order_id,
            pg_catalog.jsonb_build_object('address', c.pickup_address, 'landmark', c.pickup_landmark,
                                          'hours', c.pickup_hours) AS place
@@ -149,17 +153,17 @@ export async function makePurchase(
       catalog_version: its.catalog_version,
       condition: its.condition,
       alternative: false,
-      quantity: 1,
+      quantity: its.quantity,
       unit_price_xof: its.final_xof,
       fees: [],
-      total_xof: its.final_xof,
+      total_xof: its.final_xof * its.quantity,
       deadline: its.until,
       place: its.place,
     },
     { source: "campaign", participation_id: placeId },
     pgInstant(now.epochMicroseconds),
   );
-  await allotUnit(tx, line, its.campaign_id, reservationId, { requestId, now });
+  await allotUnits(tx, line, its.campaign_id, { reservationId, units: its.quantity }, { requestId, now });
   const made = {
     id: reservationId,
     user_id: its.user_id,

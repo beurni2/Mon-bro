@@ -2488,11 +2488,136 @@
                       ],
                       "will_say": {
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "warranty_months": 6,
                         "tiers": [
                           {
                             "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "starting_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        }
+                      },
+                      "terms_hash": "9c1e5a7b3d2f4860a1b7c3d9e5f20486b8d0f2a4c6e8091b3d5f7a9c1e2b4d60"
+                    }
+                  },
+                  "several_each": {
+                    "summary": "Up to three pieces each and no minimum: the first price holds from the first piece (ADR-095)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [],
+                      "deposit": {
+                        "least_xof": 2000,
+                        "most_xof": 3000,
+                        "step_xof": 500
+                      },
+                      "yields": [
+                        {
+                          "from": 1,
+                          "unit_xof": 13500,
+                          "online_xof": 3000,
+                          "counter_xof": 10500
+                        },
+                        {
+                          "from": 20,
+                          "unit_xof": 12000,
+                          "online_xof": 3000,
+                          "counter_xof": 9000
+                        },
+                        {
+                          "from": 30,
+                          "unit_xof": 10000,
+                          "online_xof": 3000,
+                          "counter_xof": 7000
+                        }
+                      ],
+                      "will_say": {
+                        "places": 30,
+                        "max_each": 3,
+                        "minimum": 1,
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 1,
                             "to": 19,
                             "unit_xof": 13500,
                             "current": true
@@ -2589,10 +2714,6 @@
                           "problem": "missing"
                         },
                         {
-                          "field": "minimum",
-                          "problem": "missing"
-                        },
-                        {
                           "field": "warranty_months",
                           "problem": "missing"
                         },
@@ -2618,6 +2739,60 @@
                         }
                       ],
                       "yields": []
+                    }
+                  },
+                  "too_many_each": {
+                    "summary": "Forty pieces for one buyer, in a plan of thirty (FQ160)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "max_each",
+                          "problem": "too_high",
+                          "most": 30
+                        }
+                      ],
+                      "deposit": {
+                        "least_xof": 2000,
+                        "most_xof": 3000,
+                        "step_xof": 500
+                      },
+                      "yields": [
+                        {
+                          "from": 1,
+                          "unit_xof": 13500,
+                          "online_xof": 3000,
+                          "counter_xof": 10500
+                        },
+                        {
+                          "from": 20,
+                          "unit_xof": 12000,
+                          "online_xof": 3000,
+                          "counter_xof": 9000
+                        },
+                        {
+                          "from": 30,
+                          "unit_xof": 10000,
+                          "online_xof": 3000,
+                          "counter_xof": 7000
+                        }
+                      ]
                     }
                   },
                   "limits": {
@@ -3317,6 +3492,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3344,6 +3520,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3370,6 +3547,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3394,6 +3572,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3419,6 +3598,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3444,6 +3624,7 @@
                       "limits": {
                         "places_min": 2,
                         "places_max": 1000,
+                        "max_each": 50,
                         "tiers_min": 2,
                         "tiers_max": 4,
                         "opens_within_days": 14,
@@ -3634,6 +3815,7 @@
                       "being_paid": 0,
                       "free": 30,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
@@ -3717,6 +3899,7 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 0,
+                        "pieces": 0,
                         "back_xof": 0
                       },
                       "server_time": "2026-12-01T09:05:00Z"
@@ -3951,6 +4134,7 @@
                           "being_paid": 3,
                           "free": 3,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
@@ -4033,6 +4217,7 @@
                           "being_paid": 0,
                           "free": 10,
                           "places": 10,
+                          "max_each": 1,
                           "minimum": 4,
                           "provisional_xof": 155000,
                           "maximum_xof": 155000,
@@ -4067,6 +4252,7 @@
                           "being_paid": 0,
                           "free": 0,
                           "places": 40,
+                          "max_each": 1,
                           "minimum": 20,
                           "maximum_xof": 5400,
                           "opens_at": "2026-12-01T11:00:00Z",
@@ -4103,6 +4289,7 @@
                           "being_paid": 3,
                           "free": 3,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
@@ -4185,6 +4372,7 @@
                           "being_paid": 0,
                           "free": 10,
                           "places": 10,
+                          "max_each": 1,
                           "minimum": 4,
                           "provisional_xof": 155000,
                           "maximum_xof": 155000,
@@ -4376,6 +4564,7 @@
                       "being_paid": 3,
                       "free": 3,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -4459,6 +4648,7 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "server_time": "2026-12-04T11:00:00Z"
@@ -4540,6 +4730,7 @@
                       "being_paid": 0,
                       "free": 10,
                       "places": 10,
+                      "max_each": 1,
                       "minimum": 4,
                       "provisional_xof": 155000,
                       "maximum_xof": 155000,
@@ -4616,6 +4807,7 @@
                       "result_expected_at": "2026-12-11T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 0,
+                        "pieces": 0,
                         "back_xof": 0
                       },
                       "server_time": "2026-12-04T11:00:00Z"
@@ -4645,6 +4837,7 @@
                       "being_paid": 3,
                       "free": 3,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -4730,6 +4923,7 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "server_time": "2026-12-04T11:00:00Z"
@@ -4759,6 +4953,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -4844,6 +5039,7 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "stopped": {
@@ -4877,6 +5073,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
@@ -4958,6 +5155,7 @@
                       "result": {
                         "final_xof": 12000,
                         "buyers": 24,
+                        "pieces": 24,
                         "online_xof": 72000,
                         "counter_xof": 216000,
                         "left_to_collect_xof": 216000,
@@ -4998,6 +5196,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -5084,9 +5283,243 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "several_each": {
+                    "summary": "Up to three pieces each: 24 of 30 paid by 14 people, so 72 000 F CFA would go back (ADR-095)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a_plusieurs",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 3,
+                      "free": 3,
+                      "places": 30,
+                      "max_each": 3,
+                      "minimum": 1,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "if_cancelled": {
+                        "buyers": 14,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "several_each_collecting": {
+                    "summary": "Thirty pieces for 17 people: 15 handed over, 27 pieces in all, and two people still to come, for 3",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a_plusieurs",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "max_each": 3,
+                      "minimum": 1,
+                      "final_xof": 10000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "decided_at": "2026-12-04T18:06:00Z",
+                      "result": {
+                        "final_xof": 10000,
+                        "buyers": 17,
+                        "pieces": 30,
+                        "online_xof": 90000,
+                        "counter_xof": 210000,
+                        "left_to_collect_xof": 21000,
+                        "to_hand_over": 2,
+                        "handed_over": 15,
+                        "late": 0,
+                        "on_hold": 0,
+                        "ended": 0
+                      },
+                      "server_time": "2026-12-08T17:00:00Z"
                     }
                   },
                   "verifying": {
@@ -5113,6 +5546,7 @@
                       "being_paid": 2,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -5192,6 +5626,7 @@
                       "result_expected_at": "2026-12-04T18:10:00Z",
                       "if_cancelled": {
                         "buyers": 28,
+                        "pieces": 28,
                         "back_xof": 84000
                       },
                       "server_time": "2026-12-04T18:02:00Z"
@@ -5221,6 +5656,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -5302,6 +5738,7 @@
                       "result": {
                         "final_xof": 10000,
                         "buyers": 30,
+                        "pieces": 30,
                         "online_xof": 90000,
                         "counter_xof": 210000,
                         "left_to_collect_xof": 210000,
@@ -5338,6 +5775,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -5419,6 +5857,7 @@
                       "result": {
                         "final_xof": 10000,
                         "buyers": 30,
+                        "pieces": 30,
                         "online_xof": 87000,
                         "counter_xof": 203000,
                         "left_to_collect_xof": 35000,
@@ -5455,6 +5894,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -5536,6 +5976,7 @@
                       "result": {
                         "final_xof": 10000,
                         "buyers": 30,
+                        "pieces": 30,
                         "online_xof": 87000,
                         "counter_xof": 203000,
                         "left_to_collect_xof": 14000,
@@ -5572,6 +6013,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 5,
                       "final_xof": 10000,
                       "maximum_xof": 15000,
@@ -5658,6 +6100,7 @@
                       "result": {
                         "final_xof": 10000,
                         "buyers": 30,
+                        "pieces": 30,
                         "online_xof": 300000,
                         "counter_xof": 0,
                         "left_to_collect_xof": 0,
@@ -5699,6 +6142,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 40,
+                      "max_each": 1,
                       "minimum": 20,
                       "maximum_xof": 5400,
                       "opens_at": "2026-12-01T11:00:00Z",
@@ -5770,6 +6214,7 @@
                       "result_expected_at": "2026-12-02T18:10:00Z",
                       "decided_at": "2026-12-02T18:04:00Z",
                       "back_xof": 64800,
+                      "back_buyers": 12,
                       "server_time": "2026-12-04T11:00:00Z"
                     }
                   },
@@ -5797,6 +6242,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -5878,6 +6324,7 @@
                         "by": "shop"
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "server_time": "2026-12-03T15:05:00Z"
                     }
                   },
@@ -5905,6 +6352,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -5987,6 +6435,7 @@
                         "reason": "Le modèle en stock n’est pas celui de la fiche publiée."
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "server_time": "2026-12-03T15:05:00Z"
                     }
                   }
@@ -6166,6 +6615,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -6247,6 +6697,7 @@
                         "by": "shop"
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "server_time": "2026-12-03T15:00:00Z"
                     }
                   }
@@ -20493,6 +20944,50 @@
                       "server_time": "2026-12-05T11:00:00Z"
                     }
                   },
+                  "from_a_plan_two": {
+                    "summary": "Two pieces, handed over together: 14 000 to collect, 6 000 already paid online",
+                    "value": {
+                      "id": "pur_debby_ventilateur_deux",
+                      "reference": "T3XH-9VCD",
+                      "state": "ready",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 2,
+                      "amount_due_xof": 14000,
+                      "on_hold": false,
+                      "reservation_id": "res_debby_ventilateur_deux",
+                      "deadline": "2026-12-11T18:00:00Z",
+                      "campaign": {
+                        "campaign_id": "pl_ventilateur_boutique_a_plusieurs",
+                        "final_xof": 20000,
+                        "paid_online_xof": 6000,
+                        "simulated": true,
+                        "late": false
+                      },
+                      "server_time": "2026-12-05T11:00:00Z"
+                    }
+                  },
                   "from_a_plan_paid": {
                     "summary": "Paid in full online: 0 to collect",
                     "value": {
@@ -20863,7 +21358,7 @@
       "post": {
         "operationId": "reportPurchaseNotSupplied",
         "summary": "Say that a piece can't be supplied",
-        "description": "« Je ne peux pas fournir » (M16; spec §12, §13; F12; FQ140), for the owner or a manager holding `publish_offers` there, on a purchase from a plan still to hand over: it ends, all that's left of what the buyer paid for the product goes back, and the unit is released as any reservation's: it first covers one the branch promised and doesn't have (`uncovered`), else it's free again. So a piece broken or lost is also recorded as such (`recordStockMovement`, discrepancy), or it would be sold again. The final price of the others doesn't move. A customer's open case doesn't stop it: they get their money now, and Mon Bro closes the case. A purchase that isn't from a plan, or was handed over or ended, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
+        "description": "« Je ne peux pas fournir » (M16; spec §12, §13; F12; FQ140), for the owner or a manager holding `publish_offers` there, on a purchase from a plan still to hand over: it ends with all of its pieces, all that's left of what the buyer paid for the product goes back, and each unit is released as any reservation's: it first covers one the branch promised and doesn't have (`uncovered`), else it's free again. So a piece broken or lost is also recorded as such (`recordStockMovement`, discrepancy), or it would be sold again. The final price of the others doesn't move. A customer's open case doesn't stop it: they get their money now, and Mon Bro closes the case. A purchase that isn't from a plan, or was handed over or ended, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -26015,6 +26510,7 @@
                           "suspended": false,
                           "confirmed": 17,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
@@ -26066,6 +26562,7 @@
                           "suspended": false,
                           "confirmed": 62,
                           "places": 75,
+                          "max_each": 1,
                           "minimum": 30,
                           "provisional_xof": 12500,
                           "maximum_xof": 12500,
@@ -26109,6 +26606,7 @@
                           "suspended": false,
                           "confirmed": 18,
                           "places": 25,
+                          "max_each": 1,
                           "minimum": 15,
                           "provisional_xof": 75000,
                           "maximum_xof": 75000,
@@ -26160,6 +26658,7 @@
                           "suspended": false,
                           "confirmed": 2,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
@@ -26211,6 +26710,7 @@
                           "suspended": false,
                           "confirmed": 5,
                           "places": 75,
+                          "max_each": 1,
                           "minimum": 30,
                           "provisional_xof": 12500,
                           "maximum_xof": 12500,
@@ -26254,6 +26754,7 @@
                           "suspended": false,
                           "confirmed": 0,
                           "places": 25,
+                          "max_each": 1,
                           "minimum": 15,
                           "provisional_xof": 75000,
                           "maximum_xof": 75000,
@@ -26391,6 +26892,7 @@
                       "suspended": false,
                       "confirmed": 17,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
@@ -26427,6 +26929,126 @@
                       ],
                       "next": {
                         "missing": 3,
+                        "unit_xof": 12000
+                      },
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 10500
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "several_each": {
+                    "summary": "Up to three pieces each, and no minimum: 5 of 30, fifteen more pieces for 12 000 (ADR-095)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a_plusieurs",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "full_for_now": false,
+                      "suspended": false,
+                      "confirmed": 5,
+                      "places": 30,
+                      "max_each": 3,
+                      "minimum": 1,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
+                      "starting_xof": 15000,
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": true
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "next": {
+                        "missing": 15,
                         "unit_xof": 12000
                       },
                       "balance": {
@@ -26517,6 +27139,7 @@
                       "suspended": false,
                       "confirmed": 62,
                       "places": 75,
+                      "max_each": 1,
                       "minimum": 30,
                       "provisional_xof": 12500,
                       "maximum_xof": 12500,
@@ -26628,6 +27251,7 @@
                       "suspended": false,
                       "confirmed": 18,
                       "places": 25,
+                      "max_each": 1,
                       "minimum": 15,
                       "provisional_xof": 75000,
                       "maximum_xof": 75000,
@@ -26739,6 +27363,7 @@
                       "suspended": false,
                       "confirmed": 4,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
@@ -26858,6 +27483,7 @@
                       "suspended": false,
                       "confirmed": 28,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -26977,6 +27603,7 @@
                       "suspended": false,
                       "confirmed": 30,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 10000,
                       "maximum_xof": 13500,
@@ -27092,6 +27719,7 @@
                       "suspended": true,
                       "confirmed": 17,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
@@ -27211,6 +27839,7 @@
                       "suspended": false,
                       "confirmed": 0,
                       "places": 25,
+                      "max_each": 1,
                       "minimum": 15,
                       "provisional_xof": 75000,
                       "maximum_xof": 75000,
@@ -27322,6 +27951,7 @@
                       "suspended": false,
                       "confirmed": 28,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -27437,6 +28067,7 @@
                       "suspended": false,
                       "confirmed": 30,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
@@ -27549,6 +28180,7 @@
                       "suspended": false,
                       "confirmed": 7,
                       "places": 20,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 9500,
                       "lowest_xof": 8500,
@@ -27652,6 +28284,7 @@
                       "suspended": false,
                       "confirmed": 17,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
@@ -27804,7 +28437,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No place free, CAMPAIGN_FULL (F02). A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -27850,6 +28483,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "paying",
+                        "quantity": 1,
                         "held_until": "2026-12-03T10:06:00Z",
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
@@ -27870,6 +28504,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "paying",
+                        "quantity": 1,
                         "held_until": "2026-12-03T10:06:00Z",
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
@@ -27928,7 +28563,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, CAMPAIGN_FULL",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -27951,6 +28586,9 @@
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
+                  },
+                  "STOCK_CONFLICT": {
+                    "$ref": "#/components/examples/STOCK_CONFLICT"
                   }
                 }
               }
@@ -28006,7 +28644,7 @@
       "post": {
         "operationId": "createCampaignQuote",
         "summary": "Quote a place in a Plan d'offre",
-        "description": "What joining commits to now (B17; T33). It holds nothing. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no place free now, CAMPAIGN_FULL. The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
+        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -28021,6 +28659,16 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignQuoteCreate"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Quote a place in a Plan d'offre",
@@ -28040,6 +28688,7 @@
                     "value": {
                       "id": "cqt_debby_1",
                       "campaign_id": "pl_ventilateur_boutique_a",
+                      "quantity": 1,
                       "shop": {
                         "public_id": "bq_3Hd8Kw6Pz1",
                         "name": "Boutique A",
@@ -28122,6 +28771,7 @@
                     "value": {
                       "id": "cqt_debby_1",
                       "campaign_id": "pl_riz_alimentation_wend",
+                      "quantity": 1,
                       "shop": {
                         "public_id": "bq_3Wd8Pq1Hs6",
                         "name": "Alimentation Wend",
@@ -28198,11 +28848,95 @@
                       "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
+                  "two_pieces": {
+                    "summary": "Two fans: 6 000 now, 27 000 at most, so 21 000 at most at the shop (ADR-095)",
+                    "value": {
+                      "id": "cqt_debby_1",
+                      "campaign_id": "pl_ventilateur_boutique_a_plusieurs",
+                      "quantity": 2,
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "terms_hash": "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "kind": "deposit",
+                      "due_now_xof": 6000,
+                      "fees_now_xof": 0,
+                      "total_now_xof": 6000,
+                      "provisional_xof": 27000,
+                      "maximum_xof": 27000,
+                      "balance": {
+                        "now_xof": 21000,
+                        "most_xof": 21000
+                      },
+                      "networks": [
+                        {
+                          "id": "net_a",
+                          "name": "Réseau A"
+                        },
+                        {
+                          "id": "net_b",
+                          "name": "Réseau B"
+                        }
+                      ],
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "outside_my_zones": false,
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "expires_at": "2026-12-03T10:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
                   "with_fees": {
                     "summary": "Were the partner to charge the buyer: 100 beside the 3 000, never in the price",
                     "value": {
                       "id": "cqt_debby_1",
                       "campaign_id": "pl_ventilateur_boutique_a",
+                      "quantity": 1,
                       "shop": {
                         "public_id": "bq_3Hd8Kw6Pz1",
                         "name": "Boutique A",
@@ -28285,6 +29019,7 @@
                     "value": {
                       "id": "cqt_debby_1",
                       "campaign_id": "pl_ventilateur_boutique_a",
+                      "quantity": 1,
                       "shop": {
                         "public_id": "bq_3Hd8Kw6Pz1",
                         "name": "Boutique A",
@@ -28407,7 +29142,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, CAMPAIGN_FULL",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -28427,6 +29162,9 @@
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
+                  },
+                  "STOCK_CONFLICT": {
+                    "$ref": "#/components/examples/STOCK_CONFLICT"
                   }
                 }
               }
@@ -42063,6 +42801,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42185,6 +42924,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42307,6 +43047,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42397,6 +43138,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "paying",
+                        "quantity": 1,
                         "held_until": "2026-12-03T10:06:00Z",
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
@@ -42442,6 +43184,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42532,6 +43275,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "checking",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
                         "paid_xof": 0,
@@ -42576,6 +43320,7 @@
                         "suspended": false,
                         "confirmed": 18,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42666,6 +43411,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -42674,6 +43420,143 @@
                         "refund_owed_xof": 0,
                         "refunded_xof": 0,
                         "back_if_cancelled_xof": 3000
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "two_pieces": {
+                    "summary": "Two pieces in one place: 6 000 paid, and all of it comes back if she leaves (ADR-095)",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a_plusieurs",
+                        "state": "open",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 19,
+                        "places": 30,
+                        "max_each": 3,
+                        "minimum": 1,
+                        "provisional_xof": 13500,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "next": {
+                          "missing": 1,
+                          "unit_xof": 12000
+                        },
+                        "balance": {
+                          "now_xof": 10500,
+                          "most_xof": 10500
+                        },
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "server_time": "2026-12-03T10:03:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur_deux",
+                        "campaign_id": "pl_ventilateur_boutique_a_plusieurs",
+                        "state": "confirmed",
+                        "quantity": 2,
+                        "payment_id": "pay_debby_ventilateur_deux",
+                        "payment_state": "confirmed",
+                        "paid_xof": 6000,
+                        "fees_xof": 0,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "back_if_cancelled_xof": 6000
                       },
                       "outside_my_zones": false
                     }
@@ -42711,6 +43594,7 @@
                         "suspended": false,
                         "confirmed": 18,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42801,6 +43685,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -42847,6 +43732,7 @@
                         "suspended": false,
                         "confirmed": 18,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -42937,6 +43823,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "to_verify",
                         "paid_xof": 3000,
@@ -42982,6 +43869,7 @@
                         "suspended": false,
                         "confirmed": 18,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -43072,6 +43960,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -43117,6 +44006,7 @@
                         "suspended": false,
                         "confirmed": 21,
                         "places": 25,
+                        "max_each": 1,
                         "minimum": 15,
                         "provisional_xof": 75000,
                         "maximum_xof": 75000,
@@ -43199,6 +44089,7 @@
                         "id": "ppn_debby_kit_solaire",
                         "campaign_id": "pl_kit_solaire_comptoir_issa",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_kit_solaire",
                         "payment_state": "confirmed",
                         "paid_xof": 15000,
@@ -43243,6 +44134,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -43333,6 +44225,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -43379,6 +44272,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -43469,6 +44363,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
                         "paid_xof": 0,
@@ -43514,6 +44409,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -43604,6 +44500,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "failed",
                         "paid_xof": 0,
@@ -43649,6 +44546,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 10000,
                         "maximum_xof": 13500,
@@ -43735,6 +44633,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -43781,6 +44680,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -43871,6 +44771,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 0,
@@ -43917,6 +44818,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
@@ -44007,6 +44909,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "reversed",
                         "paid_xof": 0,
@@ -44052,6 +44955,7 @@
                         "suspended": false,
                         "confirmed": 28,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 12000,
                         "maximum_xof": 13500,
@@ -44138,6 +45042,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "confirmed",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -44182,6 +45087,7 @@
                         "suspended": false,
                         "confirmed": 28,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "provisional_xof": 12000,
                         "maximum_xof": 13500,
@@ -44268,6 +45174,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "checking",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "to_verify",
                         "paid_xof": 0,
@@ -44312,6 +45219,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -44395,6 +45303,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "to_verify",
                         "paid_xof": 0,
@@ -44440,6 +45349,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 5,
                         "maximum_xof": 15000,
                         "lowest_xof": 10000,
@@ -44528,6 +45438,7 @@
                         "id": "ppn_debby_ventilateur_total",
                         "campaign_id": "pl_ventilateur_boutique_a_total",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur",
                         "payment_state": "confirmed",
                         "paid_xof": 15000,
@@ -44574,6 +45485,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -44657,6 +45569,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -44703,6 +45616,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -44786,6 +45700,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "counted",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -44796,6 +45711,138 @@
                         "pickup_balance_xof": 7000,
                         "reservation_id": "res_debby_ventilateur_plan",
                         "purchase_id": "pur_debby_ventilateur_plan"
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "counted_two": {
+                    "summary": "Two pieces at 10 000 F CFA: 14 000 left at the shop",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a_plusieurs",
+                        "state": "successful",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 30,
+                        "places": 30,
+                        "max_each": 3,
+                        "minimum": 1,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "final_xof": 10000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 1,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": false
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": true
+                          }
+                        ],
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "server_time": "2026-12-04T18:12:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur_deux",
+                        "campaign_id": "pl_ventilateur_boutique_a_plusieurs",
+                        "state": "counted",
+                        "quantity": 2,
+                        "payment_id": "pay_debby_ventilateur_deux",
+                        "payment_state": "confirmed",
+                        "paid_xof": 6000,
+                        "fees_xof": 0,
+                        "can_cancel": false,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "pickup_balance_xof": 14000,
+                        "reservation_id": "res_debby_ventilateur_deux",
+                        "purchase_id": "pur_debby_ventilateur_deux"
                       },
                       "outside_my_zones": false
                     }
@@ -44833,6 +45880,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -44916,6 +45964,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "counted",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -44961,6 +46010,7 @@
                         "suspended": false,
                         "confirmed": 30,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -45044,6 +46094,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "counted",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -45097,6 +46148,7 @@
                         "suspended": false,
                         "confirmed": 75,
                         "places": 75,
+                        "max_each": 1,
                         "minimum": 30,
                         "maximum_xof": 12500,
                         "lowest_xof": 12000,
@@ -45172,6 +46224,7 @@
                         "id": "ppn_debby_riz",
                         "campaign_id": "pl_riz_alimentation_wend",
                         "state": "counted",
+                        "quantity": 1,
                         "payment_id": "pay_debby_riz_plan",
                         "payment_state": "confirmed",
                         "paid_xof": 12500,
@@ -45220,6 +46273,7 @@
                         "suspended": false,
                         "confirmed": 7,
                         "places": 20,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 9500,
                         "lowest_xof": 8500,
@@ -45294,6 +46348,7 @@
                         "id": "ppn_debby_mixeur",
                         "campaign_id": "pl_mixeur_comptoir_issa",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_mixeur",
                         "payment_state": "confirmed",
                         "paid_xof": 2000,
@@ -45340,6 +46395,7 @@
                         "suspended": false,
                         "confirmed": 17,
                         "places": 30,
+                        "max_each": 1,
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
@@ -45421,6 +46477,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -46591,6 +47648,7 @@
                             "suspended": false,
                             "confirmed": 18,
                             "places": 30,
+                            "max_each": 1,
                             "minimum": 10,
                             "provisional_xof": 13500,
                             "maximum_xof": 13500,
@@ -46609,6 +47667,7 @@
                             "id": "ppn_debby_ventilateur",
                             "campaign_id": "pl_ventilateur_boutique_a",
                             "state": "confirmed",
+                            "quantity": 1,
                             "payment_id": "pay_debby_ventilateur_acompte",
                             "payment_state": "confirmed",
                             "paid_xof": 3000,
@@ -46794,6 +47853,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_alimentation_wend_pissy",
                               "merchant_id": "mer_alimentation_wend",
@@ -46831,6 +47891,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -46870,6 +47931,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_maison_awa_gounghin",
                               "merchant_id": "mer_maison_awa",
@@ -46913,6 +47975,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -46967,6 +48030,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_alimentation_wend_pissy",
                               "merchant_id": "mer_alimentation_wend",
@@ -54082,6 +55146,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
@@ -54102,6 +55167,7 @@
                         "id": "ppn_debby_ventilateur",
                         "campaign_id": "pl_ventilateur_boutique_a",
                         "state": "ended",
+                        "quantity": 1,
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "pending",
                         "paid_xof": 0,
@@ -54290,6 +55356,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -54344,6 +55411,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -54389,6 +55457,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54436,6 +55505,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54482,6 +55552,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54531,6 +55602,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_maison_awa_gounghin",
                           "merchant_id": "mer_maison_awa",
@@ -54592,6 +55664,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -54644,6 +55717,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54711,6 +55785,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54777,6 +55852,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54849,6 +55925,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54908,6 +55985,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_boutique_a_gounghin",
                           "merchant_id": "mer_boutique_a",
@@ -54986,6 +56064,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -55040,6 +56119,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -55100,6 +56180,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_maison_awa_gounghin",
                           "merchant_id": "mer_maison_awa",
@@ -55168,6 +56249,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_alimentation_wend_pissy",
                           "merchant_id": "mer_alimentation_wend",
@@ -55216,6 +56298,7 @@
                         },
                         "catalog_version": 1,
                         "condition": "new",
+                        "quantity": 1,
                         "branch": {
                           "id": "br_maison_awa_gounghin",
                           "merchant_id": "mer_maison_awa",
@@ -55394,6 +56477,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -55456,6 +56540,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -55513,6 +56598,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -55570,6 +56656,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -61834,6 +62921,7 @@
                           "suspended": false,
                           "confirmed": 17,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
@@ -66557,6 +67645,7 @@
                           "being_paid": 3,
                           "free": 3,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
@@ -66649,6 +67738,7 @@
                           "being_paid": 0,
                           "free": 10,
                           "places": 10,
+                          "max_each": 1,
                           "minimum": 4,
                           "provisional_xof": 155000,
                           "maximum_xof": 155000,
@@ -66696,6 +67786,7 @@
                           "being_paid": 1,
                           "free": 0,
                           "places": 30,
+                          "max_each": 1,
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
@@ -66788,6 +67879,7 @@
                           "being_paid": 0,
                           "free": 10,
                           "places": 10,
+                          "max_each": 1,
                           "minimum": 4,
                           "provisional_xof": 155000,
                           "maximum_xof": 155000,
@@ -66840,6 +67932,7 @@
                           "being_paid": 0,
                           "free": 0,
                           "places": 40,
+                          "max_each": 1,
                           "minimum": 20,
                           "maximum_xof": 5400,
                           "opens_at": "2026-12-01T11:00:00Z",
@@ -67016,6 +68109,7 @@
                       "being_paid": 3,
                       "free": 3,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -67115,6 +68209,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [],
@@ -67197,6 +68292,7 @@
                       "being_paid": 0,
                       "free": 10,
                       "places": 10,
+                      "max_each": 1,
                       "minimum": 4,
                       "provisional_xof": 155000,
                       "maximum_xof": 155000,
@@ -67289,6 +68385,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 0,
+                        "pieces": 0,
                         "back_xof": 0
                       },
                       "decisions": [],
@@ -67319,6 +68416,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 10000,
                       "maximum_xof": 13500,
@@ -67414,6 +68512,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 30,
+                        "pieces": 30,
                         "back_xof": 90000
                       },
                       "decisions": [],
@@ -67444,6 +68543,7 @@
                       "being_paid": 3,
                       "free": 3,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -67545,10 +68645,279 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "several_each": {
+                    "summary": "Up to three pieces each: 24 paid by 14 people, 3 being paid, 3 free (ADR-095)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a_plusieurs",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 3,
+                      "free": 3,
+                      "places": 30,
+                      "max_each": 3,
+                      "minimum": 1,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 30,
+                        "sold": 0,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "if_cancelled": {
+                        "buyers": 14,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "decisions": [],
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "several_each_collecting": {
+                    "summary": "Thirty pieces for 17 people, whose purchases are counted one each: 15 handed over, two to come",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a_plusieurs",
+                      "state": "successful",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 30,
+                      "being_paid": 0,
+                      "free": 0,
+                      "places": 30,
+                      "max_each": 3,
+                      "minimum": 1,
+                      "final_xof": 10000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "late": false,
+                      "published_at": "2026-12-01T09:05:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 1,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": true
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "stock": {
+                        "kept": 0,
+                        "sold": 30,
+                        "given_back": 0,
+                        "short": 0
+                      },
+                      "close": {
+                        "listed": 30,
+                        "to_check": 0,
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "not_counted": []
+                      },
+                      "pickups": {
+                        "to_hand_over": 2,
+                        "handed_over": 15,
+                        "late": 0,
+                        "on_hold": 0,
+                        "not_supplied": 0,
+                        "ended": 0
+                      },
+                      "unsettled": 0,
+                      "decisions": [],
+                      "server_time": "2026-12-08T17:00:00Z"
                     }
                   },
                   "yours": {
@@ -67575,6 +68944,7 @@
                       "being_paid": 3,
                       "free": 3,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -67674,6 +69044,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [],
@@ -67705,6 +69076,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -67806,6 +69178,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [
@@ -67846,6 +69219,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
@@ -67992,6 +69366,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -68091,6 +69466,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [
@@ -68140,6 +69516,7 @@
                       "being_paid": 2,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -68240,6 +69617,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 28,
+                        "pieces": 28,
                         "back_xof": 84000
                       },
                       "decisions": [],
@@ -68270,6 +69648,7 @@
                       "being_paid": 1,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -68375,6 +69754,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 28,
+                        "pieces": 28,
                         "back_xof": 84000
                       },
                       "decisions": [],
@@ -68405,6 +69785,7 @@
                       "being_paid": 1,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -68510,6 +69891,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 27,
+                        "pieces": 27,
                         "back_xof": 81000
                       },
                       "decisions": [],
@@ -68540,6 +69922,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -68676,6 +70059,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -68812,6 +70196,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
@@ -68948,6 +70333,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
@@ -69098,6 +70484,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 40,
+                      "max_each": 1,
                       "minimum": 20,
                       "maximum_xof": 5400,
                       "opens_at": "2026-12-01T11:00:00Z",
@@ -69194,6 +70581,7 @@
                         ]
                       },
                       "back_xof": 64800,
+                      "back_buyers": 12,
                       "unsettled": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
@@ -69223,6 +70611,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -69316,6 +70705,7 @@
                         "given_back": 30
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
@@ -69359,6 +70749,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -69452,6 +70843,7 @@
                         "given_back": 30
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
@@ -69485,6 +70877,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -69592,6 +70985,7 @@
                         ]
                       },
                       "back_xof": 84000,
+                      "back_buyers": 28,
                       "unsettled": 0,
                       "cancelled": {
                         "at": "2026-12-04T18:35:00Z",
@@ -69791,6 +71185,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -69892,6 +71287,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [
@@ -69932,6 +71328,7 @@
                       "being_paid": 0,
                       "free": 6,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
@@ -70031,6 +71428,7 @@
                       },
                       "if_cancelled": {
                         "buyers": 24,
+                        "pieces": 24,
                         "back_xof": 72000
                       },
                       "decisions": [
@@ -70080,6 +71478,7 @@
                       "being_paid": 0,
                       "free": 0,
                       "places": 30,
+                      "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "starting_xof": 15000,
@@ -70173,6 +71572,7 @@
                         "given_back": 0
                       },
                       "back_xof": 51000,
+                      "back_buyers": 17,
                       "unsettled": 17,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
@@ -91148,6 +92548,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -91270,6 +92671,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -91398,6 +92800,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_boutique_a_gounghin",
                             "merchant_id": "mer_boutique_a",
@@ -91489,6 +92892,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -91586,6 +92990,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_alimentation_wend_pissy",
                             "merchant_id": "mer_alimentation_wend",
@@ -91794,6 +93199,7 @@
                           },
                           "catalog_version": 1,
                           "condition": "new",
+                          "quantity": 1,
                           "branch": {
                             "id": "br_maison_awa_gounghin",
                             "merchant_id": "mer_maison_awa",
@@ -92058,6 +93464,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_alimentation_wend_pissy",
                               "merchant_id": "mer_alimentation_wend",
@@ -92173,6 +93580,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_alimentation_wend_pissy",
                               "merchant_id": "mer_alimentation_wend",
@@ -92273,6 +93681,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_alimentation_wend_pissy",
                               "merchant_id": "mer_alimentation_wend",
@@ -101415,6 +102824,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -101503,6 +102913,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -101631,6 +103042,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -101971,6 +103383,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -102257,6 +103670,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_maison_awa_gounghin",
                               "merchant_id": "mer_maison_awa",
@@ -102594,6 +104008,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -102797,6 +104212,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -102972,6 +104388,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -103125,6 +104542,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -103320,6 +104738,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -103521,6 +104940,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -104205,6 +105625,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -104920,6 +106341,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -105222,6 +106644,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -105621,6 +107044,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -105761,6 +107185,7 @@
                             },
                             "catalog_version": 1,
                             "condition": "new",
+                            "quantity": 1,
                             "branch": {
                               "id": "br_boutique_a_gounghin",
                               "merchant_id": "mer_boutique_a",
@@ -110180,6 +111605,7 @@
           "being_paid",
           "free",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "opens_at",
@@ -110218,27 +111644,32 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+            "description": "« 24 sur 30 pièces réservées »: the pieces paid, a buyer of two counting for two (ADR-095). Once the plan is decided or cancelled, how many there were."
           },
           "being_paid": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+            "description": "The pieces being paid now. Those of a buyer whose five minutes are over are free again, even while their payment is still checked (T35). Once the plan has closed, the pieces the partner hasn't answered for; 0 once it's decided or cancelled."
           },
           "free": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+            "description": "The pieces neither paid nor being paid. 0 once it has closed."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part: the pieces set aside when it was published."
+            "description": "How many pieces it has: those set aside when it was published."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most pieces one buyer may take: 1 for one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan (ADR-095)."
           },
           "provisional_xof": {
             "type": "integer",
@@ -110256,7 +111687,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -110337,7 +111768,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. In whole F CFA."
+            "description": "With `unsuccessful` and `cancelled`: what the buyers of the `confirmed` pieces paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. In whole F CFA."
+          },
+          "back_buyers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With `back_xof`: how many buyers it goes back to, fewer than its pieces when some took several (ADR-095)."
           },
           "result": {
             "$ref": "#/components/schemas/CampaignResult"
@@ -110439,6 +111875,7 @@
           "being_paid",
           "free",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "opens_at",
@@ -110469,27 +111906,32 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+            "description": "« 24 sur 30 pièces réservées »: the pieces paid, a buyer of two counting for two (ADR-095). Once the plan is decided or cancelled, how many there were."
           },
           "being_paid": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+            "description": "The pieces being paid now. Those of a buyer whose five minutes are over are free again, even while their payment is still checked (T35). Once the plan has closed, the pieces the partner hasn't answered for; 0 once it's decided or cancelled."
           },
           "free": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+            "description": "The pieces neither paid nor being paid. 0 once it has closed."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part: the pieces set aside when it was published."
+            "description": "How many pieces it has: those set aside when it was published."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most pieces one buyer may take: 1 for one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan (ADR-095)."
           },
           "provisional_xof": {
             "type": "integer",
@@ -110507,7 +111949,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -111064,11 +112506,16 @@
           "condition": {
             "$ref": "#/components/schemas/ItemCondition"
           },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it."
+          },
           "final_price_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "Its final price, once set. In whole F CFA."
+            "description": "Its final price, once set: for all its pieces. In whole F CFA."
           },
           "share_xof": {
             "type": "integer",
@@ -114242,6 +115689,7 @@
           "suspended",
           "confirmed",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "lowest_xof",
@@ -114281,7 +115729,7 @@
           },
           "full_for_now": {
             "type": "boolean",
-            "description": "Every place is paid or being paid (« Toutes les places sont prises pour le moment »): one may come back before the close (T37). A place can be asked for while the plan is `open`, and neither this nor `suspended`. false unless it's `open`."
+            "description": "Every piece is paid or being paid (« Toutes les places sont prises pour le moment »): one may come back before the close (T37). A place can be asked for while the plan is `open`, and neither this nor `suspended`; a quote says when fewer are left than asked. false unless it's `open`."
           },
           "suspended": {
             "type": "boolean",
@@ -114290,29 +115738,34 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« paiements confirmés »: the places whose payment the partner confirmed, and those alone (T30, T34). Once the plan is decided or cancelled, how many there were then, for good."
+            "description": "« 5 sur 10 pièces réservées »: the pieces whose payment the partner confirmed, and those alone (T30, T34; ADR-095): a buyer of two counts for two. Once the plan is decided or cancelled, how many there were then, for good."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part."
+            "description": "How many pieces there are."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "« Jusqu’à 3 par personne »: the most pieces one buyer may take (ADR-095; FQ160). 1: one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan, whose shop sets none (ADR-095): only one published before may ask for more."
           },
           "provisional_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
+            "description": "« Prix provisoire »: the price of one piece for those paid now, and the maximum until `minimum` are; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
           },
           "maximum_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the most anyone pays for the product: the price at `minimum` buyers, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
+            "description": "« Maximum »: the most anyone pays for one piece: the price at `minimum`, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
           },
           "lowest_xof": {
             "type": "integer",
@@ -114324,13 +115777,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix final »: with `successful` alone. It never changes (T36). In whole F CFA."
+            "description": "« Prix final », for one piece: with `successful` alone. It never changes (T36). In whole F CFA."
           },
           "upfront": {
             "$ref": "#/components/schemas/CampaignUpfront"
@@ -114406,7 +115859,7 @@
         }
       },
       "CampaignBalance": {
-        "description": "What would be left to pay at pickup (spec §13): 0 when the whole price is paid online. Absent once the plan is decided or cancelled: a buyer's own place then says what they owe.",
+        "description": "What would be left to pay at pickup (spec §13): 0 when the whole price is paid online. On a plan, for one piece; in a quote, for all those asked. Absent once the plan is decided or cancelled: a buyer's own place then says what they owe.",
         "type": "object",
         "required": [
           "now_xof",
@@ -114576,19 +116029,25 @@
         "type": "object",
         "required": [
           "buyers",
+          "pieces",
           "back_xof"
         ],
         "properties": {
           "buyers": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many have paid: what each paid for the product goes back. Fewer than `confirmed`, while the plan is `verifying`, once the partner took back the payment of someone who had paid at the close: they count for its price, and have their money already."
+            "description": "How many people have paid: what each paid for the product goes back. The partner may have taken back the payment of someone who had paid at the close: they count for the price while the plan is `verifying`, and have their money already, so they aren't here."
+          },
+          "pieces": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many pieces they paid for (ADR-095): `confirmed`, but for those of the buyers left out above."
           },
           "back_xof": {
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "What goes back to them, together. A payment without its answer yet is returned too if it's taken. In whole F CFA."
+            "description": "What goes back to them, together: what's paid online for a piece, times `pieces`. A payment without its answer yet is returned too if it's taken. In whole F CFA."
           }
         }
       },
@@ -114621,7 +116080,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The highest price, as the box named it (A11). In whole F CFA."
+            "description": "The quote's `maximum_xof`, as the box named it (A11). In whole F CFA."
           },
           "accepts_terms": {
             "type": "boolean",
@@ -114666,6 +116125,7 @@
         "required": [
           "places_min",
           "places_max",
+          "max_each",
           "tiers_min",
           "tiers_max",
           "opens_within_days",
@@ -114686,6 +116146,11 @@
             "type": "integer",
             "minimum": 2,
             "description": "The most, and never more than the branch's free units."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most pieces a shop may let one buyer take, and never more than the plan has (FQ160)."
           },
           "tiers_min": {
             "type": "integer",
@@ -114735,7 +116200,7 @@
         }
       },
       "CampaignNext": {
-        "description": "« Encore 3 pour atteindre 12 000 F CFA » (ux §11). Only before the close, and never at the lowest price. Until `minimum` buyers have paid, it's the first price under the maximum.",
+        "description": "« Encore 3 pour atteindre 12 000 F » (ux §11): how many pieces, and the price they bring. Only before the close, and never at the lowest price. Until `minimum` pieces are paid, it's the first price under the maximum.",
         "type": "object",
         "required": [
           "missing",
@@ -114745,7 +116210,7 @@
           "missing": {
             "type": "integer",
             "minimum": 1,
-            "description": "How many more confirmed payments it takes."
+            "description": "How many more pieces paid it takes: one buyer may bring several."
           },
           "unit_xof": {
             "type": "integer",
@@ -114956,7 +116421,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix final »: the price it's sold at. In whole F CFA."
+            "description": "What it's sold at: the plan's « Prix final » for one piece, times how many its buyer took (ADR-095). In whole F CFA."
           },
           "paid_online_xof": {
             "type": "integer",
@@ -114987,11 +116452,12 @@
         ]
       },
       "CampaignQuote": {
-        "description": "What joining would commit to, for this buyer, now (B17; spec §11; T33): kept on the server until `expires_at`. Nothing is held.",
+        "description": "What joining would commit to, for this buyer, now (B17; spec §11; T33): kept on the server until `expires_at`. Nothing is held. Every amount is for all the pieces of `quantity`; the plan says those of one.",
         "type": "object",
         "required": [
           "id",
           "campaign_id",
+          "quantity",
           "shop",
           "terms_hash",
           "simulated",
@@ -115020,6 +116486,11 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "An opaque id."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces it's for."
           },
           "shop": {
             "$ref": "#/components/schemas/DailyPriceShop"
@@ -115063,13 +116534,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The price now. In whole F CFA."
+            "description": "What they cost at the price now. In whole F CFA."
           },
           "maximum_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The highest price: what the buyer accepts. In whole F CFA."
+            "description": "« Prix maximum pour 2 »: at the highest price, what the buyer accepts. In whole F CFA."
           },
           "balance": {
             "$ref": "#/components/schemas/CampaignBalance"
@@ -115109,6 +116580,19 @@
           }
         }
       },
+      "CampaignQuoteCreate": {
+        "description": "« Combien en veux-tu ? » (B17; ADR-095).",
+        "type": "object",
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "How many pieces: 1 without it, and never more than the plan's `max_each`, or INVALID_REQUEST naming it."
+          }
+        },
+        "additionalProperties": false
+      },
       "CampaignReadiness": {
         "description": "Whether the shop can publish a plan at this branch now, what it lacks, and what a plan may be. A draft can be written meanwhile. `eligibility` is the shop's as it stands at this branch: `suspended` too when Mon Bro suspended this branch alone, `paid_feature` when plans aren't open there; the address's own check is never in it. `check_state` is there for an address with a check of its own, as beside it in the shop's list (`BranchAccess`): only `approved` may publish (FQ146).",
         "type": "object",
@@ -115141,11 +116625,12 @@
         }
       },
       "CampaignResult": {
-        "description": "What a plan that succeeded brings (M15), and where its purchases are (M16). The price and the buyers are the decision's, for good (T36). The rest is as of this read: a purchase that ended without a sale counts in no amount.",
+        "description": "What a plan that succeeded brings (M15), and where its purchases are (M16). The price, the buyers and the pieces are the decision's, for good (T36). The rest is as of this read: a purchase that ended without a sale counts in no amount. Purchases are counted one for each buyer, whatever their pieces.",
         "type": "object",
         "required": [
           "final_xof",
           "buyers",
+          "pieces",
           "online_xof",
           "counter_xof",
           "left_to_collect_xof",
@@ -115160,12 +116645,17 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix final ». In whole F CFA."
+            "description": "« Prix final », for one piece. In whole F CFA."
           },
           "buyers": {
             "type": "integer",
             "minimum": 1,
-            "description": "« 30 acheteurs »."
+            "description": "« 24 acheteurs »."
+          },
+          "pieces": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "« 30 pièces »: what they bought together, the plan's `confirmed` (ADR-095)."
           },
           "online_xof": {
             "type": "integer",
@@ -115213,7 +116703,7 @@
         }
       },
       "CampaignState": {
-        "description": "Where a published plan stands, by the server's clock (T1): scheduled, before its opening; open, until its close; verifying, the last payments are being checked (« Vérification des derniers paiements »), about ten minutes at most (FQ142); successful, with its one final price; unsuccessful, too few buyers paid; cancelled, by the shop or by Mon Bro. The last three are for good (T36). « Full for now » and suspended aren't states: `full_for_now` and `suspended` say them (T37).",
+        "description": "Where a published plan stands, by the server's clock (T1): scheduled, before its opening; open, until its close; verifying, the last payments are being checked (« Vérification des derniers paiements »), about ten minutes at most (FQ142); successful, with its one final price; unsuccessful, too few pieces were paid; cancelled, by the shop or by Mon Bro. The last three are for good (T36). « Full for now » and suspended aren't states: `full_for_now` and `suspended` say them (T37).",
         "type": "string",
         "enum": [
           "scheduled",
@@ -115248,6 +116738,7 @@
           "suspended",
           "confirmed",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "upfront",
@@ -115280,7 +116771,7 @@
           },
           "full_for_now": {
             "type": "boolean",
-            "description": "Every place is paid or being paid (« Toutes les places sont prises pour le moment »): one may come back before the close (T37). A place can be asked for while the plan is `open`, and neither this nor `suspended`. false unless it's `open`."
+            "description": "Every piece is paid or being paid (« Toutes les places sont prises pour le moment »): one may come back before the close (T37). A place can be asked for while the plan is `open`, and neither this nor `suspended`; a quote says when fewer are left than asked. false unless it's `open`."
           },
           "suspended": {
             "type": "boolean",
@@ -115289,29 +116780,34 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« paiements confirmés »: the places whose payment the partner confirmed, and those alone (T30, T34). Once the plan is decided or cancelled, how many there were then, for good."
+            "description": "« 5 sur 10 pièces réservées »: the pieces whose payment the partner confirmed, and those alone (T30, T34; ADR-095): a buyer of two counts for two. Once the plan is decided or cancelled, how many there were then, for good."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part."
+            "description": "How many pieces there are."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "« Jusqu’à 3 par personne »: the most pieces one buyer may take (ADR-095; FQ160). 1: one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan, whose shop sets none (ADR-095): only one published before may ask for more."
           },
           "provisional_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix provisoire »: the price for the payments confirmed now, and the maximum until `minimum` buyers have paid; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
+            "description": "« Prix provisoire »: the price of one piece for those paid now, and the maximum until `minimum` are; it may rise again if a buyer leaves (spec §11). Absent once the plan is decided or cancelled, so it's never read as a final one (T37). In whole F CFA."
           },
           "maximum_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Maximum »: the most anyone pays for the product: the price at `minimum` buyers, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
+            "description": "« Maximum »: the most anyone pays for one piece: the price at `minimum`, since the plan brings nothing with fewer (ADR-085); for a plan paid in full, what's paid online. Always shown beside the price (T28). In whole F CFA."
           },
           "lowest_xof": {
             "type": "integer",
@@ -115323,13 +116819,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix final »: with `successful` alone. It never changes (T36). In whole F CFA."
+            "description": "« Prix final », for one piece: with `successful` alone. It never changes (T36). In whole F CFA."
           },
           "upfront": {
             "$ref": "#/components/schemas/CampaignUpfront"
@@ -115349,7 +116845,7 @@
         }
       },
       "CampaignTerms": {
-        "description": "What the shop decides (M13; spec §10.1): one payment model, and one piece for each buyer, always (T32). Anything may still be missing or out of bounds, a price's row half filled included, and 0 is taken as it's typed: the answer says so on its field. INVALID_REQUEST is only for what the page keeps out by itself: a text for a number, a date that doesn't exist, a number past its field's `maximum`, or a deposit beside the full price, which the phone drops when the shop picks the full price. Dates and days are the branch's.",
+        "description": "What the shop decides (M13; spec §10.1): one payment model (T32), and how many pieces one buyer may take (ADR-095). Anything may still be missing or out of bounds, a price's row half filled included, and 0 is taken as it's typed: the answer says so on its field. INVALID_REQUEST is only for what the page keeps out by itself: a text for a number, a date that doesn't exist, a number past its field's `maximum`, or a deposit beside the full price, which the phone drops when the shop picks the full price. Dates and days are the branch's.",
         "type": "object",
         "properties": {
           "places": {
@@ -115358,11 +116854,17 @@
             "maximum": 100000,
             "description": "« Pièces pour ce plan »."
           },
+          "max_each": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "description": "« Maximum par acheteur »: the most pieces one buyer may take (ADR-095). Absent: one each. At most `CampaignLimits.max_each` and `places`, and never so many that one buyer could owe more than an amount may be, or, with several, pay online more than the partner pays a shop at once."
+          },
           "minimum": {
             "type": "integer",
             "minimum": 0,
             "maximum": 100000,
-            "description": "« Nombre minimum d’acheteurs »: fewer than `places`."
+            "description": "Not asked any more (ADR-095): absent, 1, so the plan succeeds from the first piece paid. Taken from an app that still asks it: fewer pieces than `places`."
           },
           "warranty_months": {
             "type": "integer",
@@ -115379,19 +116881,19 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 100000,
-                  "description": "From how many buyers: 1 for the first price, then more than `minimum`."
+                  "description": "From how many pieces reserved: 1 for the first price, then more than the one before."
                 },
                 "unit_xof": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 1000000000,
-                  "description": "What everyone then pays. In whole F CFA."
+                  "description": "What everyone then pays for a piece. In whole F CFA."
                 }
               },
               "additionalProperties": false
             },
             "maxItems": 10,
-            "description": "In the order typed: buyers rise, prices fall. The first price holds from `minimum` buyers, since the plan brings nothing with fewer, until the second, which asks for more than `minimum` (ADR-085)."
+            "description": "In the order typed: pieces reserved rise, prices fall. The first price holds from the first piece until the second price; with a `minimum`, from it, and the second asks for more than it (ADR-085)."
           },
           "starting_xof": {
             "type": "integer",
@@ -115445,6 +116947,7 @@
         "enum": [
           "product",
           "places",
+          "max_each",
           "minimum",
           "warranty_months",
           "tiers",
@@ -115472,7 +116975,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100000,
-            "description": "« Nombre minimum d’acheteurs »."
+            "description": "« Il faut au moins 5 acheteurs »: heard, though a new plan needs none (ADR-095)."
           },
           "warranty_months": {
             "type": "integer",
@@ -115493,7 +116996,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 100000,
-                  "description": "From how many buyers."
+                  "description": "From how many pieces: a shop that says « 10 acheteurs » or « 10 pièces » says the same threshold."
                 },
                 "unit_xof": {
                   "type": "integer",
@@ -115505,7 +117008,7 @@
             },
             "minItems": 1,
             "maxItems": 10,
-            "description": "The prices said, from the fewest buyers to the most, each number of buyers once. When there are two or more and the first is from 1 buyer, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number of buyers."
+            "description": "The prices said, from the fewest pieces to the most, each number once. When there are two or more and the first is from 1, they are all the plan's prices; otherwise each joins those on the page, in place of the price already there for that number."
           },
           "upfront": {
             "$ref": "#/components/schemas/PaymentKind"
@@ -115555,7 +117058,7 @@
         ]
       },
       "CampaignTermsProblem": {
-        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its buyers or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of buyers. too_low with a `row` says one thing: this price is for no more buyers than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more buyers than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
         "type": "object",
         "required": [
           "field",
@@ -115591,7 +117094,7 @@
           "least": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `too_low`: pieces, buyers, prices, months or F CFA, as its field counts."
+            "description": "With `too_low`: pieces, prices, months or F CFA, as its field counts."
           },
           "most": {
             "type": "integer",
@@ -115613,7 +117116,7 @@
         }
       },
       "CampaignTier": {
-        "description": "One price the plan can end at: what everyone pays when that many buyers paid at the close (spec §10.1). A price for fewer buyers than the plan's `minimum` is nobody's, and isn't here (ADR-085; `from` says the one exception).",
+        "description": "One price the plan can end at: what everyone pays for a piece when that many were paid at the close (spec §10.1; ADR-095). A price for fewer pieces than the plan's `minimum` is nobody's, and isn't here (ADR-085; `from` says the one exception).",
         "type": "object",
         "required": [
           "from",
@@ -115625,7 +117128,7 @@
           "from": {
             "type": "integer",
             "minimum": 1,
-            "description": "From how many buyers: the plan's `minimum` for the first. Or 1, for a plan paid in full that was published before ADR-085 with a dearer price for fewer buyers: it keeps its terms."
+            "description": "From how many pieces: the plan's `minimum` for the first, so 1 for a new plan. Or 1, for a plan paid in full that was published before ADR-085 with a dearer price for fewer buyers: it keeps its terms."
           },
           "to": {
             "type": "integer",
@@ -115636,16 +117139,16 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "Its price. In whole F CFA."
+            "description": "Its price, for one piece. In whole F CFA."
           },
           "current": {
             "type": "boolean",
-            "description": "Whether it's the price for the payments confirmed now: the first one until `minimum` buyers have paid. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled."
+            "description": "Whether it's the price for the pieces paid now: the first one until `minimum` are. Once the plan has succeeded, the final price's; none is once it's unsuccessful or cancelled."
           }
         }
       },
       "CampaignUpfront": {
-        "description": "What each buyer pays online, the same way for everyone (T32): « Je participe · 3 000 F CFA ».",
+        "description": "What's paid online for each piece, the same way for everyone (T32): « Je participe · 3 000 F CFA ». A buyer of several pays it for each, in one payment: the quote says their amounts (`createCampaignQuote`).",
         "type": "object",
         "required": [
           "kind",
@@ -115667,7 +117170,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The buyer's fees, paid with it: 0 when there are none, as in the pilot. Once the payment has given a place they don't come back, whatever becomes of the plan or of the place: only the product's money does. A payment that gives no place comes back whole, fees included (spec §13). In whole F CFA."
+            "description": "The buyer's fees, once for a payment whatever its pieces: 0 when there are none, as in the pilot. Once the payment has given a place they don't come back, whatever becomes of the plan or of the place: only the product's money does. A payment that gives no place comes back whole, fees included (spec §13). In whole F CFA."
           },
           "total_xof": {
             "type": "integer",
@@ -115682,6 +117185,7 @@
         "type": "object",
         "required": [
           "places",
+          "max_each",
           "minimum",
           "warranty_months",
           "tiers",
@@ -115694,12 +117198,17 @@
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "« 30 places »."
+            "description": "« 30 pièces »."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "« Jusqu’à 3 par personne »: 1 for one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "« Au moins 10 acheteurs »."
+            "description": "1, unless the draft still gives one."
           },
           "warranty_months": {
             "type": "integer",
@@ -115760,7 +117269,7 @@
           "from": {
             "type": "integer",
             "minimum": 1,
-            "description": "That price's first buyer: the plan's minimum for the highest."
+            "description": "That price's first piece: the plan's minimum for the highest."
           },
           "unit_xof": {
             "type": "integer",
@@ -120005,7 +121514,7 @@
           "available": {
             "type": "integer",
             "minimum": 0,
-            "description": "With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand."
+            "description": "With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand. Joining a Plan d’offre, how many pieces this buyer could take now, never more than it allows one buyer."
           },
           "missing": {
             "type": "array",
@@ -124390,12 +125899,13 @@
         ]
       },
       "Participation": {
-        "description": "A buyer's place in a plan, for that buyer alone (B20, B21). At most one that hasn't ended (T32). `refund_state` is the least settled of its refunds, as in `PaymentPage`.",
+        "description": "A buyer's place in a plan, for that buyer alone (B20, B21). At most one that hasn't ended (T32), for one piece or several: every amount here is for them all. `refund_state` is the least settled of its refunds, as in `PaymentPage`.",
         "type": "object",
         "required": [
           "id",
           "campaign_id",
           "state",
+          "quantity",
           "payment_id",
           "payment_state",
           "paid_xof",
@@ -124417,6 +125927,11 @@
           },
           "state": {
             "$ref": "#/components/schemas/ParticipationState"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces it's for: what its buyer chose before paying, for good (ADR-095). They're left, given back and collected together."
           },
           "ended_because": {
             "$ref": "#/components/schemas/ParticipationEnd"
@@ -124461,7 +125976,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "With `counted`, until it's collected: what's left to pay at the shop, the final price less the deposit, or 0 (T39). In whole F CFA."
+            "description": "With `counted`, until it's collected: what's left to pay at the shop, the final price of its pieces less what was paid online, or 0 (T39). In whole F CFA."
           },
           "refund_owed_xof": {
             "type": "integer",
@@ -124688,7 +126203,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The order's final price, once set: it never changes (T36). In whole F CFA."
+            "description": "The order's final price, once set: it never changes (T36). For all its pieces (`for.quantity`), as every amount here. In whole F CFA."
           },
           "pickup_balance_xof": {
             "type": "integer",
@@ -124833,7 +126348,7 @@
         ]
       },
       "PaymentProduct": {
-        "description": "What a payment is for: the product, its version and its condition, and the shop's branch, kept as they were accepted (T59).",
+        "description": "What a payment is for: the product, its version and its condition, how many, and the shop's branch, kept as they were accepted (T59).",
         "type": "object",
         "required": [
           "variant",
@@ -124851,6 +126366,11 @@
           },
           "condition": {
             "$ref": "#/components/schemas/ItemCondition"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it."
           },
           "branch": {
             "$ref": "#/components/schemas/BranchRef"
@@ -126894,7 +128414,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The accepted total; a plan's final price. In whole F CFA."
+            "description": "The accepted total; a plan's final price, for all its pieces. In whole F CFA."
           },
           "handed_over_at": {
             "type": "string",
@@ -126999,7 +128519,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "The accepted total; a plan's final price. In whole F CFA."
+            "description": "The accepted total; a plan's final price, for all its pieces. In whole F CFA."
           },
           "paid_at_counter_xof": {
             "type": "integer",
@@ -127831,7 +129351,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "What was paid when it was collected, fees included: a plan's final price, never what was paid online above it (T45). A sum given back since doesn't lower it. In whole F CFA."
+            "description": "What was paid when it was collected, fees included: a plan's final price for all its pieces, never what was paid online above it (T45). A sum given back since doesn't lower it. In whole F CFA."
           },
           "collected_at": {
             "type": "string",
@@ -130878,6 +132398,7 @@
           "being_paid",
           "free",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "opens_at",
@@ -130920,27 +132441,32 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+            "description": "« 24 sur 30 pièces réservées »: the pieces paid, a buyer of two counting for two (ADR-095). Once the plan is decided or cancelled, how many there were."
           },
           "being_paid": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+            "description": "The pieces being paid now. Those of a buyer whose five minutes are over are free again, even while their payment is still checked (T35). Once the plan has closed, the pieces the partner hasn't answered for; 0 once it's decided or cancelled."
           },
           "free": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+            "description": "The pieces neither paid nor being paid. 0 once it has closed."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part: the pieces set aside when it was published."
+            "description": "How many pieces it has: those set aside when it was published."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most pieces one buyer may take: 1 for one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan (ADR-095)."
           },
           "provisional_xof": {
             "type": "integer",
@@ -130958,7 +132484,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -131056,7 +132582,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "With `unsuccessful` and `cancelled`: what the `confirmed` buyers paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle. In whole F CFA."
+            "description": "With `unsuccessful` and `cancelled`: what the buyers of the `confirmed` pieces paid for the product, all of which goes back. What the partner gave back by itself between the close and the end is in neither once cancelled, as in `if_cancelled`; and in both once unsuccessful, since that buyer counted. Money the partner shows later, or of another sum, goes back too and isn't in it: `listStudioPaymentsToCheck` with `campaign_id` lists what is left to settle. In whole F CFA."
+          },
+          "back_buyers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "With `back_xof`: how many buyers it goes back to, fewer than its pieces when some took several (ADR-095)."
           },
           "unsettled": {
             "type": "integer",
@@ -131161,7 +132692,7 @@
         "additionalProperties": false
       },
       "StudioCampaignClose": {
-        "description": "The plan's last instant and its decision (spec §12; T36): the places on its list, and what became of each. The plan's `confirmed`, `to_check` and `not_counted` add up to `listed`, at every moment. Absent before the close, and for a plan cancelled before it.",
+        "description": "The plan's last instant and its decision (spec §12; T36): the places on its list, and what became of each, all counted in pieces (ADR-095). The plan's `confirmed`, `to_check` and `not_counted` add up to `listed`, at every moment. Absent before the close, and for a plan cancelled before it.",
         "type": "object",
         "required": [
           "listed",
@@ -131172,12 +132703,12 @@
           "listed": {
             "type": "integer",
             "minimum": 0,
-            "description": "The places on the list at the last instant: paid, or being paid."
+            "description": "The pieces on the list at the last instant: paid, or being paid."
           },
           "to_check": {
             "type": "integer",
             "minimum": 0,
-            "description": "Of them, the payments not settled yet: the partner hasn't answered, or its answer is being looked at, as another sum (F13). `being_paid`, by another name. 0 once the plan is decided or cancelled."
+            "description": "Of them, those whose payment isn't settled yet: the partner hasn't answered, or its answer is being looked at, as another sum (F13). `being_paid`, by another name. 0 once the plan is decided or cancelled."
           },
           "decided_at": {
             "type": "string",
@@ -131200,12 +132731,12 @@
                 "places": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "How many."
+                  "description": "How many pieces."
                 }
               },
               "description": "One reason."
             },
-            "description": "The places on the list that don't count, by reason, once each. Before the decision, those already known not to. The reasons it can be: `payment_failed`; `no_place`, paid after the close; `amount_mismatch`; `payment_taken_back`; `dispute`; `not_confirmed`, no answer when the plan was decided; `plan_cancelled`, no answer when it was cancelled. What becomes of the money of a payment that answers later is its own page's to say."
+            "description": "The pieces on the list that don't count, by reason, once each. Before the decision, those already known not to. The reasons it can be: `payment_failed`; `no_place`, paid after the close; `amount_mismatch`; `payment_taken_back`; `dispute`; `not_confirmed`, no answer when the plan was decided; `plan_cancelled`, no answer when it was cancelled. What becomes of the money of a payment that answers later is its own page's to say."
           }
         }
       },
@@ -131260,7 +132791,7 @@
         }
       },
       "StudioCampaignPickups": {
-        "description": "What became of the purchases of a plan that succeeded (M16; spec §13): `to_hand_over`, `handed_over`, `not_supplied` and `ended` add up to its buyers. The purchases themselves are there a moment after the decision. Present with `successful` alone.",
+        "description": "What became of the purchases of a plan that succeeded (M16; spec §13): one for each buyer, whatever their pieces. `to_hand_over`, `handed_over`, `not_supplied` and `ended` add up to its buyers. The purchases themselves are there a moment after the decision. Present with `successful` alone.",
         "type": "object",
         "required": [
           "to_hand_over",
@@ -131342,7 +132873,7 @@
           "sold": {
             "type": "integer",
             "minimum": 0,
-            "description": "Gone to a buyer's purchase, whatever became of it since (`pickups`). Fewer than its buyers when one's order ended before the purchase was made: a case, or a payment taken back."
+            "description": "Gone to a buyer's purchase, whatever became of it since (`pickups`). Fewer than `confirmed` when a buyer's order ended before the purchase was made: a case, or a payment taken back."
           },
           "given_back": {
             "type": "integer",
@@ -131391,6 +132922,7 @@
           "being_paid",
           "free",
           "places",
+          "max_each",
           "minimum",
           "maximum_xof",
           "opens_at",
@@ -131423,27 +132955,32 @@
           "confirmed": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 24/30 paiements confirmés ». Once the plan is decided or cancelled, how many there were."
+            "description": "« 24 sur 30 pièces réservées »: the pieces paid, a buyer of two counting for two (ADR-095). Once the plan is decided or cancelled, how many there were."
           },
           "being_paid": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 paiements en cours »: the places held now. One whose five minutes are over is free again, even while its payment is still checked (T35). Once the plan has closed, the places the partner hasn't answered for; 0 once it's decided or cancelled."
+            "description": "The pieces being paid now. Those of a buyer whose five minutes are over are free again, even while their payment is still checked (T35). Once the plan has closed, the pieces the partner hasn't answered for; 0 once it's decided or cancelled."
           },
           "free": {
             "type": "integer",
             "minimum": 0,
-            "description": "« 3 places libres »: neither paid nor being paid. 0 once it has closed."
+            "description": "The pieces neither paid nor being paid. 0 once it has closed."
           },
           "places": {
             "type": "integer",
             "minimum": 2,
-            "description": "How many can take part: the pieces set aside when it was published."
+            "description": "How many pieces it has: those set aside when it was published."
+          },
+          "max_each": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The most pieces one buyer may take: 1 for one each."
           },
           "minimum": {
             "type": "integer",
             "minimum": 1,
-            "description": "Fewer buyers at the close, and what everyone paid for the product goes back."
+            "description": "Fewer pieces paid at the close, and what everyone paid for the product goes back. 1 for a new plan (ADR-095)."
           },
           "provisional_xof": {
             "type": "integer",
@@ -131461,7 +132998,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer buyers than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
+            "description": "« Prix de départ »: the shop's price for one piece without the plan, as it gave it (ADR-087; FQ154). Above `maximum_xof` and at most twice it: nobody pays it, and no other amount here counts it. A plan published before a shop could give one says its price for fewer pieces than its `minimum`, when that's within the same bounds. Absent when there's neither. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -135214,13 +136751,13 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The highest price accepted. In whole F CFA."
+            "description": "The highest price accepted, for all its pieces (`for.quantity`). In whole F CFA."
           },
           "final_price_xof": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "Its final price, once set (T36). In whole F CFA."
+            "description": "Its final price, once set (T36): for all its pieces, so a plan's « Prix final » times them. In whole F CFA."
           },
           "collected_at": {
             "type": "string",
@@ -136840,7 +138377,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000000000,
-            "description": "The order's final price, once set. In whole F CFA."
+            "description": "The order's final price, once set: for all its pieces. In whole F CFA."
           },
           "confirmed_back_xof": {
             "type": "integer",
@@ -141331,7 +142868,7 @@
         }
       },
       "STOCK_CONFLICT": {
-        "summary": "The movement or reservation would take more units than the line can give: nothing was moved (T22, T23). `available` is what it could take now: the free stock, or for a discrepancy the units on hand (spec §9).",
+        "summary": "The movement or reservation would take more units than the line can give: nothing was moved (T22, T23). `available` is what it could take now: the free stock, or for a discrepancy the units on hand (spec §9). For a Plan d’offre, how many pieces this buyer could take.",
         "value": {
           "code": "STOCK_CONFLICT",
           "message": "Le stock disponible ne permet pas ce mouvement.",

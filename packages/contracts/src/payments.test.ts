@@ -130,7 +130,7 @@ describe("who reads what (T9, T13)", () => {
         "confirmed_at",
       ].sort(),
     );
-    expect(own(page, "PaymentProduct")).toEqual(["branch", "catalog_version", "condition", "variant"]);
+    expect(own(page, "PaymentProduct")).toEqual(["branch", "catalog_version", "condition", "quantity", "variant"]);
     for (const op of PAYMENT_OPERATIONS)
       for (const field of fieldsOf(op))
         expect(field, `${op.id} ${field}`).not.toMatch(

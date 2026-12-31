@@ -397,6 +397,14 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
     ["le prix au départ c'est 15 000", 15_000, 1],
     ["dès le départ 15 000", 15_000, 1],
     ["15 000 dès le début", 15_000, 1],
+    // A plan's prices count pieces, whoever takes them (ADR-095): the shop may say either.
+    ["12 000 à 10 pièces", 12_000, 10],
+    ["12 000 à partir de 10 pièces", 12_000, 10],
+    ["12 000 dès 10 unités", 12_000, 10],
+    ["12 000 quand on atteint 10 pièces", 12_000, 10],
+    ["si 10 pièces sont vendues 12 000", 12_000, 10],
+    ["12 000 pour 10 pièces et plus", 12_000, 10],
+    ["10 pièces et plus : 12 000", 12_000, 10],
   ])("« %s » is %i F from %i", (text, value, from) => {
     expect(price(text, value)).toEqual({ heard: { tiers: [{ from, unit_xof: value }] }, unsure: [] });
   });
@@ -446,7 +454,17 @@ describe("a plan's terms in a shop's words (ai §10.1; T1, T67)", () => {
     ["12 000 pendant 3 jours", 12_000],
     ["12 000 le lot de 2", 12_000],
     ["12 000 pour 2 pièces", 12_000],
-    ["12 000 à 10 pièces", 12_000],
+    // What each buyer takes is another number than the plan's pieces (ADR-095).
+    ["12 000 à 3 pièces chacun", 12_000],
+    ["12 000 à partir de 3 pièces chacun", 12_000],
+    ["12 000 pour chaque client à 3 pièces", 12_000],
+    ["les clients à 3 pièces et plus paient 12 000", 12_000],
+    ["3 pièces et plus le client : 12 000", 12_000],
+    ["12 000 pour une commande à 3 pièces et plus", 12_000],
+    ["12 000 à 3 pièces la commande", 12_000],
+    ["12 000 quand les gens prennent 3 pièces", 12_000],
+    ["le carton 12 000 à 10 pièces", 12_000],
+    ["le paquet 5 000 à 12 pièces", 5_000],
     ["2 par personne à 12 000", 12_000],
     ["15 000 au lieu de 20 000", 15_000],
     ["12 000 à partir de 10 acheteurs", 10],

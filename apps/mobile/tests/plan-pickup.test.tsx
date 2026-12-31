@@ -94,7 +94,7 @@ function sold(
   const one = atDayPrice(reservation(offer));
   Object.assign(
     one,
-    { source: "campaign", purchase_id: "pur_plan", payment_id: PAYMENT },
+    { source: "campaign", purchase_id: "pur_plan", payment_id: PAYMENT, unit_price_xof: 10_000 },
     planned(10_000, online, end),
     more,
   );

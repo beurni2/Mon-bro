@@ -42,7 +42,15 @@ const ended = (name: string, id: string): Body => {
   };
 };
 const running = plan("running");
-const upfront = running["upfront"] as Body;
+/** The same plan with its highest price paid online, and fees: what cancelling it gives back follows. */
+const paidInFull = (body: Body): Body => {
+  const most = Number(body["maximum_xof"]);
+  const back = body["if_cancelled"] as Body;
+  return {
+    upfront: { kind: "full", amount_xof: most, fees_xof: 150, total_xof: most + 150 },
+    if_cancelled: { ...back, back_xof: Number(back["pieces"]) * most },
+  };
+};
 const collecting = plan("collecting");
 const cancelled = plan("cancelled_by_shop");
 
@@ -96,7 +104,7 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       product: { ...(running["product"] as Body), condition: "used" },
       warranty_months: 0,
       cancel_before: "2026-12-04T12:00:00Z",
-      upfront: { ...upfront, kind: "full", amount_xof: running["maximum_xof"], fees_xof: 150 },
+      ...paidInFull(running),
     },
   },
   // With the shop's price without the plan (ADR-087), running and over.
@@ -107,8 +115,14 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   // Its result awaited, and the partner gave a payment back since the close, or two, or its only one: each counts for the
   // price (T36), and gets nothing more.
-  "web-plan-given-back": { ...read, body: { ...plan("late"), if_cancelled: { buyers: 27, back_xof: 81_000 } } },
-  "web-plan-given-back-two": { ...read, body: { ...plan("late"), if_cancelled: { buyers: 26, back_xof: 78_000 } } },
+  "web-plan-given-back": {
+    ...read,
+    body: { ...plan("late"), if_cancelled: { buyers: 27, pieces: 27, back_xof: 81_000 } },
+  },
+  "web-plan-given-back-two": {
+    ...read,
+    body: { ...plan("late"), if_cancelled: { buyers: 26, pieces: 26, back_xof: 78_000 } },
+  },
   "web-plan-given-back-all": {
     ...read,
     body: {
@@ -117,7 +131,33 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       being_paid: 0,
       close: { listed: 1, to_check: 0, not_counted: [] },
       tiers: (plan("late")["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
-      if_cancelled: { buyers: 0, back_xof: 0 },
+      if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
+    },
+  },
+  // Two of its 28 pieces, up to three each, given back since the close: fifteen buyers are still to pay back (ADR-095).
+  "web-plan-several-given-back": {
+    ...read,
+    body: { ...plan("late"), max_each: 3, if_cancelled: { buyers: 15, pieces: 26, back_xof: 78_000 } },
+  },
+  // Up to three each, paid in full, with fees; and one that asked for no minimum, which nobody joined.
+  "web-plan-several-full": {
+    ...read,
+    body: {
+      ...plan("several_each"),
+      ...paidInFull(plan("several_each")),
+    },
+  },
+  "web-plan-nobody-no-minimum": {
+    ...read,
+    body: {
+      ...plan("unsuccessful"),
+      minimum: 1,
+      tiers: (plan("unsuccessful")["tiers"] as readonly Body[]).map((tier, at) =>
+        at === 0 ? { ...tier, from: 1 } : tier,
+      ),
+      confirmed: 0,
+      back_xof: 0,
+      close: { listed: 0, to_check: 0, decided_at: "2026-12-02T18:00:05Z", not_counted: [] },
     },
   },
   // A piece broke after the close, with five still to collect.
@@ -162,7 +202,7 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       being_paid: 1,
       free: 29,
       tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
-      if_cancelled: { buyers: 0, back_xof: 0 },
+      if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
     },
   },
   "web-plan-reason-refused": {

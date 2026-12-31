@@ -741,7 +741,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ131. How many prices a Plan d'offre has.**
     - Spec §10.1 asks for an ordered ladder and sets no number; its own example has four. Each price more is a line more to read on the plan's page and on a shop's form. With one price alone, more buyers lower nothing, and « Partager pour payer moins » would be false. Raised by the app lane's Stage 6 plan; the server holds the limits.
     - **Default:** from two to four, the price for the first buyer included.
-    - Since ADR-085, each price after the first asks for more buyers than the plan's minimum, so all of them are prices it can end at.
+    - Since ADR-085, each price after the first asks for more than the plan's minimum, so all of them are prices it can end at. Since ADR-095 they count pieces, and a new plan has no minimum to set.
     - The other readings: three at most; or as many as the shop wants.
     - Needed by: Stage 6.
 - **FQ132. What deposit a shop may ask.**
@@ -912,3 +912,14 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - for a product in the buyer's own words, the buyer chooses among the catalog's top categories.
     - The other readings: an optional price; a request offered under what was found too; both the request and « Proposer ce produit » when nothing is found.
     - Needed by: the pilot.
+- **FQ160. How many pieces of a Plan d'offre one buyer may take.**
+    - The founder asked for it on 30 December 2026 at 21:09 UTC: a shop chooses how many pieces each buyer may take, and a buyer may reserve more than one. Decided the same day: « Count pieces » on « Lower a plan's price by counting buyers or pieces? » (21:16 UTC, in the api thread); no minimum to set any more (21:27 UTC, in the app thread).
+    - **Defaults for the rest** (ADR-095, `docs/plans/stage-6-plan-pieces.md`):
+        - one piece unless the shop says more, and fifty at most, never more than the plan has, nor, beyond one, so many that a buyer would pay online more than the partner pays a shop at once;
+        - a buyer chooses before paying, and doesn't change it after: they may leave and join again while the plan is open;
+        - all of a buyer's pieces are handed over at once, and a shop that can't supply says so of the whole purchase;
+        - a plan succeeds from its first piece, so a shop sells even one at its first price;
+        - the shop's page says how many buyers and how many pieces; buyers read pieces alone;
+        - a case about a purchase of several pieces gives back all of them or none (FQ128), even when one alone is faulty.
+    - The other readings: no limit but the plan's pieces; a smaller one, five, as for a reservation (FQ115); a minimum the shop may still set, in its « plus d'options »; or a handover in several times.
+    - Needed by: Stage 6.

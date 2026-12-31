@@ -175,6 +175,7 @@ const BRANCH_CASE_SALE = [
   "reference",
   "product_title",
   "condition",
+  "quantity",
   "final_price_xof",
   "share_xof",
   "at_counter_xof",
@@ -341,6 +342,7 @@ const DIFFERENCES = {
 const SCANNED_STUDIO_PLAN_LINE = [
   ...["id", "state", "simulated", "currency", "product", "branch", "confirmed", "being_paid", "free", "places"],
   ...[
+    "max_each",
     "minimum",
     "provisional_xof",
     "maximum_xof",
@@ -366,6 +368,8 @@ const SCANNED_PLAN_LINE_FIELDS = [
   "suspended",
   "confirmed",
   "places",
+  // How many pieces the plan lets one buyer take, the same for everyone (ADR-095); how many each took is theirs alone.
+  "max_each",
   "minimum",
   "provisional_xof",
   "maximum_xof",
@@ -496,6 +500,7 @@ const AUDIENCES: Readonly<
       "id",
       "campaign_id",
       "state",
+      "quantity",
       "ended_because",
       "held_until",
       "payment_id",
@@ -518,6 +523,7 @@ const AUDIENCES: Readonly<
       "campaign_id",
       "shop",
       "terms_hash",
+      "quantity",
       "simulated",
       "currency",
       "kind",
@@ -938,7 +944,7 @@ const AUDIENCES: Readonly<
       "sent_at",
       "confirmed_at",
     ],
-    PaymentProduct: ["variant", "catalog_version", "condition", "branch"],
+    PaymentProduct: ["variant", "catalog_version", "condition", "quantity", "branch"],
     PurchaseSummary: [
       "id",
       "reference",
@@ -1412,7 +1418,16 @@ const AUDIENCES: Readonly<
     CampaignReadiness: ["can_publish", "eligibility", "check_state", "limits", "server_time"],
     CampaignEligibility: ["status", "missing"],
     CampaignLimits: [
-      ...["places_min", "places_max", "tiers_min", "tiers_max", "opens_within_days", "runs_days_min", "runs_days_max"],
+      ...[
+        "places_min",
+        "places_max",
+        "max_each",
+        "tiers_min",
+        "tiers_max",
+        "opens_within_days",
+        "runs_days_min",
+        "runs_days_max",
+      ],
       ...["pickup_within_days", "pickup_days_min", "pickup_days_max", "pickup_days_usual"],
     ],
     CampaignPreview: [
@@ -1425,7 +1440,7 @@ const AUDIENCES: Readonly<
     CampaignYield: ["from", "unit_xof", "online_xof", "counter_xof"],
     CampaignWillSay: [
       ...["places", "minimum", "warranty_months", "tiers", "upfront", "opens_at", "closes_at", "cancel_before"],
-      ...["pickup", "starting_xof"],
+      ...["pickup", "starting_xof", "max_each"],
     ],
     CampaignTier: ["from", "to", "unit_xof", "current"],
     CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
@@ -1434,26 +1449,26 @@ const AUDIENCES: Readonly<
     BranchCampaignPage: ["items", "next_cursor", "server_time"],
     BranchCampaignSummary: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
-      ...["provisional_xof", "maximum_xof", "starting_xof", "final_xof", "opens_at", "stops", "closes_at"],
+      ...["max_each", "provisional_xof", "maximum_xof", "starting_xof", "final_xof", "opens_at", "stops", "closes_at"],
     ],
     BranchCampaign: [
       ...["id", "state", "simulated", "currency", "product", "confirmed", "being_paid", "free", "places", "minimum"],
       ...["provisional_xof", "opens_at", "closes_at", "registration_id", "maximum_xof", "warranty_months", "tiers"],
       // The shop's price without the plan (ADR-087), and the one price of all, once it has succeeded (T36).
-      ...["starting_xof", "final_xof"],
+      ...["starting_xof", "final_xof", "max_each"],
       ...["upfront", "cancel_before", "pickup", "next", "result_expected_at", "stops", "if_cancelled", "server_time"],
       // Once it has ended: when, what goes back, and that its shop cancelled it, never who of the shop.
-      ...["decided_at", "back_xof", "cancelled", "result"],
+      ...["decided_at", "back_xof", "back_buyers", "cancelled", "result"],
       // What Mon Bro stopped or cancelled there, and the reason written for its shop: never who of Mon Bro (FQ143).
       "stopped",
     ],
     "BranchCampaign.stopped": ["at", "reason"],
     "BranchCampaign.cancelled": ["at", "by", "reason"],
     CampaignNext: ["missing", "unit_xof"],
-    CampaignIfCancelled: ["buyers", "back_xof"],
+    CampaignIfCancelled: ["buyers", "pieces", "back_xof"],
     // What it brought once it has succeeded (M15): sums and counts, never which buyer.
     CampaignResult: [
-      ...["final_xof", "buyers", "online_xof", "counter_xof", "left_to_collect_xof"],
+      ...["final_xof", "buyers", "pieces", "online_xof", "counter_xof", "left_to_collect_xof"],
       ...["to_hand_over", "handed_over", "late", "on_hold", "ended"],
     ],
     PickupPlace: ["address", "landmark", "hours"],
@@ -2677,7 +2692,7 @@ const AUDIENCES: Readonly<
       "collected_at",
       "share",
     ],
-    PaymentProduct: ["variant", "catalog_version", "condition", "branch"],
+    PaymentProduct: ["variant", "catalog_version", "condition", "quantity", "branch"],
     ShopShare: ["amount_xof", "state", "reasons", "payable_from"],
     // The shops' plans (S06; T9, T13): their numbers, their pieces and what Mon Bro decided there. Counts alone: never a
     // buyer, a place, a payment or its reference.
@@ -2686,7 +2701,17 @@ const AUDIENCES: Readonly<
     StudioCampaign: [
       ...SCANNED_STUDIO_PLAN_LINE,
       ...["published_at", "warranty_months", "tiers", "upfront", "cancel_before", "pickup", "next"],
-      ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "unsettled", "cancelled"],
+      ...[
+        "result_expected_at",
+        "stock",
+        "close",
+        "pickups",
+        "if_cancelled",
+        "back_xof",
+        "back_buyers",
+        "unsettled",
+        "cancelled",
+      ],
       ...["decisions", "your_part", "server_time"],
     ],
     "StudioCampaign.cancelled": ["at", "by"],
@@ -2700,7 +2725,7 @@ const AUDIENCES: Readonly<
     CampaignUpfront: ["kind", "amount_xof", "fees_xof", "total_xof"],
     CampaignPickup: ["place", "from", "until"],
     CampaignNext: ["missing", "unit_xof"],
-    CampaignIfCancelled: ["buyers", "back_xof"],
+    CampaignIfCancelled: ["buyers", "pieces", "back_xof"],
     // S05's checks of the day's prices (FQ118 to FQ121): the price drawn, its shop, where to go, and what was found.
     StudioPriceCheckPage: ["items", "honoured", "different_amount", "unavailable", "next_cursor", "server_time"],
     StudioPriceCheckSummary: [

@@ -1,8 +1,8 @@
 // S06's Plans d'offre on Studio's server and in its pages (spec §9 to §13, §19, §33; ux §20; studio §8.5;
 // FQ135, FQ140, FQ142, FQ143; T1, T7, T9, T13, T22, T31, T36, T37, T38, T44, T72): what the list and one plan's
 // page show, picked field by field from the contract's answers (listStudioCampaigns, getStudioCampaign), and
-// which acts Studio offers on it (decideStudioCampaign). Counts
-// alone: nobody who takes part is named, nor any payment. Nothing is worked out here, but the answer's figures
+// which acts Studio offers on it (decideStudioCampaign). A plan
+// counts pieces, of which one buyer may take several (ADR-095); its purchases count buyers. Counts alone: nobody who takes part is named, nor any payment. Nothing is worked out here, but the answer's figures
 // must agree as the contract says they do, and its prices with its state: one that doesn't is refused whole,
 // never shown in part. src/plans.test.ts tests it.
 import { packBeside } from "./catalog.ts";
@@ -62,13 +62,14 @@ export interface PlanLine {
   readonly pack: string | null;
   readonly shop: string;
   readonly zone: string;
-  /** The payments confirmed; once the plan ended, how many there were. */
+  /** The pieces whose payment is confirmed; once the plan ended, how many there were. */
   readonly confirmed: number;
-  /** Being paid now; once the plan has closed, the payments still without an answer. */
+  /** The pieces being paid now; once the plan has closed, those whose payment is still without an answer. */
   readonly beingPaid: number;
   /** Neither paid nor being paid; none once the plan has closed or been cancelled. */
   readonly free: number;
   readonly places: number;
+  /** 1 for a new plan, which then never speaks of one: only a plan published before ADR-095 may ask for more. */
   readonly minimum: number;
   /** « Prix final »: a plan that succeeded alone has one (T36). */
   readonly finalXof: number | null;
@@ -81,7 +82,7 @@ export interface PlanLine {
   readonly cancelledAt: string | null;
 }
 
-/** One price of the plan: what everyone pays from that many buyers to that many (T31). */
+/** One price of the plan: what everyone pays for a piece, from that many reserved to that many (T31, ADR-095). */
 export interface PlanPrice {
   readonly from: number;
   readonly to: number;
@@ -90,7 +91,7 @@ export interface PlanPrice {
   readonly current: boolean;
 }
 
-/** One reason, and how many places ended by it. */
+/** One reason, and how many pieces ended by it. */
 export interface NotCounted {
   readonly reason: PlaceEnd;
   readonly places: number;
@@ -99,11 +100,12 @@ export interface NotCounted {
 export interface PlanClose {
   readonly listed: number;
   readonly toCheck: number;
-  /** When it was decided, once: the payments confirmed are then those that counted. */
+  /** When it was decided, once: the pieces confirmed are then those that counted. */
   readonly decidedAt: string | null;
   readonly notCounted: readonly NotCounted[];
 }
 
+/** The purchases, one for each buyer whatever their pieces. */
 export interface PlanPickups {
   readonly toHandOver: number;
   readonly handedOver: number;
@@ -124,6 +126,8 @@ export interface PlanDecision {
 export interface Plan extends PlanLine {
   /** The shop's id, for the way to its page alone. */
   readonly merchantId: string;
+  /** The most pieces one buyer may take: 1 for one each. */
+  readonly maxEach: number;
   readonly condition: "new" | "used";
   readonly warrantyMonths: number;
   readonly publishedAt: string;
@@ -148,13 +152,13 @@ export interface Plan extends PlanLine {
   readonly pickups: PlanPickups | null;
   /** What goes back to the buyers of a plan that failed or was cancelled. */
   readonly backXof: number | null;
-  /** Once it has ended, the places still to deal with: their purchase to make, their money to give back, or, when
+  /** Once it has ended, the buyers still to deal with: their purchase to make, their money to give back, or, when
    * nobody paid, to close. A moment does it. */
   readonly unsettled: number;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
-  /** What cancelling it now would give back, and to how many: fewer than `confirmed` when the partner gave a payment
+  /** What cancelling it now would give back, to how many buyers, for how many pieces: fewer than `confirmed` when the partner gave a payment
    * back after the close. Null once its result is fixed or it's cancelled. */
-  readonly ifCancelled: { readonly buyers: number; readonly backXof: number } | null;
+  readonly ifCancelled: { readonly buyers: number; readonly pieces: number; readonly backXof: number } | null;
   readonly decisions: readonly PlanDecision[];
   /** Whoever reads works at its shop or has a place in it: another person decides (FQ150). */
   readonly yourPart: YourPart | null;
@@ -173,7 +177,7 @@ export const keptKey = ({ confirmed, minimum }: Pick<PlanLine, "confirmed" | "mi
 
 /** What its end leaves to do takes a moment, or a few minutes when a try fails; past this, someone should look. */
 const SETTLES_WITHIN = 10 * 60_000;
-/** Whether places are still to deal with long after the plan ended, by the server's clock (T1). */
+/** Whether buyers are still to deal with long after the plan ended, by the server's clock (T1). */
 export function settlesLate({ unsettled, close, cancelled, serverTime }: Plan): boolean {
   const ended = cancelled?.at ?? close?.decidedAt;
   return unsettled > 0 && ended != null && Date.parse(serverTime) - Date.parse(ended) >= SETTLES_WITHIN;
@@ -238,7 +242,7 @@ export const pickPlanPage = (value: unknown, list: PlanList) => {
   return page?.items.every(({ state }) => isRunning(state) === (list === "running")) === true ? page : null;
 };
 
-/** Every price, from one buyer or from the plan's minimum to the last place, each lower than the one before (T31). */
+/** Every price, from one piece or from the plan's minimum to the last one, each lower than the one before (T31). */
 function pickPrices(value: unknown, { places, minimum, state, confirmed, finalXof }: PlanLine): readonly PlanPrice[] {
   const prices = each(value, (item) => {
     const tier = record(item);
@@ -258,13 +262,13 @@ function pickPrices(value: unknown, { places, minimum, state, confirmed, finalXo
   }
   const held = prices.filter(({ current }) => current);
   agree(held.length === (isRunning(state) || state === "successful" ? 1 : 0));
-  // The price that holds is the one for the payments counted (T36, T37): the first until its number is there.
+  // The price that holds is the one for the pieces counted (T36, T37): the first until its number is there.
   for (const { from, to } of held) agree(from <= Math.max(confirmed, first ?? 1) && confirmed <= to);
   if (finalXof !== null) agree(held[0]?.priceXof === finalXof);
   return prices;
 }
 
-/** The last list and what became of it: at every moment, each place on it is confirmed, being checked or not counted. */
+/** The last list and what became of it: at every moment, each piece on it is confirmed, being checked or not counted. */
 function pickClose(value: unknown, line: PlanLine): PlanClose {
   const close = record(value);
   const read = {
@@ -278,7 +282,7 @@ function pickClose(value: unknown, line: PlanLine): PlanClose {
   };
   const decided = line.state === "successful" || line.state === "unsuccessful";
   agree((read.decidedAt !== null) === decided);
-  // Fewer buyers than the minimum, and no price was fixed (T36).
+  // Fewer pieces than the minimum, and no price was fixed (T36).
   agree(!decided || line.confirmed >= line.minimum === (line.state === "successful"));
   agree(read.toCheck === line.beingPaid);
   agree(sum([line.confirmed, read.toCheck, ...read.notCounted.map(({ places }) => places)]) === read.listed);
@@ -286,7 +290,11 @@ function pickClose(value: unknown, line: PlanLine): PlanClose {
   return read;
 }
 
-function pickPickups(value: unknown, buyers: number): PlanPickups {
+/** Whether so many buyers can have so many pieces: at least one each, and no more than the plan lets each take. */
+const canHave = (buyers: number, pieces: number, maxEach: number): boolean =>
+  buyers <= pieces && pieces <= buyers * maxEach;
+
+function pickPickups(value: unknown, pieces: number, maxEach: number): PlanPickups {
   const pickups = record(value);
   const read = {
     toHandOver: must(pickups["to_hand_over"], count),
@@ -296,9 +304,15 @@ function pickPickups(value: unknown, buyers: number): PlanPickups {
     notSupplied: must(pickups["not_supplied"], count),
     ended: must(pickups["ended"], count),
   };
-  agree(sum([read.toHandOver, read.handedOver, read.notSupplied, read.ended]) === buyers);
+  agree(canHave(sum([read.toHandOver, read.handedOver, read.notSupplied, read.ended]), pieces, maxEach));
   agree(Math.max(read.late, read.onHold) <= read.toHandOver);
   return read;
+}
+
+function pickIfCancelled(value: unknown): NonNullable<Plan["ifCancelled"]> {
+  const back = record(value);
+  const buyers = must(back["buyers"], count);
+  return { buyers, pieces: may(back["pieces"], count) ?? buyers, backXof: must(back["back_xof"], amount) };
 }
 
 function pickStock(value: unknown, places: number): Plan["stock"] {
@@ -332,7 +346,10 @@ export const pickPlan = (value: unknown): Plan | null =>
     const upfront = record(plan["upfront"]);
     const pickup = record(plan["pickup"]);
     const close = plan["close"] === undefined ? null : pickClose(plan["close"], line);
-    const pickups = plan["pickups"] === undefined ? null : pickPickups(plan["pickups"], line.confirmed);
+    // An API from before ADR-095 says neither this nor the pieces a cancellation gives back: one each.
+    const maxEach = may(plan["max_each"], size) ?? 1;
+    agree(maxEach <= line.places);
+    const pickups = plan["pickups"] === undefined ? null : pickPickups(plan["pickups"], line.confirmed, maxEach);
     const backXof = may(plan["back_xof"], amount);
     const unsettled = may(plan["unsettled"], count);
     const cancelled =
@@ -342,21 +359,20 @@ export const pickPlan = (value: unknown): Plan | null =>
             at: must(record(plan["cancelled"])["at"], instant),
             by: must(record(plan["cancelled"])["by"], oneOf(["shop", "mon_bro"] as const)),
           };
-    const ifCancelled =
-      plan["if_cancelled"] === undefined
-        ? null
-        : {
-            buyers: must(record(plan["if_cancelled"])["buyers"], count),
-            backXof: must(record(plan["if_cancelled"])["back_xof"], amount),
-          };
+    const ifCancelled = plan["if_cancelled"] === undefined ? null : pickIfCancelled(plan["if_cancelled"]);
     agree((ifCancelled !== null) === isRunning(state));
     // A buyer whose payment the partner gave back after the close still counts for the price (T36), and gets nothing
     // more: only a plan whose result is awaited may owe fewer than it counts.
     agree(
       ifCancelled === null ||
-        ifCancelled.buyers === line.confirmed ||
-        (state === "verifying" && ifCancelled.buyers < line.confirmed),
+        ifCancelled.pieces === line.confirmed ||
+        (state === "verifying" && ifCancelled.pieces < line.confirmed),
     );
+    agree(ifCancelled === null || canHave(ifCancelled.buyers, ifCancelled.pieces, maxEach));
+    // Each piece gives back what was paid online for it, the fees apart (T39; ADR-095).
+    const nowXof = must(upfront["amount_xof"], price);
+    agree(ifCancelled === null || ifCancelled.backXof === ifCancelled.pieces * nowXof);
+    agree(backXof === null || backXof === line.confirmed * nowXof);
     // One cancelled after its close keeps its last list.
     agree(state === "cancelled" || (close === null) === isBeforeEnd(state));
     agree((pickups !== null) === (state === "successful"));
@@ -370,13 +386,14 @@ export const pickPlan = (value: unknown): Plan | null =>
     return {
       ...line,
       merchantId: must(record(plan["branch"])["merchant_id"], idOf),
+      maxEach,
       condition: must(record(plan["product"])["condition"], oneOf(["new", "used"] as const)),
       warrantyMonths: must(plan["warranty_months"], count),
       publishedAt: must(plan["published_at"], instant),
       cancelBefore: must(plan["cancel_before"], instant),
       payment: {
         kind: must(upfront["kind"], oneOf(["deposit", "full"] as const)),
-        nowXof: must(upfront["amount_xof"], price),
+        nowXof,
         feesXof: must(upfront["fees_xof"], amount),
       },
       pickup: { from: must(pickup["from"], instant), until: must(pickup["until"], instant) },
@@ -396,7 +413,7 @@ export const pickPlan = (value: unknown): Plan | null =>
     };
   });
 
-/** The reasons of a place whose payment may still arrive, or came with another sum: that money goes back too, outside
+/** The reasons of a piece whose payment may still arrive, or came with another sum: that money goes back too, outside
  * `backXof`, which is what the buyers who had paid gave. */
 const BACK_TOO: readonly PlaceEnd[] = ["amount_mismatch", "no_place", "not_confirmed", "plan_cancelled"];
 /** Whether more than `backXof` goes back, or may. */
@@ -414,21 +431,29 @@ export function actsOf({ state, stops }: Pick<PlanLine, "state" | "stops">): rea
 
 // ---- Words ----
 
-/** Where a plan stands, in a few words. An open one that takes nobody new says so. */
-export function planWords({ state, stops, free, late }: Pick<PlanLine, "state" | "stops" | "free" | "late">): string {
+/** Where a plan stands, in a few words. An open one that takes nobody new says so; and one that asked for no minimum
+ * missed none: nobody took part. */
+export function planWords({
+  state,
+  stops,
+  free,
+  late,
+  minimum,
+}: Pick<PlanLine, "state" | "stops" | "free" | "late" | "minimum">): string {
   if (late) return t("plans.state.late");
   if (state === "open" && stops.length > 0) return t("plans.state.closed_to_new");
   if (state === "open" && free === 0) return t("plans.state.full");
+  if (state === "unsuccessful" && minimum === 1) return t("plans.state.nobody");
   return t(`plans.state.${state}`);
 }
 
-/** « 20 acheteurs ». */
-export const buyersWords = (n: number): string =>
-  n === 1 ? t("plans.page.buyer") : t("plans.page.buyers", { n: String(n) });
+/** « 20 pièces ». */
+export const piecesWords = (n: number): string =>
+  n === 1 ? t("plans.page.piece") : t("plans.page.pieces", { n: String(n) });
 
-/** « 1 à 9 acheteurs », « 30 acheteurs »: how many a price is for. */
+/** « 1 à 9 pièces », « 30 pièces »: how many a price is for. */
 export const bandWords = ({ from, to }: PlanPrice): string =>
-  from === to ? buyersWords(from) : t("plans.page.band", { from: String(from), to: String(to) });
+  from === to ? piecesWords(from) : t("plans.page.band", { from: String(from), to: String(to) });
 
 // ---- Addresses ----
 
