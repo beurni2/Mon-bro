@@ -33,7 +33,7 @@ const amount = (xof: number | undefined) => formatAmount(xof ?? 0).replace(/\s/g
 const everyWord = (one: Plan): string => JSON.stringify(said(one));
 
 describe("planImage", () => {
-  it("says the highest price a success can have, what it can fall to, the count and its hour (T28)", () => {
+  it("says the price, which one it is, what it can fall to, the count and its hour (T28)", () => {
     expect(said(plan("deposit"))).toEqual({
       head: "Plan d’offre",
       product: "Ventilateur sur pied 16 pouces",
@@ -41,7 +41,8 @@ describe("planImage", () => {
       shop: "Boutique A",
       zone: "Gounghin",
       panel: {
-        label: "Prix maximum, dès 10 pièces réservées",
+        struck: null,
+        label: "Prix de départ",
         main: "13 500 F CFA",
         amount: true,
         lines: ["Peut encore baisser à 10 000 F CFA", "17 sur 30 pièces réservées"],
@@ -50,31 +51,33 @@ describe("planImage", () => {
     });
   });
 
-  it("never says a price of the moment without the most a buyer can pay (T28), nor what is paid now (ADR-086)", () => {
+  it("strikes out the first price once the price is below it (T28; ADR-106), and never says what is paid now (ADR-086)", () => {
     const { panel, foot } = said(plan("first_buyers"));
     expect(panel).toEqual({
-      label: "Prix maximum, dès 10 pièces réservées",
+      struck: null,
+      label: "Dès 10 pièces réservées",
       main: "13 500 F CFA",
       amount: true,
       lines: ["Peut encore baisser à 10 000 F CFA", "4 sur 30 pièces réservées"],
     });
     const lower = plan("deposit", { confirmed: 20, priceXof: 12_000 });
     expect(said(lower).panel).toEqual({
+      struck: "13 500 F CFA",
       label: "Prix provisoire",
       main: "12 000 F CFA",
       amount: true,
-      lines: ["Peut encore baisser à 10 000 F CFA", "Maximum · 13 500 F CFA", "20 sur 30 pièces réservées"],
+      lines: ["Peut encore baisser à 10 000 F CFA", "20 sur 30 pièces réservées"],
     });
     for (const name of Object.keys(EXAMPLES)) expect(everyWord(plan(name)), name).not.toMatch(/Acompte|Paiement /u);
     expect(foot).toContain("Voir le prix actuel");
-    // The shop's price without the plan isn't there: seen small, a price beside the price reads as one to pay.
-    expect(said(plan("first_buyers", { startingXof: 15_000 })).panel).toEqual(panel);
-    // One buyer is enough; and a price at the minimum below the most anyone pays (ADR-085).
-    expect(said(plan("first_buyers", { minimum: 1, confirmed: 0 })).panel.label).toBe("Prix maximum");
+    // One piece is enough; and a price at the minimum below the plan's first (ADR-085).
+    expect(said(plan("first_buyers", { minimum: 1, confirmed: 0 })).panel.label).toBe("Prix de départ");
     const kept = said(plan("first_buyers", { maximumXof: 15_000 })).panel;
-    expect([kept.label, kept.lines[1]]).toEqual(["Dès 10 pièces réservées", "Maximum · 15 000 F CFA"]);
+    expect([kept.struck, kept.label]).toEqual(["15 000 F CFA", "Dès 10 pièces réservées"]);
     // One price for all falls to nothing lower.
-    expect(said(plan("first_buyers", { lowestXof: 13_500 })).panel.lines).toEqual(["4 sur 30 pièces réservées"]);
+    const single = said(plan("deposit", { lowestXof: 13_500 })).panel;
+    expect([single.label, single.lines]).toEqual(["Le même prix pour tous", ["17 sur 30 pièces réservées"]]);
+    for (const name of Object.keys(EXAMPLES)) expect(everyWord(plan(name)), name).not.toMatch(/maximum/iu);
   });
 
   it("says why nobody new can take part now, and nothing lower where the price can't fall for whoever joins", () => {
@@ -85,9 +88,8 @@ describe("planImage", () => {
     ] as const) {
       const at = (priceXof: number) => said(plan(name, { priceXof, maximumXof: 13_500, lowestXof: 10_000 }));
       expect(at(13_500).head).toBe(head);
-      expect(at(13_500).panel.label).toBe("Prix maximum, dès 10 pièces réservées");
-      expect(at(12_000).panel.label).toBe("Prix provisoire");
-      expect(at(12_000).panel.lines).toContain("Maximum · 13 500 F CFA");
+      expect(at(13_500).panel).toMatchObject({ struck: null, label: "Prix de départ" });
+      expect(at(12_000).panel).toMatchObject({ struck: "13 500 F CFA", label: "Prix provisoire" });
       expect(at(12_000).panel.lines.includes("Peut encore baisser à 10 000 F CFA"), name).toBe(falls);
     }
     for (const name of ["successful", "unsuccessful", "cancelled"]) {
@@ -111,25 +113,30 @@ describe("planImage", () => {
       "17 sur 30 pièces réservées",
     ]);
     const lower = plan("deposit", { ...withFees, confirmed: 20, priceXof: 12_000 });
-    expect(said(lower).panel.lines[1]).toBe("Maximum · 13 500 F CFA, frais à part");
+    expect(said(lower).panel.lines[1]).toBe("Frais à part");
     expect(said(plan("scheduled", withFees)).panel.lines[2]).toBe("Frais à part");
   });
 
-  it("says no price of the moment before the opening: when it opens, the most it can be, and the least", () => {
+  it("says no price of the moment before the opening: when it opens, the first price, and the least it can be", () => {
     const solar = plan("scheduled");
     const { panel, foot } = said(solar);
     expect(panel).toEqual({
+      struck: null,
       label: "Ouvre le",
       main: "2 décembre à 10 h",
       amount: false,
-      lines: [`Maximum · ${amount(solar.steps[0]?.priceXof)}`, "Peut encore baisser à 70 000 F CFA"],
+      lines: [`Prix de départ : ${amount(solar.steps[0]?.priceXof)}`, "Peut encore baisser à 70 000 F CFA"],
     });
+    expect(said(plan("scheduled", { lowestXof: solar.maximumXof })).panel.lines).toEqual([
+      `Prix : ${amount(solar.maximumXof)}`,
+    ]);
     expect(foot).toMatch(/ · Voir le plan dans Mon Bro$/u);
   });
 
   it("says « Prix final » after a success alone, and no amount once a plan failed or was cancelled", () => {
     const done = said(plan("successful"));
     expect(done.panel).toEqual({
+      struck: null,
       label: "Prix final",
       main: "10 000 F CFA",
       amount: true,
@@ -143,7 +150,7 @@ describe("planImage", () => {
       ["unsuccessful", "Minimum non atteint"],
       ["cancelled", "Ce plan a été annulé."],
     ] as const) {
-      expect(said(plan(name)).panel).toEqual({ label: null, main, amount: false, lines: [] });
+      expect(said(plan(name)).panel).toEqual({ struck: null, label: null, main, amount: false, lines: [] });
       expect(everyWord(plan(name))).not.toContain("F CFA");
     }
     for (const name of Object.keys(EXAMPLES).filter((one) => one !== "successful")) {

@@ -419,7 +419,7 @@ test("a brand without a reference is asked what one weighs or holds before it's 
   const neither = form(page).getByRole("checkbox", { name: "Ni poids ni volume", exact: true });
   // Not before it's known who makes it, nor beside a reference.
   await expect(size).toHaveCount(0);
-  await expect(text(page, "Référence fabricant")).toHaveAccessibleDescription(/Facultative\./u);
+  await expect(text(page, "Référence fabricant")).toHaveAccessibleDescription(/Optionnelle\./u);
   await text(page, "Marque").fill("Télésahel");
   await expect(size).toHaveAccessibleDescription(/c’est ce qui permet de comparer ses prix dans Le Prix du Jour\./u);
   await text(page, "Référence fabricant").fill("C200");

@@ -254,22 +254,6 @@ function Terms({ plan, when }: PartProps) {
           // One each, or no minimum: nothing to say of it (ADR-095).
           minimum === 1 ? null : { label: t("plans.page.minimum"), value: piecesWords(minimum), figure: true },
           maxEach === 1 ? null : { label: t("plans.page.maxEach"), value: piecesWords(maxEach), figure: true },
-          plan.startingXof === null
-            ? null
-            : {
-                label: t("plans.page.starting"),
-                value: (
-                  <Lines
-                    lines={[
-                      formatAmount(plan.startingXof),
-                      t("plans.page.startingWhat"),
-                      // Buyers see it no more once the plan is over.
-                      ...(isRunning(state) ? [t("plans.page.startingShown")] : []),
-                    ]}
-                  />
-                ),
-                figure: true,
-              },
           {
             label: t("plans.page.payment"),
             value: (

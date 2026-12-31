@@ -4,7 +4,7 @@
 // each against the contract. SENTINEL sits in every field the page must never show.
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 
-import { error, SENTINEL, SHAPES, STORAGE, type Answer } from "./fixtures.ts";
+import { error, SENTINEL, SHAPES, STORAGE, UNSAID_XOF, type Answer } from "./fixtures.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
@@ -12,11 +12,10 @@ const EXAMPLES: Readonly<Record<string, { readonly value: Body }>> =
 
 const object = (value: unknown) => value as Record<string, unknown>;
 
-/** Without a starting price, whatever the example says: `starting` and the like give one (ADR-087). */
 function example(name: string): Body {
   const body = EXAMPLES[name]?.value;
   if (body === undefined) throw new Error(`The contract has no example ${name} of getCampaign`);
-  return Object.fromEntries(Object.entries(body).filter(([field]) => field !== "starting_xof"));
+  return body;
 }
 
 /** What nobody may read on the page: the ids, and what a later contract could add (T9, T10). */
@@ -32,6 +31,8 @@ function planted(body: Body, more: Body = {}): Answer {
       shop: { ...shop, zone: { ...object(shop["zone"]), id: SENTINEL } },
       being_paid: SENTINEL,
       buyers: [{ name: SENTINEL, phone: SENTINEL }],
+      // A shop's price without the plan, which no page says any more (ADR-106).
+      starting_xof: UNSAID_XOF,
       ...more,
     },
   };
@@ -199,12 +200,8 @@ export const PLANS: Readonly<Record<string, Answer>> = {
     upfront: withFees,
   }),
   price_stopped: planted(fan, { ...comeDown, suspended: true }),
-  // With the shop's price without the plan, before the minimum and after it.
-  starting: planted(example("first_buyers"), { starting_xof: 15_000 }),
-  starting_reached: planted(fan, { starting_xof: 15_000 }),
-  starting_stopped: planted(example("suspended"), { starting_xof: 15_000 }),
-  starting_verifying: planted(example("verifying"), { starting_xof: 15_000 }),
-  starting_final: planted(example("successful"), { starting_xof: 15_000 }),
+  // The same, open: the first price struck out over it.
+  dropped: planted(fan, comeDown),
   // One day to collect.
   one_day: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-05T18:00:00Z" } }),
   until_midnight: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-12T00:00:00Z" } }),
@@ -219,6 +216,15 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
   // the largest amounts and dates it may meet; and a short name in capitals, used.
   long_names: longest(rice),
+  long_dropped: longest(rice, {
+    provisional_xof: 1_240_000,
+    upfront: { kind: "full", amount_xof: 1_285_000, fees_xof: 150, total_xof: 1_285_150 },
+    tiers: [
+      { from: 30, to: 49, unit_xof: 1_285_000, current: false },
+      { from: 50, to: 74, unit_xof: 1_240_000, current: true },
+      { from: 75, to: 75, unit_xof: 1_190_000, current: false },
+    ],
+  }),
   long_opening: longest(rice, {
     state: "scheduled",
     opens_at: "2027-09-27T10:30:00Z",

@@ -243,7 +243,8 @@ const perPiece = ({ maxEach }: Plan, amount: string): string =>
   maxEach === null ? amount : t("plan.each", { amount });
 
 /** What is paid online now, the same for everyone (T28, T32): « Acompte : 2 500 F CFA ». The fees are paid once,
- * whatever the pieces. */
+ * whatever the pieces. A plan paid in full takes its first price even once the price is below it: beside that price
+ * struck out, it says what becomes of the difference. */
 function PaidNow({ plan }: { readonly plan: Plan }) {
   const { kind, nowXof, feesXof } = plan.payment;
   const words = (piece: string, fees: string) => {
@@ -251,12 +252,15 @@ function PaidNow({ plan }: { readonly plan: Plan }) {
     return t(`plan.upfront.${kind}`, { amount: feesXof === 0 ? paid : t("plan.withFees", { paid, fees }) });
   };
   return (
-    <p className="paid-now">
-      <Said
-        shown={words(formatAmount(nowXof), formatAmount(feesXof))}
-        spoken={words(spokenAmount(nowXof), spokenAmount(feesXof))}
-      />
-    </p>
+    <>
+      <p className="paid-now">
+        <Said
+          shown={words(formatAmount(nowXof), formatAmount(feesXof))}
+          spoken={words(spokenAmount(nowXof), spokenAmount(feesXof))}
+        />
+      </p>
+      {kind === "full" && nowXof > (planPrice(plan)?.xof ?? nowXof) ? <p>{t("plan.difference")}</p> : null}
+    </>
   );
 }
 
@@ -298,16 +302,18 @@ export function Terms({ plan }: { readonly plan: Plan }) {
   const canLeave = !over && Date.parse(plan.cancelBefore) > Date.parse(plan.serverTime);
   const rises = canLeave && plan.priceXof !== null && plan.priceXof < (plan.steps[0]?.priceXof ?? 0);
   // Until enough are reserved, the price is what that many bring.
-  const from = price === null || price.provisional ? null : price.from;
+  const from = price === null ? null : price.from;
   const paid = kind === "deposit" ? "plan.terms.deposit" : moves ? "plan.terms.full" : ("plan.terms.fullOne" as const);
-  const most = `plan.terms.maximum.${plan.maxEach === null ? "body" : "each"}${feesXof === 0 ? "" : "Fees"}` as const;
+  const starting =
+    `plan.terms.starting.${plan.maxEach === null ? "body" : "each"}${feesXof === 0 ? "" : "Fees"}` as const;
   return (
     <details className="terms">
       <summary>{t("plan.termsTitle")}</summary>
       <dl>
-        <Term title={t("plan.terms.maximum.title")}>
+        <Term title={t(moves ? "plan.terms.starting.title" : "plan.priceTitle")}>
           <p>
-            <Amount words={(amount) => t(most, { amount })} xof={plan.maximumXof} />
+            <Amount words={(amount) => t(starting, { amount })} xof={plan.maximumXof} />
+            {moves ? ` ${t("plan.terms.starting.most")}` : null}
           </p>
           {over ? null : (
             <p>
@@ -326,15 +332,13 @@ export function Terms({ plan }: { readonly plan: Plan }) {
           )}
           {feesXof === 0 ? null : <p>{t("plan.feesKept")}</p>}
         </Term>
-        {plan.startingXof === null ? null : (
-          <Term title={t("plan.terms.starting.title")}>
-            <p>
-              <Amount words={(amount) => t("plan.terms.starting.body", { amount })} xof={plan.startingXof} />
-            </p>
-          </Term>
-        )}
-        {price === null || !(falls || rises || from !== null) ? null : (
-          <Term title={t(price.provisional ? "plan.terms.price.titleNow" : "plan.terms.price.title")}>
+        {/* One price for all is said just above, and the pieces it waits for under « Si le plan s’arrête ». */}
+        {price === null || price.single || !(falls || rises || from !== null) ? null : (
+          <Term
+            title={t(
+              from === null && price.startingXof !== null ? "plan.terms.price.titleNow" : "plan.terms.price.title",
+            )}
+          >
             {from === null ? null : (
               <p>
                 <Amount words={(amount) => t("plan.terms.price.from", { amount, count: from })} xof={price.xof} />
@@ -363,7 +367,9 @@ export function Terms({ plan }: { readonly plan: Plan }) {
           {leftAtMostXof === null || kind === "full" ? null : (
             <p>
               <Amount
-                words={(left) => t("plan.terms.balance.most", { most: perPiece(plan, left) })}
+                words={(left) =>
+                  t(moves ? "plan.terms.balance.most" : "plan.terms.balance.rest", { left: perPiece(plan, left) })
+                }
                 xof={leftAtMostXof}
               />
             </p>

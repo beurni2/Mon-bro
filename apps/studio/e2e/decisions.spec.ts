@@ -220,7 +220,7 @@ test("a question goes to the shop from its form, with Studio's own note apart (F
   await accessible(page);
   await shoot(page, "S02-informations-demandees");
   await message.fill(ASKED_AGAIN);
-  await form(page).getByRole("textbox", { name: "Note interne (facultative)" }).fill(ASKED_NOTE);
+  await form(page).getByRole("textbox", { name: "Note interne (optionnelle)" }).fill(ASKED_NOTE);
   await answers(context, "web-proposal-v2-asked", "example=web-decided-asked");
   noBuyer(await actionAnswer(page, () => press(page, "Envoyer la demande")));
   await expect(result(page)).toHaveText("Demande envoyée");

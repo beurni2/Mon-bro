@@ -68,7 +68,7 @@
     "new": {
       "title": "Nouvel interrupteur",
       "note": "Cet interrupteur ne remplace ni l’ajout des produits par les boutiques, ni les contrôles de compatibilité et de zone.",
-      "search": "Commerce ou boutique (facultatif)",
+      "search": "Commerce ou boutique (optionnel)",
       "searchHelp": "Pour un seul commerce ou une seule boutique, cherchez son nom : il s’ajoute à la liste « Où ».",
       "found": "Résultats pour « {q} » : choisissez le commerce ou une de ses boutiques dans « Où ».",
       "foundMore": "Premiers résultats pour « {q} » : d’autres commerces correspondent, précisez le nom pour les voir.",

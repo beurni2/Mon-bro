@@ -107,12 +107,8 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       ...paidInFull(running),
     },
   },
-  // With the shop's price without the plan (ADR-087), running and over.
-  "web-plan-starting": { ...read, body: { ...running, starting_xof: 2 * Number(running["maximum_xof"]) } },
-  "web-plan-starting-over": {
-    ...read,
-    body: { ...plan("successful"), starting_xof: 2 * Number(running["maximum_xof"]) },
-  },
+  // With a shop's price without the plan, which the answers may still carry and no page says (ADR-106).
+  "web-plan-starting": { ...read, body: { ...running, starting_xof: 99_000 } },
   // Its result awaited, and the partner gave a payment back since the close, or two, or its only one: each counts for the
   // price (T36), and gets nothing more.
   "web-plan-given-back": {

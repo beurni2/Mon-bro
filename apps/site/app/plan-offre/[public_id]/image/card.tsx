@@ -7,6 +7,7 @@ import { tokens } from "@monbro/design-tokens";
 
 import type { PlanImage } from "../../../../src/plan-image.ts";
 import { FONTS, LINE, SIZE, wide } from "../../../../src/share-image.ts";
+import { t } from "../../../../src/strings.ts";
 
 const { forest, cream, ink, sunshine } = tokens.color;
 const MARGIN = 68;
@@ -35,6 +36,10 @@ function mainSize({ main, amount }: PlanImage["panel"]): number {
   if (amount) return main.length > 13 ? 60 : 72;
   return main.length > 22 ? 40 : 52;
 }
+
+/** The words over and under the amount: closer to it where there are both, which the panel's height just holds. */
+const small = (panel: PlanImage["panel"]): CSSProperties =>
+  panel.struck === null ? { fontSize: 29 } : { fontSize: 28, lineHeight: 1.15 };
 
 export function Card({ image, wordmark }: { readonly image: PlanImage; readonly wordmark: string }) {
   const { head, product, facts, shop, zone, panel, foot } = image;
@@ -74,18 +79,29 @@ export function Card({ image, wordmark }: { readonly image: PlanImage; readonly 
         }}
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
-          {panel.label === null ? null : <div style={{ fontSize: 29 }}>{panel.label}</div>}
+          {/* As on the page: the first price struck out over the price, and which price it is under it. */}
+          {panel.struck === null ? (
+            panel.label === null ? null : (
+              <div style={small(panel)}>{panel.label}</div>
+            )
+          ) : (
+            <div style={{ display: "flex", ...small(panel) }}>
+              <div style={{ whiteSpace: "pre" }}>{`${t("plan.starting")} `}</div>
+              <div style={{ textDecoration: "line-through" }}>{panel.struck}</div>
+            </div>
+          )}
           <div
             style={{
               whiteSpace: "nowrap",
               fontSize: mainSize(panel),
               fontWeight: 700,
-              lineHeight: 1.1,
+              lineHeight: panel.struck === null ? 1.1 : 1.05,
               color: sunshine,
             }}
           >
             {panel.main}
           </div>
+          {panel.struck === null || panel.label === null ? null : <div style={small(panel)}>{panel.label}</div>}
         </div>
         <div style={{ display: "flex", flexDirection: "column", fontSize: 30, fontWeight: 700, lineHeight: 1.45 }}>
           {panel.lines.map((line) => (

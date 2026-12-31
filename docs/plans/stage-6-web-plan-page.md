@@ -1,6 +1,6 @@
 # Stage 6 (web): a Plan d'offre's public page, redrawn
 
-Branch `web/st6-plan-page`, then `web/st6-can-still-fall` for the line under the price. Lane: web. Written on 29 December 2026 by the web thread.
+Branch `web/st6-plan-page`, then `web/st6-can-still-fall` for the line under the price. Lane: web. Written on 29 December 2026 by the web thread. Since 31 December 2026, what it says of « Maximum » and of « Prix de départ » is replaced by `docs/plans/stage-6-web-plan-prices.md` (ADR-106).
 
 ## 1. What the founder asked
 

@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
+
 import { formatAmount, formatAmountShort, spokenAmount } from "@monbro/domain/format";
 
 /** What the eye reads, and the same in full for a screen reader (T4, ux §22). */
-export function Said({ shown, spoken }: { readonly shown: string; readonly spoken: string }) {
+export function Said({ shown, spoken }: { readonly shown: ReactNode; readonly spoken: string }) {
   return (
     <>
       <span aria-hidden="true">{shown}</span>

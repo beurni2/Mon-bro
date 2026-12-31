@@ -165,7 +165,7 @@ test("a question goes to the buyer from its form, with Studio's own note apart (
   await accessible(page);
   await shoot(page, "S02-suggestion-precision");
   await message(page).fill(SUGGESTION_ASKED);
-  await form(page).getByRole("textbox", { name: "Note interne (facultative)" }).fill(SUGGESTION_NOTE);
+  await form(page).getByRole("textbox", { name: "Note interne (optionnelle)" }).fill(SUGGESTION_NOTE);
   await answers(context, "web-suggestion-asked", "example=web-suggestion-decided-asked");
   noBuyer(await actionAnswer(page, () => press(page, "Envoyer la demande")));
   await expect(result(page)).toHaveText("Demande envoyée");

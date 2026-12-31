@@ -754,7 +754,7 @@ test("S10 / Suivi: who follows it and when they look again, among four dates on 
   await follow(page)
     .getByRole("radio", { name: /^Demain/u })
     .check();
-  await follow(page).getByRole("textbox", { name: "Note (facultative)" }).fill("Le partenaire rappelle demain.");
+  await follow(page).getByRole("textbox", { name: "Note (optionnelle)" }).fill("Le partenaire rappelle demain.");
   await button(page, "Enregistrer le suivi").click();
   await expect(panel(page)).toHaveText("Suivi enregistré");
   await expect(panel(page)).toBeFocused();

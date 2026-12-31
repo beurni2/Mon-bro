@@ -164,11 +164,10 @@
       "opens": "Ouvre le",
       "now": "Prix provisoire",
       "from": "Dès {count} pièces réservées",
-      "most": "Prix maximum",
-      "mostFrom": "Prix maximum, dès {count} pièces réservées",
-      "maximum": "Maximum · {amount}",
-      "maximumFees": "Maximum · {amount}, frais à part",
-      "fees": "Frais à part",
+      "first": "Prix de départ",
+      "single": "Le même prix pour tous",
+      "starting": "Prix de départ : {amount}",
+      "price": "Prix : {amount}",
       "lower": "Peut encore baisser à {amount}",
       "confirmed": "{count} sur {places} pièces réservées",
       "simulated": "Simulation — aucun argent réel · {foot}",
@@ -192,11 +191,10 @@
     "photos": "Photos du produit",
     "priceTitle": "Le prix",
     "from": "dès {count} pièces réservées",
-    "maximum": "maximum",
-    "fromSpoken": "prix maximum, {from}",
+    "first": "prix de départ",
+    "single": "le même prix pour tous",
+    "feesApart": "Frais à part",
     "lower": "Peut encore baisser à",
-    "most": "Maximum : {amount}",
-    "feesApart": ", frais à part",
     "starting": "Prix de départ :",
     "startingSpoken": "Prix de départ, {amount}",
     "marks": {
@@ -225,6 +223,7 @@
       "deposit": "Acompte : {amount}",
       "full": "À payer : {amount}"
     },
+    "difference": "Si le prix est plus bas à la fin, la différence te revient.",
     "withFees": "{paid} + {fees} de frais",
     "full": {
       "title": "Toutes les places sont prises pour le moment",
@@ -238,16 +237,13 @@
     "resultOn": "Le prix est fixé le {day} vers {when}, une fois les derniers paiements vérifiés.",
     "termsTitle": "Les conditions du plan",
     "terms": {
-      "maximum": {
-        "title": "Le maximum",
+      "starting": {
+        "title": "Le prix de départ",
         "body": "{amount} pour ce produit.",
         "bodyFees": "{amount} pour ce produit, frais à part.",
         "each": "{amount} par pièce.",
-        "eachFees": "{amount} par pièce, frais à part."
-      },
-      "starting": {
-        "title": "Le prix de départ",
-        "body": "{amount} : le prix de la boutique pour un article seul, sans le plan. Dans ce plan, personne ne le paie."
+        "eachFees": "{amount} par pièce, frais à part.",
+        "most": "Le prix ne peut pas monter plus haut."
       },
       "price": {
         "title": "Le prix",
@@ -257,11 +253,12 @@
         "rises": "Il peut remonter si quelqu’un annule."
       },
       "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
-      "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "full": "Pour participer, tu paies le prix de départ, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
       "fullOne": "Pour participer, tu paies {amount}. Au retrait, tu n’as rien à payer.",
       "balance": {
         "title": "Au retrait",
-        "most": "Il te reste {most} à payer au maximum.",
+        "most": "Il te reste {left} à payer, ou moins si le prix est plus bas à la fin.",
+        "rest": "Il te reste {left} à payer.",
         "when": "Du {from} au {until}.",
         "whenDay": "Le {day}, jusqu’à {time}."
       },

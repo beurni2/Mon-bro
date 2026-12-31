@@ -305,12 +305,11 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
     "href",
     "/plan-offre/pl_ventilateur",
   );
-  // While the price is still the most anyone pays, that's what it says, before the minimum and after it (T28); how
-  // it's paid is on the plan's own page.
-  await expect(fan).toContainText(/13\s500\sF.*dès 10 pièces réservéesprix maximum, dès 10 pièces réservées/u);
-  await expect(fan).not.toContainText("provisoire");
-  await expect(fan.locator("s")).toHaveText(/^15\s000\sF$/u);
-  await expect(fan).toContainText(/Prix de départ, 15000 francs CFA/u);
+  // While the price is still the plan's first, that's what it says, nothing struck out (T28; ADR-106); how it's paid
+  // is on the plan's own page.
+  await expect(fan).toContainText(/13\s500\sF.*prix de départ/u);
+  await expect(fan).not.toContainText(/provisoire|dès/u);
+  await expect(fan.locator("s")).toHaveCount(0);
   await expect(fan).toContainText(/Peut encore baisser à 10\s000\sF/u);
   await expect(fan).toContainText("17 sur 30 pièces réservées");
   // The bar says nothing the words don't.
@@ -333,9 +332,10 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   await expect(rice).not.toContainText(/provisoire|sur\s\d+\spièces/u);
   await expect(rice.locator("progress")).toHaveCount(0);
   const oil = rows.nth(2);
-  // Once it's the lowest, nothing lower is promised; the maximum stands beside it (T28).
+  // Once it's the lowest, nothing lower is promised; the first price is struck out over it.
   await expect(oil).toContainText(/5\s200\sF.*prix provisoire/u);
-  await expect(oil.getByText(/^Maximum\s: 5\s700\sF$/u)).toBeVisible();
+  await expect(oil.locator("s")).toHaveText(/^5\s700\sF$/u);
+  await expect(oil).toContainText("Prix de départ, 5700 francs CFA");
   await expect(oil).not.toContainText("baisser");
   await expect(oil.getByText("Toutes les places sont prises pour le moment")).toBeVisible();
   // The fourth opens in place, without a script.
@@ -348,13 +348,15 @@ test("W03 / Plans d'offre: each open plan's photograph, its price and how low it
   await expect(page.getByRole("link", { name: "Marmite en aluminium 10 L" })).toBeVisible();
   await expect(rows.nth(3).getByText("Ce plan ne prend pas de nouveaux acheteurs pour le moment")).toBeVisible();
   expect((await response?.text()) ?? "").not.toContain(SENTINEL);
-  await expect(rows.nth(3)).toContainText(/13\s500\sF.*maximum/u);
+  await expect(rows.nth(3)).toContainText(/13\s500\sF.*prix de départ/u);
   await expect(rows.nth(3)).not.toContainText(/dès|provisoire|baisser/u);
-  // Come down and still falling: both, with its fees said once.
+  // Come down and still falling: the three prices, and that fees come on top.
   const kettle = rows.nth(4);
   await expect(kettle).toContainText(/6\s000\sF.*prix provisoire.*Peut encore baisser à 5\s000\sF/u);
-  await expect(kettle.getByText(/^Maximum\s: 7\s000\sF, frais à part$/u)).toBeVisible();
-  await expect(kettle.getByText("frais")).toHaveCount(2);
+  await expect(kettle.locator("s")).toHaveText(/^7\s000\sF$/u);
+  await expect(planRows(page).filter({ hasText: /maximum|99\s000/iu })).toHaveCount(0);
+  await expect(planRows(page).getByText("Frais à part", { exact: true })).toHaveCount(1);
+  await expect(kettle.getByText("Frais à part", { exact: true })).toBeVisible();
   await shoot(page, "W03-plans-offre-tous");
   // The whole line opens the plan, its price too: the link lies over it, which a plain click would refuse.
   await fan.locator(".amount").click({ force: true });
