@@ -26,7 +26,7 @@ export const ShopRecording = named(
 
 export const ShopDetails = named(
   "ShopDetails",
-  "What a shop says of a product it sells, in its own words (ADR-092): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, or where Studio took it off.",
+  "What a shop says of a product it sells, or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
   Type.Object({
     id: id("These details' id: each change of the shop's makes new ones."),
     note: opt(note()),
@@ -38,7 +38,7 @@ export const ShopDetails = named(
 
 export const ShopRecordingCreate = named(
   "ShopRecordingCreate",
-  "Ask where to put a recording for a product the branch sells: 30 seconds at most.",
+  "Ask where to put a recording for a product the branch sells, or for its page: 30 seconds at most.",
   input({
     content_type: Type.Literal("audio/mp4", { description: "AAC in MPEG-4, as Expo's recorder writes it." }),
     byte_size: Type.Integer({ minimum: 1, maximum: 1_000_000, description: "The file's exact size: at most 1 MB." }),
@@ -49,7 +49,9 @@ export const ShopRecordingTicket = named(
   "ShopRecordingTicket",
   "Where to put the recording, as for a photo (`UploadTicket`): one `PUT` of the exact bytes to `upload_url`, with exactly the `headers` listed, before `expires_at`. Never logged or shared (T15).",
   Type.Object({
-    recording_id: id("Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`."),
+    recording_id: id(
+      "Read with `getShopRecordingUpload` until it's ready, then saved in `details.recording_id`, or `presentation.recording_id`.",
+    ),
     upload_url: Type.String({
       format: "uri",
       pattern: "^https://",
@@ -96,13 +98,16 @@ export const ShopRecordingLink = named(
 
 export const BranchProductRecording = named(
   "BranchProductRecording",
-  "The product's recording, for the branch's staff.",
-  Type.Object({ recording_id: id("Sent back in `details.recording_id` to keep it."), seconds: seconds() }),
+  "The product's recording, or the branch's own, for the branch's staff.",
+  Type.Object({
+    recording_id: id("Sent back in `details.recording_id`, or `presentation.recording_id`, to keep it."),
+    seconds: seconds(),
+  }),
 );
 
 export const BranchProductDetails = named(
   "BranchProductDetails",
-  "The shop's own details on the product, for its staff (M07; ADR-092): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
+  "The shop's own details on the product, for its staff (M07; ADR-092), or on itself (`Branch.presentation`; ADR-099): what buyers read and hear, or what they did until Studio took it off. A product taken out of the shop loses them.",
   Type.Object({
     id: id(
       "These details' id, as buyers' `ShopDetails.id`: the staff hear the recording by it too (`getShopRecording`), until Studio takes it off.",
@@ -120,17 +125,17 @@ export const BranchProductDetails = named(
 
 export const BranchProductDetailsSave = named(
   "BranchProductDetailsSave",
-  "The shop's own details as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, the product has none. The same as the product's now, they change nothing.",
+  "The shop's own details on a product, or on itself (`presentation`), as they are after the save, whole: a note left out is taken away, and so is a recording; with neither, there are none. The same as now, they change nothing.",
   input({
     note: opt(
       noteText(
         300,
-        "What the shop adds for buyers, as written. A link or an e-mail address in it is refused: INVALID_REQUEST naming `details.note`.",
+        "What the shop adds for buyers, as written. A link or an e-mail address in it is refused, and so is a phone number in a shop's presentation (T13): INVALID_REQUEST naming `details.note`, or `presentation.note`.",
       ),
     ),
     recording_id: opt(
       id(
-        "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product has (`voice.recording_id`), to keep it, unless Studio took it off.",
+        "A ready recording of the caller's for this branch (`createShopRecording`), never saved before; or the one the product, or the presentation, has (`voice.recording_id`), to keep it, unless Studio took it off.",
       ),
     ),
   }),

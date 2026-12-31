@@ -19,7 +19,7 @@
 // learns nothing from what it sent (T7).
 
 import type { ErrorCodeName } from "@monbro/contracts";
-import { holdsPhoneNumber } from "@monbro/domain/text";
+import { givesPhoneNumber, holdsPhoneNumber } from "@monbro/domain/text";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem, type ErrorFacts } from "./answers.ts";
@@ -40,6 +40,15 @@ import {
 import type { Deps } from "./deps.ts";
 import { grantsOf, holdGrants } from "./grants.ts";
 import { newId } from "./ids.ts";
+import {
+  askedDetails,
+  branchDetails,
+  changeDetails,
+  judgeDetails,
+  ownDetails,
+  type DetailsSave,
+  type OwnDetails,
+} from "./product-details.ts";
 import { attachPhotos, finishBranch, photosOf, signPhotos, type PhotoFacts } from "./photos.ts";
 import { send } from "./respond.ts";
 import { invitationsFor } from "./staff.ts";
@@ -311,9 +320,15 @@ export async function branchRow(tx: postgres.TransactionSql, branchId: string): 
 
 /**
  * The branch as its staff see it (the contract's Branch), its photos without their URLs: those are
- * signed once the transaction is over (./photos.ts `signPhotos`).
+ * signed once the transaction is over (./photos.ts `signPhotos`). Studio's pages of a shop leave what it says of itself
+ * out: it judges that from a report.
  */
-export function branchOf(branchId: string, row: BranchRow, photos: readonly PhotoFacts[]): Record<string, unknown> {
+export function branchOf(
+  branchId: string,
+  row: BranchRow,
+  photos: readonly PhotoFacts[],
+  presentation?: OwnDetails,
+): Record<string, unknown> {
   return {
     id: branchId,
     merchant_id: row.merchant_id,
@@ -324,9 +339,18 @@ export function branchOf(branchId: string, row: BranchRow, photos: readonly Phot
     ...(row.landmark === null ? {} : { landmark: row.landmark }),
     hours: row.hours,
     photos: photos.map((photo) => ({ ...photo })),
+    ...(presentation === undefined ? {} : { presentation: branchDetails(presentation) }),
     ...(row.check_state === null ? {} : { check_state: row.check_state }),
     version: row.version,
   };
+}
+
+/** The branch as `branchOf` says it, read whole; or null when there's none. */
+async function readBranch(tx: postgres.TransactionSql, branchId: string): Promise<Record<string, unknown> | null> {
+  const row = await branchRow(tx, branchId);
+  if (row === null) return null;
+  const photos = (await photosOf(tx, [branchId])).get(branchId) ?? [];
+  return branchOf(branchId, row, photos, (await ownDetails(tx, "branch_id", [branchId])).get(branchId));
 }
 
 async function answerBranch(
@@ -335,10 +359,9 @@ async function answerBranch(
   status: 200 | 201,
   now: ServerNow,
 ): Promise<Outcome> {
-  const row = await branchRow(tx, branchId);
-  if (row === null) return { refusal: "NOT_FOUND" };
-  const photos = (await photosOf(tx, [branchId])).get(branchId) ?? [];
-  return { ok: { status, audience: "branch", schema: "Branch", value: branchOf(branchId, row, photos), now } };
+  const branch = await readBranch(tx, branchId);
+  if (branch === null) return { refusal: "NOT_FOUND" };
+  return { ok: { status, audience: "branch", schema: "Branch", value: branch, now } };
 }
 
 async function answerMerchant(
@@ -639,9 +662,8 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
     if (facts === null) return MISSING;
     const who = await allowed(deps, tx, request, { action: "branch.read", branch: facts });
     if ("refusal" in who) return who;
-    const row = await branchRow(tx, branchId);
-    const photos = (await photosOf(tx, [branchId])).get(branchId) ?? [];
-    return row === null ? MISSING : { branch: branchOf(branchId, row, photos) };
+    const branch = await readBranch(tx, branchId);
+    return branch === null ? MISSING : { branch };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal, answer.facts);
   // After the transaction (T24).
@@ -652,7 +674,8 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
 /**
  * Changes a branch's details (updateBranch; M20), for the owner or a manager there, under
  * `If-Match`: the policy, holding nothing (T7); its row and its own check locked, then the clock and the grants
- * again, then the header and the version. `photo_upload_ids` replaces its photos (./photos.ts). It moves to another
+ * again, then the header and the version. `photo_upload_ids` replaces its photos (./photos.ts), and `presentation` what
+ * it says of itself, whole (./product-details.ts), in which no phone number may appear either (T13). It moves to another
  * open zone only while it's still to be judged and has told no buyer anything (`mayMove`): the geography, the shop
  * and its file are locked first, shared, so none moves under it. A change while Studio is looking at the address
  * makes Studio's page out of date (`addressMoved`). A change that changes nothing (the app's retry once its first
@@ -660,8 +683,13 @@ export async function getBranch(deps: Deps, request: FastifyRequest, reply: Fast
  */
 export async function updateBranch(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { branch_id: branchId } = request.params as { branch_id: string };
-  const body = request.body as BranchText & { zone_id?: string; photo_upload_ids?: string[] };
+  const body = request.body as BranchText & {
+    zone_id?: string;
+    photo_upload_ids?: string[];
+    presentation?: DetailsSave;
+  };
   const expected = ifMatch(request.headers["if-match"]);
+  const said = body.presentation === undefined ? undefined : askedDetails(body.presentation);
   return runCommand(
     deps,
     reply,
@@ -680,11 +708,17 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
       const facts = await branchFacts(tx, branchId, true);
       if (facts === null) return { refusal: "NOT_FOUND" };
       await lockCheck(tx, branchId);
-      await lockUploads(tx, facts.merchantId, body.photo_upload_ids);
+      const recording = body.presentation?.recording_id;
+      await lockUploads(tx, facts.merchantId, [
+        ...(body.photo_upload_ids ?? []),
+        ...(recording === undefined ? [] : [recording]),
+      ]);
       const who = await allowed(deps, tx, request, { action: "branch.manage", branch: facts });
       if ("refusal" in who) return who;
       const fault = branchFault(body, "");
       if (fault !== undefined) return { refusal: "INVALID_REQUEST", facts: { param: fault } };
+      if (said === null || (said?.note != null && givesPhoneNumber(said.note)))
+        return { refusal: "INVALID_REQUEST", facts: { param: "presentation.note" } };
       if (expected === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "If-Match" } };
       const [row] = await tx<
         {
@@ -707,6 +741,14 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         if (!(await mayMove(tx, branchId))) return { refusal: "STATE_CONFLICT", facts: { param: "zone_id" } };
         localityId = locality;
       }
+      let saysAnew = false;
+      if (said !== undefined) {
+        const before = (await ownDetails(tx, "branch_id", [branchId])).get(branchId);
+        const by = { personId: who.person.userId, branchId };
+        const judged = await judgeDetails(tx, said, before, by, "presentation.recording_id");
+        if ("refusal" in judged) return judged;
+        saysAnew = judged.change;
+      }
       let photosChanged = false;
       if (body.photo_upload_ids !== undefined) {
         const attached = await attachPhotos(tx, {
@@ -725,7 +767,10 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         (body.address !== undefined && body.address !== row.address) ||
         (body.landmark !== undefined && body.landmark !== row.landmark) ||
         (hours !== null && canonicalJson(hours) !== canonicalJson(row.hours));
-      if (moves || detailsChanged || photosChanged) {
+      if (said !== undefined && saysAnew)
+        await changeDetails(tx, "branch_id", branchId, said, { personId: who.person.userId, now: who.now });
+      const shopChanged = moves || detailsChanged || photosChanged;
+      if (shopChanged || saysAnew) {
         await tx`
           UPDATE app.branch
           SET name = COALESCE(${body.name ?? null}, name),
@@ -736,7 +781,8 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
               version = version + 1, updated_at = ${pgInstant(who.now.epochMicroseconds)}
           WHERE id = ${branchId}
         `;
-        await addressMoved(tx, branchId, who.now);
+        // What Studio judges at an address is where and what it is, never what it says of itself.
+        if (shopChanged) await addressMoved(tx, branchId, who.now);
       }
       return answerBranch(tx, branchId, 200, who.now);
     },

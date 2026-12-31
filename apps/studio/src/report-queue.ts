@@ -1,4 +1,4 @@
-// The queues of reports the contract lists by state alone (S04 / Messages signalés, Détails de produits signalés;
+// The queues of reports the contract lists by state alone (S04 / Messages signalés, Détails de boutiques signalés;
 // ux §19: preserve queue filters on Back): the choice an address carries, "À examiner" unless it says otherwise, the
 // addresses of a queue and of a report that keep it, and what the API is asked. src/message-reports.test.ts and
 // src/details-reports.test.ts test it.

@@ -373,6 +373,19 @@ const buyingPlansOff = {
   effective_at: SERVER_TIME,
 };
 
+/** What Maison Awa · Gounghin says of itself on its page (ADR-099), as buyers read it. */
+const awaPresentation = {
+  id: "sdt_maison_awa_page",
+  note: "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+  voice: { seconds: 18 },
+};
+/** The same for its staff, with the recording's id. */
+const awaPresentationOwn = {
+  ...awaPresentation,
+  voice: { recording_id: "upl_maison_awa_voix_page", seconds: 18 },
+  saved_at: "2026-12-02T08:20:00Z",
+};
+
 export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   getHealth: { ok: { summary: "The API and its database answer", value: { status: "ok", server_time: SERVER_TIME } } },
   getWorkHealth: {
@@ -628,9 +641,25 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
       summary: "Boutique Awa · Pissy, added since: its own check isn't sent yet",
       value: { ...boutiqueAwaPissy, check_state: "to_send" },
     },
+    presented: {
+      summary: "Maison Awa · Gounghin with what it says of itself",
+      value: { ...maisonAwaGounghin, presentation: awaPresentationOwn, version: 4 },
+    },
+    presentation_taken_off: {
+      summary: "Mon Bro took off what it said of itself: no buyer reads or hears it, and it may say something else",
+      value: {
+        ...maisonAwaGounghin,
+        presentation: { ...awaPresentationOwn, taken_off_at: "2026-12-02T08:35:00Z" },
+        version: 5,
+      },
+    },
   },
   updateBranch: {
     maison_awa: { summary: "Maison Awa · Gounghin after the change", value: { ...maisonAwaGounghin, version: 3 } },
+    presented: {
+      summary: "Its words and its voice saved",
+      value: { ...maisonAwaGounghin, presentation: awaPresentationOwn, version: 4 },
+    },
   },
   getStorefrontPreview: {
     maison_awa: {
@@ -711,6 +740,20 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         "Maison Awa · Gounghin the same morning, with what it has: two products at a price of the day, one without",
       value: {
         storefront: { ...maisonAwaStorefront, categories: awaCategories },
+        other_branches: [linkTo(boutiqueAwaStorefront)],
+        prices: storefrontPrices,
+        price_count: 2,
+        counted_until: storefrontPricesUntil,
+        products: awaProducts,
+        product_count: 3,
+        campaigns: [],
+        server_time: "2026-12-02T09:10:00Z",
+      },
+    },
+    presented: {
+      summary: "The same page, with what the shop says of itself: a note, and 18 seconds to hear",
+      value: {
+        storefront: { ...maisonAwaStorefront, categories: awaCategories, presentation: awaPresentation },
         other_branches: [linkTo(boutiqueAwaStorefront)],
         prices: storefrontPrices,
         price_count: 2,

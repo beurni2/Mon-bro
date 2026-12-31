@@ -37,6 +37,7 @@ import { storefrontCampaigns } from "./campaigns.ts";
 import type { Deps } from "./deps.ts";
 import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
 import { allowed, branchFacts, branchRow, categoriesSold } from "./pro.ts";
+import { presentationOf } from "./product-details.ts";
 import { send } from "./respond.ts";
 import { publicColumns, publicReviewOf, type PublicReviewRow } from "./review-reads.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
@@ -77,6 +78,9 @@ async function storefrontOf(
   `;
   if (row === null || line === undefined || merchant === undefined) return null;
   const categories = (await categoriesSold(tx, [row.merchant_id])).get(row.merchant_id) ?? [];
+  // On the public page with its photos, and as they do, off it while the shop is suspended (FQ89).
+  const presentation =
+    photos === "checked" || storefrontPhotosShown(line) ? await presentationOf(tx, branchId) : undefined;
   return {
     storefront: {
       public_id: row.public_id,
@@ -93,6 +97,7 @@ async function storefrontOf(
           : storefrontPhotosShown(line)
             ? publicPhotos(photos, (await publicCopiesOf(tx, [branchId])).get(branchId) ?? [])
             : [],
+      ...(presentation === undefined ? {} : { presentation }),
       category_ids: categories.map(({ id }) => id),
       categories,
       standing: standingOf(line.open, line.status),

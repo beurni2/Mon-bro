@@ -54,6 +54,7 @@ import {
   type MoneyCaseOf,
   type OfferShop,
   type DetailsOf,
+  type DetailsReportOf,
   type PersonRole,
   type PaymentOf,
   type CorrectionOf,
@@ -829,6 +830,23 @@ function branchChange(
       body: options.number ? { name: `Boutique ${inName.e164}` } : { landmark: landmark.name },
       ...(ifMatch === undefined ? {} : { headers: { "if-match": ifMatch } }),
       sentinels: [landmark, inName],
+    };
+  };
+}
+
+/**
+ * A change of what the second branch says of itself, at its current version (`presentation`; ADR-099): a note for its
+ * staff, or one with a phone number in it.
+ */
+function presentationChange(options: { number?: boolean } = {}) {
+  return async ({ world }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const note = nameSentinel("what a branch's managers say of it", SECOND_BRANCH_STAFF);
+    const inNote = phoneSentinel("a number in what a branch says of itself");
+    return {
+      body: { presentation: { note: options.number ? `Appelez le ${inNote.e164}` : note.name } },
+      headers: { "if-match": current(await w.branchVersion(w.shops.otherBranch)) },
+      sentinels: [note, inNote],
     };
   };
 }
@@ -3657,9 +3675,10 @@ const detailsAt = (which: DetailsOf) => (world: World) => {
 };
 
 /** A buyer's report of what a shop says, for the path, with the recording it's about for the scanner (S04). */
-const detailsReportAt = (which: "open" | "decided") => (world: World) => {
+const detailsReportAt = (which: DetailsReportOf) => (world: World) => {
   const { details } = planted(world);
-  return { report_id: details.reports[which], upload_id: details[which === "open" ? "counted" : "hidden"].recording };
+  const about = { open: "counted", decided: "hidden", page: "page" } as const;
+  return { report_id: details.reports[which], upload_id: details[about[which]].recording };
 };
 
 /**
@@ -7170,6 +7189,23 @@ export const MATRIX: readonly Row[] = [
         params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
         request: branchChange(current, { branch: (w) => w.shops.otherBranch, readers: SECOND_BRANCH_STAFF }),
         cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "what the second branch says of itself",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: presentationChange(),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "a phone number in what it says of itself",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: presentationChange({ number: true }),
+        cells: shopCells({
+          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
+          "cashier.other_branch": FORBIDDEN_PRO,
+        }),
       },
       {
         // Suspended from S14: no new activity of the five features, but its fiche is its staff's (A14).
@@ -18102,6 +18138,27 @@ export const MATRIX: readonly Row[] = [
         },
       },
       {
+        name: "what a shop says of itself on its page",
+        database: "answers",
+        params: detailsAt("page"),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "what a branch says of itself, its page not published: its staff's",
+        database: "answers",
+        params: detailsAt("unpublished"),
+        cells: {
+          ...everyRole(everyone(404, "NOT_FOUND")),
+          ...Object.fromEntries(FIRST_BRANCH_STAFF.map((role) => [role, everyone(200)])),
+        },
+      },
+      {
+        name: "what a suspended branch says of itself",
+        database: "answers",
+        params: detailsAt("closed"),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
         name: "taken off by Studio",
         database: "answers",
         params: detailsAt("hidden"),
@@ -18147,6 +18204,27 @@ export const MATRIX: readonly Row[] = [
         params: detailsAt("own"),
         request: detailsReport("fresh", "own"),
         cells: reporterCells(self(201), [...FIRST_BRANCH_STAFF, "cashier.other_branch", "staff.suspended_branch"]),
+      },
+      {
+        name: "what a shop says of itself on its page",
+        database: "answers",
+        params: detailsAt("page"),
+        request: detailsReport("fresh", "page"),
+        cells: reporterCells(self(201), ["seller.eligible_branch"]),
+      },
+      {
+        name: "what a suspended branch says of itself, heard before: its page still opens",
+        database: "answers",
+        params: detailsAt("closed"),
+        request: detailsReport("fresh", "closed"),
+        cells: reporterCells(self(201), ["seller.eligible_branch"]),
+      },
+      {
+        name: "what a branch says of itself, its page not published: missing, but to its staff",
+        database: "answers",
+        params: detailsAt("unpublished"),
+        request: detailsReport("fresh", "unpublished"),
+        cells: reporterCells(self(404, "NOT_FOUND"), FIRST_BRANCH_STAFF),
       },
       {
         name: "taken off by Studio",
@@ -20085,6 +20163,12 @@ export const MATRIX: readonly Row[] = [
         cells: DOSSIER_CELLS(studio(200)),
       },
       {
+        name: "the report of what a shop says of itself, without a product",
+        database: "answers",
+        params: detailsReportAt("page"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
         name: "an unknown report",
         database: "answers",
         params: () => ({ report_id: unknownId("drp") }),
@@ -20106,6 +20190,12 @@ export const MATRIX: readonly Row[] = [
         name: "the decided report's, of details taken off",
         database: "answers",
         params: detailsReportAt("decided"),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "what a shop says of itself, reported",
+        database: "answers",
+        params: detailsReportAt("page"),
         cells: DOSSIER_CELLS(studio(200)),
       },
       {
@@ -20147,6 +20237,13 @@ export const MATRIX: readonly Row[] = [
         name: "the buyer's open report, the details taken off",
         database: "answers",
         params: detailsReportAt("open"),
+        request: moderating("hidden", false, STUDIO_DETAILS),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "the report of what a shop says of itself, taken off its page",
+        database: "answers",
+        params: detailsReportAt("page"),
         request: moderating("hidden", false, STUDIO_DETAILS),
         cells: ADMIN_ONLY(studio(201)),
       },

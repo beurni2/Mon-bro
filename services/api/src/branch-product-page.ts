@@ -233,6 +233,7 @@ export async function getBranchProduct(
     );
     const own = await ownDetails(
       tx,
+      "registration_id",
       rows.map((row) => row.id),
     );
     const { answer: said, now } = await atOneTime(deps.clock, tx, who.now, (at) =>
@@ -403,6 +404,8 @@ export async function saveBranchProduct(
     }
     const stock = count === undefined ? null : await lockLine(tx, line);
     const [quote] = price === undefined ? [] : await lockQuotes(tx, branchId, [variantId]);
+    // The branch before the recording, as `updateBranch` takes them: the price's row will ask for it, too late.
+    if (typeof words?.uploadId === "string") await tx`SELECT 1 FROM app.branch WHERE id = ${branchId} FOR KEY SHARE`;
     await lockUploads(tx, first.merchantId, typeof words?.uploadId === "string" ? [words.uploadId] : []);
     const who = await maySave(deps, tx, request, branchId, save, true);
     if ("refusal" in who) return who;
@@ -412,7 +415,13 @@ export async function saveBranchProduct(
     const judged =
       words === undefined
         ? undefined
-        : await judgeDetails(tx, words, (await ownDetails(tx, [id])).get(id), { personId: by.personId, branchId });
+        : await judgeDetails(
+            tx,
+            words,
+            (await ownDetails(tx, "registration_id", [id])).get(id),
+            { personId: by.personId, branchId },
+            "details.recording_id",
+          );
     if (judged !== undefined && "refusal" in judged) return judged;
 
     let opens = false;
@@ -435,7 +444,7 @@ export async function saveBranchProduct(
       const next = { state: registered.state, availability, confirm };
       if (await changeRegistration(tx, registered, next, "branch_product.confirm", by)) admits = true;
     }
-    if (words !== undefined && judged?.change === true) await changeDetails(tx, id, words, by);
+    if (words !== undefined && judged?.change === true) await changeDetails(tx, "registration_id", id, words, by);
     if (count !== undefined && stock !== null) {
       const counted = await countLine(
         tx,
@@ -467,7 +476,7 @@ export async function saveBranchProduct(
         schema: "BranchProductSaved",
         value: {
           product: listedOf(deps, row, said),
-          ...detailsField((await ownDetails(tx, [id])).get(id)),
+          ...detailsField((await ownDetails(tx, "registration_id", [id])).get(id)),
           ...hiddenReason(said),
           server_time: contractInstant(who.now.epochMicroseconds),
         },

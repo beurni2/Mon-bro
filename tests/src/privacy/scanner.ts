@@ -1169,6 +1169,7 @@ const AUDIENCES: Readonly<
       "landmark",
       "hours",
       "photos",
+      "presentation",
       "check_state",
       "version",
     ],
@@ -1743,6 +1744,7 @@ const AUDIENCES: Readonly<
     Error: ERROR_FIELDS,
   },
   storefront: {
+    ...SCANNED_SHOP_DETAILS,
     StorefrontPreview: ["storefront", "published", "server_time"],
     PublicStorefront: [
       "public_id",
@@ -1754,6 +1756,7 @@ const AUDIENCES: Readonly<
       "landmark",
       "hours",
       "photos",
+      "presentation",
       "category_ids",
       "categories",
       "standing",

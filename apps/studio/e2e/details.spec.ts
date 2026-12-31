@@ -1,8 +1,8 @@
-// S04 / Détails de produits signalés against the contract's mock (ADR-092; spec §19; studio §8.4; T6, T7, T9, T13,
-// T14, T15, T54): the list of what shops say of a product, written or recorded, that buyers reported; one report, with
-// the recording heard only at the press, from an address asked for then and kept by the page alone; and an admin's
-// decision, kept or hidden with a reason, checked before it's sent. Never who reported. The sound is a
-// silent file written here: the browser of the tests plays no AAC, which the shops' recordings are.
+// S04 / Détails de boutiques signalés against the contract's mock (ADR-092; spec §19; studio §8.4; T6, T7, T9, T13,
+// T14, T15, T54): the list of what shops say of a product or of themselves, written or recorded, that buyers
+// reported; one report, with the recording heard only at the press, from an address asked for then and kept by the
+// page alone; and an admin's decision, kept or hidden with a reason, checked before it's sent. Never who reported.
+// The sound is a silent file written here: the browser of the tests plays no AAC, which the shops' recordings are.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
 import { RECORDING } from "./details-fixtures.ts";
@@ -71,7 +71,7 @@ const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const sent = async (path: string, method = "GET") =>
   (await seenByApi()).filter((r) => r.method === method && r.path.split("?")[0] === path);
 const queryOf = (path: string) => Object.fromEntries(new URLSearchParams(path.split("?")[1] ?? ""));
-const rows = (page: Page, name = "Détails de produits signalés") =>
+const rows = (page: Page, name = "Détails de boutiques signalés") =>
   page.getByRole("table", { name, exact: true }).locator("tbody").getByRole("row");
 const filters = (page: Page) => page.getByRole("form", { name: "Filtrer la liste" });
 const decision = (page: Page) => page.getByRole("region", { name: "Décision", exact: true });
@@ -101,13 +101,13 @@ async function nothingUnshown(page: Page): Promise<void> {
   }
 }
 
-test("S04 / Détails de produits signalés: what shops said, reported, the oldest first, then every one", async ({
+test("S04 / Détails de boutiques signalés: what shops said, reported, the oldest first, then every one", async ({
   page,
   context,
 }) => {
   await signedIn(context, { listStudioDetailsReports: "example=web-details-queue" });
   await page.goto(HERE);
-  await expect(title(page)).toHaveText("Détails de produits signalés");
+  await expect(title(page)).toHaveText("Détails de boutiques signalés");
   await standsIn(page, "Assistance", { tab: "Signalements" });
   await expect(page.getByText(/^Dernière actualisation · 2\s+décembre à 10\s+h$/u)).toBeVisible();
   const [listed] = await sent(REPORTS);
@@ -133,7 +133,7 @@ test("S04 / Détails de produits signalés: what shops said, reported, the oldes
   await filters(page).getByRole("combobox", { name: "État" }).selectOption({ label: "Tous" });
   await expect(page).toHaveURL(`${BASE}${HERE}?etat=tous`);
   expect(queryOf((await sent(REPORTS)).at(-1)?.path ?? "")).toEqual({});
-  const every = rows(page, "Détails de produits signalés filtrés");
+  const every = rows(page, "Détails de boutiques signalés filtrés");
   await expect(every.locator('[data-label="État"]')).toHaveText(["Détails masqués", "À examiner", "Détails conservés"]);
   await expect(page.getByRole("link", { name: /^Voir les détails de Riz/u })).toHaveAttribute(
     "href",
@@ -145,7 +145,7 @@ test("S04 / Détails de produits signalés: what shops said, reported, the oldes
   await shoot(page, "S04-details-signales");
 });
 
-test("S04 / Détails de produits signalés / vide and an old page: nothing to examine, nothing for this filter, the first page", async ({
+test("S04 / Détails de boutiques signalés / vide and an old page: nothing to examine, nothing for this filter, the first page", async ({
   page,
   context,
 }) => {
@@ -172,7 +172,7 @@ test("S04 / Détails de produits signalés / vide and an old page: nothing to ex
   const asked = (await sent(REPORTS)).map((r) => queryOf(r.path));
   expect(asked[0]).toEqual({ state: "decided", cursor: "old-page" });
   expect(asked.at(-1)).toEqual({ state: "decided" });
-  await expect(page.getByRole("heading", { name: "Détails de produits signalés indisponibles" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Détails de boutiques signalés indisponibles" })).toBeVisible();
 });
 
 test("S04 / Détails signalés: the recording is asked for at the press and played, and an admin hides all of it, once", async ({
@@ -262,6 +262,36 @@ test("S04 / Détails signalés: the recording is asked for at the press and play
   await page.reload();
   await nothingUnshown(page);
   await accessible(page);
+});
+
+test("S04 / Détails signalés / la boutique: what a shop says of itself names no product, and hiding it says what it does", async ({
+  page,
+  context,
+}) => {
+  await signedIn(context, {
+    listStudioDetailsReports: "example=web-details-with-shop",
+    getStudioDetailsReport: "example=web-details-shop",
+  });
+  await page.goto(HERE);
+  await expect(rows(page).nth(1)).toHaveText(
+    /^Ouverts depuis 2015, face à la station-service\.\s*Enregistrement de 20\s+s\s*Présentation de la boutique · Maison Awa · Gounghin/u,
+  );
+  const link = page.getByRole("link", {
+    name: "Examiner les détails de la boutique Maison Awa · Gounghin, signalés le 2 décembre à 09:55",
+  });
+  await expect(link).toHaveAttribute("href", `${HERE}/rpt_details_awa_boutique`);
+  await link.click();
+  await expect(page.getByText("Présentation de la boutique · Maison Awa · Gounghin", { exact: true })).toBeVisible();
+  await expect(said(page)).toContainText("Ces détails sont encore ceux de la boutique.");
+  await expect(listen(page)).toHaveText(/^Écouter l’enregistrement · 20\s+s$/u);
+  await expect(decision(page)).toContainText(
+    "Sur la page de la boutique, plus aucun acheteur ne les lit ni ne les entend.",
+  );
+  await expect(page.locator("main")).not.toContainText(/produit de la boutique|Sur ce produit/u);
+  await page.reload();
+  await nothingUnshown(page);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-boutique");
 });
 
 test("S04 / Détails signalés: the player goes before its address stops working, and the button comes back", async ({
@@ -372,7 +402,7 @@ test("S04 / Détails signalés: the wait for a recording holds no other page bac
   await listen(page).click();
   await expect(page.getByRole("button", { name: "Préparation de l’enregistrement…" })).toBeDisabled();
   await wayBack(page).click();
-  await expect(title(page)).toHaveText("Détails de produits signalés", { timeout: 3000 });
+  await expect(title(page)).toHaveText("Détails de boutiques signalés", { timeout: 3000 });
   await expect(page).toHaveURL(`${BASE}${HERE}`);
 
   await mock(context, {

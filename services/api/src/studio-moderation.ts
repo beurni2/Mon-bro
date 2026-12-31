@@ -634,13 +634,14 @@ export async function decideStudioMessageReport(
   });
 }
 
-// ---- A shop's own details on a product.
+// ---- A shop's own details on a product, or its presentation: what it says of itself on its page (ADR-092, ADR-099).
 
 interface DetailsReportRow extends Decided, Branched {
   readonly id: string;
   readonly details_id: string;
-  readonly variant_id: string;
-  readonly title: string;
+  /** The product they're on; neither for a presentation. */
+  readonly variant_id: string | null;
+  readonly title: string | null;
   readonly shop_note: string | null;
   readonly sound_ms: number | null;
   readonly saved_us: string;
@@ -661,9 +662,9 @@ function detailsReportRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
            b.id AS branch_id, b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
     FROM app.product_details_report x
     JOIN app.product_details d ON d.id = x.details_id
-    JOIN app.branch_product p ON p.id = d.registration_id
-    CROSS JOIN LATERAL (${versionOf(tx, tx`p.variant_id`, "published")}) published
-    JOIN app.branch b ON b.id = p.branch_id
+    LEFT JOIN app.branch_product p ON p.id = d.registration_id
+    LEFT JOIN LATERAL (${versionOf(tx, tx`p.variant_id`, "published")}) published ON true
+    JOIN app.branch b ON b.id = COALESCE(d.branch_id, p.branch_id)
     JOIN app.zone z ON z.id = b.zone_id
     LEFT JOIN app.upload u ON u.id = d.upload_id
     LEFT JOIN app.app_user o ON o.id = x.decided_by
@@ -679,7 +680,7 @@ function detailsReportOf(row: DetailsReportRow): Record<string, unknown> {
     state,
     details_id: row.details_id,
     branch: branchOf(row),
-    variant: { id: row.variant_id, title: row.title },
+    ...(row.variant_id === null || row.title === null ? {} : { variant: { id: row.variant_id, title: row.title } }),
     ...(row.shop_note === null ? {} : { shop_note: row.shop_note }),
     ...(row.sound_ms === null ? {} : { voice: { seconds: secondsOf(row.sound_ms) } }),
     saved_at: instant(row.saved_us),
@@ -776,41 +777,60 @@ export async function getStudioDetailsRecording(
   return sendRecording(deps, reply, "studio", answer.sound, answer.now);
 }
 
-/** What a decision on a report of a shop's details is about: the product at the branch, and what they say. */
+/** What a decision on a report of a shop's details is about: the product at the branch, or the branch, and what they say. */
 interface Reported {
   readonly details_id: string;
   readonly branch_id: string;
-  readonly variant_id: string;
+  /** Null for a presentation. */
+  readonly variant_id: string | null;
   readonly note: string | null;
   readonly upload_id: string | null;
 }
 
 /**
- * Hides the reported details with every other set of that product at that branch that has the same recording, or the
- * same note word for word: the shop may have changed the rest since, and an offer may have been sent with either. A
- * recording Studio didn't judge, in a set hidden for its words, stays where another set has it. A product whose own set
- * is among them moves on a version, so a page read before can't save over it; one Studio archived takes no save, and
- * keeps its version. The registrations are held (every save takes them), so none is missed.
+ * The sets a decision on `reported` is about: it, and every other of that product at that branch, or of the branch's
+ * presentations, that has the same recording, or the same note word for word.
+ */
+const alike = (tx: postgres.TransactionSql, reported: Reported) => tx`
+  (d.id = ${reported.details_id} OR d.upload_id = ${reported.upload_id} OR d.note = ${reported.note})
+  AND ${
+    reported.variant_id === null
+      ? tx`d.branch_id = ${reported.branch_id}`
+      : tx`d.registration_id IN (SELECT p.id FROM app.branch_product p
+                                 WHERE p.branch_id = ${reported.branch_id} AND p.variant_id = ${reported.variant_id})`
+  }`;
+
+/**
+ * Hides the reported details with every other set `alike`: the shop may have changed the rest since, and an offer may
+ * have been sent with either. A recording Studio didn't judge, in a set hidden for its words, stays where another set
+ * has it. A product whose own set is among them moves on a version, so a page read before can't save over it; one Studio
+ * archived takes no save, and keeps its version. A branch whose own presentation is among them moves on a version too.
+ * The registrations, or the branch, are held (every save takes them), so none is missed.
  */
 async function hideDetails(
   tx: postgres.TransactionSql,
   reported: Reported,
   at: string,
-): Promise<{ readonly id: string; readonly registration_id: string }[]> {
-  const rows = await tx<{ id: string; registration_id: string; current: boolean }[]>`
+): Promise<{ readonly id: string; readonly registration_id: string | null }[]> {
+  const rows = await tx<{ id: string; registration_id: string | null; current: boolean }[]>`
     SELECT d.id, d.registration_id, d.ended_at IS NULL AS current
-    FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
-    WHERE p.branch_id = ${reported.branch_id} AND p.variant_id = ${reported.variant_id} AND d.hidden_at IS NULL
-      AND (d.id = ${reported.details_id} OR d.upload_id = ${reported.upload_id} OR d.note = ${reported.note})
+    FROM app.product_details d
+    WHERE ${alike(tx, reported)} AND d.hidden_at IS NULL
     ORDER BY d.id COLLATE "C"
     FOR NO KEY UPDATE OF d
   `;
   const ids = rows.map((row) => row.id);
   if (!ids.includes(reported.details_id)) throw new Error("studio-moderation: reported details were hidden already");
   await tx`UPDATE app.product_details SET hidden_at = GREATEST(${at}::timestamptz, saved_at) WHERE id = ANY(${ids})`;
+  const current = rows.filter((row) => row.current);
+  if (current.some((row) => row.registration_id === null))
+    await tx`
+      UPDATE app.branch SET version = version + 1, updated_at = GREATEST(${at}::timestamptz, updated_at)
+      WHERE id = ${reported.branch_id}
+    `;
   await tx`
     UPDATE app.branch_product p SET version = p.version + 1, updated_at = GREATEST(${at}::timestamptz, p.updated_at)
-    WHERE p.id = ANY(${rows.filter((row) => row.current).map((row) => row.registration_id)}) AND p.state <> 'removed'
+    WHERE p.id = ANY(${current.map((row) => row.registration_id)}) AND p.state <> 'removed'
       AND EXISTS (SELECT 1 FROM app.variant v WHERE v.id = p.variant_id AND v.status = 'active')
       AND EXISTS (SELECT 1 FROM app.catalog_entry e WHERE e.id = p.variant_id AND e.archived_at IS NULL)
   `;
@@ -819,9 +839,10 @@ async function hideDetails(
 
 /**
  * Keeps or hides a shop's reported details (decideStudioDetailsReport; ADR-092; spec §19), an admin's, as one command
- * (T54): the receipt; the policy before anything is looked up; the product's variant shared, the branch's registrations
- * of it, then every set of details this may hide, held, so that a report of one of them came before or comes after; the
- * clock and the policy after them (T1); a report already decided STATE_CONFLICT.
+ * (T54): the receipt; the policy before anything is looked up; the product's variant shared and the branch's
+ * registrations of it, or for a presentation the branch, then every set of details this may hide, held, so that a report
+ * of one of them came before or comes after; the clock and the policy after them (T1); a report already decided
+ * STATE_CONFLICT.
  * Hidden: `hideDetails`, with `product_details.hidden` for each set, ids alone (T46). Every report not decided of what
  * this decides is decided with it, the same way, each with an audit row and the reason. A retry with the key answers the
  * decision it made, to an admin.
@@ -841,32 +862,33 @@ export async function decideStudioDetailsReport(
     if ("refusal" in first) return first;
     const named = async () => {
       const [row] = await tx<(Reported & { decided: boolean })[]>`
-        SELECT d.id AS details_id, p.branch_id, p.variant_id, d.note, d.upload_id, x.decided_at IS NOT NULL AS decided
+        SELECT d.id AS details_id, COALESCE(d.branch_id, p.branch_id) AS branch_id, p.variant_id, d.note, d.upload_id,
+               x.decided_at IS NOT NULL AS decided
         FROM app.product_details_report x
         JOIN app.product_details d ON d.id = x.details_id
-        JOIN app.branch_product p ON p.id = d.registration_id
+        LEFT JOIN app.branch_product p ON p.id = d.registration_id
         WHERE x.id = ${reportId}
       `;
       return row;
     };
     const seen = await named();
     if (seen === undefined) return { refusal: "NOT_FOUND" };
-    await lockVariants(tx, [seen.variant_id], "share");
-    // By the details' own registration, so one a merge moved while this waited is held too.
-    await tx`
-      SELECT 1 FROM app.branch_product p
-      WHERE p.branch_id = ${seen.branch_id}
-        AND p.variant_id = (SELECT q.variant_id FROM app.branch_product q JOIN app.product_details d ON d.registration_id = q.id
-                            WHERE d.id = ${seen.details_id})
-      ORDER BY p.id COLLATE "C" FOR NO KEY UPDATE OF p
-    `;
-    await tx`
-      SELECT 1 FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
-      JOIN (SELECT q.branch_id, q.variant_id FROM app.branch_product q JOIN app.product_details r ON r.registration_id = q.id
-            WHERE r.id = ${seen.details_id}) at ON at.branch_id = p.branch_id AND at.variant_id = p.variant_id
-      WHERE d.id = ${seen.details_id} OR d.upload_id = ${seen.upload_id} OR d.note = ${seen.note}
-      ORDER BY d.id COLLATE "C" FOR NO KEY UPDATE OF d
-    `;
+    if (seen.variant_id === null) await tx`SELECT 1 FROM app.branch WHERE id = ${seen.branch_id} FOR NO KEY UPDATE`;
+    else {
+      await lockVariants(tx, [seen.variant_id], "share");
+      // By the details' own registration, so one a merge moved while this waited is held too.
+      await tx`
+        SELECT 1 FROM app.branch_product p
+        WHERE p.branch_id = ${seen.branch_id}
+          AND p.variant_id = (SELECT q.variant_id FROM app.branch_product q JOIN app.product_details d ON d.registration_id = q.id
+                              WHERE d.id = ${seen.details_id})
+        ORDER BY p.id COLLATE "C" FOR NO KEY UPDATE OF p
+      `;
+    }
+    // Read again under those locks: where a merge moved the product, it's the one it moved to.
+    const held = await named();
+    if (held === undefined) throw new Error("studio-moderation: a report went missing under its shop's lock");
+    await tx`SELECT 1 FROM app.product_details d WHERE ${alike(tx, held)} ORDER BY d.id COLLATE "C" FOR NO KEY UPDATE`;
     const now = await deps.clock.sample(tx);
     const operator = studioActor(request, operationId, now);
     if ("refusal" in operator) return operator;
@@ -882,7 +904,11 @@ export async function decideStudioDetailsReport(
       aggregateVersion: 1,
       requestId: request.id,
       now,
-      payload: { details_id: row.id, registration_id: row.registration_id, branch_id: reported.branch_id },
+      payload: {
+        details_id: row.id,
+        ...(row.registration_id === null ? {} : { registration_id: row.registration_id }),
+        branch_id: reported.branch_id,
+      },
     }));
     if (one !== undefined) await outbox(tx, one, ...others);
     const about = body.outcome === "hidden" ? hidden.map((row) => row.id) : [reported.details_id];

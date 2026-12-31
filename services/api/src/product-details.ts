@@ -1,5 +1,6 @@
 // A shop's own details on a product, as the database keeps them (ADR-092; T9, T14, T54, T72; M07, B09, B11;
-// docs/plans/stage-6-shop-details.md): a note, a recording, or both, on the branch's registration of it. Each change is a
+// docs/plans/stage-6-shop-details.md): a note, a recording, or both, on the branch's registration of it. And what a
+// branch says of itself on its page, its presentation, kept the same way (ADR-099; db/migrations/0113). Each change is a
 // new set with an id of its own (`app.product_details`, db/migrations/0108), so an offer keeps the one it was sent with
 // and a report names what was read. Here: how each reader's answer says them, the reads that find them, and their save.
 // Who may hear a recording, or report a set, is ./authz/shop-details.ts's; the four operations of their own are in
@@ -36,9 +37,10 @@ const shopDetails = (row: Said): Record<string, unknown> => ({
   ...(row.sound_ms === null ? {} : { voice: { seconds: secondsOf(row.sound_ms) } }),
 });
 
-/** A product's set now, as its branch has it: hidden or not. */
+/** A product's set now, or a branch's presentation, as the branch has it: hidden or not. */
 export interface OwnDetails extends Said {
-  readonly registration_id: string;
+  /** The registration's id, or the branch's. */
+  readonly on_id: string;
   readonly upload_id: string | null;
   readonly saved_us: string;
   readonly hidden_us: string | null;
@@ -59,17 +61,26 @@ export const branchDetails = (row: OwnDetails): Record<string, unknown> => ({
 
 // ---- Finding them.
 
-/** The set each of these registrations has now, by registration: taken off by Studio or not. */
-export async function ownDetails(tx: Tx, registrationIds: readonly string[]): Promise<Map<string, OwnDetails>> {
-  if (registrationIds.length === 0) return new Map();
+/** What a set is on: a product the branch registered, or the branch itself, for its presentation. */
+export type On = "registration_id" | "branch_id";
+
+/** The set each of these registrations, or branches, has now, by its id: taken off by Studio or not. */
+export async function ownDetails(tx: Tx, on: On, ids: readonly string[]): Promise<Map<string, OwnDetails>> {
+  if (ids.length === 0) return new Map();
   const rows = await tx<OwnDetails[]>`
-    SELECT d.id, d.registration_id, d.note, d.upload_id, u.sound_ms,
+    SELECT d.id, d.${tx(on)} AS on_id, d.note, d.upload_id, u.sound_ms,
            (EXTRACT(EPOCH FROM d.saved_at) * 1000000)::int8::text AS saved_us,
            (EXTRACT(EPOCH FROM d.hidden_at) * 1000000)::int8::text AS hidden_us
     FROM app.product_details d LEFT JOIN app.upload u ON u.id = d.upload_id
-    WHERE d.registration_id = ANY(${[...registrationIds]}) AND d.ended_at IS NULL
+    WHERE d.${tx(on)} = ANY(${[...ids]}) AND d.ended_at IS NULL
   `;
-  return new Map(rows.map((row) => [row.registration_id, row] as const));
+  return new Map(rows.map((row) => [row.on_id, row] as const));
+}
+
+/** What the branch says of itself to buyers, never one Studio took off (B31, W03). */
+export async function presentationOf(tx: Tx, branchId: string): Promise<Record<string, unknown> | undefined> {
+  const own = (await ownDetails(tx, "branch_id", [branchId])).get(branchId);
+  return own === undefined || own.hidden_us !== null ? undefined : shopDetails(own);
 }
 
 /**
@@ -134,7 +145,7 @@ export async function withoutHiddenDetails(deps: Pick<Deps, "sql">, answer: Reco
   if (!shown) delete answer["details"];
 }
 
-// ---- Saving them (saveBranchProduct).
+// ---- Saving them (saveBranchProduct; updateBranch for a presentation).
 
 /** What the save sends (the contract's BranchProductDetailsSave): the whole of them. */
 export interface DetailsSave {
@@ -162,19 +173,18 @@ export function askedDetails(save: DetailsSave): Asked | null {
 type Judged =
   { readonly change: boolean } | { readonly refusal: "NOT_FOUND" | "MEDIA_NOT_READY"; readonly facts: ErrorFacts };
 
-const RECORDING: ErrorFacts = { param: "details.recording_id" };
-
 /**
- * Whether `asked` changes what the product has (`before`), or why its recording can't be saved: one that's neither the
- * product's, still shown, nor the caller's own for this branch, never saved before, NOT_FOUND, the same for each (T7);
- * one the worker hasn't passed, MEDIA_NOT_READY. The same as before changes nothing, taken off or not. Read under the
- * registration's lock and the upload's (`lockUploads`).
+ * Whether `asked` changes what the product or the branch has (`before`), or why its recording can't be saved: one that's
+ * neither theirs, still shown, nor the caller's own for this branch, never saved before, NOT_FOUND, the same for each
+ * (T7); one the worker hasn't passed, MEDIA_NOT_READY; both naming `param`. The same as before changes nothing, taken off
+ * or not. Read under the registration's lock, or the branch's, and the upload's (`lockUploads`).
  */
 export async function judgeDetails(
   tx: Tx,
   asked: Asked,
   before: OwnDetails | undefined,
   by: { readonly personId: string; readonly branchId: string },
+  param: "details.recording_id" | "presentation.recording_id",
 ): Promise<Judged> {
   if (asked.note === (before?.note ?? null) && asked.uploadId === (before?.upload_id ?? null)) return { change: false };
   if (asked.uploadId === null || (asked.uploadId === before?.upload_id && before.hidden_us === null)) {
@@ -186,25 +196,26 @@ export async function judgeDetails(
       AND u.uploader_id = ${by.personId} AND u.status <> 'discarded'
       AND NOT EXISTS (SELECT 1 FROM app.product_details d WHERE d.upload_id = u.id)
   `;
-  if (upload === undefined) return { refusal: "NOT_FOUND", facts: RECORDING };
-  return upload.ready ? { change: true } : { refusal: "MEDIA_NOT_READY", facts: RECORDING };
+  if (upload === undefined) return { refusal: "NOT_FOUND", facts: { param } };
+  return upload.ready ? { change: true } : { refusal: "MEDIA_NOT_READY", facts: { param } };
 }
 
-/** Ends what the product had, and gives it what's asked, if anything is: a new set. */
+/** Ends what the product or the branch had, and gives it what's asked, if anything is: a new set. */
 export async function changeDetails(
   tx: Tx,
-  registrationId: string,
+  on: On,
+  id: string,
   asked: Asked,
   by: { readonly personId: string; readonly now: ServerNow },
 ): Promise<void> {
   const at = pgInstant(by.now.epochMicroseconds);
   await tx`
     UPDATE app.product_details SET ended_at = GREATEST(${at}::timestamptz, saved_at)
-    WHERE registration_id = ${registrationId} AND ended_at IS NULL
+    WHERE ${tx(on)} = ${id} AND ended_at IS NULL
   `;
   if (asked.note === null && asked.uploadId === null) return;
   await tx`
-    INSERT INTO app.product_details (id, registration_id, note, upload_id, saved_by, saved_at)
-    VALUES (${newId("pdt")}, ${registrationId}, ${asked.note}, ${asked.uploadId}, ${by.personId}, ${at})
+    INSERT INTO app.product_details (id, ${tx(on)}, note, upload_id, saved_by, saved_at)
+    VALUES (${newId("pdt")}, ${id}, ${asked.note}, ${asked.uploadId}, ${by.personId}, ${at})
   `;
 }

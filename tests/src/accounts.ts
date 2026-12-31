@@ -54,7 +54,7 @@ export async function unkept(tx: TransactionSql, tables: readonly string[], remo
   for (const table of tables) await tx`ALTER TABLE app.${tx(table)} ENABLE TRIGGER USER`;
 }
 
-/** Removes the shops' own details on their products `which` selects, with their reports (0108), once no offer has them. */
+/** Removes the shops' own details `which` selects, with their reports (0108), once no offer has them. */
 async function removeDetails(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
   await unkept(tx, ["product_details_report", "product_details"], async () => {
     await tx`DELETE FROM app.product_details_report WHERE details_id IN (${which})`;
@@ -227,11 +227,12 @@ export async function removeMerchants(
        UNION SELECT t.intent_id FROM app.thread_message_report r JOIN app.thread t ON t.id = r.thread_id
              WHERE r.user_id = ANY(${users})`,
   );
-  // What 0108 keeps: what the merchants' branches say of their products, and these accounts' reports.
+  // What 0108 keeps: what the merchants' branches say of their products and of themselves (0113), and these accounts'
+  // reports.
   await removeDetails(
     tx,
-    tx`SELECT d.id FROM app.product_details d JOIN app.branch_product p ON p.id = d.registration_id
-         JOIN app.branch b ON b.id = p.branch_id
+    tx`SELECT d.id FROM app.product_details d LEFT JOIN app.branch_product p ON p.id = d.registration_id
+         JOIN app.branch b ON b.id = COALESCE(d.branch_id, p.branch_id)
        WHERE b.merchant_id = ANY(${merchants}) OR d.saved_by = ANY(${users})`,
   );
   await unkept(

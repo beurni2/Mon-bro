@@ -358,6 +358,21 @@ const hiddenDetails = {
     decided_at: "2026-12-02T10:20:00Z",
   },
 };
+/** What Maison Awa · Gounghin says of itself on its page, reported (ADR-099): no product. */
+const presentationReport = {
+  id: "rpt_details_awa_page",
+  state: "open",
+  details_id: "sdt_maison_awa_page",
+  branch: branches.maisonAwaGounghin,
+  shop_note: "Du neuf, essayé devant vous au comptoir. On vous aide à choisir et à charger.",
+  voice: { seconds: 18 },
+  saved_at: "2026-12-02T08:20:00Z",
+  shown: true,
+  hidden: false,
+  reason: "contact_details",
+  note: "Un numéro est dit dans l'enregistrement.",
+  received_at: "2026-12-02T09:45:00Z",
+};
 const recordingLink = {
   url: "https://storage.example.invalid/object/sign/monbro-private/voice/upl_wend_voix_1?token=mock",
   url_expires_at: "2026-12-02T09:51:00Z",
@@ -676,11 +691,16 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       summary: "What a shop says of a rice, reported by a buyer",
       value: { items: [detailsReport], server_time: "2026-12-02T10:00:00Z" },
     },
+    with_presentation: {
+      summary: "The same, and what another shop says of itself on its page",
+      value: { items: [detailsReport, presentationReport], server_time: "2026-12-02T10:00:00Z" },
+    },
     empty: { summary: "None reported", value: emptyPage("2026-12-02T10:00:00Z") },
   },
   getStudioDetailsReport: {
     open: { summary: "The note and the recording as reported, and the report", value: detailsReport },
     hidden: { summary: "Hidden, with the reason", value: hiddenDetails },
+    presentation: { summary: "What a shop says of itself on its page, reported", value: presentationReport },
   },
   getStudioDetailsRecording: {
     address: { summary: "Where the operator hears it", value: recordingLink },

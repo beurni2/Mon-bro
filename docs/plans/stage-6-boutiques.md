@@ -6,32 +6,34 @@ Sources: that specification (its proposals on tables and routes are its author's
 
 ## What exists already, and is used as it is
 
-| The specification asks | What does it |
-|---|---|
-| Follow a shop, no approval, per branch | A shop kept in Favoris: `saveFavourite`, `removeFavourite`. One row for each buyer and branch |
-| The shop's page | `getPublicStorefront`, the same for the app and the web |
-| « Baisse de prix » from real prices | Each change of a price of the day is already kept with its time (`app.retail_quote_version`) |
-| « Nouveau plan d'offre » | A plan's own publication (`app.campaign`) |
-| The shop's page to complete | The branch's own page in Espace Pro (`updateBranch`) |
-| Notifications | The outbox and the notices of Stage 3. A push needs the app from a store (T61), so it comes with Stage 5 |
+| The specification asks                 | What does it                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Follow a shop, no approval, per branch | A shop kept in Favoris: `saveFavourite`, `removeFavourite`. One row for each buyer and branch            |
+| The shop's page                        | `getPublicStorefront`, the same for the app and the web                                                  |
+| « Baisse de prix » from real prices    | Each change of a price of the day is already kept with its time (`app.retail_quote_version`)             |
+| « Nouveau plan d'offre »               | A plan's own publication (`app.campaign`)                                                                |
+| The shop's page to complete            | The branch's own page in Espace Pro (`updateBranch`)                                                     |
+| Notifications                          | The outbox and the notices of Stage 3. A push needs the app from a store (T61), so it comes with Stage 5 |
 
 ## The calls
 
-| Operation | What it does |
-|---|---|
-| `listStorefronts` (new, public) | The shops of the zones asked, each with its zone, what it sells and its first photo |
-| `getPublicStorefront` (changed) | `categories` by name, `products` (what the shop has now) and `product_count`; later `presentation` |
-| `listMyFavourites` (changed) | `type`, for the packs alone or the shops alone; a shop with its `categories` and its first `photo` |
-| `listMyShopNews` (new) | « Actualités » |
-| `recordStorefrontVisit` (new, public) | One more visit in the shop's day, and nothing of who |
-| `getShopAudience` (new) | « Mon audience »: four totals, for the owner and the manager |
+| Operation                                                             | What it does                                                                                                                |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `listStorefronts` (new, public)                                       | The shops of the zones asked, each with its zone, what it sells and its first photo                                         |
+| `getPublicStorefront` (changed)                                       | `categories` by name, `products` (what the shop has now), `product_count`, and `presentation`: what the shop says of itself |
+| `listMyFavourites` (changed)                                          | `type`, for the packs alone or the shops alone; a shop with its `categories` and its first `photo`                          |
+| `listMyShopNews` (new)                                                | « Actualités »                                                                                                              |
+| `recordStorefrontVisit` (new, public)                                 | One more visit in the shop's day, and nothing of who                                                                        |
+| `getShopAudience` (new)                                               | « Mon audience »: four totals, for the owner and the manager                                                                |
+| `getBranch`, `updateBranch` (changed)                                 | `presentation`: what the shop says of itself, for its staff to read, for the owner and the manager to change                |
+| `getShopRecording`, `reportShopDetails`, and Studio's reports (wider) | The same calls as for a product's own words (ADR-092), for what a shop says of itself                                       |
 
 ## Four slices
 
 1. **`api/st6-boutiques`:** this plan, the whole contract and its mock, then finding shops, the shop's page and following. No migration.
 2. **`api/st6-boutiques-news`:** the news, migration `0111`.
 3. **`api/st6-boutiques-audience`:** visits and audience, migration `0112`.
-4. **The shop's short text and voice**; then **Studio's price drops to look at**, in one pull request with the web lane's page.
+4. **`api/st6-boutiques-presentation`:** the shop's short text and voice, migration `0113`, with the web lane's part of Studio's report. Then **Studio's price drops to look at**, in one pull request with the web lane's page.
 
 ## The rules of slice 1
 
@@ -61,12 +63,23 @@ Sources: that specification (its proposals on tables and routes are its author's
 - Reading a page counts nothing: only the call the app or the page makes once it's shown, so the robots that open links for WhatsApp's pictures don't count.
 - « Mon audience » says how many follow the branch, how many of those started this month, the month's visits and products opened. It changes no order anywhere (T73).
 
+## The rules of the presentation (slice 4)
+
+- **What a shop says of itself is what it says of a product** (ADR-092, `docs/plans/stage-6-shop-details.md`): a note of 300 characters, a recording of 30 seconds, or both, recorded and checked by the same calls, reported by the same button, judged by Studio in the same place. A row of `app.product_details` is now a product's or a branch's.
+- **It's written with the shop's page** (`updateBranch`), whole at each save, with the branch's version: a page read before is refused, whoever changed it since, Studio included. The owner and the managers there write it; the rest of its staff read it. It doesn't bring the address back to Studio, who judges where the shop is.
+- **No phone number in the note** (T13): the founder chose « No number for now », and this is where one would come back. The rule is the shop's name's, but for what a few lines hold and a name doesn't: the sizes of a list, hours, amounts (`givesPhoneNumber`, which the app asks too, to say why). No link or address either, as for a product. A number said aloud is what the report is for.
+- **Buyers read and hear it on the shop's page alone:** while guests can open it, and not while the shop is suspended, as its photos (FQ89). The list of shops, a price, an offer and a plan never carry it. The recording is asked for when someone presses it, never with the page, by an address of ten minutes (T14). Someone who heard it just before a suspension, or a change of the shop's, can still report it for a day.
+- **A recording is said of one thing:** a product's can't become the shop's, nor the other way round.
+- **Hidden by Studio,** it's gone from the page and from its address at once, with any other the shop had with the same words or the same recording. Its products' words stay, even the same ones: each was reported or it wasn't. The shop reads that it was taken off, and may say something else.
+
 ## Tests first
 
 - `packages/contracts/src/contract.test.ts`: every new answer's fields, whole; no buyer in what a shop reads, no count of followers in what a buyer reads.
 - `tests/src/requests/boutiques.test.ts` (new): the list's zones, order, pages and categories, a shop closed, suspended or not published; the page's products (priced, without a price, run out, « Indisponible » among its prices, not found by a check, used, taken out, merged, past a hundred); a price's last second and the next; following, a shop closed after, the filter by `type`.
 - The privacy matrix and world for every operation and role; the scanner's lists for each new field.
 - The news and the audience, in their slices: what makes one and what doesn't, twice at once, the thirty days, the six hours, the last second of a price, a plan that ends, a shop suspended; the totals, the staff not counted, nobody kept.
+
+- `tests/src/pro/shop-presentation.test.ts` (new): the note, the recording or both; the same, not sent, emptied, with another change of the shop; a number, a link, nothing to read; a recording not ready, another branch's, another person's, a product's; two pages at once; who reads and hears it, before the page is published, suspended, after a change; the reports, kept, hidden with what says the same, and while a save is under way.
 
 ## Not in it
 

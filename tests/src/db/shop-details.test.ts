@@ -3,7 +3,9 @@
 // with a length; details are made for a product that stands, shown, from a ready recording of that branch, one product's
 // alone and never one Studio took off; then they only end, once, and are only hidden, once; a product taken out of the
 // shop ends its own; a report is of details still shown, one waiting from an account at a time, kept as received and
-// decided once, as the details are. Each test writes its own rows, with random ids, in a transaction rolled back.
+// decided once, as the details are. What a branch says of itself (db/migrations/0113_shop_presentation.sql; ADR-099) is
+// kept the same way, on the branch in the product's place. Each test writes its own rows, with random ids, in a
+// transaction rolled back.
 import type { TransactionSql } from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -261,6 +263,71 @@ describe("a product's details (app.product_details)", () => {
       await tx`UPDATE app.branch_product SET state = 'removed', updated_at = ${LAST}, version = version + 1
                WHERE id = ${w.rice}`;
       expect(await ends()).toEqual({ [rice]: new Date(LAST).toISOString(), [soap]: null });
+    });
+  });
+});
+
+describe("what a branch says of itself (app.product_details.branch_id, 0113; ADR-099)", () => {
+  /** What the branch says of itself, a note unless said otherwise, on a product too when one is named; its id. */
+  const presentation = async (tx: TransactionSql, w: World, said: Said & { branch?: string; on?: string } = {}) => {
+    const made = id("pdt");
+    await tx`
+      INSERT INTO app.product_details (id, registration_id, branch_id, note, upload_id, saved_by, saved_at)
+      VALUES (${made}, ${said.on ?? null}, ${said.branch ?? w.branch}, ${said.note === undefined ? "Ouvert depuis 2019" : said.note},
+              ${said.upload ?? null}, ${w.owner}, ${said.at ?? AT})`;
+    return made;
+  };
+
+  it("is on a branch or on a product, one of the two, and one at a time for each", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const made = (said: Parameters<typeof presentation>[2]) => sqlState(tx, (sp) => presentation(sp, w, said));
+      expect(await made({ on: w.rice })).toBe(CHECK);
+      expect(
+        await sqlState(
+          tx,
+          (sp) => sp`INSERT INTO app.product_details (id, note, saved_by, saved_at)
+                     VALUES (${id("pdt")}, 'Ouvert depuis 2019', ${w.owner}, ${AT})`,
+        ),
+      ).toBe(REFUSED);
+      expect(await made({ branch: id("brn") })).toBe(FOREIGN_KEY);
+      expect(await made({ note: null })).toBe(CHECK);
+      const first = await presentation(tx, w);
+      expect(await made({ at: LATER })).toBe(UNIQUE);
+      // Its products' own stand beside it, and another branch's.
+      await details(tx, w, w.rice);
+      const other = await shopBranch(tx);
+      expect(await made({ branch: other.id })).toBe("none");
+      await end(tx, first);
+      expect(await made({ at: LATER })).toBe("none");
+    });
+  });
+
+  it("takes a ready recording of that branch, its presentation's alone, never one taken off, and stays its branch's", async () => {
+    await rolledBack(sql, async (tx) => {
+      const w = await world(tx);
+      const other = await shopBranch(tx);
+      const refused = (said: Parameters<typeof presentation>[2]) => sqlState(tx, (sp) => presentation(sp, w, said));
+      expect(await refused({ upload: await sound(tx, w, { status: "pending" }) })).toBe(REFUSED);
+      expect(await refused({ upload: await sound(tx, w, { branch: other.id, merchant: other.merchant }) })).toBe(
+        REFUSED,
+      );
+      const ofRice = await sound(tx, w);
+      await details(tx, w, w.rice, { upload: ofRice });
+      expect(await refused({ upload: ofRice })).toBe(REFUSED);
+      const upload = await sound(tx, w);
+      const first = await presentation(tx, w, { upload });
+      expect(await sqlState(tx, (sp) => details(sp, w, w.soap, { upload }))).toBe(REFUSED);
+      expect(
+        await sqlState(tx, (sp) => sp`UPDATE app.product_details SET branch_id = ${other.id} WHERE id = ${first}`),
+      ).toBe(REFUSED);
+      await end(tx, first);
+      const second = await presentation(tx, w, { upload, note: null, at: LATER });
+      await hide(tx, first);
+      await hide(tx, second, LAST);
+      await end(tx, second, LAST);
+      expect(await refused({ upload, at: LAST })).toBe(REFUSED);
+      expect(await refused({ at: LAST })).toBe("none");
     });
   });
 });
