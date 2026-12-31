@@ -21,7 +21,7 @@ import { CatalogVariantSummary } from "./catalog.ts";
 import { OfferProduct } from "./intents.ts";
 import { chosenZones } from "./price-inquiries.ts";
 import { countedUntil, DailyPrice, DailyPriceShop } from "./prices.ts";
-import { branchStanding } from "./pro.ts";
+import { branchStanding, CategoryRef, StorefrontPhoto } from "./pro.ts";
 
 // Alerts (B25; FQ112, FQ113).
 
@@ -99,7 +99,7 @@ export const FavouritePackCreate = named(
 );
 export const FavouriteShopCreate = named(
   "FavouriteShopCreate",
-  "Keep a shop.",
+  "Keep a shop: that's following it (ADR-099).",
   input({ type: Type.Literal("shop"), public_id: id("Its storefront's public id (T16).") }),
 );
 export const FavouriteCreate = tagged("FavouriteCreate", "Keep a pack or a shop in Favoris.", "type", [
@@ -124,12 +124,16 @@ export const FavouritePack = named(
 );
 export const FavouriteShop = named(
   "FavouriteShop",
-  "A shop kept, as its public page names it.",
+  "A shop kept, which is a shop followed (ADR-099), as its public page names it. One that takes no buyers now stays, `closed`: the buyer alone takes it off.",
   Type.Object({
     type: Type.Literal("shop"),
     ...kept,
     shop: DailyPriceShop,
     standing: branchStanding(),
+    categories: opt(
+      Type.Array(CategoryRef, { description: "What it sells, by name. Always sent; optional until the app reads it." }),
+    ),
+    photo: opt(StorefrontPhoto),
   }),
 );
 export const Favourite = tagged("Favourite", "A pack or a shop the buyer keeps: it holds nothing (A12).", "type", [

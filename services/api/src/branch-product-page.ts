@@ -429,7 +429,10 @@ export async function saveBranchProduct(
     let admits = made !== null && availabilityAfter(save, "unknown", before) !== "unavailable";
     if (made === null && registered !== null) {
       const availability = availabilityAfter(save, registered.availability, before);
-      const next = { state: registered.state, availability, confirm: true };
+      // Its own words alone say nothing of whether it has it, so they confirm nothing (ADR-099).
+      const confirm =
+        words === undefined || price !== undefined || count !== undefined || save.availability !== undefined;
+      const next = { state: registered.state, availability, confirm };
       if (await changeRegistration(tx, registered, next, "branch_product.confirm", by)) admits = true;
     }
     if (words !== undefined && judged?.change === true) await changeDetails(tx, id, words, by);

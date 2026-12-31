@@ -128,7 +128,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(331);
+    expect(OPERATIONS.length).toBe(335);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -672,6 +672,9 @@ describe("the projection rules (T9, T13, T14)", () => {
         "StorefrontPhoto.width",
         "StorefrontPhoto.height",
         "PublicStorefront.category_ids",
+        "PublicStorefront.categories",
+        "CategoryRef.id",
+        "CategoryRef.name",
         "PublicStorefront.standing",
       ].sort(),
     );
@@ -1245,7 +1248,10 @@ describe("the projection rules (T9, T13, T14)", () => {
       FavouritePage: [
         ...of("FavouritePage", ["items", "next_cursor", "server_time"]),
         ...of("FavouritePack", ["type", "id", "saved_at", "variant", "followed", "shops", "lowest", "counted_until"]),
-        ...of("FavouriteShop", ["type", "id", "saved_at", "shop", "standing"]),
+        // A shop followed (ADR-099), as its public page has it.
+        ...of("FavouriteShop", ["type", "id", "saved_at", "shop", "standing", "categories", "photo"]),
+        ...at("CategoryRef"),
+        ...at("StorefrontPhoto"),
         ...card,
         ...price,
       ],
@@ -1890,9 +1896,14 @@ describe("the projection rules (T9, T13, T14)", () => {
           "prices",
           "price_count",
           "counted_until",
+          "products",
+          "product_count",
           "campaigns",
           "server_time",
         ]),
+        // What it has now, with a price while one counts (ADR-099): never how many, nor since when (T10).
+        ...of("StorefrontProduct", ["variant", "price"]),
+        ...of("ShopPrice", ["id", "amount_xof", "confirmed_at", "expires_at"]),
         // Stage 6: its Plans d'offre, as « Bons plans » lists them; campaigns.test.ts holds their fields.
         ...properties({ $ref: "#/components/schemas/CampaignSummary" }),
         // Stage 3: its own current prices, each its pack's public card (T9; spec §18).
@@ -1917,6 +1928,35 @@ describe("the projection rules (T9, T13, T14)", () => {
         ]),
         ...of("ReviewResponse", ["text", "responded_at"]),
       ],
+      // Mes boutiques (ADR-099): a shop by its public page, never how many follow it; a followed shop's news, never
+      // another buyer; and its audience, four totals for the shop alone.
+      StorefrontCardPage: [
+        ...of("StorefrontCardPage", ["items", "next_cursor", "server_time"]),
+        ...of("StorefrontCard", ["public_id", "name", "zone", "standing", "categories", "photo"]),
+        ...of("ZoneRef", ["id", "name"]),
+        ...of("CategoryRef", ["id", "name"]),
+        ...of("StorefrontPhoto", ["url", "small_url", "width", "height"]),
+      ],
+      ShopNewsPage: [
+        ...of("ShopNewsPage", ["items", "next_cursor", "counted_until", "server_time"]),
+        ...of("PriceDropNews", ["type", "id", "shop", "at", "more", "variant", "before_xof", "price"]),
+        ...of("NewProductNews", ["type", "id", "shop", "at", "more", "variant", "available", "price"]),
+        ...of("BackInStockNews", ["type", "id", "shop", "at", "more", "variant", "available", "price"]),
+        ...of("NewPlanNews", ["type", "id", "shop", "at", "more", "campaign"]),
+        ...of("ShopPrice", ["id", "amount_xof", "confirmed_at", "expires_at"]),
+        ...of("DailyPriceShop", ["public_id", "name", "zone"]),
+        ...of("ZoneRef", ["id", "name"]),
+        ...properties({ $ref: "#/components/schemas/CatalogVariantSummary" }),
+        ...properties({ $ref: "#/components/schemas/CampaignSummary" }),
+      ],
+      ShopAudience: of("ShopAudience", [
+        "followers",
+        "new_followers",
+        "visits",
+        "product_views",
+        "since",
+        "server_time",
+      ]),
     };
     for (const [schema, fields] of Object.entries(pinned)) {
       expect(properties({ $ref: `#/components/schemas/${schema}` }).sort(), schema).toEqual(
@@ -1937,10 +1977,17 @@ describe("the projection rules (T9, T13, T14)", () => {
       reportReview: "ReportReceipt",
       getPublicStorefront: "PublicStorefrontView",
       listStorefrontReviews: "PublicReviewPage",
+      listStorefronts: "StorefrontCardPage",
+      recordStorefrontVisit: "",
+      getShopAudience: "ShopAudience",
     };
     for (const [id, schema] of Object.entries(answers)) {
       const op = OPERATIONS.find((candidate) => candidate.id === id);
       if (!op) throw new Error(`${id} isn't declared`);
+      if (!("json" in op.ok)) {
+        expect(schema, id).toBe("");
+        continue;
+      }
       const responses = operationOf(op.path, op.method).responses as Record<string, JsonObject>;
       const content = (responses[String(op.ok.status)]?.content as JsonObject)["application/json"] as JsonObject;
       expect(refName(content.schema), id).toBe(schema);
@@ -1949,17 +1996,92 @@ describe("the projection rules (T9, T13, T14)", () => {
     // schema unseen: the public reads under /v1/storefronts/, and the branch's counter and reviews
     // under its id (T20), with the handover, which names its branch in the body.
     const counter =
-      /^\/v1\/(?:storefronts\/|branches\/\{branch_id\}\/(?:reservations|purchases|dashboard|reviews)|purchases\/\{purchase_id\}\/redeem$)/u;
+      /^\/v1\/(?:storefronts(?:\/|$)|branches\/\{branch_id\}\/(?:reservations|purchases|dashboard|reviews|audience)|purchases\/\{purchase_id\}\/redeem$)/u;
     expect(
       OPERATIONS.filter((op) => counter.test(op.path))
         .map((op) => op.id)
         .sort(),
     ).toEqual(Object.keys(answers).sort());
     expect(
-      OPERATIONS.filter((op) => op.public && op.path.startsWith("/v1/storefronts/"))
+      OPERATIONS.filter((op) => op.public && op.path.startsWith("/v1/storefronts"))
         .map((op) => op.id)
         .sort(),
-    ).toEqual(["getPublicStorefront", "listStorefrontReviews"]);
+    ).toEqual(["getPublicStorefront", "listStorefrontReviews", "listStorefronts", "recordStorefrontVisit"]);
+  });
+
+  it("tell a buyer only what a followed shop did and what it is now, the latest first, and a shop only totals (ADR-099; T2, T9, T16, T46)", () => {
+    const time = (instant: string) => Date.parse(instant);
+    const values = <T>(id: string) => Object.values(SUCCESS_EXAMPLES[id] ?? {}).map((example) => example.value as T);
+    interface News {
+      type: string;
+      shop: { public_id: string };
+      at: string;
+      more?: number;
+      before_xof?: number;
+      available?: boolean;
+      price?: { amount_xof: number; confirmed_at: string; expires_at: string };
+      campaign?: { state: string; shop: object; confirmed: number };
+    }
+    const pages = values<{ items: News[]; counted_until?: string; server_time: string }>("listMyShopNews");
+    const seen = new Set(pages.flatMap(({ items }) => items.map((one) => one.type)));
+    expect([...seen].sort()).toEqual(["back_in_stock", "new_plan", "new_product", "price_drop"]);
+    for (const { items, counted_until, server_time } of pages) {
+      expect(items).toEqual([...items].sort((a, b) => time(b.at) - time(a.at)));
+      const ends = items.flatMap(({ price }) => (price === undefined ? [] : [time(price.expires_at)]));
+      expect(counted_until === undefined ? undefined : time(counted_until)).toBe(
+        ends.length === 0 ? undefined : Math.min(...ends),
+      );
+      for (const { type, at, price, before_xof, available, more, shop, campaign } of items) {
+        expect(time(at)).toBeLessThanOrEqual(time(server_time));
+        expect(time(server_time) - time(at)).toBeLessThan(14 * 86_400_000);
+        if (price !== undefined) {
+          expect(time(price.confirmed_at) <= time(server_time) && time(server_time) < time(price.expires_at)).toBe(
+            true,
+          );
+          expect(time(price.expires_at) - time(price.confirmed_at)).toBe(86_400_000);
+        }
+        // A price lowered is one that counts, under the one before; what is sold out has none.
+        if (type === "price_drop") expect(price?.amount_xof ?? 0).toBeLessThan(before_xof ?? 0);
+        if (available === false) expect(price).toBeUndefined();
+        if (campaign !== undefined) expect(campaign.shop).toEqual(shop);
+        // Three of a kind for a shop and a day, the last of which says how many others.
+        const alike = items.filter(
+          (one) =>
+            one.type === type && one.shop.public_id === shop.public_id && one.at.slice(0, 10) === at.slice(0, 10),
+        );
+        expect(alike.length).toBeLessThanOrEqual(3);
+        if (more !== undefined) expect([alike.length, alike.at(-1)?.at]).toEqual([3, at]);
+      }
+    }
+    for (const page of values<{ followers: number; new_followers: number; since: string }>("getShopAudience")) {
+      expect(page.new_followers).toBeLessThanOrEqual(page.followers);
+      expect(page.since.slice(8)).toBe("01T00:00:00Z");
+    }
+    // No answer a buyer, a guest or another shop reads says how many follow one.
+    const counted = Object.entries(schemas).filter(([, schema]) =>
+      Object.keys(((schema as JsonObject).properties ?? {}) as JsonObject).some((name) => /follower|visit/u.test(name)),
+    );
+    expect(counted.map(([name]) => name)).toEqual(["ShopAudience"]);
+    // A shop's products: those with a price first, each price one of the page's, then by title.
+    interface Shown {
+      prices: { id: string }[];
+      products?: { variant: { title: string }; price?: { id: string } }[];
+      product_count?: number;
+    }
+    for (const { prices, products, product_count } of values<Shown>("getPublicStorefront")) {
+      if (products === undefined) continue;
+      expect(product_count).toBe(products.length);
+      expect(products.flatMap(({ price }) => (price === undefined ? [] : [price.id])).sort()).toEqual(
+        prices.map((price) => price.id).sort(),
+      );
+      expect(products).toEqual(
+        [...products].sort(
+          (a, b) =>
+            Number(b.price !== undefined) - Number(a.price !== undefined) ||
+            a.variant.title.localeCompare(b.variant.title, "fr"),
+        ),
+      );
+    }
   });
 
   it("shows a case to its buyer, and accounts, cases and reported content to Studio, only through their own fields, at every depth (spec §17, §19, §20, §32; T8, T9, T13, T14; FQ44)", () => {

@@ -33,7 +33,7 @@ const branchProductFields = {
   condition: ItemCondition,
   state: RegistrationState,
   availability: Availability,
-  confirmed_at: instant("When the branch last confirmed it sells it."),
+  confirmed_at: instant("When the branch last confirmed it sells it, or said it has it again."),
   version: version(),
   registered_at: instant("When it was registered."),
   updated_at: instant("When it last changed."),

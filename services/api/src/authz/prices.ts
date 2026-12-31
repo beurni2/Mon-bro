@@ -83,6 +83,30 @@ export async function atOneTime<Answer extends { readonly ahead: boolean }>(
   return { answer: await read(now), now };
 }
 
+/**
+ * The packs of these lines their branch has now, new, as SQL to read from: `branch_id` and `variant_id` (a shop's own
+ * page; ADR-099, FQ163). One whose price is current; or, once it has ended or before the first one, a pack the shop says
+ * it has, in its list, by its last price or by the units it counts, with one free if it counts them. « Indisponible »
+ * said among its prices holds for its day, as a price does, then until the shop gives a price or confirms the product in
+ * its list. One Studio's check didn't find at the counter waits for the shop's next price. A pack it only listed, with no
+ * word on that, isn't one; nor is any Le Prix du Jour doesn't compare: there's no price to read or to ask for.
+ */
+export const packsThere = (tx: Tx, lines: Lines, now: ServerNow) => tx`(
+  SELECT l.branch_id, l.variant_id
+  FROM ${priceLines(tx, lines, now)} l
+  JOIN app.branch_product r ON r.branch_id = l.branch_id AND r.variant_id = l.variant_id
+                           AND r.condition = 'new' AND r.state = 'active'
+  LEFT JOIN app.retail_quote said ON said.branch_id = l.branch_id AND said.variant_id = l.variant_id
+  LEFT JOIN app.branch_stock s ON s.branch_id = l.branch_id AND s.variant_id = l.variant_id AND s.condition = 'new'
+  WHERE l.standing = 'current'
+     OR (l.standing NOT IN ('product_unavailable', 'unavailable')
+         AND (r.availability = 'available' OR said.availability = 'in_stock' OR s.free IS NOT NULL)
+         AND (said.availability IS DISTINCT FROM 'unavailable' OR r.confirmed_at > said.confirmed_at)
+         AND NOT EXISTS (SELECT FROM app.price_check c WHERE c.price_id = said.id AND c.outcome = 'unavailable'
+                                                         AND c.recorded_at >= said.confirmed_at)
+         AND (s.free IS NULL OR s.free > 0 OR s.uncovered <
+              app.lapsed_units(l.branch_id, l.variant_id, 'new', ${pgInstant(now.epochMicroseconds)}))))`;
+
 /** Whether Le Prix du Jour compares this pack now (T64; FQ108), as SQL. */
 export const packCompared = (tx: Tx, variant: Column) => tx`app.pack_compared(${variant})`;
 

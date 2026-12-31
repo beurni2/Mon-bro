@@ -12,10 +12,10 @@
 // A published branch stays published when it closes (its zone or locality closed, or the branch or its merchant
 // suspended: spec §21), with `standing` closed, so an existing link still explains it.
 //
-// A public storefront lists no registered product or stock (ai §1.2) and names no member of staff, phone
-// number, document or private id (T9, T16). Its prices are the shop's own in Le Prix du Jour that count now
-// (FQ51), as ./daily-prices.ts reads them by the comparison's rule, and its Plans d'offre are those that take buyers now
-// or will (./campaigns.ts); the preview has neither. Its photos are their public copies, which the
+// A public storefront names no member of staff, phone number, document or private id, and says no quantity (T9, T10,
+// T16). Its prices are the shop's own in Le Prix du Jour that count now (FQ51), as ./daily-prices.ts reads them by the
+// comparison's rule; its products what it has now, new, with or without such a price (ADR-099, by the founder's words over
+// ai §1.2); and its Plans d'offre those that take buyers now or will (./campaigns.ts); the preview has none of them. Its photos are their public copies, which the
 // worker makes while they're shown and removes once they aren't (ADR-056; ./branch-photo-jobs.ts): shown
 // while the storefront is published and neither the branch nor its merchant is suspended (FQ89's
 // default, `storefrontPhotosShown`), asked again here on every read, so a suspension takes them off the
@@ -32,11 +32,11 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
 import { decide, storefrontPhotosShown } from "./authz/decide.ts";
-import { storefrontPrices } from "./daily-prices.ts";
+import { storefrontPrices, storefrontProducts } from "./daily-prices.ts";
 import { storefrontCampaigns } from "./campaigns.ts";
 import type { Deps } from "./deps.ts";
 import { photosOf, publicCopiesOf, publicPhotos, signPhotos, type PhotoFacts, type StorefrontPhoto } from "./photos.ts";
-import { allowed, branchFacts, branchRow, categoriesOf } from "./pro.ts";
+import { allowed, branchFacts, branchRow, categoriesSold } from "./pro.ts";
 import { send } from "./respond.ts";
 import { publicColumns, publicReviewOf, type PublicReviewRow } from "./review-reads.ts";
 import type { StorageAdapter } from "./storage/supabase.ts";
@@ -54,7 +54,7 @@ interface Storefront {
   readonly storefront: Record<string, unknown> & { photos: (PhotoFacts | StorefrontPhoto)[] };
   readonly published: boolean;
   readonly merchantId: string;
-  readonly status: string;
+  readonly open: boolean;
 }
 
 /**
@@ -76,6 +76,7 @@ async function storefrontOf(
     SELECT m.business_name FROM app.merchant m JOIN app.branch b ON b.merchant_id = m.id WHERE b.id = ${branchId}
   `;
   if (row === null || line === undefined || merchant === undefined) return null;
+  const categories = (await categoriesSold(tx, [row.merchant_id])).get(row.merchant_id) ?? [];
   return {
     storefront: {
       public_id: row.public_id,
@@ -90,14 +91,15 @@ async function storefrontOf(
         photos === "checked"
           ? ((await photosOf(tx, [branchId])).get(branchId) ?? [])
           : storefrontPhotosShown(line)
-            ? publicPhotos(photos, await publicCopiesOf(tx, branchId))
+            ? publicPhotos(photos, (await publicCopiesOf(tx, [branchId])).get(branchId) ?? [])
             : [],
-      category_ids: await categoriesOf(tx, row.merchant_id),
+      category_ids: categories.map(({ id }) => id),
+      categories,
       standing: standingOf(line.open, line.status),
     },
     published: line.published,
     merchantId: row.merchant_id,
-    status: line.status,
+    open: line.open,
   };
 }
 
@@ -157,8 +159,8 @@ export async function publicBranch(
  * A branch's storefront as anyone reads it (getPublicStorefront; W03, B31; spec §18): the same
  * PublicStorefront as the preview (T9), with its attached photos' live public copies while they're shown
  * (ADR-056, FQ89: no URL signed, nothing outside the database asked), the merchant's other published branches (the same
- * rule: FQ88), each with its public id, name, zone and standing, its prices that count, its Plans d'offre that take buyers
- * now or will, and the server's time they were read at (T1, T2). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
+ * rule: FQ88), each with its public id, name, zone and standing, its prices that count, what it has now, its Plans d'offre
+ * that take buyers now or will, and the server's time they were read at (T1, T2). Anyone, signed in or not, the same; an unknown or unpublished `public_id` NOT_FOUND
  * alike (T7, T16).
  */
 export async function getPublicStorefront(
@@ -179,11 +181,16 @@ export async function getPublicStorefront(
     );
     const read = async () => {
       const prices = await storefrontPrices(deps, tx, found.branchId);
-      return { prices, plans: await storefrontCampaigns(deps, tx, found.branchId, prices.now) };
+      const plans = await storefrontCampaigns(deps, tx, found.branchId, prices.now);
+      // One that takes no buyers now has nothing to come for: its page says it's closed (FQ42).
+      const products = shown.open
+        ? await storefrontProducts(deps, tx, found.branchId, prices.now)
+        : { shown: { products: [], product_count: 0 }, ahead: false };
+      return { prices, plans, products };
     };
-    // A plan published as the prices were read opens after their time: both are read once more (T1).
+    // A plan published, or a price said, as the first were read is of after their time: all are read once more (T1).
     const first = await read();
-    const { prices, plans } = first.plans.ahead ? await read() : first;
+    const { prices, plans, products } = first.plans.ahead || first.products.ahead ? await read() : first;
     return {
       view: {
         storefront: shown.storefront,
@@ -196,6 +203,7 @@ export async function getPublicStorefront(
             standing: standingOf(other.open, other.status),
           })),
         ...prices.shown,
+        ...products.shown,
         campaigns: plans.cards,
         server_time: contractInstant(prices.now.epochMicroseconds),
       },

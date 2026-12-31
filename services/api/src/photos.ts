@@ -74,16 +74,24 @@ export interface StorefrontPhoto {
 }
 
 /**
- * The branch's attached photos with a live public copy, in their order: the public page's. Whether the
- * branch shows its photos is the caller's to have asked; a photo taken off is left out whatever its copy.
+ * Each branch's attached photos with a live public copy, in their order: its public page's, whose first is the shop's
+ * image in a list. Whether the branch shows its photos is the caller's to have asked; a photo taken off is left out
+ * whatever its copy.
  */
-export async function publicCopiesOf(tx: postgres.TransactionSql, branchId: string): Promise<CopyFacts[]> {
-  return tx<CopyFacts[]>`
-    SELECT c.key, c.live AS copy, CASE WHEN c.small = c.live + 1 THEN c.small END AS small, c.width, c.height
+export async function publicCopiesOf(
+  tx: postgres.TransactionSql,
+  branchIds: readonly string[],
+): Promise<Map<string, CopyFacts[]>> {
+  const rows = await tx<(CopyFacts & { branch_id: string })[]>`
+    SELECT p.branch_id, c.key, c.live AS copy, CASE WHEN c.small = c.live + 1 THEN c.small END AS small,
+           c.width, c.height
     FROM app.branch_photo p JOIN app.branch_photo_copy c ON c.photo_id = p.upload_id
-    WHERE p.branch_id = ${branchId} AND p.detached_at IS NULL AND c.live IS NOT NULL
+    WHERE p.branch_id = ANY(${branchIds as string[]}) AND p.detached_at IS NULL AND c.live IS NOT NULL
     ORDER BY p.position, p.upload_id
   `;
+  const copies = new Map<string, CopyFacts[]>(branchIds.map((branchId) => [branchId, []]));
+  for (const { branch_id: branchId, ...copy } of rows) copies.get(branchId)?.push(copy);
+  return copies;
 }
 
 /** Each copy's StorefrontPhoto, at its address on the public bucket (no call to Storage). */

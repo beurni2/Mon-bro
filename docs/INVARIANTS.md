@@ -126,7 +126,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T16. Public pages and links grant nothing.**
     - Public pages use stable opaque ids and show only public fields.
     - Opening, sharing or saving a link creates no hold, no membership, no zone acceptance and no count, and grants no geographic consent.
-    - V1's public pages make no writes: every write happens in the signed-in app. An expired or cancelled link still explains the outcome, without offering payment.
+    - V1's public pages make no writes: every write happens in the signed-in app. One exception, the founder's (31 December 2026, ADR-099): a visit to a shop's page adds one to that shop's total of the day, read by its owner and managers alone. Nothing of who, from where or of which product is kept, and reading a page, a link or its picture counts nothing. An expired or cancelled link still explains the outcome, without offering payment.
     - A link or a notification resolves to the same authorized object as ordinary navigation, checked afresh.
 
     (spec §21, §23; W01, W03, W04; UX01)
@@ -467,7 +467,8 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (ADR-007; ADR-049; FQ5)
 - **T62. What V1 leaves out stays out.**
     - Standalone Déstockage, Bons plans du jour and La Force du Nombre are outside V1, and nothing of theirs is built.
-    - Nor the AI specification's non-goals (ai §1.2): no open chatbot, universal cross-feature AI search, cross-feature recommendations, Mon panier, basket optimization, price history, public general-purpose merchant listings, AI image recognition, continuous voice conversation or spoken answers.
+    - Nor the AI specification's non-goals (ai §1.2): no open chatbot, universal cross-feature AI search, cross-feature recommendations, Mon panier, basket optimization, price history, AI image recognition, continuous voice conversation or spoken answers.
+    - Public general-purpose merchant listings were among them until the founder asked for « Mes boutiques » (31 December 2026, ADR-099): the shops of a buyer's zones, each with its page, and the news of those they follow. No post, like, comment, public number of followers or ranking of shops comes with it.
     - The screen ids B13, B14, M10 and W02 are retired and never reused. Buying plans keep identifiers distinct from merchant plans.
     - Historical clearance reservations, if any exist, keep their accepted terms, receipts, refunds and support.
 
@@ -509,6 +510,7 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     - **Shared:** only the published catalog, the language and the permanent zones.
     - **No cross-feature results.** None shows, matches, suggests or notifies anything of another from a buyer's intent. A request's results are its private offers; Le Prix du Jour shows retail quotes; plans appear only inside Les bons plans.
     - **One exception, the founder's (30 December 2026, ADR-094):** Trouve-moi ça's search first lists the products shops already list at the buyer's price or below, by Le Prix du Jour's one rule of what counts (T2), and the same reservation. Nothing else of Le Prix du Jour's is there (its alerts, favourites, inquiries, sessions), nothing of Trouve-moi ça's is in Le Prix du Jour, and no request goes out but on the buyer's own tap.
+    - **A shop's page and « Mes boutiques » show that shop's prices of the day and plans together** (the founder, 31 December 2026, ADR-099), because the buyer opened or follows that shop, never from what they look for: no request, search, alert or plan of theirs is read there, and each line opens the feature's own page.
     - **Home's search starts Trouve-moi ça** (FQ52, decided 11 December 2026).
     - **Opening Les bons plans costs no inference;** only an explicit search, creation or question inside it does.
 

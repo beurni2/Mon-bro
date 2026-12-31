@@ -5,6 +5,7 @@
 // 11:15 and collects at 16 h. Everything is synthetic (T60), and no pack has a photograph (FQ19).
 import type { Examples } from "./examples.ts";
 import { alimentationWend, briseCard, comptoirDuRiz, farineCard, huileCard, maisonAwa, rizCard } from "./prices.ts";
+import { awaFollowed, shopsFollowed } from "./shops.ts";
 import { branches, hours, zones } from "./world.ts";
 
 const day = (hour: string) => `2026-12-03T${hour}:00Z`;
@@ -305,13 +306,6 @@ const packKept = {
   lowest: publishedByWend,
   counted_until: publishedByWend.expires_at,
 };
-const shopKept = {
-  type: "shop",
-  id: "fav_debby_maison_awa",
-  saved_at: "2026-12-02T09:50:00Z",
-  shop: maisonAwa,
-  standing: "verified",
-};
 const riceBought = {
   variant: rizCard,
   catalog_version: 1,
@@ -364,7 +358,7 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
       value: {
         items: [
           packKept,
-          shopKept,
+          awaFollowed,
           {
             type: "pack",
             id: "fav_debby_farine_50kg",
@@ -382,16 +376,20 @@ export const SAVED_EXAMPLES: Record<string, Examples> = {
       value: {
         items: [
           { type: "pack", id: packKept.id, saved_at: packKept.saved_at, variant: rizCard, followed: false, shops: 0 },
-          { ...shopKept, standing: "closed" },
+          { ...awaFollowed, standing: "closed" },
         ],
         server_time: day("11:05"),
       },
+    },
+    shops: {
+      summary: "With `type=shop`: the shops followed, one of them closed for now (ADR-099)",
+      value: { items: shopsFollowed, server_time: "2026-12-03T10:00:00Z" },
     },
     none: { summary: "Nothing kept", value: { items: [], server_time: CREATED } },
   },
   saveFavourite: {
     pack: { summary: "The 25 kg rice kept", value: { favourite: packKept, server_time: day("11:04") } },
-    shop: { summary: "Maison Awa kept", value: { favourite: shopKept, server_time: shopKept.saved_at } },
+    shop: { summary: "Maison Awa kept", value: { favourite: awaFollowed, server_time: awaFollowed.saved_at } },
   },
   getMySavings: {
     one_proved: {

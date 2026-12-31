@@ -2074,6 +2074,15 @@ const PUBLIC_STOREFRONT = {
   onlyIn: ["getPublicStorefront"],
 } as const satisfies Sentinel["alsoTo"];
 
+/** The owning buyer, who follows the requests place's shop, among what they keep: its first photo (ADR-099). */
+const FOLLOWED_SHOP = { roles: ["buyer.owner"], onlyIn: ["listMyFavourites"] } as const satisfies Sentinel["alsoTo"];
+
+/** Everyone, in the list of a zone's shops: each published one that takes buyers, by its branch's name (ADR-099). */
+const SHOP_LISTED = {
+  roles: ["guest", ...PERSON_ROLES, ...STUDIO],
+  onlyIn: ["listStorefronts"],
+} as const satisfies Sentinel["alsoTo"];
+
 /** Everyone, in the public reads of the shops' prices alone (B05, B10, B11, B31; spec §6; FQ51, ADR-094), while one counts. */
 const PRICES_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
@@ -3017,7 +3026,15 @@ export async function plantWorld(
     sentinels.push(
       { ...name, alsoTo: page },
       phone,
-      { ...branchName, alsoTo: [...(options.branchTo ?? []), ...page, ...plans] },
+      {
+        ...branchName,
+        alsoTo: [
+          ...(options.branchTo ?? []),
+          ...page,
+          ...(options.status === "approved" ? [SHOP_LISTED] : []),
+          ...plans,
+        ],
+      },
       { ...landmarkName, alsoTo: [...page, ...pickup] },
       note,
       { ...shopSentinel(`${label}'s id`, [ids.merchant], seen), alsoTo: options.branchTo ?? [] },
@@ -3412,7 +3429,8 @@ export async function plantWorld(
         publicId: random("bq"),
         // The shop whose storefront the matrix reads (`storefront`): its business and branch names are on
         // its public storefront, which anyone reads once its merchant is published (W03; spec §18), there
-        // alone beyond these readers. Every other shop's are found in no storefront's answer.
+        // alone beyond these readers. Every other shop's are found in no storefront's answer; its branch's name
+        // is in the list of its zone's shops (ADR-099), and its business's never is.
         merchantName: {
           ...nameSentinel(`${label}'s merchant's name`, [...DOSSIER_READERS, clerk]),
           ...(storefront ? { alsoTo: PUBLIC_STOREFRONT } : {}),
@@ -3434,9 +3452,10 @@ export async function plantWorld(
                   REACHED_THEM,
                   REACHED_AT_ONCE,
                   KEEPING_SHOP,
+                  SHOP_LISTED,
                 ],
               }
-            : {}),
+            : { alsoTo: SHOP_LISTED }),
         },
         ownerName: nameSentinel(`${label}'s owner's name`, []),
         ownerPhone: phoneSentinel(`${label}'s owner's number`),
@@ -3506,7 +3525,8 @@ export async function plantWorld(
       shopSentinel("the requests place's storefront photo's id", [ownPhotos.shown.id], [...DOSSIER_READERS, own.clerk]),
       {
         ...shopSentinel("the requests place's storefront photo's public copy's key", [ownPhotos.shown.key], []),
-        alsoTo: PUBLIC_STOREFRONT,
+        // Its image in the list of shops too, and to a buyer who follows it (ADR-099).
+        alsoTo: [PUBLIC_STOREFRONT, SHOP_LISTED, KEEPING_SHOP, FOLLOWED_SHOP],
       },
       shopSentinel("the requests place's photo taken off's id", [ownPhotos.gone.id], []),
       shopSentinel("the requests place's photo taken off's public copy's key", [ownPhotos.gone.key], []),

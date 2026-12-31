@@ -466,4 +466,24 @@ describe("a shop's plans on its page (getPublicStorefront; B31, W03)", () => {
     await verify(kit, at.merchantId, "restricted", []);
     expect(((await shop()) as Json[]).map((plan) => plan["suspended"])).toEqual([true, true]);
   });
+
+  it("put it among the first of « Les boutiques » until the last of them closes (ADR-099)", async () => {
+    const at = await alone();
+    const plain = await counter.seller(at.zone, 0);
+    for (const [branchId, name] of [
+      [at.branchId, "Zinc et Fer"],
+      [plain.branchId, "Alimentation Awa"],
+    ] as const)
+      await kit.sql`UPDATE app.branch SET name = ${name}, version = version + 1 WHERE id = ${branchId}`;
+    const names = async () =>
+      items(answered(await guest(`/v1/storefronts?zone_id=${at.zone}`))).map((one) => one["name"]);
+    expect(await names()).toEqual(["Alimentation Awa", "Zinc et Fer"]);
+    // Not before it opens: there's nothing to join yet.
+    await planning.published(at, { opens_at: planning.now(86_400_000), closes_at: closesAhead(3), ...pickupAhead(8) });
+    expect(await names()).toEqual(["Alimentation Awa", "Zinc et Fer"]);
+    kit.clock.advance(86_400_000);
+    expect(await names()).toEqual(["Zinc et Fer", "Alimentation Awa"]);
+    kit.clock.advance(2 * 86_400_000);
+    expect(await names()).toEqual(["Alimentation Awa", "Zinc et Fer"]);
+  });
 });
