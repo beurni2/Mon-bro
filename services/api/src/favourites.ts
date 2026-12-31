@@ -1,9 +1,9 @@
 // Favoris (the contract's listMyFavourites, saveFavourite and removeFavourite; B26; spec §20; ux §15; T1, T2, T7,
 // T16, T17, T54, T64; ADR-071; A12; docs/plans/stage-3-favourites.md).
 //
-// A buyer keeps a pack of Le Prix du Jour or a shop, once each. It holds nothing and asks no shop, and nobody else
-// reads who keeps what. What each is now is decided as it's read, by the rules of the page it opens: a pack's
-// prices in Mes zones by the comparison's (./authz/prices.ts), a shop by its public page's (./storefront-facts.ts).
+// A buyer keeps a pack of Le Prix du Jour or a shop, once each. Keeping a shop is following it (« Mes boutiques »;
+// ADR-099): there's no second system. It holds nothing and asks no shop, and nobody else reads who keeps what. What each
+// is now is decided as it's read, by the rules of the page it opens: a pack's prices in Mes zones by the comparison's (./authz/prices.ts), a shop by its public page's (./storefront-facts.ts).
 //
 // Lock: the account, T24's own, so two saves at once keep one, and a save and a removal come one after the other.
 // Nothing else waits for a favourite's row (ADR-071).
@@ -20,6 +20,7 @@ import { newId } from "./ids.ts";
 import { allowed, type Refused } from "./pro.ts";
 import { send } from "./respond.ts";
 import { branchLines, standingOf, type BranchLine } from "./storefront-facts.ts";
+import { shopFacts } from "./storefront-list.ts";
 import { publicBranch } from "./storefront.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -52,8 +53,9 @@ interface FavouriteRow {
 }
 type Kept = FavouriteRow & { readonly id: string };
 
-/** All they keep, or the pack or the shop named; named together, neither is both. */
+/** All they keep, the packs or the shops alone, or the pack or the shop named; named together, neither is both. */
 interface Which {
+  readonly type?: "pack" | "shop" | undefined;
   readonly variantId?: string | undefined;
   readonly publicId?: string | undefined;
   readonly after?: { readonly at: string; readonly id: string } | undefined;
@@ -73,10 +75,11 @@ async function read(
   first: ServerNow,
   which: Which,
 ): Promise<{ readonly items: Record<string, unknown>[]; readonly rows: Kept[]; readonly now: ServerNow }> {
-  const { after, variantId, publicId } = which;
+  const { type, after, variantId, publicId } = which;
+  const packs = type !== "shop" && publicId === undefined;
   const kept = tx`b.id IN (SELECT f.branch_id FROM app.favourite f WHERE f.user_id = ${userId})
                   ${publicId === undefined ? tx`` : tx`AND b.public_id = ${publicId}`}`;
-  const lines = variantId === undefined ? await branchLines(tx, kept) : [];
+  const lines = type !== "pack" && variantId === undefined ? await branchLines(tx, kept) : [];
   const shops = new Map(lines.filter((line) => line.published).map((line) => [line.id, line]));
   const prices: Lines = {
     branches: tx`ARRAY(SELECT b.id FROM app.branch b JOIN app.buyer_zone z ON z.zone_id = b.zone_id
@@ -94,7 +97,7 @@ async function read(
       page AS MATERIALIZED (
         SELECT m.*, m.pack IS NOT NULL AND ${packCompared(tx, tx`m.pack`)} AS followed
         FROM mine m
-        WHERE (m.branch_id = ANY(${[...shops.keys()]}) ${publicId === undefined ? tx`OR m.pack IS NOT NULL` : tx``})
+        WHERE (m.branch_id = ANY(${[...shops.keys()]}) ${packs ? tx`OR m.pack IS NOT NULL` : tx``})
           ${variantId === undefined ? tx`` : tx`AND m.pack = app.variant_now(${variantId})`}
           ${after === undefined ? tx`` : tx`AND (m.saved_at < ${after.at} OR (m.saved_at = ${after.at} AND m.id COLLATE "C" > ${after.id}))`}
         ORDER BY m.saved_at DESC, m.id COLLATE "C"
@@ -117,11 +120,18 @@ async function read(
     return { rows, ahead: rows[0]?.ahead === true };
   });
   const rows = answer.rows.filter((row): row is Kept => row.id !== null);
-  return { rows, items: rows.map((row) => favouriteOf(deps, row, shops)), now };
+  const shown = rows.flatMap((row) => (row.branch_id === null ? [] : (shops.get(row.branch_id) ?? [])));
+  const facts = await shopFacts(tx, deps.storage, shown);
+  return { rows, items: rows.map((row) => favouriteOf(deps, row, shops, facts)), now };
 }
 
 /** One favourite as its buyer reads it (the contract's FavouritePack and FavouriteShop). */
-function favouriteOf(deps: Deps, row: Kept, shops: ReadonlyMap<string, BranchLine>): Record<string, unknown> {
+function favouriteOf(
+  deps: Deps,
+  row: Kept,
+  shops: ReadonlyMap<string, BranchLine>,
+  facts: Awaited<ReturnType<typeof shopFacts>>,
+): Record<string, unknown> {
   const saved = fromMicros(row.saved_us);
   if (saved === null) throw new Error("favourites: one without its time");
   const kept = { id: row.id, saved_at: contractInstant(saved) };
@@ -133,6 +143,7 @@ function favouriteOf(deps: Deps, row: Kept, shops: ReadonlyMap<string, BranchLin
       ...kept,
       shop: { public_id: shop.public_id, name: shop.name, zone: { id: shop.zone_id, name: shop.zone_name } },
       standing: standingOf(shop.open, shop.status),
+      ...facts.get(row.branch_id),
     };
   }
   if (row.pack === null || row.published === null) throw new Error("favourites: a pack never published");
@@ -148,15 +159,21 @@ function favouriteOf(deps: Deps, row: Kept, shops: ReadonlyMap<string, BranchLin
 }
 
 /**
- * What the buyer keeps (listMyFavourites; B26), or whether they keep one pack (`variant_id`) or one shop
- * (`public_id`): a page empty when they don't. A cursor that isn't one is INVALID_REQUEST.
+ * What the buyer keeps (listMyFavourites; B26), the packs or the shops alone (`type`), or whether they keep one pack
+ * (`variant_id`) or one shop (`public_id`): a page empty when they don't. A cursor that isn't one is INVALID_REQUEST.
  */
 export async function listMyFavourites(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const query = request.query as { variant_id?: string; public_id?: string; cursor?: string; limit?: number };
+  const query = request.query as {
+    type?: "pack" | "shop";
+    variant_id?: string;
+    public_id?: string;
+    cursor?: string;
+    limit?: number;
+  };
   const limit = query.limit ?? PAGE;
   const cursor = query.cursor === undefined ? undefined : CURSOR.exec(query.cursor);
   const answer = await deps.sql.begin(async (tx) => {
@@ -164,6 +181,7 @@ export async function listMyFavourites(
     if ("refusal" in who) return who;
     if (cursor === null) return { refusal: "INVALID_REQUEST" as const, facts: { param: "cursor" } };
     const { rows, items, now } = await read(deps, tx, who.person.userId, who.now, {
+      type: query.type,
       variantId: query.variant_id,
       publicId: query.public_id,
       after: cursor === undefined ? undefined : { at: pgInstant(BigInt(cursor[1] ?? 0)), id: cursor[2] ?? "" },

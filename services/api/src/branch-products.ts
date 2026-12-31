@@ -344,7 +344,8 @@ export async function stockSays(
   by: By,
 ): Promise<void> {
   if (row === null || (onHand === 0) === (row.availability === "unavailable")) return;
-  const next = { state: row.state, availability: onHand === 0 ? "unavailable" : "available", confirm: false } as const;
+  const has = onHand > 0;
+  const next = { state: row.state, availability: has ? "available" : "unavailable", confirm: has } as const;
   if (await changeRegistration(tx, row, next, ACTIONS.set_availability, by)) {
     await nowCounted(tx, row.branch_id, by.requestId, by.now);
   }
@@ -633,7 +634,7 @@ function changed(change: Change, row: Locked): { state: State; availability: Ava
     case "set_availability":
       return row.availability === change.availability
         ? null
-        : { state: row.state, availability: change.availability, confirm: false };
+        : { state: row.state, availability: change.availability, confirm: change.availability === "available" };
     case "remove":
       return { state: "removed", availability: row.availability, confirm: false };
   }

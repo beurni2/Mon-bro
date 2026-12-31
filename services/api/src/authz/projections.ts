@@ -168,6 +168,15 @@ export const UNIONS: Readonly<
     members: { shop: "StudioShopSubmission", buyer: "StudioBuyerSubmission" },
   },
   Favourite: { key: "type", members: { pack: "FavouritePack", shop: "FavouriteShop" } },
+  ShopNews: {
+    key: "type",
+    members: {
+      price_drop: "PriceDropNews",
+      new_product: "NewProductNews",
+      back_in_stock: "BackInStockNews",
+      new_plan: "NewPlanNews",
+    },
+  },
   Requirement: {
     key: "type",
     members: { choice: "ChoiceRequirement", number: "NumberRequirement", boolean: "BooleanRequirement" },
@@ -314,6 +323,9 @@ const PLAN_PAGE = {
   CampaignBalance: ["now_xof", "most_xof"],
   CampaignPickup: ["place:PickupPlace", "from", "until"],
 } as const;
+
+/** What a followed shop did, whatever it is (ADR-099): when, its public page, and how many more like it that day. */
+const NEWS_FIELDS = ["type", "id", "shop:DailyPriceShop", "at", "more"] as const;
 
 /** Each audience's whitelist: the contract's schema name, and the fields it may carry. */
 export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, readonly string[]>>>> = {
@@ -499,7 +511,25 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "lowest:DailyPrice",
       "counted_until",
     ],
-    FavouriteShop: ["type", "id", "saved_at", "shop:DailyPriceShop", "standing"],
+    // A shop kept is a shop followed (ADR-099): its public page's words, never how many others follow it.
+    FavouriteShop: [
+      "type",
+      "id",
+      "saved_at",
+      "shop:DailyPriceShop",
+      "standing",
+      "categories:CategoryRef[]",
+      "photo:StorefrontPhoto",
+    ],
+    CategoryRef: ["id", "name"],
+    StorefrontPhoto: ["url", "small_url", "width", "height"],
+    // Actualités (ADR-099): what the shops they follow did, each by its public page, with what it is now (T2, T46).
+    ShopNewsPage: ["items:ShopNews[]", "next_cursor", "counted_until", "server_time"],
+    PriceDropNews: [...NEWS_FIELDS, "variant:CatalogVariantSummary", "before_xof", "price:ShopPrice"],
+    NewProductNews: [...NEWS_FIELDS, "variant:CatalogVariantSummary", "available", "price:ShopPrice"],
+    BackInStockNews: [...NEWS_FIELDS, "variant:CatalogVariantSummary", "available", "price:ShopPrice"],
+    NewPlanNews: [...NEWS_FIELDS, "campaign:CampaignSummary"],
+    ShopPrice: ["id", "amount_xof", "confirmed_at", "expires_at"],
     // Mes économies, for their buyer alone (B27; T45): what was paid, and another shop's price then, by its public page.
     Savings: ["total_xof", "items:Saving[]", "next_cursor", "server_time"],
     Saving: [
@@ -1424,6 +1454,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     ReviewResponse: ["text", "responded_at"],
     ReportReceipt: ["id", "received_at"],
+    // Mon audience (ADR-099): four totals, never who follows the shop or looked at it (T9).
+    ShopAudience: ["followers", "new_followers", "visits", "product_views", "since", "server_time"],
     // Espace Pro's Accueil (M04; T20): counts only, each for a capability the caller holds there.
     BranchDashboard: [
       "branch:BranchRef",
@@ -1870,20 +1902,35 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "hours:OpeningHours[]",
       "photos:StorefrontPhoto[]",
       "category_ids[]",
+      "categories:CategoryRef[]",
       "standing",
     ],
+    // Les boutiques (listStorefronts; ADR-099): a line of the public page's own words, never how many follow the shop.
+    StorefrontCardPage: ["items:StorefrontCard[]", "next_cursor", "server_time"],
+    StorefrontCard: [
+      "public_id",
+      "name",
+      "zone:ZoneRef",
+      "standing",
+      "categories:CategoryRef[]",
+      "photo:StorefrontPhoto",
+    ],
+    CategoryRef: ["id", "name"],
     LocalityRef: ["id", "name"],
     ZoneRef: ["id", "name"],
     OpeningHours: ["day", "opens", "closes"],
     StorefrontPhoto: ["url", "small_url", "width", "height"],
     // The public page (getPublicStorefront; W03, B31): the storefront above, and the merchant's other
     // branches by their public id, name, zone and standing alone (T16); its prices in Le Prix du Jour that
-    // count now, as the comparison has them (FQ51), and never another it registered (ai §1.2).
+    // count now, as the comparison has them (FQ51); and what it has now, new and in stock, with its price while one
+    // counts (ADR-099): never how many, nor a product it took out, ran out of or hasn't said it has (T10).
     PublicStorefrontView: [
       "storefront:PublicStorefront",
       "other_branches:StorefrontLink[]",
       "prices:StorefrontPrice[]",
       "price_count",
+      "products:StorefrontProduct[]",
+      "product_count",
       "counted_until",
       "campaigns:CampaignSummary[]",
       "server_time",
@@ -1892,6 +1939,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     DailyPriceShop: ["public_id", "name", "zone:ZoneRef"],
     StorefrontLink: ["public_id", "name", "zone:ZoneRef", "standing"],
     StorefrontPrice: ["id", "variant:CatalogVariantSummary", "amount_xof", "confirmed_at", "expires_at"],
+    StorefrontProduct: ["variant:CatalogVariantSummary", "price:ShopPrice"],
+    ShopPrice: ["id", "amount_xof", "confirmed_at", "expires_at"],
     ...VARIANT_CARD,
     ...STATED,
     Pack: ["count", "container", "size:PackSize"],

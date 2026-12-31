@@ -1404,6 +1404,25 @@ Alternatives:
 Consequences: 18 new states, built from components after the drawing they approved (T50; ADR-088); a new component, `src/ui/Stepper.tsx`. Plans kept on phones are read again once. The app needs the server of ADR-095: it refuses an answer that doesn't say the number. To undo: put the minimum's field back, which the server still takes, and publish plans of one piece each; the pages then read as before, but in pieces.
 Links: B15 to B17, B20, B21, B23, B28, M13 to M15, M17; spec §10.1, §11 to §13; T10, T24, T27, T28, T31 to T39, T54, T62, T67; FQ160, FQ162; ADR-085, ADR-086, ADR-088, ADR-095; `docs/plans/stage-6-app-plan-pieces.md`.
 
+## ADR-099 · Following a shop is keeping it, and its news is made from what it does anyway · 2026-12-31 · the founder's words
+Context: the founder asked on 31 December 2026 for « Mes boutiques »: finding the shops of one's zones, following them, seeing what they did lately, and a page for each shop, « very simple, easily understandable and navigable », with no social network, no post to write and no second marketplace. Until then a buyer reached a shop only from a price, a plan or a shared link; T62 kept public lists of merchants out of V1, T16 counted nothing, and a shop's page named no product without a price.
+Decision:
+- **One system.** Following a shop is keeping it in Favoris (B26), by the same two calls and the same row. No second table, no public count, and no shop ever learns who follows it.
+- **The news is derived, never written.** It's what the history already kept says, read afresh each time (T2): each change of a price with its time, the shop's list, its stock's movements and its plans. A price lowered, a new product, one back in stock, a new Plan d'offre. A price that ended is no news, and a plan says how it ended. No row of news is written, so nothing can disagree with the shop's page, nor be kept about shops nobody follows.
+- **A price drop is honest:** under the lowest price the shop said in the thirty days before, among those that stood six hours. A price raised to be cut makes none, and one cut by more than half waits for Studio.
+- **A shop's page says what it has,** new and in stock, with its price while one counts and none otherwise. It's the registered list's public side, never how many (T10).
+- **No phone number,** in the app or on the web: the founder's choice the same day (« No number for now »). Buyers read the address and the hours (T13).
+- **A shop reads totals:** followers, visits, products opened. A visit adds one to a day's total and keeps nothing of anyone.
+- **The shops are listed in one order for everybody,** those with something to buy now first, then by name; never by followers (T73).
+- **No model anywhere in it** (T68).
+Alternatives:
+- **A follow apart from Favoris,** as the specification's proposed tables have it: two hearts for one shop, and the founder's own principle refuses it (« One follow system, not separate following and favorites »).
+- **News written by shops:** a feed to moderate, and the founder's specification refuses it.
+- **A table of news a worker fills:** planned first. Each line would have to be taken back when a price ends, changes or is withdrawn, a product leaves or a shop closes, and the first day needs marks for all that was there before. What it would hold is already kept, but for when a product marked unavailable came back, which the news' slice adds to the shop's list.
+- **Counting each read of the page:** the robots that fetch a link's picture would be the shop's best visitors.
+Consequences: T16, T62 and T66 change by the founder's words. What T62 still leaves out stays out. The push and its choices wait for the app from a store (T61). The visits' totals take their place in T24's order with their slice. To undo: take the four calls out; what's kept in Favoris stays as it was.
+Links: B26, B31, W03, M02; spec §6, §18, §20, §21; T1, T2, T6 to T10, T16 to T18, T24, T46, T61, T62, T66, T68, T73; FQ163; ADR-045, ADR-056, ADR-092; `docs/plans/stage-6-boutiques.md`.
+
 ## ADR-101 · A shop's link and its QR code open one short public page · 2026-12-31 · the founder's words
 Context: the founder asked for « Mes boutiques » on 31 December 2026 at 05:16 UTC, « very simple, easily understandable and navigable ». Every branch gets « a unique public link and a corresponding QR code », which open its page in Mon Bro, or « a lightweight public boutique webpage » where the app isn't installed. Its page is identity, address and hours, Les bons plans, products; « Do not display empty sections »; « no additional storefront builder ». They approved the app's drawing of it at 05:32 UTC, and chose « No number for now » at 05:36 UTC. W03 already is a public page of a shop, longer than that: it says what the shop doesn't have, and the merchant's business name beside the shop's.
 Decision: that page, redrawn, is the one page of a shop on the web. Its address is the shop's link, and what its code holds.

@@ -28,6 +28,7 @@ afterAll(async () => {
 const PUBLIC_FIELDS = [
   "address",
   "business_name",
+  "categories",
   "category_ids",
   "hours",
   "landmark",
@@ -69,6 +70,11 @@ describe("the storefront's preview (getStorefrontPreview; W03)", () => {
       ],
       photos: [],
       category_ids: [huile.id, riz.id],
+      // Each by its id and the name buyers read, in the same order (ADR-099).
+      categories: [
+        { id: huile.id, name: huile.name },
+        { id: riz.id, name: riz.name },
+      ],
       standing: "verified",
     });
     expect(answer["server_time"]).toBe(new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString());

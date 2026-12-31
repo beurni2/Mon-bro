@@ -15,6 +15,7 @@ import { PAYMENT_EXAMPLES } from "./payments.ts";
 import { PRICE_INQUIRY_EXAMPLES, SAVED_EXAMPLES, STUDIO_PRICE_EXAMPLES } from "./price-inquiries.ts";
 import { PRICE_EXAMPLES, PRICES_READ, storefrontPrices, storefrontPricesUntil } from "./prices.ts";
 import { SHOP_MONEY_EXAMPLES } from "./shop-money.ts";
+import { awaCategories, awaProducts, SHOP_EXAMPLES } from "./shops.ts";
 import { STUDIO_CASE_EXAMPLES } from "./studio-cases.ts";
 import { STUDIO_PAYMENT_EXAMPLES } from "./studio-payments.ts";
 import { STUDIO_SETTLEMENT_EXAMPLES } from "./studio-settlements.ts";
@@ -703,6 +704,21 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         price_count: 0,
         campaigns: storefrontCampaigns,
         server_time: "2026-12-03T10:00:00Z",
+      },
+    },
+    with_products: {
+      summary:
+        "Maison Awa · Gounghin the same morning, with what it has: two products at a price of the day, one without",
+      value: {
+        storefront: { ...maisonAwaStorefront, categories: awaCategories },
+        other_branches: [linkTo(boutiqueAwaStorefront)],
+        prices: storefrontPrices,
+        price_count: 2,
+        counted_until: storefrontPricesUntil,
+        products: awaProducts,
+        product_count: 3,
+        campaigns: [],
+        server_time: "2026-12-02T09:10:00Z",
       },
     },
   },
@@ -1479,6 +1495,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...STUDIO_CAMPAIGN_EXAMPLES,
   ...STUDIO_PAYMENT_EXAMPLES,
   ...SHOP_MONEY_EXAMPLES,
+  ...SHOP_EXAMPLES,
   ...STUDIO_CASE_EXAMPLES,
   ...STUDIO_SETTLEMENT_EXAMPLES,
 };

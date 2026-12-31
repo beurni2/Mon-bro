@@ -151,6 +151,25 @@ export const StorefrontPrice = named(
   }),
 );
 
+// A product on its shop's own page and in the news of a followed shop (ADR-099).
+
+export const ShopPrice = named(
+  "ShopPrice",
+  "A shop's current price beside its product: the same price, with the same id, as in the comparison (FQ51; T2).",
+  Type.Object({
+    id: id("The price's id."),
+    amount_xof: amountXof("The shop's ordinary retail price for one pack.", 1),
+    confirmed_at: confirmedAt("the shop confirmed it"),
+    expires_at: expiresAt(),
+  }),
+);
+
+export const StorefrontProduct = named(
+  "StorefrontProduct",
+  "A product the shop has now, new and in stock: with its price while one counts, and without any when the shop hasn't said it in the last 24 hours (T2), never an old one. How many it has is never said (T10). Its page is the comparison's (`compareDailyPrices`).",
+  Type.Object({ variant: CatalogVariantSummary, price: opt(ShopPrice) }),
+);
+
 // The shop's own prices (M08; ADR-045: its followed, active, new registrations).
 
 export const PriceNotCurrentReason = named(

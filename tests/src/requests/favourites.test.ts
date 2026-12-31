@@ -220,6 +220,7 @@ describe("keeping a shop (B26; T16)", () => {
       saved_at: instant(),
       shop: { public_id: publicId, name: branch?.["name"], zone: { id: zone?.["id"], name: zone?.["name"] } },
       standing: "verified",
+      categories: [{ id: counter.screens, name: expect.any(String) as unknown }],
     });
     kit.clock.advance(1_000);
     expect(kept(await save(debby, shopOf(publicId)))).toEqual(favourite);
@@ -230,6 +231,13 @@ describe("keeping a shop (B26; T16)", () => {
     kept(await save(debby, packOf(pack)));
     expect(await itemsOf(debby, `?variant_id=${pack}`)).toHaveLength(1);
     expect(await itemsOf(debby, `?variant_id=${pack}&public_id=${publicId}`)).toEqual([]);
+    // « Mes boutiques » lists the shops alone, and « Favoris » the packs alone (ADR-099).
+    expect(await itemsOf(debby, "?type=shop")).toEqual([favourite]);
+    expect(await itemsOf(debby, "?type=pack")).toMatchObject([{ type: "pack", variant: { id: pack } }]);
+    expect(await itemsOf(debby, `?type=pack&public_id=${publicId}`)).toEqual([]);
+    expect(await itemsOf(debby, `?type=shop&variant_id=${pack}`)).toEqual([]);
+    expect(await itemsOf(debby)).toHaveLength(2);
+    expect((await list(debby, "?type=plan")).statusCode).toBe(422);
   });
 
   it("says a shop is closed for now or restricted, and leaves out one whose page guests no longer read, until they do (T7)", async () => {

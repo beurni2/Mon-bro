@@ -381,6 +381,9 @@ const quote = ({ page }: ReturnType<typeof plan>, outside = false, quantity = 1)
 
 /** Boutique A's running plan, on its public page. */
 export const storefrontCampaigns = [open17.card];
+/** Two plans in the news of the shops Debby follows (ADR-099): one taking buyers, one that ended. */
+const inTheNews = ({ card }: ReturnType<typeof plan>) => ({ shop: card.shop, at: card.opens_at, campaign: card });
+export const newsPlans = { open: inTheNews(open17), over: inTheNews(blenderDone) };
 
 export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
   listCampaigns: {
