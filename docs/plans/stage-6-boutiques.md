@@ -57,7 +57,7 @@ Sources: that specification (its proposals on tables and routes are its author's
 
 ## The rules of the audience (slice 3)
 
-- A visit adds one to the branch's day: the page's, or a product's opened from it. Nothing else is kept: no account, address, phone or cookie, and not which product. The shop's own staff, signed in, aren't counted.
+- A visit adds one to the branch's day: the page's, or a product's opened from it. Nothing else is kept: no account, address, phone or cookie, and not which product. Whoever works for the merchant, at any of its branches, isn't counted when signed in; a session that lapsed is told so, and the app renews it and sends the visit again.
 - Reading a page counts nothing: only the call the app or the page makes once it's shown, so the robots that open links for WhatsApp's pictures don't count.
 - « Mon audience » says how many follow the branch, how many of those started this month, the month's visits and products opened. It changes no order anywhere (T73).
 

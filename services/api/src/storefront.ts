@@ -144,7 +144,7 @@ export async function publicBranch(
   tx: postgres.TransactionSql,
   request: FastifyRequest,
   publicId: string,
-): Promise<{ readonly branchId: string } | { readonly refusal: "NOT_FOUND" }> {
+): Promise<{ readonly branchId: string; readonly merchantId: string } | { readonly refusal: "NOT_FOUND" }> {
   const [line] = await branchLines(tx, tx`b.public_id = ${publicId}`);
   const now = await deps.clock.sample(tx);
   const decision = decide(
@@ -152,7 +152,9 @@ export async function publicBranch(
     { action: "storefront.public", storefront: line ?? null },
     now,
   );
-  return decision.allowed && line !== undefined ? { branchId: line.id } : { refusal: "NOT_FOUND" };
+  return decision.allowed && line !== undefined
+    ? { branchId: line.id, merchantId: line.merchant_id }
+    : { refusal: "NOT_FOUND" };
 }
 
 /**

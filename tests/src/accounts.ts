@@ -349,6 +349,8 @@ export async function removeMerchants(
   await tx`DELETE FROM app.price_inquiry_notice WHERE branch_id IN (${branches})`;
   // What they keep, and who keeps their shops (0054).
   await tx`DELETE FROM app.favourite WHERE user_id = ANY(${users}) OR branch_id IN (${branches})`;
+  // How many times their pages were opened (0112).
+  await tx`DELETE FROM app.storefront_day WHERE branch_id IN (${branches})`;
   // Their alerts, with what reached them (0053), and the looks the worker still has to take at these branches' prices.
   await removeAlerts(tx, tx`SELECT id FROM app.price_alert WHERE user_id = ANY(${users})`);
   await tx`DELETE FROM app.job WHERE kind = 'branch_prices.match' AND subject_id IN (${branches})`;

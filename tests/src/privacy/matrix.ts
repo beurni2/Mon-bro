@@ -18253,6 +18253,90 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // Mon audience (ADR-099; T6, T9, T20): four totals, the owner's and a manager's of that branch alone. Before the visits'
+    // rows, which add to the totals planted.
+    operationId: "getShopAudience",
+    states: [
+      {
+        name: "the first branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch }),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "the second branch, where the manager doesn't work",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "a branch in a zone Studio archived",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.archivedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200) }),
+      },
+      {
+        name: "the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
+      },
+      {
+        name: "the requests place, one of the shops its buyers follow",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // One more opening of a shop's page (ADR-099; T7, T16): anyone's, answered the same whoever they are, the shop's own
+    // staff included, and as for a missing shop when its page isn't published.
+    operationId: "recordStorefrontVisit",
+    states: [
+      {
+        name: "the requests place's page",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.publicId }),
+        request: () => Promise.resolve({ body: { opened: "page" } }),
+        cells: everyRole(everyone(204)),
+      },
+      {
+        name: "a product, at its suspended branch: published, closed (FQ42)",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).requests.storefront.closedPublicId }),
+        request: () => Promise.resolve({ body: { opened: "product" } }),
+        cells: everyRole(everyone(204)),
+      },
+      {
+        name: "the first branch's page, its merchant asked for information",
+        database: "answers",
+        params: (world) => ({ public_id: planted(world).shops.publicIds.branch }),
+        request: () => Promise.resolve({ body: { opened: "page" } }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "an unknown page",
+        database: "answers",
+        params: () => ({ public_id: unknownId("bq") }),
+        request: () => Promise.resolve({ body: { opened: "page" } }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
     // Public (spec §20; FQ44): the branch's reviews Studio hasn't hidden, with its response, never the buyer,
     // the purchase, its price or a day; the first branch's review, written by the rows above, stays missing
     // with its unpublished storefront (T7).

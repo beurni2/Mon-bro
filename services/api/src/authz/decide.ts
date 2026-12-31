@@ -395,7 +395,7 @@ function capableAt(
 }
 
 /** True when the actor holds an active grant anywhere at the merchant. */
-function worksAt(grants: readonly StaffGrant[], merchantId: string, now: ServerNow): boolean {
+export function worksAt(grants: readonly StaffGrant[], merchantId: string, now: ServerNow): boolean {
   return grants.some((grant) => grant.merchantId === merchantId && isActive(grant, now));
 }
 

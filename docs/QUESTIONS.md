@@ -952,7 +952,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - a product is new from the day the shop first has it, by its list, its price or its units, and back in stock after six hours or more without it, while it still has it;
         - a shop's page lists new goods alone, those Le Prix du Jour compares (a shop's first price or Studio opened them), whether or not the shop's own price counts now, and never how many pieces. It believes what the shop said last: a product said there months ago stays until the shop says otherwise or its count ends. « Indisponible » among its prices takes it off, and its next price brings it back, or its list once it confirms the product there after that day;
         - a shop's image is its first photo: no logo of its own to add;
-        - a closed shop stays among those followed, and says it, until the buyer takes it off.
+        - a closed shop stays among those followed, and says it, until the buyer takes it off;
+        - « Mon audience » counts openings, not people: one who opens a page three times counts three times, since nothing is kept that could tell. Its followers are everyone who keeps the shop, its own staff included. Anyone can send visits without opening a page, so the totals are a shop's own guide: they order nothing (T73) and Studio decides nothing from them. A limit by address comes with the public reads' own, before the pilot (risk R3 in `docs/plans/stage-3-api.md`): this write needs it too.
     - The other readings: a shorter or longer time for the news; no hold on a large drop; used goods on the page, or products nobody ever gave a price for, which a buyer couldn't open or ask about; a logo in Espace Pro.
     - To check before the pilot, with counsel (FQ22): what the law of Burkina Faso asks of a price shown beside a former one, as for a plan's starting price (FQ154).
     - Needed by: the pilot.

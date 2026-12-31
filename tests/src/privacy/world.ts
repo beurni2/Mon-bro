@@ -3232,6 +3232,7 @@ export async function plantWorld(
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
   const lowered = await plantLowered();
+  await plantOpened();
   const savings = await plantSaved();
   const priced = {
     price: await plantPriced("the owning buyer's reservation at a price", {
@@ -8615,6 +8616,26 @@ export async function plantWorld(
       nobodys: nobodys.id,
       cursor: `${String(pack.savedMs)}000:${pack.id}`,
     };
+  }
+
+  /**
+   * How many times this month the first branch's page was opened, and the requests place's, with their products: the
+   * first's owner's and manager's to read, in its audience alone; the other's nobody's here, its own having neither
+   * role (ADR-099; T9, T20).
+   */
+  async function plantOpened(): Promise<void> {
+    const its: Reading = { roles: ["staff.owner", "staff.manager"], onlyIn: ["getShopAudience"] };
+    for (const [branch_id, name, more] of [
+      [branch, "the first branch", { alsoTo: its }],
+      [requests.branch, "the requests place", {}],
+    ] as const) {
+      const [visits, views] = [priceSentinel(`visits of ${name}`, []), priceSentinel(`products opened of ${name}`, [])];
+      sentinels.push({ ...visits, ...more }, { ...views, ...more });
+      await sql`
+        INSERT INTO app.storefront_day (branch_id, day, visits, product_views)
+        VALUES (${branch_id}, (pg_catalog.clock_timestamp() AT TIME ZONE 'Africa/Ouagadougou')::date,
+                ${visits.amount}, ${views.amount})`;
+    }
   }
 
   /**
