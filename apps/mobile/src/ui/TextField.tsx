@@ -5,7 +5,7 @@
 // When the field is refused, focus comes back to it (ux §03). B06 (part 4b) adds the buyer's
 // description on several lines, a unit written after the figures ("150 000 F CFA", F06), and a hint
 // kept under the error (F09: "Saisis un montant entier en F CFA.").
-import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 
 import { useFocusOnError } from "./a11y.ts";
@@ -105,8 +105,9 @@ export function TextField({
 }: Props) {
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const block = useRef<ComponentRef<typeof View>>(null);
   const labelId = useId();
-  useFocusOnError(error, input, focusOnError !== false, attempt);
+  useFocusOnError(error, input, focusOnError !== false, attempt, block);
   useEffect(() => {
     if (opens && input.current) AccessibilityInfo.sendAccessibilityEvent(input.current, "focus");
   }, [opens]);
@@ -117,7 +118,7 @@ export function TextField({
   const said = under === undefined ? undefined : aloud(under);
   const boxed = suffix !== undefined || prefix !== undefined;
   return (
-    <View style={styles.stack}>
+    <View ref={block} collapsable={false} style={styles.stack}>
       {labelHeard ? null : (
         <Txt variant="strong" nativeID={labelId}>
           {label}
@@ -209,6 +210,7 @@ export function WordsBox({
   example,
   error,
   attempt,
+  block,
   testID,
 }: {
   label: string;
@@ -224,11 +226,13 @@ export function WordsBox({
   /** Why the words are refused, which its page writes under it: they take the focus at each try (T51). */
   error?: string | undefined;
   attempt?: number | undefined;
+  /** The words with their label and why they're refused, kept in view then. */
+  block?: RefObject<ComponentRef<typeof View> | null> | undefined;
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  useFocusOnError(error, input, true, attempt);
+  useFocusOnError(error, input, true, attempt, block);
   return (
     <View style={[styles.ring, focused && !error && styles.ringOn]}>
       <TextInput

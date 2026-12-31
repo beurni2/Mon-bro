@@ -20,6 +20,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -27,9 +28,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BringToTop } from "./a11y.ts";
+import { BringToTop, InView } from "./a11y.ts";
 import { Foot, useFoot } from "./Growing.tsx";
 import { Icon } from "./Icon.tsx";
+import { LAID_OUT_MS } from "./News.tsx";
 import { color, hairline, touch } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
@@ -130,9 +132,14 @@ export function Screen({
         still?.();
       }
     : undefined;
-  const bring = useCallback((block: Host) => {
-    place(scroll, { inner, anchor: { current: block } });
-  }, []);
+  const { sought, roomed, leave } = useSought(scroll, inner);
+  const bring = useCallback(
+    (block: Host) => {
+      leave();
+      place(scroll, { inner, anchor: { current: block } });
+    },
+    [leave],
+  );
   const { watching, listen, measured } = useFoot();
   const foot = useRef<{ room: number | null; y: number }>({ room: null, y: 0 });
   /** The body's new room: what sat at its foot kept there (`keepsFoot`). */
@@ -193,7 +200,9 @@ export function Screen({
           const room = event.nativeEvent.layout.height;
           if (keepsFoot !== undefined) resized(room);
           measured({ room });
+          roomed(room);
         }}
+        onScrollBeginDrag={leave}
         {...(keepsFoot !== undefined || watching
           ? {
               onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -207,17 +216,19 @@ export function Screen({
       >
         <Foot.Provider value={listen}>
           <BringToTop.Provider value={bring}>
-            {anchored && hold !== null ? (
-              <AnchorSink.Provider
-                value={(node) => {
-                  anchor.current = node;
-                }}
-              >
-                {children}
-              </AnchorSink.Provider>
-            ) : (
-              children
-            )}
+            <InView.Provider value={placed ? null : sought}>
+              {anchored && hold !== null ? (
+                <AnchorSink.Provider
+                  value={(node) => {
+                    anchor.current = node;
+                  }}
+                >
+                  {children}
+                </AnchorSink.Provider>
+              ) : (
+                children
+              )}
+            </InView.Provider>
           </BringToTop.Provider>
         </Foot.Provider>
       </ScrollView>
@@ -253,6 +264,73 @@ export function place(scroll: RefObject<ScrollViewInstance | null>, at: Anchor |
     },
     () => undefined,
   );
+}
+
+/** Moves a body no more than it takes to show the whole of a block, 12 points of its gap kept: nothing when it's
+ * already in view. One taller than the body's room shows its foot, where a field's error is, and stays wherever
+ * its foot is in view. */
+export function show(scroll: RefObject<ScrollViewInstance | null>, inner: RefObject<Host | null>, block: Host) {
+  const body = scroll.current;
+  const content = inner.current;
+  if (!body || !content) return;
+  body.measureInWindow((_x, top, _width, room) => {
+    // The keyboard and a tall bar left the body nothing: there's nowhere to show it.
+    if (room <= 0) return;
+    block.measureInWindow((_left, y, _wide, height) => {
+      const tall = height + 12 > room;
+      const under = y + height > top + room;
+      if (!under && (tall ? y + height > top : y >= top)) return;
+      block.measureLayout(
+        content,
+        (_l, at) => {
+          body.scrollTo({ y: Math.max(0, under || tall ? at + height + 12 - room : at - 12), animated: false });
+        },
+        () => undefined,
+      );
+    });
+  });
+}
+
+/** The block a body keeps in view (`InView`): looked for once the page is laid out with its words, and again each
+ * time the body loses room, as the keyboard comes. Another field taking the focus ends it: the page is that one's. */
+function useSought(scroll: RefObject<ScrollViewInstance | null>, inner: RefObject<Host | null>) {
+  const block = useRef<Host | null>(null);
+  /** What had the focus then: the refused field. */
+  const holder = useRef<unknown>(null);
+  const room = useRef(0);
+  const looking = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const look = useCallback(() => {
+    clearTimeout(looking.current);
+    if (block.current === null) return;
+    looking.current = setTimeout(() => {
+      if (TextInput.State.currentlyFocusedInput() !== holder.current) block.current = null;
+      if (block.current) show(scroll, inner, block.current);
+    }, LAID_OUT_MS);
+  }, [scroll, inner]);
+  const roomed = useCallback(
+    (now: number) => {
+      const less = now < room.current;
+      room.current = now;
+      if (less) look();
+    },
+    [look],
+  );
+  const leave = useCallback(() => {
+    block.current = null;
+    clearTimeout(looking.current);
+  }, []);
+  const sought = useCallback(
+    (one: Host) => {
+      block.current = one;
+      holder.current = TextInput.State.currentlyFocusedInput();
+      look();
+      return () => {
+        if (block.current === one) leave();
+      };
+    },
+    [look, leave],
+  );
+  return { sought, roomed, leave };
 }
 
 /** For a "-bas" body in the Lab, or one opened at its anchor: a hold on the ready mark from the

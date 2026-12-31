@@ -23,7 +23,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { formatAmount } from "@monbro/domain/format";
 import { router as navigation } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { TextInput } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -48,6 +47,7 @@ import {
   TV_SCHEMA,
   world,
 } from "./fake-api.ts";
+import { focus, focused } from "./focused.ts";
 import { filesLeft, nextPhoto } from "./files.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
@@ -129,11 +129,6 @@ const readyNow = (id: string) => {
   const upload = world.uploads.get(id);
   if (upload) upload.status = "ready";
 };
-
-/** The inputs asked for the focus since `focus` was cleared, by their testID (React Native's
- * TextInput mock keeps `focus` as a mock on its prototype; each call's `this` is the input). */
-const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus;
-const focused = () => focus.mock.contexts.map((input) => (input as { props: { testID?: string } }).props.testID);
 
 /** The page read, with its optional part: open from the start. */
 async function precisions() {

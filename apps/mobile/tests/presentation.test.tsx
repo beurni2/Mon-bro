@@ -29,6 +29,7 @@ import {
   world,
   type OwnDetailsHeld,
 } from "./fake-api.ts";
+import { focus, focused } from "./focused.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 type Audio = {
@@ -164,6 +165,17 @@ test("a phone number, a link and an address are refused on the page, and nothing
   await type(plain);
   await press("presentation-save", 3_000);
   expect(patches().map(({ body }) => body)).toEqual([{ presentation: { note: plain } }]);
+});
+
+test("words the server alone refuses: said under them, and they take the focus (ux §03)", async () => {
+  await openPage();
+  await type("Appelez-moi.");
+  reply(`PATCH ${PATH}`, refusal(422, "INVALID_REQUEST", { param: "presentation.note" }));
+  focus.mockClear();
+  await press("presentation-save", 3_000);
+  expect(screen.getByText(tp("storefront.errors.noNumber"))).toBeOnTheScreen();
+  expect(note()).toBe("Appelez-moi.");
+  expect(focused()).toEqual(["products-note"]);
 });
 
 test("the words change and the voice stays; the voice taken away leaves the words", async () => {

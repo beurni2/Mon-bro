@@ -34,21 +34,27 @@ export function useAnnounceRefusal(error: string | null | undefined, text: strin
  * form that counts its submits (`attempt`) focuses its first invalid field on each, an error that was
  * already there included, and only then: an error that comes and goes as another field is typed moves
  * nothing. Drawn again once a submit was refused (the form a server's refusal reopens), it counts as
- * one. */
+ * one. `block`, the field with its label and its error, is then kept in view (`InView`): the phone
+ * itself only shows the field, and its error could stay under the button. */
 export function useFocusOnError(
   error: string | undefined,
   input: { current: { focus: () => void } | null },
   first = true,
   attempt?: number,
+  block?: { current: Focusable | null },
 ) {
+  const inView = useContext(InView);
   const had = useRef(Boolean(error));
   const tried = useRef(0);
   useEffect(() => {
     const submitted = attempt !== undefined && attempt !== tried.current;
     if (attempt !== undefined) tried.current = attempt;
-    if (error && first && (attempt === undefined ? !had.current : submitted)) input.current?.focus();
+    const refused = Boolean(error) && first && (attempt === undefined ? !had.current : submitted);
     had.current = Boolean(error);
-  }, [error, input, first, attempt]);
+    if (!refused) return;
+    input.current?.focus();
+    return block?.current ? inView?.(block.current) : undefined;
+  }, [error, input, first, attempt, block, inView]);
 }
 
 /** What a screen reader's focus can be moved to: a control that isn't a text input. */
@@ -56,6 +62,11 @@ export type Focusable = Parameters<typeof AccessibilityInfo.sendAccessibilityEve
 
 /** Set by a screen (src/ui/Screen.tsx): scrolls its body so that a block of it sits at its top. */
 export const BringToTop = createContext<((block: Focusable) => void) | null>(null);
+
+/** Set by a screen (src/ui/Screen.tsx): moves its body no more than it takes to show the whole of a
+ * block, now and as the keyboard takes its room, until the reader scrolls, another field takes the focus or what it
+ * returns is called. */
+export const InView = createContext<((block: Focusable) => () => void) | null>(null);
 
 /** Brings a block into view and moves the reader to its `target` on each submit that finds it the
  * first refused (ux §03): a group of choices, a box to tick, which take no keyboard focus that would.

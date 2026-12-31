@@ -321,6 +321,8 @@ function Item({
           }
           if (failure.kind === "invalid" && failure.param === "details.note") {
             setErrors({ note: tp("products.page.details.address") });
+            // The field takes the focus, as at a press that refuses it (ux §03).
+            setAttempt((tries) => tries + 1);
             break;
           }
           if (failure.kind === "missing" && failure.param === "details.recording_id") {
