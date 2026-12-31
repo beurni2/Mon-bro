@@ -309,7 +309,14 @@ const moved = (param: "expected_version" | "price", version: number | undefined)
   refuse("VERSION_CONFLICT", { param, ...(version === undefined ? {} : { current_version: version }) });
 
 /** What a save says against itself, before anything is looked up. */
-function contradiction({ price, count, availability }: Save): "price" | "availability" | null {
+function contradiction({
+  price,
+  count,
+  availability,
+  details,
+}: Save): "price" | "availability" | "details.photo_upload_ids" | null {
+  // Not kept yet (docs/plans/stage-6-own-photos.md): refused, so no shop is told that its photos were saved.
+  if (details?.photo_upload_ids !== undefined) return "details.photo_upload_ids";
   if (count !== undefined && availability !== undefined) return "availability";
   const none = count?.counted_on_hand === 0 || availability === "unavailable";
   return price !== undefined && none ? "price" : null;

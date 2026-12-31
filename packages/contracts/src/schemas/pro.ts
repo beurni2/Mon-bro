@@ -21,7 +21,7 @@ import {
 } from "../common.ts";
 import { VerificationItem } from "../errors.ts";
 import { named, opt } from "../registry.ts";
-import { BranchProductDetails, BranchProductDetailsSave, ShopDetails } from "./shop-details.ts";
+import { BranchPresentation, BranchPresentationSave, ShopDetails } from "./shop-details.ts";
 
 export const StaffRole = named(
   "StaffRole",
@@ -129,7 +129,7 @@ export const Branch = named(
     landmark: opt(Type.String({ description: "A landmark that helps find it." })),
     hours: Type.Array(OpeningHours),
     photos: Type.Array(PublicPhoto, { description: "Empty shows the labelled missing-photo state (FQ19)." }),
-    presentation: opt(BranchProductDetails),
+    presentation: opt(BranchPresentation),
     check_state: opt(BranchCheckState),
     version: version(),
   }),
@@ -137,7 +137,7 @@ export const Branch = named(
 
 export const StorefrontPhoto = named(
   "StorefrontPhoto",
-  "A branch photo on its public storefront: the public derivatives alone, stripped of their metadata (ADR-010; T14), without the id the shop's own forms use.",
+  "A shop's photo where buyers see it, on its branch's public storefront or beside its price of a product (`ShopProductDetails.photos`): the public derivatives alone, stripped of their metadata (ADR-010, ADR-104; T14), without the id the shop's own forms use.",
   Type.Object({
     url: Type.String({
       format: "uri",
@@ -270,7 +270,7 @@ export const BranchChange = named(
           "Replaces the photos, in order: ready uploads with purpose `branch_photo` issued for this merchant, or this branch's own photos' ids to keep them. Any other id answers NOT_FOUND, as does an upload removed after a day or more unattached (FQ40).",
         ),
       ),
-      presentation: opt(BranchProductDetailsSave),
+      presentation: opt(BranchPresentationSave),
     },
     { minProperties: 1 },
   ),

@@ -974,3 +974,9 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the code and the poster exist now, to be tried. Posters for the pilot's shops are printed once the domain is there, and any printed before are printed again.
     - The other readings: no code before the domain; or keep the old address answering, and leading to the new one, for as long as printed posters hang.
     - Needed by: the first shop that prints its poster.
+- **FQ168. A shop's own photos of a product: who sees them first, and what stays.**
+    - The founder asked on 31 December 2026 at 18:25 UTC that a shop may add its own photos of a product it chose, three at most, beside the photographs already there (ADR-104).
+    - **Default,** as for a shop's words and voice (FQ157) and its page's photos (FQ89): shown at once; buyers can report them and Studio takes them off, with what the shop says there. Buyers find them beside that shop's price of the day, said to be the shop's; never as the product's own picture, nor on an offer, a plan or the shop's web page. On a product sold new only. A photo the shop replaced, or Studio took off, stays in private storage, its public copy removed.
+    - The other readings: Studio looks at each photo first; the shop's photo in place of the catalog's in its own lists; on a used product too, shown on its offers; delete a photo taken away once no report waits on it.
+    - To check before the pilot, with counsel (FQ22): how long a photo a shop took away may be kept, since it may show a person.
+    - Needed by: the pilot.

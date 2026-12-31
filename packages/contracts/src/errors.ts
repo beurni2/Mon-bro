@@ -206,7 +206,7 @@ export const ApiError = named(
     param: opt(
       Type.String({
         description:
-          "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`).",
+          "The field or header at fault, by name, never its value. A field inside an object is named by its path, dot-separated (`first_branch.name`); a field inside a list by the list's name (`hours`), but a photo of a product's details by its place in it, from 0, when that photo alone is refused (`details.photo_upload_ids.1`).",
       }),
     ),
     current_version: opt(

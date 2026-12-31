@@ -490,6 +490,19 @@ const ecranorDetails = {
   voice: { recording_id: "upl_boutique_a_voix_1", seconds: 14 },
   saved_at: "2026-12-02T08:20:00Z",
 };
+/** Two photos Boutique A took of it (ADR-104), as its own staff read them: signed for them, for an hour. */
+const ownPhoto = (uploadId: string, width: number, height: number) => ({
+  upload_id: uploadId,
+  url: `https://storage.example.invalid/object/sign/monbro-private/checked/${uploadId}?token=mock`,
+  small_url: `https://storage.example.invalid/object/sign/monbro-private/small/${uploadId}?token=mock`,
+  url_expires_at: "2026-12-02T09:40:00Z",
+  width,
+  height,
+});
+const ecranorOwnPhotos = [
+  ownPhoto("upl_boutique_a_ecranor_1", 3000, 4000),
+  ownPhoto("upl_boutique_a_ecranor_2", 4000, 3000),
+];
 const ecranorSheet = {
   branch: branches.boutiqueAGounghin,
   variant: { ...ecranorEntry, images: threePhotos },
@@ -1113,6 +1126,22 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    with_own_photos: {
+      summary: "With two photos the shop took of it, beside the catalog's, a note and a recording (ADR-104)",
+      value: {
+        ...ecranorSheet,
+        lines: [
+          {
+            condition: "new",
+            registration: ecranorStanding,
+            price: pricedEarlier,
+            stock: counted(6, 4, 1),
+            details: { ...ecranorDetails, photos: ecranorOwnPhotos },
+          },
+          usedToo,
+        ],
+      },
+    },
     details_taken_off: {
       summary:
         "Mon Bro took off what the shop said of it: no buyer reads or hears it, and the shop may say something else",
@@ -1178,6 +1207,14 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
       value: {
         product: { ...listed, price: pricedNow, stock: counted(6, 1) },
         details: { ...ecranorDetails, saved_at: SERVER_TIME },
+        server_time: SERVER_TIME,
+      },
+    },
+    with_own_photos: {
+      summary: "Two photos of the shop's own added, with neither note nor recording: buyers see them moments later",
+      value: {
+        product: { ...listed, price: pricedNow, stock: counted(6, 1) },
+        details: { id: "sdt_boutique_a_ecranor_43ex1_photos", photos: ecranorOwnPhotos, saved_at: SERVER_TIME },
         server_time: SERVER_TIME,
       },
     },
