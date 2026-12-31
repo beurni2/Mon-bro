@@ -795,6 +795,19 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: PRICES_READ,
       },
     },
+    product_photo: {
+      summary: "Where to put a photo a shop adds to a product it sells (ADR-104)",
+      value: {
+        upload_id: "upl_boutique_a_ecranor_1",
+        upload_url: "https://storage.example.invalid/upload/sign/pending/upl_boutique_a_ecranor_1?token=mock",
+        headers: [
+          { name: "Content-Type", value: "image/jpeg" },
+          { name: "Cache-Control", value: "no-store" },
+        ],
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: PRICES_READ,
+      },
+    },
   },
   getUpload: {
     ready: {

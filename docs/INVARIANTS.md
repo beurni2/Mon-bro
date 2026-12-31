@@ -111,7 +111,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     (spec §14, §19, §21, §32)
 - **T14. Attachments and documents are private, and photos lose their location.**
     - Request attachments, verification documents and case evidence live in private storage. They are read only through short-lived URLs that the API issues after the authorization check, for that actor and object (ADR-010).
-    - Public merchandising photos are served as public derivatives. A shop's recording, on a product or on itself, never is: its address is signed when someone presses it (ADR-092, ADR-099).
+    - Public merchandising photos are served as public derivatives, the ones a shop adds to a product it sells among them (ADR-104). A shop's recording, on a product or on itself, never is: its address is signed when someone presses it (ADR-092, ADR-099).
     - The server strips location and other metadata from every image before anyone else can read it.
     - Before a request is published, the buyer sees exactly what shops will see, text and attachments, with a warning when visible text looks like contact details.
 
@@ -552,11 +552,11 @@ From the founder's two specifications of 10 December 2026 (ADR-043; `docs/plans/
     (ai §1.2, §11, §16.1; AI-01, AI-05; ADR-049)
 - **T71. Catalog photographs are approved, labelled and honest.**
     - **Public images:** catalog, plan, share and link surfaces show only Studio-approved images with a recorded rights basis, classified exact or representative. A representative one says so, « représentative », on the photo and to a screen reader; an exact one, a photo of the product itself, bears no label (ADR-091).
-    - **Private evidence:** a shop's or buyer's upload stays private. An offer's actual-item photos are read only by the request's buyer and Studio, through T14's short-lived URLs, shown apart from the official image and labelled. A shop's or buyer's photo becomes an official image only through Studio's approval with its own rights basis.
+    - **Private evidence:** a shop's or buyer's upload stays private, but for what a shop shows of itself: its page's photos (ADR-056), and at most three of its own of a product it sells new (ADR-104). Buyers find those beside that shop's price of the day alone, said to be the shop's; never as the product's own picture, in the catalog or in a search's results, nor on a plan, a share card or a public web page. An offer's actual-item photos are read only by the request's buyer and Studio, through T14's short-lived URLs, shown apart from the official image and labelled. A shop's or buyer's photo becomes an official image only through Studio's approval with its own rights basis.
     - **Not a guarantee:** an official photo never stands for the actual item's condition, stock or warranty.
     - **Never** scraped, generated or drawn (T50).
 
-    (cat §4; AI-03; CAT-04, CAT-08; ADR-046, ADR-091; FQ56, FQ156)
+    (cat §4; AI-03; CAT-04, CAT-08; ADR-046, ADR-091, ADR-104; FQ56, FQ156, FQ168)
 - **T72. Commitments keep their snapshot.**
     - An offer, a retail quote, a reservation and a Plan d'offre with its payments keep the product version, name, attributes, condition and image reference agreed at confirmation.
     - A catalog edit, merge, archive or revoked image never changes an agreed identity, term, price or payment. A revoked image gives way to another approved one, or to the placeholder.

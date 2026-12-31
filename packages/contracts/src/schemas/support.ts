@@ -1190,19 +1190,25 @@ export const StudioMessageReportPage = timedPage(
 
 export const StudioDetailsReport = named(
   "StudioDetailsReport",
-  "A report of a shop's own details on a product (S04; ADR-092), or of what it says of itself on its page (ADR-099): the branch, the product, the note and the recording as they were when reported, which the shop may have changed since, the reason, and the decision once made. Without a product (`variant`), it's of the shop's presentation. Never who reported them.",
+  "A report of a shop's own details on a product (S04; ADR-092), or of what it says of itself on its page (ADR-099): the branch, the product, the note, the recording and the shop's own photos (ADR-104) as they were when reported, which the shop may have changed since, the reason, and the decision once made. Without a product (`variant`), it's of the shop's presentation. Never who reported them.",
   Type.Object({
     id: id("The report's id."),
     state: StudioReportState,
-    details_id: id("The details reported (`ShopDetails.id`)."),
+    details_id: id("The details reported (`ShopDetails.id`, `ShopProductDetails.id`)."),
     branch: BranchRef,
     variant: opt(CatalogVariantRef),
     shop_note: opt(Type.String({ description: "What the shop wrote." })),
     voice: opt(ShopRecording),
+    photos: opt(
+      Type.Array(PrivatePhoto, {
+        description:
+          "The shop's own photos of the product, in its order, 3 at most, signed for this operator (T14), hidden ones included. Absent without any.",
+      }),
+    ),
     saved_at: instant("When the shop saved these details."),
     shown: Type.Boolean({
       description:
-        "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note or recording: hiding these hides those too.",
+        "Whether they're still the product's at that branch, or the branch's. If not, an offer sent with them may still show them, and newer ones may have the same note, the same recording or one of the same photos: hiding these hides those too.",
     }),
     hidden: Type.Boolean({ description: "Hidden by Studio now." }),
     reason: ReportReason,

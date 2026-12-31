@@ -346,6 +346,26 @@ const detailsReport = {
   note: "La boutique donne son numéro dans l'enregistrement.",
   received_at: "2026-12-02T09:40:00Z",
 };
+/** Its own photos of the rice, reported (ADR-104): two, with neither note nor recording. */
+const photosReport = {
+  id: "rpt_details_wend_photos",
+  state: "open",
+  details_id: "sdt_alimentation_wend_riz_25kg_photos",
+  branch: branches.alimentationWendPissy,
+  variant: { id: "var_riz_parfume_25kg", title: "Riz parfumé Marque du Marché · 25 kg" },
+  photos: ["upl_wend_riz_1", "upl_wend_riz_2"].map((uploadId) => ({
+    id: uploadId,
+    url: signed(`checked/${uploadId}`),
+    small_url: signed(`small/${uploadId}`),
+    url_expires_at: hourAfter("2026-12-02T10:00:00Z"),
+  })),
+  saved_at: "2026-12-02T09:20:00Z",
+  shown: true,
+  hidden: false,
+  reason: "contact_details",
+  note: "Un numéro est écrit sur le sac.",
+  received_at: "2026-12-02T09:50:00Z",
+};
 const hiddenDetails = {
   ...detailsReport,
   state: "decided",
@@ -695,12 +715,17 @@ export const SUPPORT_EXAMPLES: Record<string, Examples> = {
       summary: "The same, and what another shop says of itself on its page",
       value: { items: [detailsReport, presentationReport], server_time: "2026-12-02T10:00:00Z" },
     },
+    with_photos: {
+      summary: "The same, and photos a shop added to a product (ADR-104)",
+      value: { items: [detailsReport, photosReport], server_time: "2026-12-02T10:00:00Z" },
+    },
     empty: { summary: "None reported", value: emptyPage("2026-12-02T10:00:00Z") },
   },
   getStudioDetailsReport: {
     open: { summary: "The note and the recording as reported, and the report", value: detailsReport },
     hidden: { summary: "Hidden, with the reason", value: hiddenDetails },
     presentation: { summary: "What a shop says of itself on its page, reported", value: presentationReport },
+    photos: { summary: "Photos a shop added to a product, reported", value: photosReport },
   },
   getStudioDetailsRecording: {
     address: { summary: "Where the operator hears it", value: recordingLink },
