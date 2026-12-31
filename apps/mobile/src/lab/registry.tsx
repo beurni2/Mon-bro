@@ -306,6 +306,7 @@ import { stockItems } from "../pro/StockFlow.tsx";
 import type { OwnLine } from "../api/catalog.ts";
 import { shopSays } from "../requests/shopSays.ts";
 import type { OwnDetailsView } from "../screens/OwnDetails.tsx";
+import type { OwnPhotosView } from "../screens/OwnPhotos.tsx";
 import type { VoiceNoteView } from "../ui/VoiceNote.tsx";
 import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
@@ -1149,6 +1150,16 @@ const ownDetails = (
     ...voice,
   },
 });
+/** The shop's own photos: the Lab has none to show, so their places are empty (FQ19). */
+const ownPhotos = (count = 0, more: Partial<OwnPhotosView> = {}): OwnPhotosView => ({
+  photos: Array.from({ length: count }, (_, index) => ({ key: `upl_lab_${String(index)}`, uri: "", onRemove: noop })),
+  full: count >= 3,
+  error: null,
+  stopped: null,
+  onGallery: noop,
+  onCamera: noop,
+  ...more,
+});
 const labNote = { value: "Garantie 1 an. Support mural offert." };
 const ownMessage = (more: Partial<VoiceNoteView> = {}): VoiceNoteView => ({
   label: tp("products.page.details.voice"),
@@ -1170,6 +1181,7 @@ const productPage = (more: Partial<ProductPageProps> = {}) =>
       onCondition={noop}
       price={{ value: "125 000", onChange: noop, hint: tp("products.page.priceShown") }}
       count={{ value: "4", onChange: noop }}
+      own={ownPhotos()}
       details={ownDetails()}
       short={null}
       listed={false}
@@ -2082,9 +2094,9 @@ const listedWanted = (more: ListedAsking) =>
   listedAsking({ product: wantedProduct(labListed.wanted), matches: [], reached: null, ...more });
 const [listedFirst] = labListed.items;
 /** What the page says beside the price: none to reserve, several asked for, the price it had when the buyer found it. */
-type ListedOneMore = { reservable?: boolean; quantity?: number; before?: number };
+type ListedOneMore = { reservable?: boolean; quantity?: number; before?: number; photos?: number };
 const listedOne = (
-  { reservable = true, quantity = 1, before }: ListedOneMore = {},
+  { reservable = true, quantity = 1, before, photos = 0 }: ListedOneMore = {},
   online = true,
   more: Partial<ListedOneProps> = {},
 ) => {
@@ -2106,7 +2118,7 @@ const listedOne = (
           spoken: tb("daily.confirmed", { when: when.spoken }),
         },
         shop: { name: price.shop.name, zone: price.shop.zone },
-        told: saidBy("det_listed", `${price.shop.name} · ${price.shop.zone}`, {}) ?? null,
+        told: saidBy("det_listed", `${price.shop.name} · ${price.shop.zone}`, {}, { photos }) ?? null,
         reservable,
       }}
       stopped={null}
@@ -2854,10 +2866,15 @@ const saidBy = (
     failed = false,
     report = {},
   }: { heard?: VoiceNoteView["heard"]; failed?: boolean; report?: LabReport },
-  note = labNote.value,
+  { note = labNote.value, photos = 0 }: { note?: string; photos?: number } = {},
 ) =>
   shopSays(
-    { id, note, voice: { seconds: 14 } },
+    {
+      id,
+      note,
+      voice: { seconds: 14 },
+      ...(photos === 0 ? {} : { photos: Array.from({ length: photos }, () => ({ small: "", large: "", shape: 1 })) }),
+    },
     {
       shop,
       sound: { heard: heard && { id, ...heard }, failed: failed ? { id, gone: false } : null, press: noop },
@@ -2875,9 +2892,9 @@ const saidBy = (
         ),
     },
   );
-const daySays = (state: Parameters<typeof saidBy>[2] = {}) => {
+const daySays = (state: Parameters<typeof saidBy>[2] = {}, photos = 0) => {
   const [first] = labDay.several.prices;
-  const says = first && saidBy(LAB_SAID, `${first.shop.name} · ${first.shop.zone}`, state);
+  const says = first && saidBy(LAB_SAID, `${first.shop.name} · ${first.shop.zone}`, state, { photos });
   return first && says ? { [first.id]: says } : {};
 };
 /** B11 / Aucun prix and B12 · Demander le prix (slice 5), as its flows draw them (src/daily/useAsk.ts,
@@ -3645,6 +3662,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       items: listedItems(labListed.two, 2),
     }),
   "B05-un-produit": () => listedOne(),
+  "B05-un-produit-photos": () => atEnd(listedOne({ photos: 3 })),
   "B05-un-produit-bas": () => atEnd(listedOne()),
   "B05-un-produit-chez-la-boutique": () => atEnd(listedOne({ reservable: false })),
   "B05-un-produit-pour-deux": () => listedOne({ quantity: 2, before: labListed.price - 5_000 }),
@@ -4131,7 +4149,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // The shop followed, and what a press on « Boutique suivie » asks; a press that changed nothing; one of its products, at
   // this shop alone; and that product once its price has ended (ADR-100).
   "B31-se-presente": () =>
-    shopPage(labShopPrices.one, { says: saidBy(LAB_SAID, "Maison Awa · Gounghin", {}, labItself) }),
+    shopPage(labShopPrices.one, { says: saidBy(LAB_SAID, "Maison Awa · Gounghin", {}, { note: labItself }) }),
   "B31-suivie": () => shopPage(labShopPrices.one, { follow: heart(true, { added: true }) }),
   "B31-ne-plus-suivre": () =>
     shopPage(labShopPrices.one, { follow: heart(true), stop: { ...noStop, name: labShop.shop.front.name } }),
@@ -4655,6 +4673,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-variante-et-etat": () => productPage(),
   "M07-variante-photos": () =>
     productPage({ card: { ...cardOf(tcl), exact: exactLine(tcl), photos: labPhotos.shop }, conditions: onlyNew }),
+  // The shop's own photos of it, beside the catalog's (ADR-105).
+  "M07-photos": () => productPage({ conditions: onlyNew, own: ownPhotos(1) }),
+  "M07-photos-trois": () => productHeld({ conditions: onlyNew, own: ownPhotos(3) }),
+  "M07-photos-a-corriger": () => productPage({ conditions: onlyNew, own: ownPhotos(1, { error: "type" }) }),
   // What the shop tells the buyers besides, in writing or in its own voice (ADR-092).
   "M07-details": () => atEnd(productPage({ conditions: onlyNew })),
   "M07-details-enregistrement": () =>
@@ -4843,6 +4865,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dayList("", { zones: [], packs: null, followed: false, stopped: { kind: "noZones", onZones: noop } }),
   "B11-plusieurs-prix": () => dayPrices(labDay.several),
   "B11-details": () => dayPrices(labDay.several, { says: daySays() }),
+  "B11-details-photos": () => dayPrices(labDay.several, { says: daySays({}, 3) }),
   "B11-details-ecoute": () => dayPrices(labDay.several, { says: daySays({ heard: { at: 7 } }) }),
   "B11-details-injoignable": () => dayPrices(labDay.several, { says: daySays({ failed: true }) }),
   "B11-details-signaler": () =>

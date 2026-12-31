@@ -30,7 +30,7 @@ export type ProductPhotosWords = Omit<PhotoWords, "label" | "spoken"> & {
   one: string;
   /** « Photo 2 sur 4 »: its title over one of several, and heard before each in the row. */
   nth: (n: number, total: number) => string;
-  /** Under the row: how many there are, and that they open. */
+  /** Under the row: how many there are, and that they open; nothing when it's empty. */
   all: (total: number) => string;
   next: string;
 };
@@ -75,7 +75,7 @@ export function ProductPhotos({
   // A large one's width, and the last one the row has come near: the second is in view from the start.
   const across = useWindowDimensions().width - 2 * MARGIN - (size === "shop" ? SHOP_EDGE : EDGE);
   const [near, setNear] = useState(1);
-  const drawnAt = !several || size === "shop" ? size : large ? "slide" : "strip";
+  const drawnAt = !several || size === "shop" || size === "own" ? size : large ? "slide" : "strip";
   // Side by side they're as tall as one another, by the main one's shape.
   const frame = frameOf(drawnAt, photos[0]?.shape);
   const drawn = photos.map((photo, index) => (
@@ -136,11 +136,13 @@ export function ProductPhotos({
             </ScrollView>
           )}
           {/* Each photo says it to a reader. */}
-          <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            <Txt variant="sub" testID={`${testID}-all`}>
-              {words.all(total)}
-            </Txt>
-          </View>
+          {words.all(total) === "" ? null : (
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+              <Txt variant="sub" testID={`${testID}-all`}>
+                {words.all(total)}
+              </Txt>
+            </View>
+          )}
         </View>
       ) : (
         drawn

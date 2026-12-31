@@ -1,0 +1,261 @@
+// A shop's own photos of a product it sells (ADR-104, ADR-105; docs/plans/stage-6-app-own-photos.md), over Expo Router's
+// testing library, the fake API and the fake pickers (tests/setup.ts):
+// - on the product's page of Espace Pro (M07): three at most, optional, nothing sent before the page is saved, each sent
+//   once however many tries the save takes (T54), and its copy deleted once it's saved, taken away, refused or left (T14);
+// - in Le Prix du Jour (B11): under that shop's price alone, apart from the catalog's and said as the shop's (T71).
+import { router as navigation } from "expo-router";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+
+import { queryClient } from "../src/api/client.ts";
+import { shopDetails } from "../src/api/shopDetails.ts";
+import { tb, tp } from "../src/copy/index.ts";
+import {
+  addMerchant,
+  app,
+  ben,
+  follow,
+  gounghin,
+  held,
+  holdDetails,
+  installFakeApi,
+  ownPhoto,
+  pissy,
+  refusal,
+  registered,
+  removeFakeApi,
+  reply,
+  sent,
+  session,
+  TCL,
+  world,
+} from "./fake-api.ts";
+import { CACHE, nextPhoto, refuseCamera, resetFiles } from "./files.ts";
+
+const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
+const files = jest.requireMock<{ __files: Map<string, unknown> }>("expo-file-system").__files;
+
+let mockKeys = 0;
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `00000000-0000-4000-8000-${String(mockKeys).padStart(12, "0")}`;
+  },
+}));
+
+beforeEach(async () => {
+  await installFakeApi();
+  resetFiles();
+});
+afterEach(removeFakeApi);
+afterAll(() => {
+  queryClient.clear();
+});
+
+const BRANCH = "brn_mer_1_1";
+const SAVES = `/v1/branches/${BRANCH}/product-saves`;
+const PAGE = `/pro/boutique/produits/produit?id=${TCL.id}`;
+
+const settle = (ms = 400) =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+async function open(url: string) {
+  SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
+  world.profile = { ...ben(), zones: [gounghin, pissy] };
+  await renderRouter(app, { initialUrl: url });
+  await settle();
+}
+async function openProduct(before: () => void = () => undefined) {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  before();
+  await open(`${PAGE}&etat=new`);
+}
+const openWith = (...ids: string[]) =>
+  openProduct(() => {
+    world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+    holdDetails(BRANCH, TCL.id, "new", { id: "det_awa", note: "Garantie 1 an.", photos: ids.map(ownPhoto) });
+  });
+async function press(testID: string, ms = 400) {
+  await fireEvent.press(screen.getByTestId(testID));
+  await settle(ms);
+}
+/** Picks `n` photos, each from the gallery; where their copies are. */
+async function pick(...names: string[]) {
+  const copies: string[] = [];
+  for (const name of names) {
+    copies.push(nextPhoto({ name: `${name}.jpg` }));
+    await press("products-own-gallery");
+  }
+  return copies;
+}
+const details = () => sent("POST", SAVES).map((one) => (one.body as { details?: unknown }).details);
+const uploads = () => sent("POST", "/v1/uploads");
+const copies = () => [...files.keys()].filter((uri) => uri.startsWith(CACHE));
+const shown = () => screen.queryAllByTestId(/^products-own-photo-\d$/u).length;
+
+test("two photos go up at the page's one save, in order, and leave the phone", async () => {
+  await openProduct();
+  await pick("face", "dos");
+  expect(shown()).toBe(2);
+  expect(uploads()).toEqual([]);
+  await press("products-save", 3_000);
+  expect(uploads().map((one) => (one.body as { purpose: string }).purpose)).toEqual(["product_photo", "product_photo"]);
+  expect(details()).toEqual([{ photo_upload_ids: ["upl_1", "upl_2"] }]);
+  expect(copies()).toEqual([]);
+});
+
+test("three at most: nothing more can be added until one is taken away", async () => {
+  await openProduct();
+  const [first = ""] = await pick("un", "deux", "trois");
+  expect(screen.getByTestId("products-own-hint")).toHaveTextContent(tp("products.page.own.full"));
+  expect(screen.queryByTestId("products-own-gallery")).toBeNull();
+  expect(screen.queryByTestId("products-own-camera")).toBeNull();
+  await press("products-own-remove-1");
+  expect(files.has(first)).toBe(false);
+  expect(shown()).toBe(2);
+  expect(screen.getByTestId("products-own-gallery")).toBeOnTheScreen();
+});
+
+test("those buyers see are on the page; one added keeps them and the note, a price alone says nothing of any", async () => {
+  await openWith("upl_a", "upl_b");
+  expect(shown()).toBe(2);
+  await fireEvent.changeText(screen.getByTestId("products-price"), "125000");
+  await press("products-save");
+  await screen.unmount();
+  await open(`${PAGE}&etat=new`);
+  await pick("trois");
+  await press("products-save", 3_000);
+  expect(details()).toEqual([undefined, { note: "Garantie 1 an.", photo_upload_ids: ["upl_a", "upl_b", "upl_1"] }]);
+});
+
+test("a note changed alone leaves the photos as they are; taken away one by one, none is left", async () => {
+  await openWith("upl_a");
+  await fireEvent.changeText(screen.getByTestId("products-note"), "Garantie 2 ans.");
+  await press("products-save");
+  await screen.unmount();
+  await open(`${PAGE}&etat=new`);
+  expect(shown()).toBe(1);
+  await press("products-own-remove-1");
+  await press("products-save");
+  expect(details()).toEqual([{ note: "Garantie 2 ans." }, { note: "Garantie 2 ans.", photo_upload_ids: [] }]);
+});
+
+test("a save whose answer was lost is tried again with the same photo, sent once (T54)", async () => {
+  await openProduct();
+  await pick("face");
+  reply(`POST ${SAVES}`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("products-save", 3_000);
+  expect(shown()).toBe(1);
+  await press("products-save", 3_000);
+  expect(uploads()).toHaveLength(1);
+  expect(details()).toEqual([{ photo_upload_ids: ["upl_1"] }, { photo_upload_ids: ["upl_1"] }]);
+  const keys = sent("POST", SAVES).map((one) => one.key);
+  expect(new Set(keys).size).toBe(1);
+});
+
+test("a file that isn't a photo, or a camera refused, is said under them; the rest stays", async () => {
+  await openProduct();
+  await pick("face");
+  nextPhoto({ name: "anim.gif" });
+  await press("products-own-gallery");
+  expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.photoType"));
+  refuseCamera();
+  await press("products-own-camera");
+  expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.camera"));
+  expect(shown()).toBe(1);
+});
+
+test("the server's refusal of one photo is said under them, and only that one goes", async () => {
+  await openProduct();
+  await pick("face", "dos");
+  reply(`POST ${SAVES}`, () => Promise.resolve(refusal(404, "NOT_FOUND", { param: "details.photo_upload_ids.0" })));
+  await press("products-save", 3_000);
+  expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("attach.errors.again"));
+  expect(shown()).toBe(1);
+  await press("products-save", 3_000);
+  expect(details().at(-1)).toEqual({ photo_upload_ids: ["upl_2"] });
+});
+
+test("the page left, its photos go; left once saved, they're sent first", async () => {
+  await openProduct();
+  await pick("face");
+  await act(() => {
+    navigation.dismissTo("/pro/boutique/produits");
+  });
+  await settle();
+  expect(copies()).toEqual([]);
+
+  await screen.unmount();
+  await open(`${PAGE}&etat=new`);
+  await pick("face", "dos");
+  const slow = held();
+  reply("POST /v1/uploads", slow.reply);
+  await press("products-save");
+  await act(() => {
+    navigation.dismissTo("/pro/boutique/produits");
+  });
+  await act(slow.release);
+  await settle(5_000);
+  expect((details().at(-1) as { photo_upload_ids: string[] }).photo_upload_ids).toHaveLength(2);
+  expect(copies()).toEqual([]);
+});
+
+test("another condition is another product: what was picked for one never goes to the other", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  world.products.set(BRANCH, [registered(BRANCH, TCL), registered(BRANCH, TCL, { condition: "used" })]);
+  holdDetails(BRANCH, TCL.id, "new", { photos: ["upl_a", "upl_b"].map(ownPhoto) });
+  await open(PAGE);
+  // Picked before new or used was chosen: beside the ones it has already, never in their place.
+  await pick("un", "deux");
+  await press("products-condition-new");
+  expect(shown()).toBe(4);
+  await press("products-save");
+  expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("products.page.own.tooMany"));
+  expect(details()).toEqual([]);
+  await press("products-condition-used");
+  expect(shown()).toBe(0);
+  expect(copies()).toEqual([]);
+});
+
+test("what Mon Bro took off isn't shown again", async () => {
+  await openProduct(() => {
+    world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+    holdDetails(BRANCH, TCL.id, "new", { photos: [ownPhoto("upl_a")], taken_off_at: "2026-12-09T07:30:00.000Z" });
+  });
+  expect(shown()).toBe(0);
+  expect(screen.getByTestId("products-details")).toHaveTextContent(
+    new RegExp(tp("products.page.details.takenOff"), "u"),
+  );
+});
+
+const publicPhoto = (name: string) => {
+  const { url, small_url, width, height } = ownPhoto(name);
+  return { url, small_url, width, height };
+};
+
+test("buyers see them under that shop's price, as the shop's, and open one large", async () => {
+  const at = { confirmedAt: "2026-12-09T07:40:00.000Z", amount: 125_000 };
+  follow(TCL, [
+    { ...at, shop: "Maison Awa", zone: gounghin, details: { id: "det_awa", photos: ["a", "b"].map(publicPhoto) } },
+    { ...at, shop: "Alimentation Wend", zone: pissy },
+  ]);
+  await open(`/prix-du-jour/${TCL.id}`);
+  const says = `day-says-qte_maison_awa_${TCL.id.toLowerCase()}`;
+  expect(screen.getByTestId(says)).toHaveTextContent(new RegExp(tb("shopSays.photos"), "u"));
+  expect(screen.getAllByTestId(new RegExp(`${says}-photo-\\d$`, "u"))).toHaveLength(2);
+  expect(screen.getAllByTestId(/^day-says-.*-photo-\d$/u)).toHaveLength(2);
+  const second = screen.getByTestId(`${says}-photo-2`);
+  expect(second).toHaveProp(
+    "accessibilityLabel",
+    `${tb("find.photoNth", { n: 2, total: 2 })}. ${tb("shopSays.photoSpoken", { shop: "Maison Awa · Gounghin" })}`,
+  );
+  expect(screen.getByTestId(`${says}-photo-2-image`)).toHaveProp("source", { uri: publicPhoto("b").small_url });
+  await press(`${says}-photo-2`);
+  expect(screen.getByTestId(`${says}-photo-whole-box`)).toBeOnTheScreen();
+});
+
+test("photos alone are details; one without an address is left out", () => {
+  const photos = [publicPhoto("a"), { ...publicPhoto("b"), url: "http://exemple.invalid/b.jpg" }];
+  expect(shopDetails({ id: "det", photos }).details?.photos).toHaveLength(1);
+  expect(shopDetails({ id: "det", photos: [] })).toEqual({});
+});

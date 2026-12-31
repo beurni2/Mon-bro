@@ -28,9 +28,10 @@ import { isBuyerUpload, isShopRecordingUpload, isTicket, isUpload, isVoiceTicket
 
 /** `audio/mp4`: what a shop says about its product (ADR-092), as the recorder writes it. */
 export type UploadType = "image/jpeg" | "image/png" | "application/pdf" | "audio/mp4";
-/** The shop's photos of the actual item an offer proposes (T71), and those it adds to its own case (M19), among them. */
+/** The shop's photos of the actual item an offer proposes (T71), its own of a product it sells (ADR-104), and those it
+ * adds to its own case (M19), among them. */
 export type UploadPurpose =
-  "branch_photo" | "verification_document" | "catalog_photo" | "offer_photo" | "case_evidence";
+  "branch_photo" | "verification_document" | "catalog_photo" | "offer_photo" | "product_photo" | "case_evidence";
 export type Rejection = "type" | "size" | "unreadable";
 
 /** The contract's limit on a file (UploadCreate.byte_size). */

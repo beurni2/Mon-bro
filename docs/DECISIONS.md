@@ -1478,3 +1478,16 @@ Alternatives:
 - **Several photos at once:** the page would become the storefront builder the founder doesn't want.
 Consequences: the photo and the words are public as soon as they're saved, as a shop's photos already are (FQ89); buyers may report the words and the voice, and Studio may take them off. No new package and no new screen id: states of M20 and B31. To undo: take the link off the fiche and `says` off the shop's page; what shops wrote stays on the server.
 Links: B31, M07, M20; spec §18, §19; T9, T13, T14, T20, T47 to T54, T61, T63, T73; FQ89, FQ157, FQ163, FQ164, FQ166; ADR-092, ADR-099, ADR-100, ADR-101; `docs/plans/stage-6-app-shop-presentation.md`.
+
+## ADR-105 · A shop's own photos of a product stand in the shop's card, never among the catalog's · 2026-12-31 · the founder's words
+Context: the founder, on 31 December 2026 at 18:25 UTC: beside the photos a product has already, « add the option where a merchant can add his own photo of a product he has chosen max 3 ». A shop may already write and record details on a product (ADR-092). The catalog's photos are approved by Studio, and an exact one stands for the product itself (T71).
+Decision:
+- **On the product's page in Espace Pro,** « Vos photos · facultatif », three at most, right under its name and saved by the page's one button.
+- **For buyers, in that shop's card,** under its price, titled « Photos de la boutique »: in Le Prix du Jour and on a product at one shop. The catalog's photos still lead the page.
+- **They're part of the shop's details,** so they're reported, taken off and lost with them, and new and used have their own.
+Alternatives:
+- **In one row with the catalog's:** in Le Prix du Jour the row is every shop's, so one shop's photo would stand for the others' product.
+- **A page of their own in Espace Pro:** one more step for what is one press.
+- **On offers too:** an offer has photos of the actual item, up to six; two sets would say the same thing twice.
+Consequences: a shop's card grows by one row when it has photos, and by nothing when it has none. No new package, no new screen id. To undo: take the block off the page and the row off the card.
+Links: B05, B11, B31, M07; T14, T20, T48 to T54, T61, T71, T73; FQ89, FQ168, FQ169; ADR-089, ADR-092, ADR-104; `docs/plans/stage-6-app-own-photos.md`.

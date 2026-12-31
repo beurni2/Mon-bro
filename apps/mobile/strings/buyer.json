@@ -1669,6 +1669,9 @@
     "compare": "Comparer avec d’autres boutiques"
   },
   "shopSays": {
+    "photos": "Photos de la boutique",
+    "photoOne": "Photo de la boutique",
+    "photoSpoken": "Photo de {shop}",
     "title": "Détails de la boutique",
     "quoted": "« {note} »",
     "listen": "Écouter la boutique",

@@ -665,7 +665,10 @@ function uploadAnswer(method: string, path: string, body: unknown): Response | n
                 // Slice 6a (M19): a case's photo, from whoever may write in one of the shop's.
                 one.capabilities.includes(sent.purpose === "offer_photo" ? "answer_requests" : "view_settlements"),
             )
-          : grants.some((one) => one.capabilities.includes("manage_branches"));
+          : // ADR-104: a shop's own photo of a product, from whoever may list it.
+            sent.purpose === "product_photo"
+            ? grants.some((one) => one.capabilities.includes("answer_requests"))
+            : grants.some((one) => one.capabilities.includes("manage_branches"));
     if (grants.length > 0 && !may) return refusal(403, "FORBIDDEN");
     if (sent.byte_size < 1 || sent.byte_size > 10_000_000)
       return refusal(422, "INVALID_REQUEST", { param: "byte_size" });
@@ -3923,7 +3926,12 @@ export type FakeDayPrice = {
   confirmedAt: string;
   version?: number;
   units?: number;
-  details?: { id: string; note?: string; voice?: { seconds: number } };
+  details?: {
+    id: string;
+    note?: string;
+    voice?: { seconds: number };
+    photos?: Omit<ReturnType<typeof ownPhoto>, "upload_id">[];
+  };
 };
 /** `sellers`: the shops that registered it, which a price request reaches. */
 export type FakePack = {
@@ -5606,7 +5614,7 @@ type SentSave = {
   price?: { amount_xof: number; expected_version: number };
   count?: { counted_on_hand: number; expected_version: number };
   availability?: "available" | "unavailable";
-  details?: { note?: string; recording_id?: string };
+  details?: SentDetails;
 };
 /** `getBranchProduct` and `saveBranchProduct`: everything is judged before anything is written. */
 function productPageAnswer(method: string, path: string, body: unknown): Response | null {
@@ -5722,11 +5730,21 @@ function productPageAnswer(method: string, path: string, body: unknown): Respons
   });
 }
 
+/** A shop's own photo of a product (ADR-104), as its staff read it. */
+export const ownPhoto = (uploadId: string) => ({
+  upload_id: uploadId,
+  url: `https://${STORAGE}/own/${uploadId}.jpg`,
+  small_url: `https://${STORAGE}/own/${uploadId}-small.jpg`,
+  width: 1200,
+  height: 900,
+});
+
 /** What a shop tells the buyers about its product (ADR-092): kept by branch, product and condition, whole at each save. */
 export type OwnDetailsHeld = {
   id: string;
   note?: string;
   voice?: { recording_id: string; seconds: number };
+  photos?: ReturnType<typeof ownPhoto>[];
   saved_at: string;
   taken_off_at?: string;
 };
@@ -5739,7 +5757,7 @@ export function holdDetails(branchId: string, variantId: string, condition: stri
   world.details.set(detailsKey(branchId, variantId, condition), next);
   return next;
 }
-type SentDetails = { note?: string; recording_id?: string };
+type SentDetails = { note?: string; recording_id?: string; photo_upload_ids?: string[] };
 /** Why a save's details can't be kept, or null: a product's, or a shop's own words about itself, where a phone number is
  * refused too. */
 function detailsRefused(
@@ -5750,6 +5768,16 @@ function detailsRefused(
 ): Response | null {
   if (sent.note !== undefined && (holdsLink(sent.note) || (of === "presentation" && givesPhoneNumber(sent.note))))
     return refusal(422, "INVALID_REQUEST", { param: `${of}.note` });
+  const kept = had?.taken_off_at === undefined ? (had?.photos ?? []).map((one) => one.upload_id) : [];
+  const photos = sent.photo_upload_ids ?? [];
+  if (photos.length > 3) return refusal(422, "INVALID_REQUEST", { param: `${of}.photo_upload_ids` });
+  for (const [at, id] of photos.entries()) {
+    if (kept.includes(id)) continue;
+    const photo = world.uploads.get(id);
+    const param = `${of}.photo_upload_ids.${String(at)}`;
+    if (photo?.purpose !== "product_photo") return refusal(404, "NOT_FOUND", { param });
+    if (photo.status !== "ready") return refusal(409, "MEDIA_NOT_READY", { param });
+  }
   if (sent.recording_id === undefined) return null;
   const param = `${of}.recording_id`;
   if (had?.voice?.recording_id === sent.recording_id && had.taken_off_at === undefined) return null;
@@ -5760,13 +5788,22 @@ function detailsRefused(
 }
 /** What's kept of a save: nothing, what there was when it's the same, taken off or not, or new ones under their own id. */
 function keptDetails(sent: SentDetails, had: OwnDetailsHeld | undefined): OwnDetailsHeld | undefined {
-  if (sent.note === undefined && sent.recording_id === undefined) return undefined;
-  if (had && sent.note === had.note && sent.recording_id === had.voice?.recording_id) return had;
+  const before = had?.taken_off_at === undefined ? (had?.photos ?? []) : [];
+  const photos = sent.photo_upload_ids?.map(ownPhoto) ?? before;
+  if (sent.note === undefined && sent.recording_id === undefined && photos.length === 0) return undefined;
+  if (
+    had &&
+    sent.note === had.note &&
+    sent.recording_id === had.voice?.recording_id &&
+    photos.map((one) => one.upload_id).join() === before.map((one) => one.upload_id).join()
+  )
+    return had;
   world.recordings += 1;
   return {
     id: `det_s${String(world.recordings)}`,
     saved_at: world.priceTime,
     ...(sent.note === undefined ? {} : { note: sent.note }),
+    ...(photos.length === 0 ? {} : { photos }),
     ...(sent.recording_id === undefined
       ? {}
       : {

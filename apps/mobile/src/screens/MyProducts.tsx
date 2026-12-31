@@ -27,6 +27,7 @@ import { SearchField, TextField } from "../ui/TextField.tsx";
 import { color, ground, hairline, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { CURRENCY } from "./Offers.tsx";
+import { OwnPhotos, type OwnPhotosView } from "./OwnPhotos.tsx";
 import { OwnDetails, type OwnDetailsView } from "./OwnDetails.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import {
@@ -279,6 +280,8 @@ export type ProductPageProps = {
     | { said: string }
     | { stands: "available" | "unavailable" | null; onStands: (value: "available" | "unavailable") => void }
     | null;
+  /** Its own photos of it, beside the catalog's; null when none can be added. */
+  own: OwnPhotosView | null;
   /** What it says of it to the buyers, in writing or by voice; null when nothing can be said. */
   details: OwnDetailsView | null;
   /** Fewer units than buyers reserved: what follows, `ahead` when the count typed would leave it so (T23). */
@@ -406,6 +409,9 @@ export function ProductPage(props: ProductPageProps) {
             </Notice>
           ) : null}
           {props.state ? <Notice testID="products-page-state">{props.state}</Notice> : null}
+          {props.own ? (
+            <OwnPhotos {...props.own} held={props.busy || (props.details?.voice.recording ?? null) !== null} />
+          ) : null}
           {/* Missing already, it's what to settle first; what a count typed would leave missing is said over its save. */}
           {props.short && !props.short.ahead ? <CheckPanel missing={props.short.units} id="products-count" /> : null}
           {price === null ? null : "said" in price ? (

@@ -974,3 +974,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** the code and the poster exist now, to be tried. Posters for the pilot's shops are printed once the domain is there, and any printed before are printed again.
     - The other readings: no code before the domain; or keep the old address answering, and leading to the new one, for as long as printed posters hang.
     - Needed by: the first shop that prints its poster.
+- **FQ169. Where buyers see a shop's own photos of a product.**
+    - The founder asked on 31 December 2026 for up to three photos of a shop's own beside a product's existing ones, and didn't say where buyers see them.
+    - **Default** (ADR-105): in that shop's card, under its price, titled « Photos de la boutique », in Le Prix du Jour and on the product at that shop. Lists and Accueil keep the catalog's photo alone, and so do offers, which have their own photos of the actual item.
+    - The other readings: first on the page of a product at one shop, before the catalog's; or the shop's photo on its lines in lists, where a reader couldn't tell whose it is.
+    - Needed by: the pilot.

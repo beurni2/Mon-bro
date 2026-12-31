@@ -1020,6 +1020,14 @@
         "refusedFile": "Votre message n’a pas pu être envoyé. Enregistrez-le de nouveau.",
         "checking": "Votre message est encore en vérification. Réessayez dans un instant."
       },
+      "own": {
+        "title": "Vos photos · facultatif",
+        "hint": "3 photos au plus. Les acheteurs les verront sous votre prix.",
+        "full": "3 photos : c’est le maximum.",
+        "tooMany": "3 photos au plus : retirez-en une.",
+        "nth": "Votre photo {n}",
+        "remove": "Retirer votre photo {n}"
+      },
       "countReservedOne": "Dont {n} déjà réservé.",
       "countReservedMany": "Dont {n} déjà réservés.",
       "paused": "En pause : vous ne recevez pas de demande pour ce produit.",

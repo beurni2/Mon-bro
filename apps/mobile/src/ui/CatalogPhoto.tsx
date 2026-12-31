@@ -21,6 +21,7 @@ import { Txt } from "./Txt.tsx";
 const PHOTO_COLUMN = 126;
 const ROW_COLUMN = 108;
 const NONE_COLUMN = 92;
+const OWN_COLUMN = 96;
 const NARROW = 360;
 
 /** `card` across a card or a page: over a plan's words (the founder's mockups of 29 December 2026), at the top of a
@@ -28,8 +29,8 @@ const NARROW = 360;
  * the top of its page; `tile` over a price of Accueil or of Le Prix du Jour, beside another; `small` in a head's photo
  * column; `row` before a line's words (handoff 6's B10), one width with a photo or without, so the words of every line
  * start together; of a product's several photos, side by side, `slide` where the photo leads the page and `strip` a small
- * one. */
-export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "slide" | "shop" | "tile";
+ * one; `own` a shop's own of a product, small in its card, three side by side. */
+export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "slide" | "shop" | "own" | "tile";
 
 /** The room a picture has in its frame, as shares of the frame's width: how wide and how tall it's drawn at most, and
  * the air over and under it. The product stands whole on white with air all round, as the founder's mockup has it: two
@@ -44,7 +45,7 @@ const TILE: Room = { wide: 0.76, tall: 0.68, least: 0.68, air: 0.08 };
 /** What a tile's pill takes under the picture besides that air, at the phone's own text size: a tile keeps its height,
  * so the picture gives it up. Everywhere else the pill is under the photo. */
 const TILE_FOOT = 0.09;
-const ROOMS: Record<Exclude<PhotoSize, "shop">, Room> = {
+const ROOMS: Record<Exclude<PhotoSize, "shop" | "own">, Room> = {
   card: LARGE,
   wide: LARGE,
   slide: SLIDE,
@@ -61,6 +62,7 @@ const SHOP = 16 / 10;
  * shape isn't known has a square one's. */
 export function frameOf(size: PhotoSize, shape = 1): number {
   if (size === "shop") return SHOP;
+  if (size === "own") return 1;
   const { wide, tall, least, air } = ROOMS[size];
   return 1 / (Math.min(Math.max(wide / shape, least), tall) + 2 * air);
 }
@@ -73,7 +75,8 @@ const percent = (share: number): `${number}%` => `${String(Math.round(share * 1e
 /** Where the square goes in a frame `frame` times as wide as tall, so that the picture in it is as large as its room
  * lets it be, whole. `foot`: what's kept free under it, as a share of the frame's width. */
 export function squareIn(size: PhotoSize, frame: number, shape = 1, foot = 0): ImageStyle {
-  if (size === "shop") return { position: "absolute", width: "100%", height: "100%", left: 0, top: 0 };
+  if (size === "shop" || size === "own")
+    return { position: "absolute", width: "100%", height: "100%", left: 0, top: 0 };
   const { wide, air } = ROOMS[size];
   const held = 1 - 2 * WHITE;
   const across = Math.min(wide / Math.min(1, shape), (1 / frame - 2 * air - foot) / Math.min(1, 1 / shape)) / held;
@@ -174,11 +177,14 @@ export function CatalogPhoto({
   const { fontScale, width } = useWindowDimensions();
   const { failed, key, onError } = useTries(photo?.uri ?? "");
   const pressed = useRef<ComponentRef<typeof View>>(null);
-  const large = size !== "small" && size !== "row" && size !== "strip";
+  const large = size !== "small" && size !== "row" && size !== "strip" && size !== "own";
   // A column grows with the text, so the pill's word keeps its line (past 130 % the heads and the lines stack,
   // `useStacked`).
   const least = Math.round(NONE_COLUMN * Math.max(1, fontScale));
-  const column = Math.max(size === "row" ? (width < NARROW ? NONE_COLUMN : ROW_COLUMN) : PHOTO_COLUMN, least);
+  const column = Math.max(
+    size === "row" ? (width < NARROW ? NONE_COLUMN : ROW_COLUMN) : size === "own" ? OWN_COLUMN : PHOTO_COLUMN,
+    least,
+  );
   const ratio = frame ?? frameOf(size, photo?.shape);
   const foot = size === "tile" && words.kind ? TILE_FOOT * Math.max(1, fontScale) : 0;
   const box = [styles.frame, { aspectRatio: ratio }, flush ? null : styles.rounded];

@@ -22,8 +22,16 @@ export function shopSays(
   },
 ): ShopSaysView | null {
   if (details === undefined) return null;
-  const { id, note, voice } = details;
+  const { id, note, voice, photos } = details;
   return {
+    photos:
+      photos?.map(({ small, large, shape }) => ({
+        small,
+        large,
+        shape,
+        kind: null,
+        spoken: tb("shopSays.photoSpoken", { shop }),
+      })) ?? null,
     note: note === undefined ? null : { text: note, spoken: tb("shopSays.noteSpoken", { shop, note }) },
     voice: voice
       ? {
