@@ -932,6 +932,16 @@ FQ25 gathers the operating values that need calibrating before the pilot.
         - the plan's page says pieces, and never how many buyers have them; the shop's says both.
     - The other readings: a choice on the plan's own page; the number of buyers shown beside the pieces; a first number above one.
     - Needed by: Stage 6.
+- **FQ166. What a shop may show and say of itself.**
+    - The founder's specification « Mes boutiques » (31 December 2026, 05:16 UTC, §9.1) asks for a photo or a logo, a description and an optional voice. It sets no length, and doesn't say who may change them.
+    - Defaults (ADR-102, `docs/plans/stage-6-app-shop-presentation.md`):
+        - the description is 300 characters at most and the voice 30 seconds, as on a product (ADR-092);
+        - a phone number, a link and an address are refused in it, since they chose no number for now (05:36 UTC);
+        - the shop's first photo stands for its logo, and is public as soon as it's saved (FQ89);
+        - the owner and a manager of the shop may change them;
+        - a shop closed on Mon Bro shows none of them.
+    - The other readings: a longer text; a logo of its own beside the photos; Studio looks at each before buyers do.
+    - Needed by: Stage 6.
 - **FQ164. How « Mes boutiques » reads in the app.**
     - The founder's specification of 31 December 2026 (05:16 UTC) says what it is. On its drawing they chose « Without the four shortcuts » at 05:32 UTC, and « No number for now » for a shop's phone at 05:36 UTC.
     - Defaults for the rest (ADR-100, `docs/plans/stage-6-app-mes-boutiques.md`):

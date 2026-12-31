@@ -1565,6 +1565,9 @@
     "id": "B31-suivie"
   },
   {
+    "id": "B31-se-presente"
+  },
+  {
     "id": "B31-ne-plus-suivre"
   },
   {
@@ -3210,6 +3213,9 @@
     "reference": "design/reference/screens/M20-fiche.png"
   },
   {
+    "id": "M20-fiche-photo-a-verifier"
+  },
+  {
     "id": "M20-fiche-hors-connexion",
     "reference": "design/reference/screens/M20-fiche-hors-connexion.png"
   },
@@ -3218,12 +3224,27 @@
     "reference": "design/reference/screens/M20-horaires.png"
   },
   {
+    "id": "M20-presentation"
+  },
+  {
+    "id": "M20-presentation-remplie"
+  },
+  {
+    "id": "M20-presentation-remplie-bas"
+  },
+  {
+    "id": "M20-presentation-a-corriger"
+  },
+  {
     "id": "M20-apercu-public",
     "reference": "design/reference/screens/M20-apercu-public.png"
   },
   {
     "id": "M20-apercu-restreint",
     "reference": "design/reference/screens/M20-apercu-restreint.png"
+  },
+  {
+    "id": "M20-apercu-presentation"
   },
   {
     "id": "M20-ajouter-une-boutique",

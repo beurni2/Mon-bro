@@ -127,6 +127,7 @@ import type {
   ReservationPage,
   ReservationPreview,
   ShopAudience,
+  ShopDetails,
   ShopNewsPage,
   ShopPrice,
   ShopRecordingLink,
@@ -355,6 +356,7 @@ export type VoiceTicketBody = Static<typeof VoiceRecordingTicket>;
 export type ShopRecordingUploadBody = Static<typeof ShopRecordingUpload>;
 export type ShopRecordingBody = Static<typeof ShopRecordingLink>;
 export type OwnDetailsBody = Static<typeof BranchProductDetails>;
+export type ShopDetailsBody = Static<typeof ShopDetails>;
 export type VoiceTranscriptBody = Static<typeof VoiceTranscript>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
@@ -524,6 +526,22 @@ const isPeriod = (value: unknown) =>
   typeof value.closes === "string" &&
   TIME.test(value.closes);
 
+/** What the shop itself told of its product (ADR-092) or of itself (ADR-102): its voice by the recording a save sends back
+ * to keep it. */
+const isOwnDetails = (value: unknown) =>
+  isObject(value) &&
+  isText(value.id) &&
+  isOptional(value.note, isText) &&
+  isOptional(value.voice, (voice) => isObject(voice) && isText(voice.recording_id) && isWhole(voice.seconds, 1)) &&
+  isOptional(value.taken_off_at, isInstant);
+
+/** What a shop tells the buyers about its product or about itself: its words, how long its voice lasts, or both. */
+export const isShopDetails = (value: unknown): value is ShopDetailsBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isOptional(value.note, isText) &&
+  isOptional(value.voice, (voice) => isObject(voice) && isWhole(voice.seconds, 1));
+
 /** `GET /v1/branches/{id}`: the branch's address, hours and photos, for M01 / Dossier incomplet. */
 export function isBranch(value: unknown): value is BranchBody {
   return (
@@ -538,6 +556,7 @@ export function isBranch(value: unknown): value is BranchBody {
     isListOf(value.hours, isPeriod) &&
     isListOf(value.photos, (photo) => isObject(photo) && isText(photo.id)) &&
     isOptional(value.check_state, isCheckState) &&
+    isOptional(value.presentation, isOwnDetails) &&
     isWhole(value.version, 1)
   );
 }
@@ -827,8 +846,7 @@ const isPublicFront = (front: unknown) =>
   STANDINGS.includes(front.standing);
 
 /** `GET /v1/branches/{id}/storefront-preview` (M20 / Aperçu public): the server's public projection
- * of the branch, which the screen shows field by field (src/api/storefront.ts `ownPreview`). Its
- * photos aren't read: their public derivatives come in Stage 2, and the preview shows none. */
+ * of the branch, which the screen shows field by field (src/api/storefront.ts `ownPreview`). */
 export const isStorefrontPreview = (value: unknown): value is PreviewBody =>
   isObject(value) &&
   typeof value.published === "boolean" &&
@@ -1294,14 +1312,6 @@ export const isBranchListedProductPage = (value: unknown): value is BranchListed
   isOptional((value as Fields).prices_hidden_reason, oneOf(...HIDDEN)) &&
   isOptional((value as Fields).server_time, isInstant);
 
-/** What the shop itself told of its product (ADR-092): its voice by the recording a save sends back to keep it. */
-const isOwnDetails = (value: unknown) =>
-  isObject(value) &&
-  isText(value.id) &&
-  isOptional(value.note, isText) &&
-  isOptional(value.voice, (voice) => isObject(voice) && isText(voice.recording_id) && isWhole(voice.seconds, 1)) &&
-  isOptional(value.taken_off_at, isInstant);
-
 /** `getShopRecordingUpload`: where the branch's recording stands, as an upload's (isUpload). */
 export const isShopRecordingUpload = (value: unknown): value is ShopRecordingUploadBody =>
   isObject(value) &&
@@ -1685,13 +1695,6 @@ const isOfferTerms = (value: Fields) =>
   isInstant(value.valid_until) &&
   isWhole(value.warranty_months, 0) &&
   isOptionalText(value.note);
-
-/** What a shop tells the buyers about its product (ADR-092): its words, how long its voice lasts, or both. */
-const isShopDetails = (value: unknown) =>
-  isObject(value) &&
-  isText(value.id) &&
-  isOptional(value.note, isText) &&
-  isOptional(value.voice, (voice) => isObject(voice) && isWhole(voice.seconds, 1));
 
 /** `GET /v1/product-details/{id}/recording`: where that voice is heard, for ten minutes (T14). */
 export const isShopRecording = (value: unknown): value is ShopRecordingBody =>

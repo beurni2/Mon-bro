@@ -9,25 +9,33 @@
 //   "Régler chaque jour" splits a card (built from components, new copy).
 // - F42 · Aperçu public: the server's public projection only (T9), F42's badge while unpublished, the
 //   standing, the address and hours, the categories, "Aucun Plan d’offre actif", "Revenir à la fiche".
+// - Photo et présentation: the photo a shop is known by, what it says of itself, written and recorded
+//   (docs/plans/stage-6-app-shop-presentation.md), from the product's page the founder approved on 29 December 2026.
 // Handoff 4's part 6 (F47, F48) says why a save is held above it, and draws the ways to the hours, the preview and back as text buttons.
 // Offline, what was read shows with the time of its last answer and the saves are held (T52).
-import type { ReactNode } from "react";
+import { useRef, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { Standing } from "../api/storefront.ts";
 import { daysTitle, type Group, type HoursErrors, type Slot } from "../pro/hours.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Notice, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Notice, StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
+import { useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { ShopFace } from "../ui/ShopFace.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
+import { PhotoProblem, type AttachError } from "./Attachments.tsx";
+import { OwnDetails, type OwnDetailsView } from "./OwnDetails.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
+import { Said, type ShopSaysView } from "./ShopSays.tsx";
 
 type Saving = {
   header: ReactNode;
@@ -52,12 +60,17 @@ export type FicheProps = Saving & {
   onAddress: (text: string) => void;
   addressError?: string | undefined;
   onHours: () => void;
+  onPresentation: () => void;
+  /** « Photo et présentation » was left before its save was known to be done. */
+  unsure?: boolean | undefined;
   onPreview: () => void;
   onSave: () => void;
 };
 
 /** F40 · Fiche. */
 export function StorefrontFiche(props: FicheProps) {
+  const unsure = tp("storefront.presentation.unsure");
+  useAnnounce(props.unsure ? unsure : null, unsure);
   const held = Boolean(props.busy) || Boolean(props.offline);
   return (
     <Screen
@@ -113,9 +126,135 @@ export function StorefrontFiche(props: FicheProps) {
         testID="fiche-address"
       />
       <Button kind="text" label={tp("storefront.toHours")} onPress={props.onHours} testID="fiche-hours" />
+      <Button
+        kind="text"
+        label={tp("storefront.toPresentation")}
+        onPress={props.onPresentation}
+        testID="fiche-presentation"
+      />
+      {props.unsure ? (
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="fiche-unsure">
+          {unsure}
+        </Txt>
+      ) : null}
       <Button kind="text" label={tp("storefront.toPreview")} onPress={props.onPreview} testID="fiche-preview" />
       <Problems stopped={props.stopped} refusal={props.refusal} id="fiche" />
     </Screen>
+  );
+}
+
+export type PresentationProps = Saving & {
+  /** The shop, for the letter in its photo's place. */
+  name: string;
+  /** What buyers know it by: the photo chosen here, else the one it has. */
+  photo: {
+    /** Its address, once it's known. */
+    shown: string | null;
+    had: boolean;
+    chosen: boolean;
+    error: AttachError | null;
+    /** The save it stopped, which brings what's wrong with it into view; null when it stopped none. */
+    stopped: number | null;
+    onGallery: () => void;
+    onCamera: () => void;
+    onRemove: () => void;
+  };
+  details: OwnDetailsView;
+  /** The count of the page's saves, said with what each one refuses. */
+  attempt: number;
+  onSave: () => void;
+};
+
+/** M20 / Photo et présentation: what makes a shop known at a glance, all optional, saved by one button
+ * (docs/plans/stage-6-app-shop-presentation.md). */
+export function StorefrontPresentation(props: PresentationProps) {
+  const { photo } = props;
+  const stacked = useStacked();
+  const busy = Boolean(props.busy);
+  // While it records, nothing opens over the page: that would end the message.
+  const held = busy || props.details.voice.recording !== null;
+  return (
+    <Screen
+      testID="presentation"
+      tabbed
+      header={props.header}
+      dock={
+        <Dock>
+          <Offline offline={props.offline} />
+          <Button
+            label={tp("storefront.presentation.save")}
+            onPress={props.onSave}
+            busy={busy}
+            busyLabel={tp("storefront.presentation.saving")}
+            disabled={held || Boolean(props.offline)}
+            testID="presentation-save"
+          />
+        </Dock>
+      }
+    >
+      {props.stale ? <ProStalePanel stale={props.stale} id="presentation" /> : null}
+      <Txt variant="title">{tp("storefront.presentation.title")}</Txt>
+      <View style={stacked ? styles.stack : styles.known}>
+        <ShopFace name={props.name} photo={photo.shown} size={88} own />
+        <View style={stacked ? undefined : styles.grow}>
+          <Txt variant="strong">{tp("storefront.presentation.photo")}</Txt>
+          <Txt variant="sub">
+            {tp("storefront.presentation.photoHint")}
+            <Room />
+          </Txt>
+        </View>
+      </View>
+      <View style={styles.links}>
+        <Link
+          role="button"
+          label={tp(photo.had ? "storefront.presentation.change" : "storefront.presentation.choose")}
+          onPress={photo.onGallery}
+          disabled={held}
+          testID="presentation-photo-choose"
+        />
+        <Link
+          role="button"
+          label={tp("attach.camera")}
+          onPress={photo.onCamera}
+          disabled={held}
+          testID="presentation-photo-camera"
+        />
+        {photo.chosen ? (
+          <Link
+            role="button"
+            label={tp("attach.remove")}
+            accessibilityLabel={tp("attach.actionOn", {
+              action: tp("attach.remove"),
+              what: tp("storefront.presentation.photo"),
+            })}
+            onPress={photo.onRemove}
+            disabled={held}
+            testID="presentation-photo-remove"
+          />
+        ) : null}
+      </View>
+      <PhotoStopped error={photo.error} stopped={photo.stopped} />
+      <OwnDetails
+        {...props.details}
+        busy={busy}
+        attempt={props.attempt}
+        focusOnError
+        words={{ label: tp("storefront.presentation.label"), hint: tp("storefront.presentation.hint") }}
+      />
+      <Problems stopped={props.stopped} refusal={props.refusal} id="presentation" />
+    </Screen>
+  );
+}
+
+/** What's wrong with the photo, brought into view and said again by the save it stops. */
+function PhotoStopped({ error, stopped }: { error: AttachError | null; stopped: number | null }) {
+  const block = useRef<ComponentRef<typeof View>>(null);
+  useBroughtUp(stopped, block);
+  if (!error) return null;
+  return (
+    <View ref={block} collapsable={false}>
+      <PhotoProblem error={error} attempt={stopped ?? 0} testID="presentation-photo" />
+    </View>
   );
 }
 
@@ -284,6 +423,10 @@ export type PreviewProps = {
   stale?: ProStale | null | undefined;
   published: boolean;
   name: string;
+  /** The shop's first photo, or none: its name's letter then. */
+  photo?: string | null | undefined;
+  /** What it tells of itself. */
+  says?: Omit<ShopSaysView, "report"> | null | undefined;
   zone: string;
   city: string;
   standing: Standing;
@@ -306,9 +449,12 @@ export function StorefrontPreview(props: PreviewProps) {
         label={tp(props.published ? "storefront.previewBadgePublished" : "storefront.previewBadge")}
         testID="preview-badge"
       />
-      <Txt variant="title" testID="preview-name">
-        {props.name}
-      </Txt>
+      <View style={styles.known}>
+        <ShopFace name={props.name} photo={props.photo ?? null} size={56} own />
+        <Txt variant="title" style={styles.grow} testID="preview-name">
+          {props.name}
+        </Txt>
+      </View>
       <View style={styles.place} accessible testID="preview-place">
         <Icon name="pin" color={color.forest} />
         <Txt tone="forest" variant="strong" style={styles.grow}>
@@ -336,6 +482,7 @@ export function StorefrontPreview(props: PreviewProps) {
           </Txt>
         ))}
       </Card>
+      {props.says ? <Said {...props.says} quoted testID="preview-says" /> : null}
       {props.categories.length > 0 ? (
         <Txt variant="section" testID="preview-categories">
           {props.categories.join(" · ")}
@@ -350,6 +497,8 @@ const styles = StyleSheet.create({
   stack: { gap: 8 },
   grow: { flex: 1, minWidth: 0 },
   place: { flexDirection: "row", alignItems: "center", gap: 8 },
+  known: { flexDirection: "row", alignItems: "center", gap: 14 },
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 24 },
   // F40's "Ville et zone": a field's box, the pin before the words, read only.
   field: {
     minHeight: touch,

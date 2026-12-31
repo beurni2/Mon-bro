@@ -74,9 +74,18 @@ function Problem({ error, words, attempt, first = true, testID }: Omit<Actions, 
   );
 }
 
-/** A photo's refusal under its field, said once (F12's and F14's reference photo). */
-export function PhotoProblem({ error, testID }: { error: AttachError | null | undefined; testID: string }) {
-  return <Problem error={error} words={error ? errorWords(error, "photo") : ""} testID={testID} />;
+/** A photo's refusal under its field, said once (F12's and F14's reference photo); again by each save it stops
+ * (`attempt`). */
+export function PhotoProblem({
+  error,
+  attempt,
+  testID,
+}: {
+  error: AttachError | null | undefined;
+  attempt?: number;
+  testID: string;
+}) {
+  return <Problem error={error} attempt={attempt} words={error ? errorWords(error, "photo") : ""} testID={testID} />;
 }
 
 function Title({ title }: { title: string }) {

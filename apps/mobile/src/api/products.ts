@@ -15,6 +15,7 @@ import { priceSaid, type HiddenReason, type PriceSaid } from "./priceSaid.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { CARD_POINTS, shapeOf, SHARP, sizeFor, WIDE_POINTS } from "./requests.ts";
 import type { Send } from "./session.ts";
+import { ownDetails, type OwnDetails } from "./shopDetails.ts";
 import {
   isBranchListedProductPage,
   isBranchProductBatch,
@@ -30,7 +31,6 @@ import {
   type BranchProductSheetBody,
   type CatalogEntryBody,
   type CatalogEntryPageBody,
-  type OwnDetailsBody,
 } from "./shapes.ts";
 
 export type Condition = "new" | "used";
@@ -274,22 +274,6 @@ export const productsQuery = (send: Send, branchId: string) => async (): Promise
     at: first?.at ?? null,
   };
 };
-
-/** The shop's own details on its product (ADR-092): `voice` by its recording, which a save sends back to keep it. Once
- * Mon Bro took them off (`takenOffAt`), nothing of them is shown or kept. */
-export type OwnDetails = {
-  id: string;
-  note?: string;
-  voice?: { recordingId: string; seconds: number };
-  takenOffAt?: string;
-};
-
-const ownDetails = (said: OwnDetailsBody): OwnDetails => ({
-  id: said.id,
-  ...(said.note === undefined ? {} : { note: said.note }),
-  ...(said.voice === undefined ? {} : { voice: { recordingId: said.voice.recording_id, seconds: said.voice.seconds } }),
-  ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
-});
 
 /** A product in one condition at the branch, as its own page shows it, with every version a save sends back. */
 export type OwnSheetLine = {

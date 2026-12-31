@@ -14,6 +14,7 @@ import type { Failure } from "./failures.ts";
 import { keys } from "./keys.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
+import { ownDetails, type OwnDetails } from "./shopDetails.ts";
 import {
   isBranch,
   isBranchCheck,
@@ -50,7 +51,11 @@ export const merchantQuery = (send: Send, merchantId: string) => async (): Promi
  * read address that lasts about an hour, a new one in every answer (the api lane's slice 5v), so it
  * is kept nowhere, in the cache or on the phone: a screen that shows the photo asks for the branch
  * again. */
-export type OwnBranch = Omit<BranchBody, "photos"> & { photos: { id: string }[] };
+export type OwnBranch = Omit<BranchBody, "photos" | "presentation"> & {
+  photos: { id: string }[];
+  /** What the shop tells of itself, in its own words. */
+  presentation?: OwnDetails;
+};
 
 /** The answer's branch, field by field as the app reads it (a whitelist, as T9 asks of the server:
  * a field the server adds later stays out of the cache, and so off the phone), its photos by id. */
@@ -68,6 +73,7 @@ export function ownBranch(answer: Fetched<BranchBody>): Fetched<OwnBranch> {
       hours: branch.hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
       photos: branch.photos.map((photo) => ({ id: photo.id })),
       ...(branch.check_state === undefined ? {} : { check_state: branch.check_state }),
+      ...(branch.presentation === undefined ? {} : { presentation: ownDetails(branch.presentation) }),
       version: branch.version,
     },
     at: answer.at,
@@ -145,10 +151,15 @@ export const createBranch = async (
     ),
   );
 
-/** What a branch's owner or a manager there changes: its name (M20 / Fiche), its address, its hours,
- * its photos (ready uploads, or its own photos' ids to keep them), and its zone while nobody has judged
+/** What a branch's owner or a manager there changes: its name (M20 / Fiche), its address, its hours, what it tells of
+ * itself (whole: what's left out of it is taken away), its photos (ready uploads, or its own photos' ids to keep them), and
+ * its zone while nobody has judged
  * the address and it has answered no buyer (STATE_CONFLICT otherwise), each only when it changed. */
-export type BranchChange = Partial<BranchFields> & { photo_upload_ids?: string[]; zone_id?: string };
+export type BranchChange = Partial<BranchFields> & {
+  photo_upload_ids?: string[];
+  zone_id?: string;
+  presentation?: { note?: string; recording_id?: string };
+};
 
 export const updateBranch = async (
   send: Send,

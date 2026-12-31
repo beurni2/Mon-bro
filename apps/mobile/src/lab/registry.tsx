@@ -288,7 +288,7 @@ import {
   StockList,
   type StockLineItem,
 } from "../screens/Stock.tsx";
-import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
+import { StorefrontFiche, StorefrontHours, StorefrontPresentation, StorefrontPreview } from "../screens/Storefront.tsx";
 import {
   StaffInvitation,
   StaffInvite,
@@ -1488,12 +1488,43 @@ const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
     address={fixtures.address}
     onAddress={noop}
     onHours={noop}
+    onPresentation={noop}
     onPreview={noop}
     onSave={noop}
     {...more}
   />
 );
-const preview = (standing: "verified" | "restricted", published: boolean) => (
+/** The shop's photo, none yet unless `more` says otherwise. */
+const shopPhoto = (more: Partial<ComponentProps<typeof StorefrontPresentation>["photo"]> = {}) => ({
+  shown: null,
+  had: false,
+  chosen: false,
+  error: null,
+  stopped: null,
+  onGallery: noop,
+  onCamera: noop,
+  onRemove: noop,
+  ...more,
+});
+/** M20 / Photo et présentation: nothing yet, unless `more` says otherwise. */
+const presentation = (more: Partial<ComponentProps<typeof StorefrontPresentation>> = {}) => (
+  <StorefrontPresentation
+    header={awaHeader}
+    name={fixtures.pro.business}
+    photo={shopPhoto()}
+    details={ownDetails()}
+    attempt={0}
+    onSave={noop}
+    {...more}
+  />
+);
+const labItself =
+  "Électroménager neuf et garanti depuis 2015, au grand marché de Gounghin. Livraison possible à Ouagadougou.";
+const preview = (
+  standing: "verified" | "restricted",
+  published: boolean,
+  more: Partial<ComponentProps<typeof StorefrontPreview>> = {},
+) => (
   <StorefrontPreview
     header={awaHeader}
     published={published}
@@ -1505,6 +1536,7 @@ const preview = (standing: "verified" | "restricted", published: boolean) => (
     hours={hoursLines(workweek)}
     categories={["Électronique", "Maison"]}
     onBack={noop}
+    {...more}
   />
 );
 
@@ -2822,9 +2854,10 @@ const saidBy = (
     failed = false,
     report = {},
   }: { heard?: VoiceNoteView["heard"]; failed?: boolean; report?: LabReport },
+  note = labNote.value,
 ) =>
   shopSays(
-    { id, note: labNote.value, voice: { seconds: 14 } },
+    { id, note, voice: { seconds: 14 } },
     {
       shop,
       sound: { heard: heard && { id, ...heard }, failed: failed ? { id, gone: false } : null, press: noop },
@@ -4097,6 +4130,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B31-restreinte": () => shopPage(labShop.restricted),
   // The shop followed, and what a press on « Boutique suivie » asks; a press that changed nothing; one of its products, at
   // this shop alone; and that product once its price has ended (ADR-100).
+  "B31-se-presente": () =>
+    shopPage(labShopPrices.one, { says: saidBy(LAB_SAID, "Maison Awa · Gounghin", {}, labItself) }),
   "B31-suivie": () => shopPage(labShopPrices.one, { follow: heart(true, { added: true }) }),
   "B31-ne-plus-suivre": () =>
     shopPage(labShopPrices.one, { follow: heart(true), stop: { ...noStop, name: labShop.shop.front.name } }),
@@ -5729,6 +5764,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
     ),
   "M20-fiche": () => shop(fiche()),
+  "M20-fiche-photo-a-verifier": () => shop(fiche({ unsure: true })),
   "M20-fiche-hors-connexion": () =>
     shop(fiche({ stale: { refreshedAt: "2026-12-02T08:10:00.000Z", onRetry: noop }, offline: true })),
   "M20-horaires": () =>
@@ -5747,7 +5783,22 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSave={noop}
       />,
     ),
+  "M20-presentation": () => shop(presentation()),
+  "M20-presentation-remplie": () =>
+    shop(presentation({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) })),
+  "M20-presentation-remplie-bas": () =>
+    atEnd(shop(presentation({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) }))),
+  "M20-presentation-a-corriger": () =>
+    shop(
+      presentation({
+        photo: shopPhoto({ error: "type" }),
+        details: ownDetails({ value: "Appelez-moi au 70 12 34 56", error: tp("storefront.errors.noNumber") }),
+        attempt: 1,
+      }),
+    ),
   "M20-apercu-public": () => shop(preview("verified", false)),
+  "M20-apercu-presentation": () =>
+    shop(preview("verified", true, { says: { note: { text: labItself, spoken: labItself }, voice: ownMessage() } })),
   "M20-apercu-restreint": () => shop(preview("restricted", true)),
   // ADR-100, the founder's drawing of 31 December 2026: what the shop reads of its audience, a shop nobody follows yet, one
   // buyers can't see yet; then its QR code, and a picture that didn't come.
