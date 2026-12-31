@@ -7,6 +7,9 @@ const PATHS = {
   // The app's own (apps/mobile/src/ui/Icon.tsx), from handoff 4's part 3.
   check: "m4 12 5 5L20 6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 6v6l4 2",
+  pin: "M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 0 1 14 0Z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  calendar: "M4 5h16v16H4Z M4 10h16 M8 3v4 M16 3v4",
+  chevron: "m9 5 7 7-7 7",
   bag: "M4 8h16l-1 13H5Z M8 9V7a4 4 0 0 1 8 0v2",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z M12 11v6 M12 7v.1",
 } as const;

@@ -8,9 +8,10 @@ import { formatAmount } from "@monbro/domain/format";
 import { ImageResponse } from "next/og";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Card, FONT, FONT_MORE, nameSize, SIZE } from "../app/plan-offre/[public_id]/image/card.tsx";
+import { Card, nameSize } from "../app/plan-offre/[public_id]/image/card.tsx";
 import { drawable, planImage, type PlanImage } from "./plan-image.ts";
 import { pickedPlan, type Plan } from "./plan.ts";
+import { FONT, FONT_MORE, SIZE } from "./share-image.ts";
 
 const EXAMPLES: Readonly<Record<string, { readonly value: Readonly<Record<string, unknown>> }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;

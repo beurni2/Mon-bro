@@ -1,6 +1,6 @@
-// W03 · the public storefront (spec §18, §21; ux §21, §27; FQ42, FQ44; T7, T9, T16): a branch's page
-// at its stable opaque id, as handoff 6's F20 draws it with its current prices, its photos as handoff 4's
-// part 8 (F44 to F47) and « Service indisponible » as its F49, rendered per request on the server with
+// W03 · the public storefront (the founder's Mes boutiques of 31 December 2026, §4 and §9.3; ADR-101; spec §18, §21;
+// ux §21, §27; FQ42, FQ44; T7, T9, T16): a branch's page at its stable opaque id, which its link and its QR code
+// open, with « Service indisponible » as handoff 4's F49, rendered per request on the server with
 // no script of its own, so it reads without JavaScript, and a closure or a price's 24th hour shows on
 // the next load. Its title, description and share data name no price: a messenger keeps a preview
 // longer than a day. An unknown, an unpublished or a malformed id is the site's one missing page (F14),
@@ -8,26 +8,20 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 
-import { PROBE_HEADER, readReviews, readStorefront, type Read } from "../../../src/api.ts";
-import type { Storefront } from "../../../src/storefront.ts";
+import { readReviews } from "../../../src/api.ts";
+import { ownAddress } from "../../../src/own-address.ts";
+import { SIZE } from "../../../src/share-image.ts";
+import { storefrontImage } from "../../../src/storefront-image.ts";
 import { t } from "../../../src/strings.ts";
 import { SiteHeader } from "../../site-header.tsx";
 import { Unavailable } from "../../unavailable.tsx";
-import { Details, Photos, PlansSection, PricesSection, Refreshed, ReviewsSection, Standing } from "./parts.tsx";
-
-type Props = { readonly params: Promise<{ public_id: string }> };
-
-/** One read per request, shared by the metadata and the page; none when proxy.ts's own read of
- * this request got no usable answer, so "Service indisponible" doesn't wait twice. */
-const storefrontOf = cache(async (publicId: string): Promise<Read<Storefront>> => {
-  if ((await headers()).get(PROBE_HEADER) === "unavailable") return { kind: "unavailable" };
-  return readStorefront(publicId);
-});
+import { Identity, PlansSection, Practical, ProductsSection, Refreshed, ReviewsSection } from "./parts.tsx";
+import { storefrontOf, type Props } from "./read.ts";
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const read = await storefrontOf((await params).public_id);
+  const { public_id: publicId } = await params;
+  const read = await storefrontOf(publicId);
   // A missing storefront's page is the site's not-found page, its metadata included: the page
   // itself calls notFound(), inside the root's not-found boundary, so it renders on the server.
   if (read.kind === "missing") return {};
@@ -36,15 +30,31 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const shop = read.value;
   const title = t("storefront.title", { name: shop.name, zone: shop.zone });
+  const place = t("storefront.place", { zone: shop.zone, locality: shop.locality });
   const description = t("storefront.description", {
     standing: t(`storefront.standing.${shop.standing}.title`),
-    place: t("storefront.place", { zone: shop.zone, locality: shop.locality }),
+    place,
   });
+  const address = ownAddress(await headers());
   return {
     title,
     description,
-    // The share image comes with Stage 5's share cards (docs/plans/stage-2-web.md, slice 5).
-    openGraph: { title, description, type: "website", locale: "fr_FR", siteName: t("app.brand") },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      locale: "fr_FR",
+      siteName: t("app.brand"),
+      ...(address === null || storefrontImage(shop) === null
+        ? {}
+        : {
+            images: {
+              ...SIZE,
+              url: `${address}/boutique/${encodeURIComponent(publicId)}/image`,
+              alt: t("storefront.image.alt", { name: shop.name, place }),
+            },
+          }),
+    },
   };
 }
 
@@ -68,18 +78,12 @@ export default async function StorefrontPage({ params }: Props) {
     <>
       <SiteHeader context={t("storefront.context")} />
       <main id="contenu" className="page storefront">
-        <div className="major">
-          <h1>{shop.name}</h1>
-          <p className="sub">{t("storefront.place", { zone: shop.zone, locality: shop.locality })}</p>
-          {shop.businessName === null ? null : <p className="sub">{shop.businessName}</p>}
-        </div>
-        <Standing standing={shop.standing} />
-        {closed ? null : <Photos photos={shop.photos} name={shop.name} />}
-        <Details shop={shop} />
+        <Identity shop={shop} />
+        <Practical shop={shop} />
         {closed || reviews === null ? null : (
           <>
-            <PricesSection prices={shop.prices} now={shop.serverTime} />
             <PlansSection plans={shop.plans} />
+            <ProductsSection prices={shop.prices} now={shop.serverTime} />
             <ReviewsSection read={reviews} />
           </>
         )}

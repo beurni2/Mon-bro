@@ -1,0 +1,82 @@
+/* A shop's poster, on the screen as on its sheet of paper. In a file of its own, so that the site's other pages print as
+   they always did. */
+.poster-page {
+  align-items: stretch;
+}
+
+.poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mon_bro-space-3);
+  padding: var(--mon_bro-space-6) var(--mon_bro-space-4);
+  border: 1px solid color-mix(in srgb, var(--mon_bro-forest) 22%, transparent); /* #14533C38 */
+  border-radius: var(--mon_bro-radius-card);
+  background: white;
+  text-align: center;
+}
+
+.poster .code {
+  width: 100%;
+  max-width: 24rem;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.poster h1 {
+  margin-top: var(--mon_bro-space-3);
+}
+
+.poster .scan {
+  max-width: 22rem;
+  font-size: var(--type-section-size);
+  line-height: var(--type-section-line-height);
+  font-weight: 700;
+}
+
+@page {
+  margin: 15mm;
+}
+
+@media print {
+  .site-head,
+  .site-foot,
+  .skip-link,
+  .poster-page > button {
+    display: none;
+  }
+
+  .poster-page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .poster {
+    border: 0;
+    padding: 0;
+    gap: 6mm;
+    font-size: 18pt;
+    break-inside: avoid;
+  }
+
+  .poster .wordmark {
+    width: 70mm;
+    height: auto;
+  }
+
+  .poster h1 {
+    font-size: 34pt;
+    line-height: 1.15;
+  }
+
+  .poster .code {
+    width: 140mm;
+    max-width: none;
+  }
+
+  .poster .scan {
+    max-width: 150mm;
+    font-size: 22pt;
+    line-height: 1.25;
+  }
+}

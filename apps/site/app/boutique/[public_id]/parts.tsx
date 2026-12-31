@@ -1,10 +1,9 @@
-// W03's parts, as handoff 6's F20 draws the whole page (docs/design/handoff-6/check.md D15): a plain
-// column, each section its title and its words, a hairline between a list's rows; its prices and plans are cards
-// with the photo at the top, as in the app (the founder's pictures of 29 December 2026). The
-// standing (FQ42), the photos or the labelled missing-photo state (FQ19; handoff 4's F44 to F47), the
-// address and hours, the shop's current prices (T2, T71), an empty section, and the reviews from
-// completed purchases under their summary (FQ44). Each renders only the model's words
-// (src/storefront.ts): no id, and nothing of a buyer.
+// W03's parts, in the order of the founder's Mes boutiques (31 December 2026, §4; ADR-101; docs/plans/stage-6-web-boutiques.md)
+// and as the app's page of a shop draws them: the photo, or the name's first letter in its place; the name, the place
+// and the standing (FQ42); one card for the address and the hours; then the shop's Plans d'offre, its products at
+// their prices of the day (T2, T71), and the reviews from completed purchases under their averages (FQ44). A section
+// with nothing in it isn't there; one that couldn't be read says so. Each renders only the model's words
+// (src/storefront.ts): no id but a plan's public one, and nothing of a buyer.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
 import type { ReactNode } from "react";
@@ -13,16 +12,17 @@ import type { Read } from "../../../src/api.ts";
 import {
   averageWords,
   hoursLines,
+  initialOf,
   monthWords,
+  openWords,
   RATINGS,
   ratingWords,
   type Photo,
-  type Price,
+  type Price as DayPrice,
   type Prices,
   type Review,
   type Reviews,
   type Storefront,
-  type Standing as StandingKind,
 } from "../../../src/storefront.ts";
 import { type ShopPlan } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
@@ -31,7 +31,7 @@ import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
 import { PlanPrice } from "../../plan-price.tsx";
 import { PictureWords, ProductPicture } from "../../product-picture.tsx";
-import { Money, Said } from "../../said.tsx";
+import { Price, Said } from "../../said.tsx";
 
 /** When the page was read, by the server's clock (T1). */
 export function Refreshed({ at }: { readonly at: string }) {
@@ -45,131 +45,148 @@ export function Refreshed({ at }: { readonly at: string }) {
   );
 }
 
-export function Standing({ standing }: { readonly standing: StandingKind }) {
+/** The photo, the name, the place and the standing. A shop that welcomes no buyer, or whose activities are
+ * restricted, says it in a sentence (FQ42); a verified one in two words. */
+export function Identity({ shop }: { readonly shop: Storefront }) {
+  const closed = shop.standing === "closed";
+  const pictured = !closed && shop.photos.length > 0;
   return (
-    <section className="told">
-      <h2 className="strong">{t(`storefront.standing.${standing}.title`)}</h2>
-      <p>{t(`storefront.standing.${standing}.line`)}</p>
-    </section>
-  );
-}
-
-/** The branch's photos, public copies under the Storage prefix (T14, ADR-056), one under the other,
- * each whole in its own proportions with its caption (F45 to F47): the first loaded at once, the
- * others when they near the screen. A phone whose screen shows two pixels a point or fewer gets each
- * photo's small copy, a sharper phone and a wider screen the large one (T52). None: the labelled
- * missing-photo state (FQ19), its words once and no taller than they need, since F20 goes straight to
- * the address. A caption says what its photo's `alt` says, so it's read once. */
-export function Photos({ photos, name }: { readonly photos: readonly Photo[]; readonly name: string }) {
-  if (photos.length === 0) {
-    return (
-      <p className="photo missing">
-        <Icon name="photo" />
-        <span>{t("storefront.photoMissing")}</span>
-      </p>
-    );
-  }
-  return (
-    <div className="photos">
-      {photos.map((photo, index) => {
-        const words =
-          photos.length === 1
-            ? t("storefront.photoAlt", { name })
-            : t("storefront.photoAltOf", { n: index + 1, count: photos.length, name });
-        return (
-          <figure key={index} className="branch-photo">
-            <picture>
-              {photo.smallUrl === null ? null : <source media="(min-width: 480px)" srcSet={photo.url} />}
-              {/* A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site. */}
-              <img
-                className="photo shown"
-                src={photo.url}
-                // At 1x too: without it a browser counts `src`, the large one, as the copy for that screen.
-                srcSet={
-                  photo.smallUrl === null ? undefined : `${photo.smallUrl} 1x, ${photo.smallUrl} 2x, ${photo.url} 3x`
-                }
-                width={photo.width}
-                height={photo.height}
-                alt={words}
-                loading={index === 0 ? "eager" : "lazy"}
-                decoding="async"
-                referrerPolicy="no-referrer"
-              />
-            </picture>
-            <figcaption className="fine" aria-hidden="true">
-              {words}
-            </figcaption>
-          </figure>
-        );
-      })}
+    <div className="identity">
+      {pictured ? <Photos photos={shop.photos} name={shop.name} /> : null}
+      <div className="who">
+        {pictured ? null : (
+          <span className="letter" aria-hidden="true">
+            {initialOf(shop.name)}
+          </span>
+        )}
+        <div className="major">
+          <h1>{shop.name}</h1>
+          <p className="sub">{t("storefront.place", { zone: shop.zone, locality: shop.locality })}</p>
+          {closed ? null : (
+            <p className="verified">
+              <Icon name="check" />
+              {t(`storefront.standing.${shop.standing}.title`)}
+            </p>
+          )}
+        </div>
+      </div>
+      {shop.standing === "verified" ? null : (
+        <div className="told">
+          {closed ? <h2 className="strong">{t("storefront.standing.closed.title")}</h2> : null}
+          <p>{t(`storefront.standing.${shop.standing}.line`)}</p>
+        </div>
+      )}
     </div>
   );
 }
 
-export function Details({ shop }: { readonly shop: Storefront }) {
-  const hours = hoursLines(shop.hours);
-  return (
-    <>
-      <section className="told">
-        <h2>{t("storefront.addressTitle")}</h2>
-        {shop.address === null ? null : <p>{shop.address}</p>}
-        {shop.landmark === null ? null : <p className="sub">{shop.landmark}</p>}
-        {shop.address === null && shop.landmark === null ? <p className="sub">{t("storefront.addressNone")}</p> : null}
-      </section>
-      <section className="told">
-        <h2>{t("storefront.hoursTitle")}</h2>
-        {hours.length === 0 ? <p className="sub">{t("storefront.hoursNone")}</p> : null}
-        {hours.map((line) => (
-          <p key={line.text} className={line.closed ? "sub" : undefined}>
-            {line.text}
-          </p>
-        ))}
-      </section>
-    </>
-  );
-}
-
-/** What a section says when it has nothing to list: its state, then what that means. */
-function Told({ title, body }: { readonly title: string; readonly body: string }) {
-  return (
-    <div className="told">
-      <h3>{title}</h3>
-      <p>{body}</p>
-    </div>
-  );
-}
-
-export function EmptySection({
-  heading,
-  title,
-  body,
+/** One photo, a public copy under the Storage prefix (T14, ADR-056), whole. A phone whose screen shows two pixels a
+ * point or fewer gets its small copy, a sharper phone and a wider screen the large one (T52). */
+function BranchPhoto({
+  photo,
+  words,
+  first,
 }: {
-  readonly heading: string;
-  readonly title: string;
-  readonly body: string;
+  readonly photo: Photo;
+  readonly words: string;
+  readonly first: boolean;
 }) {
   return (
-    <section className="section">
-      <h2>{heading}</h2>
-      <Told title={title} body={body} />
-    </section>
+    <picture>
+      {photo.smallUrl === null ? null : <source media="(min-width: 480px)" srcSet={photo.url} />}
+      {/* A Storage URL the CSP names (src/headers.ts): next/image would fetch it through the site. */}
+      <img
+        className="branch-photo"
+        src={photo.url}
+        // At 1x too: without it a browser counts `src`, the large one, as the copy for that screen.
+        srcSet={photo.smallUrl === null ? undefined : `${photo.smallUrl} 1x, ${photo.smallUrl} 2x, ${photo.url} 3x`}
+        width={photo.width}
+        height={photo.height}
+        alt={words}
+        loading={first ? "eager" : "lazy"}
+        decoding="async"
+        referrerPolicy="no-referrer"
+      />
+    </picture>
   );
 }
 
-/** A list without bullets, still announced as one where a browser drops an unstyled list's role. */
-function Lines({ children }: { readonly children: ReactNode }) {
+/** The branch's photos at the top: one across the page, several sliding beside each other under a finger, without
+ * a script. */
+function Photos({ photos, name }: { readonly photos: readonly Photo[]; readonly name: string }) {
+  const [main] = photos;
+  if (main !== undefined && photos.length === 1) {
+    return <BranchPhoto photo={main} words={t("storefront.photoAlt", { name })} first />;
+  }
   return (
-    <ul className="lines" role="list">
-      {children}
+    // A list that slides is reached by the keyboard too (WCAG 2.1.1).
+    <ul className="branch-photos" role="list" aria-label={t("storefront.photos")} tabIndex={0}>
+      {photos.map((photo, index) => (
+        <li key={index}>
+          <BranchPhoto
+            photo={photo}
+            words={t("storefront.photoAltOf", { n: index + 1, count: photos.length, name })}
+            first={index === 0}
+          />
+        </li>
+      ))}
     </ul>
   );
 }
 
-/** How wide a price's square is drawn (app/globals.css): alone in its row, or two or more to a row. */
+/** Where the shop is, whether it's open and its week, on one card: a line it hasn't given isn't there, nor the card
+ * without any. A shop that welcomes no buyer isn't said to be open. */
+export function Practical({ shop }: { readonly shop: Storefront }) {
+  const hours = hoursLines(shop.hours);
+  const now = shop.standing === "closed" ? null : openWords(shop.hours, shop.serverTime);
+  const where = shop.address !== null || shop.landmark !== null;
+  if (!where && hours.length === 0) return null;
+  return (
+    <section className="card practical" aria-label={t("storefront.practical")}>
+      {where ? (
+        <div>
+          <Icon name="pin" />
+          <div>
+            {shop.address === null ? null : <p>{shop.address}</p>}
+            {shop.landmark === null ? null : <p className="sub">{shop.landmark}</p>}
+          </div>
+        </div>
+      ) : null}
+      {hours.length === 0 ? null : (
+        <div>
+          <Icon name="clock" />
+          <div>
+            {now === null ? null : <p>{now}</p>}
+            {hours.map((line) => (
+              <p key={line} className="sub">
+                {line}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A section the page couldn't read: what it is, and when to come back. Never « aucun ». */
+function Unread({ heading, title, body }: { readonly heading: string; readonly title: string; readonly body: string }) {
+  return (
+    <section className="section">
+      <h2>{heading}</h2>
+      <div className="told">
+        <h3>{title}</h3>
+        <p>{body}</p>
+      </div>
+    </section>
+  );
+}
+
+/** How wide a product's square is drawn (app/globals.css): alone in its row, or two or more to a row. */
 const ALONE = "(min-width: 30rem) 11.25rem, 70vw";
 const TILED = "(min-width: 30rem) 11.25rem, (min-width: 20.75rem) 38vw, 70vw";
 
-function PriceRow({ price, now, alone }: { readonly price: Price; readonly now: string; readonly alone: boolean }) {
+function PriceRow({ price, now, alone }: { readonly price: DayPrice; readonly now: string; readonly alone: boolean }) {
   return (
     <li className="price">
       <ProductPicture photo={price.photo} sizes={alone ? ALONE : TILED} />
@@ -178,7 +195,7 @@ function PriceRow({ price, now, alone }: { readonly price: Price; readonly now: 
         <h3>{titleWords(price.title)}</h3>
         {price.pack === null ? null : <p>{price.pack}</p>}
         <p className="amount">
-          <Money xof={price.amountXof} />
+          <Price xof={price.amountXof} />
         </p>
         <p className="sub">
           <Said
@@ -225,22 +242,20 @@ function Listed({
   );
 }
 
-/** The shop's prices that count now (spec §18, §6; T2, T11), each with its confirmation's day and
+/** What the shop sells, at its prices that count now (spec §18, §6; T2, T11), each with its confirmation's day and
  * hour, never "aujourd'hui", which a page left open overnight would make false (T48). */
-export function PricesSection({ prices, now }: { readonly prices: Prices | null; readonly now: string }) {
-  const heading = t("storefront.pricesTitle");
+export function ProductsSection({ prices, now }: { readonly prices: Prices | null; readonly now: string }) {
+  const heading = t("storefront.productsTitle");
   if (prices === null) {
     return (
-      <EmptySection
+      <Unread
         heading={heading}
-        title={t("storefront.pricesUnavailable")}
-        body={t("storefront.pricesUnavailableBody")}
+        title={t("storefront.productsUnavailable")}
+        body={t("storefront.productsUnavailableBody")}
       />
     );
   }
-  if (prices.items.length === 0) {
-    return <EmptySection heading={heading} title={t("storefront.pricesNone")} body={t("storefront.pricesNoneBody")} />;
-  }
+  if (prices.items.length === 0) return null;
   const rows = prices.items.map((price, index) => (
     <PriceRow key={index} price={price} now={now} alone={prices.items.length === 1} />
   ));
@@ -248,8 +263,8 @@ export function PricesSection({ prices, now }: { readonly prices: Prices | null;
     <section className="section">
       <h2>{heading}</h2>
       <div className="listed">
-        <Listed rows={rows} shown={PRICES_SHOWN} all={t("storefront.pricesAll")} />
-        {prices.more ? <p className="sub">{t("storefront.pricesNewest", { shown: rows.length })}</p> : null}
+        <Listed rows={rows} shown={PRICES_SHOWN} all={t("storefront.productsAll")} />
+        {prices.more ? <p className="sub">{t("storefront.productsNewest", { shown: rows.length })}</p> : null}
         <p className="sub">{t("storefront.pricesNote")}</p>
       </div>
     </section>
@@ -274,21 +289,36 @@ function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simula
         {simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
         {plan.pack === null ? null : <p>{plan.pack}</p>}
         {plan.condition === "new" ? null : <p className="sub">{t(`plan.condition.${plan.condition}`)}</p>}
-        <PlanPrice price={price} card />
+        <div className="pale">
+          <PlanPrice price={price} card />
+        </div>
         {opensAt === null ? (
-          <p>
-            <Said
-              shown={`${t("plan.count", { count, places })} ${t("plan.countWhat")}`}
-              spoken={t(count <= 1 ? "plan.countOneSpoken" : "plan.countSpoken", { count, places })}
-            />
-          </p>
+          <>
+            <p>
+              <span aria-hidden="true">
+                <strong>{t("plan.count", { count, places })}</strong> {t("plan.countWhat")}
+              </span>
+              <span className="visually-hidden">
+                {t(count <= 1 ? "plan.countOneSpoken" : "plan.countSpoken", { count, places })}
+              </span>
+            </p>
+            <progress className="plan-bar" value={count} max={places} aria-hidden="true" />
+          </>
         ) : null}
-        <p className="sub">
-          <Said shown={words(shortDayTime(at))} spoken={words(formatFullDateTime(at))} />
-        </p>
         {plan.closedToNew === null ? null : (
           <p className="sub">{t(plan.closedToNew === "full" ? "plan.full.title" : "plan.stopped")}</p>
         )}
+        <div className="card-foot">
+          <p className="sub">
+            <Icon name="calendar" />
+            <Said shown={words(shortDayTime(at))} spoken={words(formatFullDateTime(at))} />
+          </p>
+          {/* The whole card is the link its name says. */}
+          <span className="go" aria-hidden="true">
+            {t("storefront.planOpen")}
+            <Icon name="chevron" />
+          </span>
+        </div>
       </div>
     </li>
   );
@@ -301,16 +331,10 @@ export function PlansSection({ plans }: { readonly plans: Storefront["plans"] })
   const heading = t("storefront.plansTitle");
   if (plans === null) {
     return (
-      <EmptySection
-        heading={heading}
-        title={t("storefront.plansUnavailable")}
-        body={t("storefront.plansUnavailableBody")}
-      />
+      <Unread heading={heading} title={t("storefront.plansUnavailable")} body={t("storefront.plansUnavailableBody")} />
     );
   }
-  if (plans.length === 0) {
-    return <EmptySection heading={heading} title={t("storefront.plansNone")} body={t("storefront.plansNoneBody")} />;
-  }
+  if (plans.length === 0) return null;
   // Said once above them all, or beside each simulated one when another takes real money (T44).
   const allSimulated = plans.every((plan) => plan.simulated);
   return (
@@ -367,11 +391,12 @@ function ReviewRow({ review }: { readonly review: Review }) {
   );
 }
 
+/** Each rating's average over all the reviews, then the newest ones behind « Lire les avis ». */
 export function ReviewsSection({ read }: { readonly read: Read<Reviews> }) {
   const heading = t("storefront.reviewsTitle");
   if (read.kind !== "ok") {
     return (
-      <EmptySection
+      <Unread
         heading={heading}
         title={t("storefront.reviewsUnavailable")}
         body={t("storefront.reviewsUnavailableBody")}
@@ -379,27 +404,24 @@ export function ReviewsSection({ read }: { readonly read: Read<Reviews> }) {
     );
   }
   const { count, averages, items, more } = read.value;
-  if (items.length === 0) {
-    return (
-      <EmptySection heading={heading} title={t("storefront.reviewsNone")} body={t("storefront.reviewsNoneBody")} />
-    );
-  }
+  if (items.length === 0) return null;
   return (
     <section className="section">
       <h2>{heading}</h2>
-      <div className="listed">
-        {averages === null ? null : (
-          <div className="averages">
-            <h3>{t("storefront.reviewsCount", { count })}</h3>
-            <h4 className="strong">{t("storefront.reviewsAverages")}</h4>
-            <Rows values={averages} words={averageWords} />
-          </div>
-        )}
-        <Lines>
+      {averages === null ? null : (
+        <div className="averages">
+          <h3>{t("storefront.reviewsCount", { count })}</h3>
+          <Rows values={averages} words={averageWords} />
+        </div>
+      )}
+      <details className="others">
+        <summary>{t("storefront.reviewsRead")}</summary>
+        {/* Still announced as a list where a browser drops an unstyled list's role. */}
+        <ul className="lines" role="list">
           {items.map((review, index) => (
             <ReviewRow key={index} review={review} />
           ))}
-        </Lines>
+        </ul>
         {more ? (
           <p className="sub">
             {items.length === 1
@@ -407,7 +429,7 @@ export function ReviewsSection({ read }: { readonly read: Read<Reviews> }) {
               : t("storefront.reviewsNewest", { shown: items.length })}
           </p>
         ) : null}
-      </div>
+      </details>
     </section>
   );
 }
