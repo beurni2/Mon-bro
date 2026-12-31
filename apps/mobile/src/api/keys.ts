@@ -220,7 +220,7 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
  * owner's own merchant and branch as M02 and M01 / Dossier incomplet read them (slice 5: the
  * verification's status, Studio's reason to the owner). Staff never read the merchant; the branch, whose
  * copy says its address, its hours and where its own check stands, never why, is read by whoever works
- * there (M03 / Rôle actif). cache.ts drops both when the access goes.
+ * there. cache.ts drops both when the access goes.
  * Nothing else is saved, whatever its kind: an Espace Pro list under a branch or a merchant is added
  * here by its own slice, by its full shape (slice 6's `["branch", "*", "stock"]`), with its screen and a test,
  * never as a whole kind; never an upload's signed URL, a document, a code, a token or a thread

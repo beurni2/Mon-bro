@@ -861,20 +861,16 @@ test.each([
   },
 );
 
-test("a lost answer's “Réessayer” is gone once another branch is chosen: nothing is sent for the branch left (T20)", async () => {
+test("a lost answer's “Réessayer” is gone once another branch is the active one: nothing is sent for the branch left (T20)", async () => {
   withProposal({}, [gounghin, pissy]);
   await openProposal();
   await fireEvent.changeText(await screen.findByTestId("proposal-answer"), "C’est le modèle 50EX2.");
   reply(`POST ${PROPOSALS}/cpr_tv/answers`, new TypeError("Network request failed"));
   await fireEvent.press(screen.getByTestId("proposal-answer-send"));
   expect(await screen.findByTestId("proposal-stopped")).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("pro-switch"));
-  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
-  await fireEvent.press(screen.getByTestId("switch-open"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
-  await act(() => {
-    navigation.back();
-  });
+  // Their access to that branch ends while its page is open: the other is the active one.
+  world.pro.branches.shift();
+  await act(() => queryClient.refetchQueries({ queryKey: keys.pro(), exact: true }));
   expect(await screen.findByTestId("proposal-elsewhere")).toBeTruthy();
   expect(screen.queryByTestId("proposal-stopped")).toBeNull();
   expect(screen.queryByTestId("proposal-retry")).toBeNull();
@@ -1048,10 +1044,7 @@ test("F02 shows the active branch's proposals: another branch chosen shows its o
   await fireEvent.press(screen.getByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
   await fireEvent.press(screen.getByTestId("switch-open"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
-  await act(() => {
-    navigation.back();
-  });
+  await fireEvent.press(await screen.findByTestId("shop-way-products"));
   expect(await screen.findByTestId("products-pending-cpr_there")).toBeTruthy();
   expect(screen.queryByTestId("products-pending-cpr_here")).toBeNull();
 });

@@ -252,7 +252,7 @@ describe("the ways in", () => {
   test("Boutique: « Assistance » is there once the shop has a case, and leaves nothing to read without one", async () => {
     awa([]);
     await open("/pro/boutique");
-    expect(screen.queryByTestId("verification-cases")).toBeNull();
+    expect(screen.queryByTestId("shop-way-cases")).toBeNull();
     world.shopCases.set(BRANCH, [dispute(decided())]);
     await act(() => {
       router.navigate("/pro/accueil");
@@ -264,7 +264,7 @@ describe("the ways in", () => {
       router.navigate("/pro/boutique");
     });
     await settle();
-    await press("verification-cases");
+    await press("shop-way-cases");
     expect(screen).toHavePathname("/pro/boutique/assistance");
     expect(screen.getByTestId("case-row-cas_1")).toHaveTextContent(/Terminé/u);
   });
@@ -332,14 +332,13 @@ describe("who reads which (T20)", () => {
   test("Boutique's way is there for a case this person may read, not for another's (T20)", async () => {
     awa([dispute()], undefined);
     await open("/pro/boutique");
-    expect(screen.getByTestId("verification-cases")).toBeTruthy();
+    expect(screen.getByTestId("shop-way-cases")).toBeTruthy();
     // The list kept in memory holds the sale's case alone: nothing there for the finance role, before it's read again.
     const slow = held();
     reply(`GET ${LIST}`, slow.reply, slow.reply);
     await become({ roles: ["finance"], capabilities: ["view_settlements"] });
     expect(JSON.stringify(queryClient.getQueryData(keys.branch(BRANCH, "cases")))).toContain("cas_1");
-    for (const one of ["verification-cases", "role-cases"])
-      expect([one, screen.queryByTestId(one)]).toEqual([one, null]);
+    expect(screen.queryByTestId("shop-way-cases")).toBeNull();
     await slow.release();
     await settle();
   });
@@ -386,7 +385,7 @@ describe("who reads which (T20)", () => {
       router.navigate("/pro/boutique");
     });
     await settle();
-    expect(screen.queryByTestId("role-cases")).toBeNull();
+    expect(screen.queryByTestId("shop-way-cases")).toBeNull();
     expect(askedOf()).toEqual([]);
   });
 
@@ -1447,7 +1446,7 @@ describe("opening a case", () => {
     await goBack();
     expect(screen).toHavePathname("/pro/boutique");
     // One at a time: the same way now leads to it, and Boutique has « Assistance ».
-    expect(screen.getByTestId("verification-cases")).toBeTruthy();
+    expect(screen.getByTestId("shop-way-cases")).toBeTruthy();
     await press("verification-support");
     expect(screen).toHavePathname("/pro/boutique/assistance/dossier");
   });
@@ -1555,7 +1554,7 @@ describe("a weak connection, and what's kept", () => {
       router.navigate("/pro/boutique");
     });
     await settle();
-    expect(screen.queryByTestId("verification-cases")).toBeNull();
+    expect(screen.queryByTestId("shop-way-cases")).toBeNull();
     expect(queryClient.getQueryData(keys.branch(BRANCH, "dashboard"))).toEqual(before404);
     // Its own page says it can't be shown, never that there's none.
     await act(() => {

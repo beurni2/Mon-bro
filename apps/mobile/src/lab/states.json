@@ -2032,27 +2032,12 @@
     "id": "M02-boutique-ajoutee-refusee"
   },
   {
-    "id": "M02-approuvee",
-    "reference": "design/reference/screens/M02-approuvee.png"
-  },
-  {
-    "id": "M02-approuvee-avec-dossier"
-  },
-  {
     "id": "M02-restreinte",
     "reference": "design/reference/screens/M02-restreinte.png"
   },
   {
     "id": "M02-refusee",
     "reference": "design/reference/screens/M02-refusee.png"
-  },
-  {
-    "id": "M02-plans-d-offre-en-attente",
-    "reference": "design/reference/screens/M02-plans-d-offre-en-attente.png"
-  },
-  {
-    "id": "M02-plans-d-offre-en-attente-bas",
-    "reference": "design/reference/screens/M02-plans-d-offre-en-attente.png"
   },
   {
     "id": "M03-changer-de-boutique",
@@ -2067,17 +2052,7 @@
     "reference": "design/reference/screens/M03-garder-les-brouillons.png"
   },
   {
-    "id": "M03-role-actif",
-    "reference": "design/reference/screens/M03-role-actif.png"
-  },
-  {
-    "id": "M03-role-boutique-non-verifiee"
-  },
-  {
     "id": "M03-changer-boutique-refusee"
-  },
-  {
-    "id": "M03-role-boutique-refusee"
   },
   {
     "id": "M03-acces-refuse",
@@ -2395,6 +2370,15 @@
   {
     "id": "M07-recherche-bas",
     "reference": "design/reference/screens/M07-recherche.png"
+  },
+  {
+    "id": "M07-recherche-micro"
+  },
+  {
+    "id": "M07-recherche-micro-indisponible"
+  },
+  {
+    "id": "M07-recherche-a-redire"
   },
   {
     "id": "M07-recherche-guidee",
@@ -3207,6 +3191,27 @@
   {
     "id": "M20-entreprise-sur-ce-telephone",
     "reference": "design/reference/screens/M20-entreprise-sur-ce-telephone.png"
+  },
+  {
+    "id": "M20-ma-boutique"
+  },
+  {
+    "id": "M20-ma-boutique-plans-en-attente"
+  },
+  {
+    "id": "M20-ma-boutique-non-autorisee"
+  },
+  {
+    "id": "M20-ma-boutique-hors-ligne"
+  },
+  {
+    "id": "M20-ma-boutique-responsable"
+  },
+  {
+    "id": "M20-ma-boutique-non-verifiee"
+  },
+  {
+    "id": "M20-ma-boutique-refusee"
   },
   {
     "id": "M20-fiche",

@@ -432,7 +432,7 @@ test("a number changed after a lost answer is sent as the screen shows it: a new
   expect(world.movements).toHaveLength(1);
 });
 
-test("a count belongs to the branch it opened for: another branch chosen closes it, and nothing typed goes to the other (T20)", async () => {
+test("a count belongs to the branch it opened for: another branch under it closes it, and nothing typed goes to the other (T20)", async () => {
   addMerchant("Maison Awa", [gounghin, pissy], "approved");
   registered("brn_mer_1_2", TV_ENTRY);
   stockAt(BRANCH, TV, { on_hand: 10 });
@@ -441,13 +441,9 @@ test("a count belongs to the branch it opened for: another branch chosen closes 
   const router = await renderRouter(app, { initialUrl: `/pro/boutique/comptage?variant=${TV.id}` });
   expect(await screen.findByText(recorded(10))).toBeTruthy();
   await fireEvent.changeText(screen.getByTestId("stock-counted"), "9");
-  await fireEvent.press(screen.getByTestId("pro-switch"));
-  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
-  await fireEvent.press(screen.getByTestId("switch-open"));
-  expect(await screen.findByTestId("role")).toBeTruthy();
-  await act(() => {
-    navigation.back();
-  });
+  // Their access to the first ends while its count is open: the other is the active one.
+  world.pro.branches.shift();
+  await act(() => queryClient.refetchQueries({ queryKey: keys.pro(), exact: true }));
   // Pissy's products stand where Gounghin's count was.
   expect(await screen.findByText(TV.label)).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique/produits");
@@ -1079,13 +1075,13 @@ test("a discrepancy on a reference Studio archived meanwhile says it's no longer
 
 test("Boutique has no « Stock de la boutique » of its own: Mes produits holds it, for an owner and for a manager (ADR-096)", async () => {
   await openAs("/pro/boutique");
-  expect(await screen.findByTestId("verification-products")).toBeTruthy();
+  expect(await screen.findByTestId("shop-way-products")).toBeTruthy();
   expect(screen.queryByText(/stock de la boutique/iu)).toBeNull();
   await screen.unmount();
   queryClient.clear();
   staff(["adjust_stock", "confirm_prices"], ["manager"]);
   await renderRouter(app, { initialUrl: "/pro/boutique" });
-  expect(await screen.findByTestId("role-products")).toBeTruthy();
+  expect(await screen.findByTestId("shop-way-products")).toBeTruthy();
   expect(screen.queryByText(/stock de la boutique/iu)).toBeNull();
 });
 

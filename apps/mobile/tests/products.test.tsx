@@ -148,7 +148,7 @@ const pageReady = () => screen.findByTestId("products-page-title");
 
 test("Boutique opens Mes produits; with nothing sold yet it says so, and « Ajouter un produit » opens the catalog, which registers nothing", async () => {
   const router = await openAs("/pro/boutique");
-  await fireEvent.press(await screen.findByTestId("verification-products"));
+  await fireEvent.press(await screen.findByTestId("shop-way-products"));
   expect(await screen.findByTestId("products-none")).toBeTruthy();
   expect(router.getPathname()).toBe(HOME);
   expect(screen.getByText(tp("products.emptyTitle"))).toBeTruthy();
@@ -164,6 +164,29 @@ test("Boutique opens Mes produits; with nothing sold yet it says so, and « Ajou
   expect(items()).toHaveLength(4);
   expect(screen.queryAllByRole("checkbox")).toEqual([]);
   expect(writesSent()).toEqual([]);
+});
+
+test("added from Boutique: the search, its page, then Mes produits with the product, and back is Boutique (ADR-103)", async () => {
+  const router = await openAs("/pro/boutique");
+  await fireEvent.press(await screen.findByTestId("shop-add-product"));
+  await fireEvent.changeText(await screen.findByTestId("products-search-field"), "hisense");
+  await settle();
+  await fireEvent.press(await screen.findByTestId(`products-item-${HISENSE.id}`));
+  await pageReady();
+  await press("products-condition-new");
+  await type("price", "99000");
+  await type("count", "4");
+  await press("products-save");
+  await settle();
+  expect(saves()).toHaveLength(1);
+  expect(router.getPathname()).toBe(HOME);
+  expect(screen.getByTestId("products-notice")).toBeTruthy();
+  expect(items()).toEqual([`products-item-bpr_1_${HISENSE.id}`]);
+  await act(() => {
+    navigation.back();
+  });
+  expect(router.getPathname()).toBe("/pro/boutique");
+  expect(screen.getByTestId("shop-menu")).toBeTruthy();
 });
 
 test("each product says its price while buyers see it, what's to do once they don't, and how many are left", async () => {

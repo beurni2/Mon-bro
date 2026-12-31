@@ -15,6 +15,7 @@ import { AccessibilityInfo } from "react-native";
 
 import { asAnswered, persistOptions } from "../src/api/cache.ts";
 import { queryClient } from "../src/api/client.ts";
+import { keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
 import { readToTheEnd } from "./body.ts";
 import {
@@ -547,7 +548,7 @@ test("without the right to confirm prices: refused in words, nothing read, and B
 test("Boutique lists « Confirmer mes prix » for whoever may, and Accueil's « 2 prix à confirmer » opens it", async () => {
   morning();
   await open("/pro/boutique");
-  await press("verification-prices");
+  await press("shop-way-prices");
   expect(screen.getByTestId("prices")).toBeTruthy();
   await act(() => {
     navigation.navigate("/pro/accueil");
@@ -560,18 +561,15 @@ test("Boutique lists « Confirmer mes prix » for whoever may, and Accueil's « 
   expect(screen.getByTestId("prices")).toBeTruthy();
 });
 
-test("another branch is another page: nothing ticked or typed for one goes to the other (T20)", async () => {
+test("another branch under the open page is another page: nothing ticked or typed for one goes to the other (T20)", async () => {
   awa([gounghin, pissy]);
   priceAt(BRANCH, RIZ, past(14_000));
   priceAt("brn_mer_1_2", RIZ, past(13_000));
   await open();
   await press(`price-tick-${RIZ.id}`);
-  await press("pro-switch");
-  await press("switch-branch-brn_mer_1_2");
-  await press("switch-open");
-  await act(() => {
-    navigation.back();
-  });
+  // Their access to the first ends while its page is open: the other is the active one.
+  world.pro.branches.shift();
+  await act(() => queryClient.refetchQueries({ queryKey: keys.pro(), exact: true }));
   await settle();
   expect(screen.getByText("13 000 F CFA")).toBeTruthy();
   expect(ticked(RIZ.id)).toBe(false);

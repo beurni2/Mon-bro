@@ -193,7 +193,7 @@ export function WordsField({
 }
 
 /** The one line under the field: where a recording goes, or why the microphone can't be used. */
-function VoiceLine({
+export function VoiceLine({
   mic,
   refused,
   onSettings,

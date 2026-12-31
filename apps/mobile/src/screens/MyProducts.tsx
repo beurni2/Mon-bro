@@ -17,6 +17,7 @@ import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
 import { Notice, StatusCard, useStacked } from "../ui/Card.tsx";
 import { ProductPhotos } from "../ui/CatalogPhotos.tsx";
+import { useAnnounce } from "../ui/a11y.ts";
 import { Chip } from "../ui/Choice.tsx";
 import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -40,6 +41,7 @@ import {
   type PendingView,
 } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
+import { MicButton, proVoice, VoiceLine, type VoiceSlot } from "./Voice.tsx";
 import { CheckPanel } from "./Stock.tsx";
 
 /** A product as a line of Mes produits or of the search shows it. */
@@ -197,8 +199,12 @@ export type FindProductProps = {
   header: ReactNode;
   words: string;
   onWords: (words: string) => void;
-  /** The search by one's own words can't serve, so today's does (T69). */
-  guideNote?: boolean | undefined;
+  /** The field takes the keyboard as the page opens. */
+  autoFocus?: boolean | undefined;
+  /** The microphone in the field, while what's said can be guided; nothing of it otherwise. */
+  voice?: VoiceSlot | null | undefined;
+  /** What came of what was said: "unguided", so the catalogue is searched by its words (T69); "lost", to say again. */
+  note?: "unguided" | "lost" | null | undefined;
   /** Null while they're read. */
   results: readonly ShelfView[] | null;
   stopped?: Stopped | null | undefined;
@@ -210,9 +216,14 @@ export type FindProductProps = {
   onNotListed: () => void;
 };
 
-/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn). */
+/** « Quel produit vendez-vous ? » (F05, F11 of handoff 3's part 2, redrawn): the catalogue at once, its search ready to
+ * type in (ADR-103). */
 export function FindProduct(props: FindProductProps) {
   const { results } = props;
+  const { voice } = props;
+  const note =
+    props.note === "lost" ? tp("voice.failedAgain") : props.note ? tp("products.guide.unavailable") : undefined;
+  useAnnounce(props.note ?? null, note);
   const none = results !== null && results.length === 0;
   return (
     <Screen testID={none ? "products-search-none" : "products-search"} tabbed header={props.header}>
@@ -222,9 +233,16 @@ export function FindProduct(props: FindProductProps) {
         value={props.words}
         onChange={props.onWords}
         maxLength={100}
+        autoFocus={props.autoFocus}
+        after={voice?.mic ? <MicButton mic={voice.mic} onPress={voice.onMic} w={proVoice} /> : null}
         testID="products-search-field"
       />
-      {props.guideNote ? <Txt testID="products-guide-unavailable">{tp("products.guide.unavailable")}</Txt> : null}
+      {voice?.mic ? (
+        <VoiceLine mic={voice.mic} refused={voice.refused} onSettings={voice.onSettings} w={proVoice} />
+      ) : null}
+      {note ? (
+        <Txt testID={props.note === "lost" ? "products-voice-lost" : "products-guide-unavailable"}>{note}</Txt>
+      ) : null}
       {props.stopped ? <Problems stopped={props.stopped} id="products-search" /> : null}
       {results === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {none ? (

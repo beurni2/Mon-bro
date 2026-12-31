@@ -19,7 +19,8 @@ import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { Problems } from "./Register.tsx";
-import { Answers, SendDock, WaysOn, when, type ResendProps, type Ways } from "./Verification.tsx";
+import { WaysOn, type Ways } from "./ShopMenu.tsx";
+import { Answers, SendDock, when, type ResendProps } from "./Verification.tsx";
 
 /** Approved, the address is the business's like the others: Boutique shows M02 for the business. */
 export type OpenCheck = BranchCheckBody & { state: Exclude<BranchCheckBody["state"], "approved"> };
