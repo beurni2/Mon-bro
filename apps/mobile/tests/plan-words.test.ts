@@ -7,6 +7,7 @@ import { formatAmountShort } from "@monbro/domain/format";
 import { labPlans } from "../fixtures/lab.ts";
 import type { TheirPlan } from "../src/api/plans.ts";
 import {
+  homePlanOf,
   endsOfPlan,
   pastOfPlan,
   myPlanOf,
@@ -340,6 +341,36 @@ test("the days to collect: the month once, both when they differ, one day alone"
   expect(days("2027-03-02T08:00:00Z", "2027-03-02T18:00:00Z")).toBe("Retrait le 2 mars");
   // A shop that closes at midnight: its last day, not the next.
   expect(days("2027-01-02T08:00:00Z", "2027-01-06T00:00:00Z")).toBe("Retrait du 2 au 5 janv.");
+});
+
+test("Accueil's card: the price of one piece, the next with the pieces it takes, the count, and what it is (ADR-106; T28)", () => {
+  const at = (plan: TheirPlan, theirs = false, now = labPlans.now) => {
+    const view = homePlanOf(plan, Date.parse(now), now, theirs);
+    const plain = (text: string | null) => text && text.replace(/[\u00a0\u202f]/gu, " ");
+    const { price } = view;
+    return { ...view, said: price && [price.amount, price.label, price.next, price.most].map(plain) };
+  };
+  expect(at(labPlans.several)).toMatchObject({
+    stands: null,
+    over: null,
+    count: "5/10 pièces réservées",
+    share: 0.5,
+    said: ["14 000 F", "Prix provisoire par pièce", "13 000 F à 7 pièces", null],
+  });
+  // Below its highest price, the most anyone pays is said too.
+  const lower = { ...labPlans.several, confirmed: 8, price: 13_000, next: { missing: 2, price: 12_500 } };
+  const theirs = at(lower, true);
+  expect(theirs.said).toEqual(["13 000 F", "Prix provisoire par pièce", "12 500 F à 10 pièces", "Maximum : 14 000 F"]);
+  expect(theirs.spoken).toMatch(/^Tu participes\..*à 10 pièces réservées\. Maximum, .*8 pièces réservées sur 10$/u);
+  // A server that gives no count, or a next price that isn't lower: how low it can go. At its lowest, nothing.
+  for (const next of [null, { missing: 2, price: 13_000 }])
+    expect(at({ ...lower, next }).said?.[2]).toBe("Peut encore baisser à 12 500 F");
+  expect(at({ ...lower, next: null, lowest: 13_000 }).said?.[2]).toBeNull();
+  // Until enough are reserved, a plan with a minimum names its price by them; a stopped one promises nothing lower.
+  expect(at(labPlans.tele).said?.[1]).toBe("Prix maximum, dès 3 pièces réservées");
+  expect(at({ ...lower, suspended: true }).said?.[2]).toBeNull();
+  // Once its end has passed no price is said, whatever the phone's copy holds (T1).
+  expect(at(lower, true, lower.closesAt)).toMatchObject({ price: null, over: "Ce plan est terminé" });
 });
 
 test("a plan they take part in says where they stand, never its price (B04)", () => {

@@ -26,10 +26,11 @@ const NARROW = 360;
 /** `card` across a card or a page: over a plan's words (the founder's mockups of 29 December 2026), at the top of a
  * pack's prices and of an offer (ADR-088); `wide` the same, under a head's words at large text; `shop` a shop's own, at
  * the top of its page; `tile` over a price of Accueil or of Le Prix du Jour, beside another; `small` in a head's photo
- * column; `row` before a line's words (handoff 6's B10), one width with a photo or without, so the words of every line
+ * column; `side` beside a plan's words on Accueil, as wide as it's given and as tall as the product needs (ADR-106);
+ * `row` before a line's words (handoff 6's B10), one width with a photo or without, so the words of every line
  * start together; of a product's several photos, side by side, `slide` where the photo leads the page and `strip` a small
  * one. */
-export type PhotoSize = "small" | "wide" | "row" | "strip" | "card" | "slide" | "shop" | "tile";
+export type PhotoSize = "side" | "small" | "wide" | "row" | "strip" | "card" | "slide" | "shop" | "tile";
 
 /** The room a picture has in its frame, as shares of the frame's width: how wide and how tall it's drawn at most, and
  * the air over and under it. The product stands whole on white with air all round, as the founder's mockup has it: two
@@ -39,6 +40,7 @@ const LARGE: Room = { wide: 0.68, tall: 0.56, least: 0.3, air: 0.045 };
 /** A frame narrower than the page, so that the edge of the next picture is in view; the picture is as wide as alone. */
 const SLIDE: Room = { wide: 0.84, tall: 0.68, least: 0.3, air: 0.05 };
 const SMALL: Room = { wide: 0.92, tall: 0.86, least: 0.62, air: 0.04 };
+const SIDE: Room = { wide: 0.98, tall: 1.7, least: 0.7, air: 0.02 };
 /** The tiles' frames are all alike, so that the words under them start together. */
 const TILE: Room = { wide: 0.76, tall: 0.68, least: 0.68, air: 0.08 };
 /** What a tile's pill takes under the picture besides that air, at the phone's own text size: a tile keeps its height,
@@ -49,6 +51,7 @@ const ROOMS: Record<Exclude<PhotoSize, "shop">, Room> = {
   wide: LARGE,
   slide: SLIDE,
   tile: TILE,
+  side: SIDE,
   small: SMALL,
   row: SMALL,
   strip: SMALL,

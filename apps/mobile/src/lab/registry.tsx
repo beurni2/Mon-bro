@@ -141,7 +141,7 @@ import {
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
 import { joinViewOf, leftSaid, type Wanted } from "../plans/joinWords.ts";
-import { myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
+import { homePlanOf, myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
 import { PaymentPage, PaymentsPage, type PaymentPageProps, type PaymentsPageProps } from "../screens/Payments.tsx";
@@ -3116,6 +3116,7 @@ const myPlans = [
     labPlans.now,
   ),
 ];
+const homePlan = (one: TheirPlan, theirs = false) => homePlanOf(one, Date.parse(labPlans.now), labPlans.now, theirs);
 /** « Annuler ma participation » of `one` (B20). */
 const leaving = (one: TheirPlan, more: Partial<LeaveProps> = {}): LeaveProps => {
   const leave = planViewOf(one, Date.parse(labPlans.now)).place?.leave;
@@ -3164,8 +3165,8 @@ const planTerms = (one: TheirPlan) => (
     terms={planTermsOf(one, Date.parse(labPlans.now))}
   />
 );
-const homePlans = (mine: HomePlansProps["mine"], others: HomePlansProps["others"]) =>
-  home({ plans: { mine, others, simulated: true, readAt: null, onAll: noop, onOpen: noop }, prices: homePrices() });
+const homePlans = (plans: HomePlansProps["plans"]) =>
+  home({ plans: { plans, simulated: true, readAt: null, onAll: noop, onOpen: noop }, prices: homePrices() });
 const homePayment = (card: PaymentCardView, others = false) =>
   home({ name: "Debby", zones: labDay.zones, payment: { card, onAll: others ? noop : null, onOpen: noop } });
 const moi = (more: Partial<Extract<MeProps, { signedIn: true }>> = {}) => (
@@ -3610,9 +3611,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // keeps of it (ux §26).
   "B04-deux-paiements-en-attente": () => homePayment(paymentCardOf(labPayments.checking), true),
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
-  "B04-plan-en-cours": () => homePlans(myPlans, planLines([labPlans.rice])),
+  "B04-plan-en-cours": () => homePlans([homePlan(labPlans.joined, true), homePlan(labPlans.rice)]),
   // Built from components (Stage 6, slice 11): someone who takes part in none, a guest included.
-  "B04-bons-plans-des-zones": () => homePlans([], planLines([labPlans.tele, labPlans.fan])),
+  "B04-bons-plans-des-zones": () => homePlans([homePlan(labPlans.several), homePlan(labPlans.fan)]),
   "B04-donnees-anciennes": () =>
     home({
       stale: { refreshedAt: labServerTime, onRetry: noop },

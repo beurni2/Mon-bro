@@ -31,8 +31,10 @@ import { sharePlan } from "./share.ts";
 import { useLeave } from "./useLeave.ts";
 import {
   endsOfPlan,
+  homePlanOf,
   isLive,
   myPlanOf,
+  participates,
   pastOfPlan,
   planLineOf,
   planNews,
@@ -74,6 +76,7 @@ function useMyPlans(shown: boolean, others = false) {
   const aged = read ? agedOf(query, readAt, now, online, again) : null;
   return {
     items,
+    now,
     mine: items.map((one) => myPlanOf(one, now, readAt)),
     /** They're as last read (T52). */
     readAt,
@@ -143,7 +146,7 @@ export function useHomePlans(): HomePlansProps | null {
   const guest = useSession().session.status === "guest";
   const [offering, setOffering] = useState(false);
   const theirs = useMyPlans(true, offering);
-  const mine = theirs.mine.filter((one) => one.confirmed).slice(0, HOME_PLANS);
+  const mine = theirs.items.filter(({ place }) => participates(place)).slice(0, HOME_PLANS);
   // Which are theirs is known first: one they take part in is never offered to them as another.
   const known = guest || theirs.read;
   const zone = useZonePlans(known && mine.length < HOME_PLANS, true);
@@ -151,21 +154,23 @@ export function useHomePlans(): HomePlansProps | null {
     ? zone.items
         .filter((one) => stageAt(one, zone.now, zone.readAt) === "running")
         .filter(({ id }) => !theirs.items.some(({ plan }) => plan.id === id))
-        .flatMap((one) => planLineOf(one, zone.now, zone.readAt) ?? [])
+        .filter((one) => one.price !== null)
         .slice(0, HOME_PLANS - mine.length)
     : [];
   if (offering !== candidates.length > 0) setOffering(candidates.length > 0);
   // It stays known: theirs can't be read any more while the zones' plans can, and one of these may have become theirs.
   const others = theirs.lost && isAged(theirs.readAt, Date.parse(zone.readAt)) ? [] : candidates;
   if (mine.length + others.length === 0) return null;
-  const shown = [...mine, ...others].map(({ id }) => id);
+  const shown = [...mine.map(({ plan }) => plan), ...others].map(({ id }) => id);
   const aged = others.length > 0 ? agedOf(zone.query, zone.readAt, zone.now, zone.online, zone.again) : null;
   // One age for both: the older's, of what's shown.
   const theirsAged = mine.length > 0 ? theirs.stale : null;
   const stale = theirsAged && (!aged || theirs.readAt < zone.readAt) ? theirsAged : aged;
   return {
-    mine,
-    others,
+    plans: [
+      ...mine.map(({ plan }) => homePlanOf(plan, theirs.now, theirs.readAt, true)),
+      ...others.map((plan) => homePlanOf(plan, zone.now, zone.readAt)),
+    ],
     simulated: [...theirs.items.map(({ plan }) => plan), ...zone.items].some(
       (plan) => plan.simulated && shown.includes(plan.id),
     ),

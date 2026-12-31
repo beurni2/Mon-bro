@@ -2620,6 +2620,23 @@ test("the lowest a plan's price can go is an amount, no higher than its price, a
   expect([undefined, last, last - 1, last + 1].map(opened)).toEqual([true, true, false, false]);
 });
 
+test("a card's next price, when it's said, is under the maximum and within its places (ADR-106)", () => {
+  type Body = Record<string, unknown>;
+  const [page] = examples("listCampaigns") as Body[];
+  const line = (page?.items as Body[]).find((one) => one.state === "open") as Body;
+  const [left, most] = [(line.places as number) - (line.confirmed as number), line.maximum_xof as number];
+  const listed = (next: unknown) => isCampaignPage({ ...page, items: [{ ...line, next }] });
+  expect([undefined, { missing: left, unit_xof: most - 1 }].map(listed)).toEqual([true, true]);
+  const wrong = [
+    null,
+    {},
+    { missing: 0, unit_xof: 1 },
+    { missing: left + 1, unit_xof: 1 },
+    { missing: 1, unit_xof: most },
+  ];
+  expect(wrong.map(listed)).toEqual(wrong.map(() => false));
+});
+
 test("what one costs without the plan is an amount above the most anyone pays in it (ADR-086)", () => {
   type Body = Record<string, unknown>;
   const [page] = examples("listCampaigns") as Body[];

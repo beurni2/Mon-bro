@@ -2857,6 +2857,16 @@ export const isCampaignCard = (value: unknown): value is Record<string, unknown>
     (value.lowest_xof === undefined ||
       (isWhole(value.lowest_xof, 1) &&
         (value.lowest_xof as number) <= ((value.provisional_xof ?? value.final_xof ?? value.maximum_xof) as number))) &&
+    // The next price and how many pieces bring it, from a server that says it on a card.
+    isOptional(
+      value.next,
+      (one) =>
+        isObject(one) &&
+        isWhole(one.missing, 1) &&
+        (value.confirmed as number) + (one.missing as number) <= (value.places as number) &&
+        isWhole(one.unit_xof, 1) &&
+        (one.unit_xof as number) < (value.maximum_xof as number),
+    ) &&
     (upfront.kind === "full"
       ? upfront.amount_xof === value.maximum_xof
       : (upfront.amount_xof as number) < (value.maximum_xof as number) &&

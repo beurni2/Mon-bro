@@ -1,5 +1,5 @@
 // One Plan d'offre on its card, as the founder's mockup of 29 December 2026 draws it (ADR-086; docs/plans/
-// stage-6-app-redesign.md): in « Les bons plans » (B15), on Accueil (B04 / Plan en cours) and on its shop's page (B31).
+// stage-6-app-redesign.md): in « Les bons plans » (B15) and on its shop's page (B31). Accueil's is its own (src/screens/HomePlan.tsx; ADR-106).
 // Its photo, its name, its shop, one price and how low it can go, how many have paid, and its last day: what is paid to
 // take part, the steps and the conditions are its page's. A count is confirmed payments, never people interested (T30).
 // The whole card opens it. The words are src/plans/planWords.ts's.

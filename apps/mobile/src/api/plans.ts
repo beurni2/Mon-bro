@@ -48,6 +48,8 @@ export type PlanCard = {
   /** The highest price of a plan that succeeds, and the lowest it can reach; null when the server doesn't say it. */
   maximum: number;
   lowest: number | null;
+  /** How many more pieces bring which price: none at the lowest, nor from a server that doesn't say it on a card. */
+  next: { missing: number; price: number } | null;
   /** Set once, by a close that succeeded (T36). */
   finalPrice: number | null;
   /** What is paid now for the product, its fees apart, and both: what the partner asks for (T38). */
@@ -108,8 +110,6 @@ export type MyPlans = { items: MyPlan[]; serverTime: string };
 export type TheirPlan = PlanCard & {
   warrantyMonths: number;
   tiers: PlanTier[];
-  /** How many more pieces bring which price; none at the lowest. */
-  next: { missing: number; price: number } | null;
   /** Left to pay at the counter for one piece, at the price now and at the maximum. */
   balance: { now: number; most: number } | null;
   cancelBefore: string;
@@ -160,7 +160,11 @@ const lowestOf = (body: (CampaignPageBody["items"][number] | CampaignBody) & { l
 
 /** Also a shop's page's (src/api/storefront.ts). */
 export const card = (
-  body: (CampaignPageBody["items"][number] | CampaignBody) & { starting_xof?: number; max_each?: number },
+  body: (CampaignPageBody["items"][number] | CampaignBody) & {
+    starting_xof?: number;
+    max_each?: number;
+    next?: CampaignBody["next"];
+  },
 ): PlanCard => ({
   id: body.id,
   simulated: body.simulated,
@@ -179,6 +183,7 @@ export const card = (
   start: body.starting_xof ?? null,
   maximum: body.maximum_xof,
   lowest: lowestOf(body),
+  next: body.next ? { missing: body.next.missing, price: body.next.unit_xof } : null,
   finalPrice: body.final_xof ?? null,
   upfront: {
     kind: body.upfront.kind,
@@ -224,7 +229,6 @@ const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   entry: withPhotos(buyerVariant(body.product.variant), body.images),
   warrantyMonths: body.warranty_months,
   tiers: body.tiers.map((one) => ({ from: one.from, to: one.to, price: one.unit_xof, current: one.current })),
-  next: body.next ? { missing: body.next.missing, price: body.next.unit_xof } : null,
   balance: body.balance ? { now: body.balance.now_xof, most: body.balance.most_xof } : null,
   cancelBefore: body.cancel_before,
   resultAt: body.result_expected_at,

@@ -503,6 +503,87 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
   };
 }
 
+/** A plan as Accueil draws it, the buyer's own or another (the founder's picture of 31 December 2026; ADR-106): its price
+ * for one piece, the next one with the pieces it takes, and how many are reserved. Its end, its steps and what is paid to
+ * take part are its page's. */
+export type HomePlanView = {
+  id: string;
+  entry: BuyerEntry;
+  exact: string;
+  shop: string;
+  /** « Tu participes », on theirs. */
+  stands: string | null;
+  /** Null once its end has passed: `over` says what's known of it. */
+  price: {
+    /** « Prix provisoire par pièce », « Prix maximum, dès 3 pièces réservées »: what the amount is (T28). */
+    label: string;
+    amount: string;
+    /** « 12 500 F à 10 pièces »; how low it can go when the server gives no count; null at its lowest. */
+    next: string | null;
+    /** « Maximum : 14 000 F », once the price is below it (T28). */
+    most: string | null;
+  } | null;
+  over: string | null;
+  /** « 5/10 pièces réservées », and its bar. */
+  count: string;
+  share: number;
+  /** The whole card, as a screen reader hears it. */
+  spoken: string;
+};
+
+export function homePlanOf(plan: PlanCard, now: number, readAt: string, theirs = false): HomePlanView {
+  const stage = stageAt(plan, now, readAt);
+  const price = isLive(stage) && plan.price !== null ? priceOf(plan, plan.price, stage, false, true) : null;
+  const next = price && nextStep(plan, plan.price, stage, price);
+  const over = price ? null : tb(stage === "verifying" ? "plan.verifying.title" : "plan.ended");
+  const progress = progressOf(plan);
+  const exact = entryLine(plan.entry);
+  const shop = placeOf(plan);
+  const stands = theirs ? tb("plan.participation.confirmed.short") : null;
+  return {
+    id: plan.id,
+    entry: plan.entry,
+    exact,
+    shop,
+    stands,
+    price: price && {
+      label: price.label,
+      amount: price.amount.text,
+      next: next?.text ?? null,
+      most: price.most?.text ?? null,
+    },
+    over,
+    count: tb("plan.countShort", { count: plan.confirmed, places: plan.places }),
+    share: progress.share,
+    spoken: [
+      stands,
+      plan.entry.title,
+      exact,
+      shop,
+      price && `${price.label}, ${price.amount.spoken}`,
+      next?.spoken,
+      price?.most?.spoken,
+      over,
+      progress.spoken,
+    ]
+      .filter(Boolean)
+      .join(". "),
+  };
+}
+
+/** The next price and the pieces it takes, while it can still fall; without its count, how low it can go. */
+function nextStep(plan: PlanCard, now: number | null, stage: PlanStage, { lower }: PriceView): Said | null {
+  const { next } = plan;
+  if (next && now !== null && next.price < now && mayFall(stage)) {
+    const count = plan.confirmed + next.missing;
+    return {
+      text: tb("plan.nextPrice", { amount: formatAmountShort(next.price), count }),
+      spoken: tb("plan.nextPriceSpoken", { amount: spokenAmount(next.price), count }),
+    };
+  }
+  return lower && { text: `${tb("plan.lower")} ${lower.text}`, spoken: `${tb("plan.lower")} ${lower.spoken}` };
+}
+
 export type MyPlanView = {
   id: string;
   entry: BuyerEntry;
@@ -519,10 +600,14 @@ export type MyPlanView = {
   spoken: string;
 };
 
-/** A running plan the buyer takes part in, as Accueil and « Bons plans » say it (B04 / Plan en cours). */
+/** The partner has confirmed their payment (T34). */
+export const participates = ({ state, checking }: MyPlan["place"]) =>
+  !checking && (state === "confirmed" || state === "counted");
+
+/** A running plan the buyer takes part in, as « Bons plans » says it (B15 / Je participe). */
 export function myPlanOf({ plan, place }: MyPlan, now: number, readAt: string): MyPlanView {
   const stage = stageAt(plan, now, readAt);
-  const confirmed = !place.checking && (place.state === "confirmed" || place.state === "counted");
+  const confirmed = participates(place);
   const stands = tb(confirmed ? "plan.participation.confirmed.short" : "payments.states.checking");
   const progress = progressOf(plan);
   const when =

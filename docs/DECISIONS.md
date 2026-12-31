@@ -1494,3 +1494,18 @@ Alternatives:
 - **On offers too:** two sets of photos on one page, one of them not of the item offered.
 Consequences: a bad photo can be seen until someone reports it and Studio decides (FQ168). A copy already fetched by a phone can't be recalled, and a cache of Mon Bro's own host may serve a removed one up to an hour more. To undo: the server before this one runs on migration 0115 and shows none of them; the public copies made stay until the founder approves their removal.
 Links: M07, B09, B11, B31, S04; spec §18, §19, §25; T6 to T9, T14, T15, T24, T47, T52, T62, T63, T65, T68, T71 to T73; FQ40, FQ89, FQ157, FQ168; ADR-010, ADR-046, ADR-056, ADR-090 to ADR-092; `docs/plans/stage-6-own-photos.md`.
+
+## ADR-106 · Accueil's bon plan is the founder's own card, on white · 2026-12-31 · approved with its PR
+Context: the founder sent a picture of a plan's card on 31 December 2026 (`design/reference/screens/founder-plans-d-offre/bon-plan-accueil.jpeg`): « On accueil I want the bon plan to look like this but without the green background ». It amends ADR-086's card for Accueil alone.
+Decision:
+- **The words on the left, the product large on the right, on the white of every card:** the name, the shop and its zone, the price of one piece in large with « Prix provisoire par pièce », the next price on sunshine with the pieces it takes (« 12 500 F à 10 pièces »), a sunshine bar, « 5/10 pièces réservées ». What is white in the picture is in ink here.
+- **The next price is the step after the one reached,** never the lowest unless it's the next: it's the closest thing one more buyer brings. While the server's line gives no count, the pill says « Peut encore baisser à … », ADR-086's words.
+- **One card for every plan there.** One the buyer takes part in has « Tu participes » over it, and now its price.
+- **What the picture leaves out leaves Accueil:** « Prix de départ », the last day, « Voir le plan ». All three are on the plan's page, one press away; the whole card opens it.
+- **What stays though the picture doesn't draw it:** « Maximum : … » once the price is below it (T28), what tells the exact product when its name doesn't (T64), « représentative » under such a photo (T71), « Simulation » (T44).
+- **At large text** the product stands over the words, across the card (T51).
+Alternatives:
+- **The same card in « Bons plans » and on a shop's page:** the founder spoke of Accueil; those keep the last day, which helps to choose among many.
+- **Reading each plan's page for the count:** two more requests on every Accueil, on a weak connection.
+Consequences: sunshine fills a bar there, where ADR-086 kept forest; the count in words under it says the same (T49). T28 names the next price on Accueil. To undo: `HomePlans` draws `PlanTile` and `MyPlanTile` again.
+Links: B04; ux §04; T28, T30, T44, T49, T51, T64, T71; ADR-086, ADR-091, ADR-098; `docs/plans/stage-6-app-home-plan.md`.
