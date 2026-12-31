@@ -403,7 +403,7 @@ describe("B03", () => {
     expect(screen.getByText(tb("prefs.zonesInfo"))).toBeTruthy();
     await show("B03-interets");
     expect(screen.getByText("Étape 3 sur 3")).toBeTruthy();
-    expect(screen.getByText("Facultatif · tu pourras changer tes choix.")).toBeTruthy();
+    expect(screen.getByText("Optionnel · tu pourras changer tes choix.")).toBeTruthy();
     expect(screen.getByTestId("prefs-skip")).toBeTruthy();
   });
 

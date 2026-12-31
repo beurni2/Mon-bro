@@ -8,15 +8,23 @@ import { commandHeaders } from "./commands.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
 import {
+  isPublicPhoto,
   isReportReceipt,
   isShopRecording,
   type OwnDetailsBody,
   type ReportReceiptBody,
+  type ShopDetailsBody,
   type ShopRecordingBody,
 } from "./shapes.ts";
 import type { Report } from "./threads.ts";
 
-export type ShopDetails = { id: string; note?: string; voice?: { seconds: number } };
+/** A shop's own photo of its product, as buyers see it: the copy a page draws, the one that opens, and how wide it is for
+ * its height. */
+export type ShopPhoto = { small: string; large: string; shape: number };
+export type ShopDetails = { id: string; note?: string; voice?: { seconds: number }; photos?: ShopPhoto[] };
+
+/** The same photo for the shop's staff: by its upload, which a save sends back to keep it. */
+export type OwnPhoto = { id: string; uri: string };
 
 /** The shop's own, as its staff read them: `voice` by its recording, which a save sends back to keep it. Once Mon Bro took
  * them off (`takenOffAt`), none of it is shown. */
@@ -24,14 +32,25 @@ export type OwnDetails = {
   id: string;
   note?: string;
   voice?: { recordingId: string; seconds: number };
+  photos?: OwnPhoto[];
   takenOffAt?: string;
 };
 
+/** Without its photos, whatever the answer holds: a branch's own goes in the phone's cache, where no signed address may
+ * (T14). */
 export const ownDetails = (said: OwnDetailsBody): OwnDetails => ({
   id: said.id,
   ...(said.note === undefined ? {} : { note: said.note }),
   ...(said.voice === undefined ? {} : { voice: { recordingId: said.voice.recording_id, seconds: said.voice.seconds } }),
   ...(said.taken_off_at === undefined ? {} : { takenOffAt: said.taken_off_at }),
+});
+
+/** A product's, with the shop's own photos of it: read in memory alone. */
+export const ownProductDetails = (said: OwnDetailsBody): OwnDetails => ({
+  ...ownDetails(said),
+  ...(said.photos === undefined
+    ? {}
+    : { photos: said.photos.map((photo) => ({ id: photo.upload_id, uri: photo.small_url ?? photo.url })) }),
 });
 
 /** What buyers read and hear of them now: once taken off by Mon Bro, nothing. */
@@ -56,17 +75,28 @@ export function plainNote(note: string): string {
   return [...lines.slice(0, MOST_LINES - 1), lines.slice(MOST_LINES - 1).join(" ")].filter(Boolean).join("\n");
 }
 
-/** An answer's `details`, as the app keeps them: nothing for a shop that says nothing. */
-export function shopDetails(body: ShopDetails | undefined): { details?: ShopDetails } {
+/** An answer's `details`, as the app keeps them: nothing for a shop that says nothing. Never a photo: an offer has its own,
+ * and so has a shop's page (ADR-104). */
+export const shopDetails = (body: ShopDetailsBody | undefined): { details?: ShopDetails } =>
+  body === undefined ? {} : shopProductDetails({ ...body, photos: [] });
+
+/** The same beside a shop's price of a product, with its own photos of it. */
+export function shopProductDetails(body: ShopDetailsBody | undefined): { details?: ShopDetails } {
   if (body === undefined) return {};
   const { id, voice } = body;
   const note = body.note === undefined ? "" : plainNote(body.note);
-  if (note === "" && voice === undefined) return {};
+  const photos = (body.photos ?? []).filter(isPublicPhoto).map((photo) => ({
+    small: photo.small_url ?? photo.url,
+    large: photo.url,
+    shape: photo.width / photo.height || 1,
+  }));
+  if (note === "" && voice === undefined && photos.length === 0) return {};
   return {
     details: {
       id,
       ...(note === "" ? {} : { note }),
       ...(voice === undefined ? {} : { voice: { seconds: voice.seconds } }),
+      ...(photos.length === 0 ? {} : { photos }),
     },
   };
 }

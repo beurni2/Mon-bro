@@ -1,11 +1,11 @@
 // S04 / Détails de boutiques signalés against the contract's mock (ADR-092; spec §19; studio §8.4; T6, T7, T9, T13,
-// T14, T15, T54): the list of what shops say of a product or of themselves, written or recorded, that buyers
+// T14, T15, T54): the list of what shops say of a product or of themselves, written, photographed or recorded, that buyers
 // reported; one report, with the recording heard only at the press, from an address asked for then and kept by the
 // page alone; and an admin's decision, kept or hidden with a reason, checked before it's sent. Never who reported.
 // The sound is a silent file written here: the browser of the tests plays no AAC, which the shops' recordings are.
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { RECORDING } from "./details-fixtures.ts";
+import { OWN_PHOTOS, RECORDING } from "./details-fixtures.ts";
 import {
   accessible,
   BASE,
@@ -19,6 +19,7 @@ import {
   wayBack,
 } from "./helpers.ts";
 import { STORAGE } from "./photo-fixtures.ts";
+import { pictures, storage } from "./storage.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const TOKEN = "mock-access-token-studio";
@@ -232,7 +233,7 @@ test("S04 / Détails signalés: the recording is asked for at the press and play
   const facts = decision(page).locator(".facts");
   await expect(facts.locator("dt")).toHaveText(["Décision", "Ce que dit la boutique", "Motif"]);
   await expect(facts.locator("dd").nth(0)).toHaveText(
-    /^Masquer ces détails\s*Sur ce produit, plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée\. Les autres détails de la boutique sur ce produit, avec le même texte ou le même enregistrement, sont masqués aussi, en entier\./u,
+    /^Masquer ces détails\s*Sur ce produit, plus aucun acheteur ne les voit ni ne les entend, même sur une offre déjà envoyée\. Les autres détails de la boutique sur ce produit, avec le même texte, une même photo ou le même enregistrement, sont masqués aussi, en entier\./u,
   );
   // The words and the recording: the decision takes both.
   await expect(facts.locator("dd").nth(1)).toHaveText(
@@ -262,6 +263,92 @@ test("S04 / Détails signalés: the recording is asked for at the press and play
   await page.reload();
   await nothingUnshown(page);
   await accessible(page);
+});
+
+test("S04 / Détails signalés / photos: the shop's own photos, small, each opened whole, and hidden with the rest", async ({
+  page,
+  context,
+}) => {
+  const asked = await pictures(page);
+  await signedIn(context, {
+    listStudioDetailsReports: "example=web-details-photos-queue",
+    getStudioDetailsReport: "example=web-details-photos-then-hidden",
+    decideStudioDetailsReport: "example=hidden",
+  });
+  // The list says how many there are, and holds none of their addresses (T14).
+  await page.goto(HERE);
+  await expect(rows(page)).toHaveText([
+    /^Riz de cette année.*3 photos · Enregistrement de 14\s+s\s*Riz parfumé/su,
+    /^1 photo\s*Huile végétale/u,
+  ]);
+  await nothingUnshown(page);
+  expect(asked).toEqual([]);
+  await accessible(page);
+  await page.goto(RICE);
+  const photos = said(page).getByRole("link", { name: /^Photo [123], s’ouvre dans un nouvel onglet$/u });
+  await expect(photos).toHaveCount(3);
+  for (const [index, photo] of OWN_PHOTOS.entries()) {
+    const link = photos.nth(index);
+    await expect(link).toHaveAttribute("href", photo.whole);
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link).toHaveAttribute("target", "_blank");
+    // Drawn, under Studio's own content security policy (src/headers.ts).
+    await expect
+      .poll(() => link.locator("img").evaluate((image: HTMLImageElement) => [image.src, image.naturalWidth]))
+      .toEqual([photo.small, 320]);
+  }
+  // The whole ones wait for a press (T52).
+  expect(new Set(asked.map((request) => request.url))).toEqual(new Set(OWN_PHOTOS.map((photo) => photo.small)));
+  expect(asked.every((request) => request.headers["referer"] === undefined)).toBe(true);
+  await expect(said(page)).toContainText(
+    /Ouvrez une photo pour la voir en grand, jusqu’au 2\s+décembre à 11\s+h\. Ensuite, rechargez la page\./u,
+  );
+  // The addresses name their uploads; the answer's own `id`s stay on Studio's server (T9), so none stands by itself in
+  // the page or its payload.
+  expect(await page.content()).not.toMatch(/upl_wend_riz_1\\?"/u);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-photos");
+
+  await page.getByRole("radio", { name: /Masquer ces détails/u }).check();
+  await page.getByRole("textbox", { name: "Motif" }).fill("Les photos montrent un autre produit.");
+  await page.getByRole("button", { name: "Vérifier la décision" }).click();
+  await expect(decision(page).locator(".facts dd").nth(1)).toHaveText(
+    /^Riz de cette année.*3 photos · Enregistrement de 14\s+s$/su,
+  );
+  await page.getByRole("button", { name: "Confirmer et masquer ces détails" }).click();
+  await expect(result(page)).toHaveText("Décision enregistrée");
+  await expect(said(page)).toContainText("Les acheteurs ne voient plus ces détails.");
+  await expect(photos).toHaveCount(3);
+});
+
+test("S04 / Détails signalés / une photo seule: nothing to read or hear, and a photo that can't be drawn keeps its name", async ({
+  page,
+  context,
+}) => {
+  await storage(context);
+  await signedIn(context, { getStudioDetailsReport: "example=web-details-photo-alone" });
+  await page.goto(`${HERE}/rpt_details_awa_huile`);
+  await expect(said(page).getByRole("blockquote")).toHaveCount(0);
+  await expect(listen(page)).toHaveCount(0);
+  const photo = said(page).getByRole("link", { name: "Photo 1, s’ouvre dans un nouvel onglet" });
+  await expect(photo.locator("img")).toHaveAttribute("alt", "Photo 1");
+  const box = await photo.locator("img").boundingBox();
+  expect(Math.round(box?.width ?? 0)).toBe(Math.round(box?.height ?? 1));
+  await expect(said(page)).toContainText(/Ouvrez la photo pour la voir en grand/u);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-photo-non-lue", ["390", "1280"]);
+
+  // An address the project's storage didn't sign is never opened from here (T15): said, and the rest of the page stands.
+  await mock(context, { getStudioDetailsReport: "example=web-details-photos-elsewhere" });
+  await page.goto(RICE);
+  await expect(said(page)).toContainText("Les photos n’ont pas pu être affichées. Rechargez la page.");
+  await expect(said(page).getByRole("link")).toHaveCount(0);
+  await expect(said(page).getByRole("blockquote")).toBeVisible();
+  await expect(decision(page).getByRole("radio")).toHaveCount(2);
+  await accessible(page);
+  await shoot(page, "S04-details-signale-photos-indisponibles", ["390", "1280"]);
+  await page.reload();
+  expect(await page.content()).not.toContain("storage.example.invalid");
 });
 
 test("S04 / Détails signalés / la boutique: what a shop says of itself names no product, and hiding it says what it does", async ({
@@ -471,7 +558,7 @@ test("S04 / Détails signalés / support: what the shop changed since is said, a
   await page.goto(`${HERE}/rpt_details_wend_sucre?etat=tous`);
   await expect(page.locator(".page-head .badge")).toHaveText("Détails conservés");
   await expect(said(page)).toContainText(
-    /Sucre fin, bien sec\..*Ces détails ne sont plus sur le produit\. Une offre déjà envoyée ou de nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement\./su,
+    /Sucre fin, bien sec\..*Ces détails ne sont plus sur le produit\. De nouveaux détails de la boutique peuvent encore reprendre le même texte, une même photo ou le même enregistrement\. Une offre déjà envoyée peut aussi garder ce texte ou cet enregistrement\./su,
   );
   // Words alone: nothing to hear.
   await expect(listen(page)).toHaveCount(0);

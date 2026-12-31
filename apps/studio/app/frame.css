@@ -729,6 +729,27 @@ form:has(> .live-status),
   gap: 0 var(--mon_bro-space-4);
 }
 
+/* A shop's own photos in a report: up to three small squares side by side, each opening the whole photo. */
+.said-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 10rem));
+  gap: var(--mon_bro-space-2);
+  padding: 0;
+  margin-bottom: var(--mon_bro-space-2);
+  list-style: none;
+}
+
+.said-photos a {
+  display: block;
+}
+
+/* A photo that can't be drawn keeps its square. */
+.said-photos .square-image {
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+
 /* What can be done, one line each, one open at a time. */
 .action {
   border-top: 1px solid var(--hairline);
@@ -952,7 +973,7 @@ a.primary {
   margin-top: var(--mon_bro-space-2);
 }
 
-/* An approved photo shown smaller than it is: whole, on the neutral ground. */
+/* A photo shown smaller than it is: whole, on the neutral ground. */
 .square-image {
   display: block;
   max-width: 100%;

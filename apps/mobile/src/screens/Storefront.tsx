@@ -426,7 +426,7 @@ export type PreviewProps = {
   /** The shop's first photo, or none: its name's letter then. */
   photo?: string | null | undefined;
   /** What it tells of itself. */
-  says?: Omit<ShopSaysView, "report"> | null | undefined;
+  says?: Omit<ShopSaysView, "report" | "photos"> | null | undefined;
   zone: string;
   city: string;
   standing: Standing;

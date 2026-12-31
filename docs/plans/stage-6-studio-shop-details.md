@@ -26,9 +26,21 @@ They're the reported messages' pages and their decision form (`report-decision.t
 - **Its browser sentences are in their own file** (`strings/studio.details.json`, `src/details-strings.ts`), which only the reports' pages download, so that every other page stays under its 206 KB.
 - **It merges once the server is on `dev`**: before, its page there could only say it's unavailable, while À traiter says nothing.
 
+## A shop's own photos (31 December 2026)
+
+The founder, the same day at 18:25 UTC, lets a shop add up to three photos of its own to a product (ADR-104, FQ168; `docs/plans/stage-6-own-photos.md`). They're part of what it says of the product, so they come to these same pages, with the api lane's `api/st6-product-own-photos`:
+
+- **The report shows them** under the shop's words, small and side by side, in the shop's order and as they were when reported, taken off or not. Each opens the whole photo in a tab of its own, with no referrer; one line says until when. The small copies are drawn when an operator opens the report; the whole ones wait for the press (T52).
+- **Only from an address the project's storage signed** (T14, T15; `src/details-reports.ts` `pickReportPhotos`). Otherwise one line says that the photos couldn't be shown, and the rest of the page, the decision included, stands.
+- **The list says how many**, « 3 photos », beside the words or in their place when there are none, and holds no address of theirs.
+- **Hidden, they go with the words and the recording**, and so does every other set of that product's with one of the same photos. The choice and the check say so.
+
+It goes to `dev` with the server that takes the photos, never after it: Studio's page before this one can't read a report of photos alone, nor the list it's in.
+
 ## Tests
 
 - `src/details-reports.test.ts`: the fields picked from the contract's own examples and nothing more, each refusal, where the details stand, the addresses, the words.
+- `src/details-reports.test.ts` and `e2e/details.spec.ts` for the photos: how many, never their addresses or ids in the list; the small ones drawn under the policy and the whole ones not asked for; a photo alone, one that can't be drawn, an address elsewhere; the check before confirming.
 - `src/recording.test.ts`: what's asked, how long the address is good, an address elsewhere refused, each refusal.
 - `src/review-steps.test.ts`, `src/work.test.ts`, `src/areas.test.ts`, `src/units.test.ts`, `src/roles.test.ts`: the decision's path and key, the count, the place in the menu, the policy, the roles the contract gives.
 - `e2e/details.spec.ts`, at 1280, 390 and 320 points and at 200 % text: the list and its empty states; the recording asked for at the press and played under the policy; a decision; the address that runs out; a recording that can't be heard; leaving while it's awaited; a session that ended at the press; the list and a report refused or not answering; support; a report that isn't there. `e2e/forms.spec.ts`: the decision before the page's scripts run.

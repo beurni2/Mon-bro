@@ -6,7 +6,7 @@
 //   comes back of a plan's payment, the receipt's rows, « Voir mon paiement » for a plan's, « Obtenir de
 //   l’aide pour cet achat » (B30), and « Donner mon avis », or « Voir mon avis » once given.
 // - `ReviewPage`, « Mon avis »: « Comment s’est passé ton achat ? », the five aspects with one score from
-//   1 to 5 each, « Ton commentaire · facultatif », « Ton avis sera public », « Publier mon avis »; or the
+//   1 to 5 each, « Ton commentaire · optionnel », « Ton avis sera public », « Publier mon avis »; or the
 //   review given, in its public card, the author's date outside it (handoff 4's part 5, F15, F16). A
 //   try's answer unknown holds the form as sent (F14).
 // Handoff 4's part 5 (F11 to F22) draws these parts. Every word comes from src/requests/receiptWords.ts;

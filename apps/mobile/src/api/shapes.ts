@@ -127,7 +127,7 @@ import type {
   ReservationPage,
   ReservationPreview,
   ShopAudience,
-  ShopDetails,
+  ShopProductDetails,
   ShopNewsPage,
   ShopPrice,
   ShopRecordingLink,
@@ -356,7 +356,8 @@ export type VoiceTicketBody = Static<typeof VoiceRecordingTicket>;
 export type ShopRecordingUploadBody = Static<typeof ShopRecordingUpload>;
 export type ShopRecordingBody = Static<typeof ShopRecordingLink>;
 export type OwnDetailsBody = Static<typeof BranchProductDetails>;
-export type ShopDetailsBody = Static<typeof ShopDetails>;
+/** With its photos, beside a price alone: an offer's and a shop's own page's have none. */
+export type ShopDetailsBody = Static<typeof ShopProductDetails>;
 export type VoiceTranscriptBody = Static<typeof VoiceTranscript>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */
@@ -533,14 +534,19 @@ const isOwnDetails = (value: unknown) =>
   isText(value.id) &&
   isOptional(value.note, isText) &&
   isOptional(value.voice, (voice) => isObject(voice) && isText(voice.recording_id) && isWhole(voice.seconds, 1)) &&
+  isOptional(value.photos, (photos) =>
+    isListOf(photos, (photo) => isObject(photo) && isText(photo.upload_id) && isPublicPhoto(photo)),
+  ) &&
   isOptional(value.taken_off_at, isInstant);
 
-/** What a shop tells the buyers about its product or about itself: its words, how long its voice lasts, or both. */
+/** What a shop tells the buyers about its product or about itself: its words, how long its voice lasts, its own photos of
+ * the product. A photo that can't be drawn is left out (src/api/shopDetails.ts). */
 export const isShopDetails = (value: unknown): value is ShopDetailsBody =>
   isObject(value) &&
   isText(value.id) &&
   isOptional(value.note, isText) &&
-  isOptional(value.voice, (voice) => isObject(voice) && isWhole(voice.seconds, 1));
+  isOptional(value.voice, (voice) => isObject(voice) && isWhole(voice.seconds, 1)) &&
+  isOptional(value.photos, Array.isArray);
 
 /** `GET /v1/branches/{id}`: the branch's address, hours and photos, for M01 / Dossier incomplet. */
 export function isBranch(value: unknown): value is BranchBody {
@@ -595,7 +601,14 @@ export function isUpload(value: unknown): value is UploadBody {
   return (
     isObject(value) &&
     isText(value.id) &&
-    oneOf("verification_document", "branch_photo", "catalog_photo", "offer_photo", "case_evidence")(value.purpose) &&
+    oneOf(
+      "verification_document",
+      "branch_photo",
+      "catalog_photo",
+      "offer_photo",
+      "product_photo",
+      "case_evidence",
+    )(value.purpose) &&
     oneOf(...UPLOAD_TYPES)(value.content_type) &&
     oneOf("pending", "processing", "ready", "rejected")(value.status) &&
     isOptional(value.rejection, oneOf("type", "size", "unreadable")) &&

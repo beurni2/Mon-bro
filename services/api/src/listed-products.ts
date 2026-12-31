@@ -191,6 +191,7 @@ export async function searchListedProducts(
     const said = await detailsBeside(
       tx,
       (answer.items ?? []).map((item) => item.price.id),
+      deps.storage,
     );
     // With nothing at the buyer's price, what a request would name.
     const matches = answer.count === 0 ? await found.named(answer) : [];

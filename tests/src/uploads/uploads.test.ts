@@ -187,12 +187,17 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     expect(pdfPhoto.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "content_type" });
   });
 
-  it("refuses a shop's own photo of a product until the server keeps them (ADR-104)", async () => {
+  it("takes a shop's own photo of a product from whoever may list one there, and never a PDF (ADR-104)", async () => {
     const own = photo(boutique.merchantId, { purpose: "product_photo" });
-    const answer = await ask(boutique.owner.access, own);
-    expect(answer.statusCode).toBe(422);
-    expect(answer.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "purpose" });
+    const at = (role: "manager" | "sales_clerk" | "cashier" | "finance") =>
+      staff(kit, boutique.merchantId, boutique.branchId, role);
+    for (const who of [boutique.owner, await at("manager"), await at("sales_clerk")])
+      expect((await ask(who.access, own)).statusCode).toBe(201);
+    for (const who of [await at("cashier"), await at("finance")])
+      expect((await ask(who.access, own)).statusCode).toBe(403);
     expect((await ask(rival.owner.access, own)).statusCode).toBe(404);
+    const pdf = await ask(boutique.owner.access, { ...own, content_type: "application/pdf" });
+    expect(pdf.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "content_type" });
   });
 
   it("refuses the merchant's other staff, and answers anyone else as for a missing merchant (T7)", async () => {

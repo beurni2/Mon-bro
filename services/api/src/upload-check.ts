@@ -47,7 +47,7 @@ export const SOUND_MAX_MS = 31_000;
  * The photos read as the contract's PrivatePhoto, several on a page: each gets a small copy (T52). A branch's
  * photo has its public one (./branch-photo-jobs.ts), a catalog photograph its squares.
  */
-const SMALL_COPIED: ReadonlySet<string> = new Set(["request_photo", "offer_photo", "case_evidence"]);
+const SMALL_COPIED: ReadonlySet<string> = new Set(["request_photo", "offer_photo", "case_evidence", "product_photo"]);
 
 /** The wait before the next look for a file, by how long ago its URL was signed. */
 export function nextLookMs(urlAgeMs: number): number {
