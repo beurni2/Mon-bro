@@ -48,7 +48,8 @@ const labelOf = ({ kind }: BuyerImage) => (kind === "representative" ? tb("find.
 export const entryPhotoSpoken = (entry: BuyerEntry) => (entry.image ? photoSpoken(entry.image) : null);
 
 /** The copy for the size it's drawn at (src/api/requests.ts). */
-const copyFor = (image: BuyerImage, size: PhotoSize) => (size === "card" || size === "wide" ? image.card : image.thumb);
+const copyFor = (image: BuyerImage, size: PhotoSize) =>
+  size === "card" || size === "wide" || size === "side" ? image.card : image.thumb;
 
 /** The entry's catalog photo with its kind (T71: a family's stands for every model, a model's is the
  * product itself), or « Pas de photo » (FQ56): `small` in a head's photo column (`MediaHead`), `wide`

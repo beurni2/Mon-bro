@@ -68,8 +68,6 @@ export type PlanEdition = {
   /** The most pieces one buyer may take. */
   each: number;
   warrantyMonths: number;
-  /** « Prix de départ »: the shop's price without the plan, which nobody pays; null when it gave none (ADR-087). */
-  start: number | null;
   highest: number;
   lowest: number;
   upfront: { kind: "deposit" | "full"; amount: number; fees: number };
@@ -150,7 +148,6 @@ function editionOf({ will_say, terms_hash, yields }: CampaignPreviewBody): PlanE
     places: will_say.places,
     each: will_say.max_each,
     warrantyMonths: will_say.warranty_months,
-    start: will_say.starting_xof ?? null,
     highest: highest.unit_xof,
     lowest: lowest.unit_xof,
     upfront: {
@@ -285,8 +282,6 @@ export type PlanResult = {
 export type ShopPlan = ShopPlanCard & {
   registration: string;
   warrantyMonths: number;
-  /** « Prix de départ »: the shop's price without the plan, which nobody pays; null when it gave none (ADR-087). */
-  start: number | null;
   tiers: { from: number; price: number }[];
   upfront: { kind: "deposit" | "full"; amount: number; fees: number };
   pickup: { from: string; until: string };
@@ -337,7 +332,6 @@ function shopPlanOf(body: BranchCampaignBody): ShopPlan {
     ...planCardOf(body),
     registration: body.registration_id,
     warrantyMonths: body.warranty_months,
-    start: body.starting_xof ?? null,
     tiers: body.tiers.map(({ from, unit_xof: price }) => ({ from, price })),
     upfront: { kind: upfront.kind, amount: upfront.amount_xof, fees: upfront.fees_xof },
     pickup: { from: pickup.from, until: pickup.until },

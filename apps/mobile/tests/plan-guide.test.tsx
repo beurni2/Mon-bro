@@ -183,16 +183,14 @@ test("what the shop typed stays where its words say nothing, and what has no one
   expect(valueOf("plan-price-1")).toBe("");
 });
 
-test("a « prix de départ » said among the prices never becomes one that buyers pay (ADR-087)", async () => {
+test("a « prix de départ » said among the prices is the first one (ADR-106)", async () => {
   await open();
   world.planGuide.next.push({ heard: { places: 30, tiers: [{ from: 1, unit_xof: 18_000 }] } });
   await say("30 pièces, prix de départ 18 000");
-  expect(textOf("plan-said")).toBe("Rempli d’après vos mots : pièces. À vérifier. À préciser vous-même : prix.");
   await press("plan-warranty");
   await press("plan-warranty-12");
   await press("plan-next");
-  expect(valueOf("plan-price-1")).toBe("");
-  expect(valueOf("plan-starting")).toBe("");
+  expect(valueOf("plan-price-1").replace(/\D/gu, "")).toBe("18000");
 });
 
 test("more said later goes to the same session and joins what the pages hold", async () => {

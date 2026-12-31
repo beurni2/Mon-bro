@@ -1,7 +1,7 @@
 // A shop's own Plans d'offre in its words (vous), as handoff 8 draws M14 and M15 (Stage 6, slice 8; ux §16, §17; spec §10,
 // §12, §18; docs/plans/stage-6-app-shop-plan.md). The screens only draw what these give.
 // - Every amount and every count is the server's (T30, T38, T39); its three figures stay apart (T37).
-// - A price never goes alone: its maximum is beside it (T28). « Provisoire » before the result, « Prix final » after a plan
+// - A price never goes alone: what it is stands beside it, over its first one crossed out once below it (T28, ADR-106). « Provisoire » before the result, « Prix final » after a plan
 //   that succeeded, and nowhere else (T36, T37).
 // - Past its end by the server's clock, a plan takes nobody; what became of it is the server's to say (T1).
 // - What goes back to buyers is said as a sum that returns, never as a refund done (T34, T47). Nobody is named (T9, T10).
@@ -88,35 +88,29 @@ const exactOf = ({ card, condition, maxEach }: ShopPlanCard, warranty: string | 
     .filter(Boolean)
     .join(" · ");
 
-/** `now`: the price reached, which its maximum goes with (T28); `from`: the one from its first pieces, its highest. */
-type ShopPrice = { kind: "now" | "from" | "final"; label: string; amount: Said };
+/** `now`: the price reached, below its first one; `first`: that one, « Prix de départ » (ADR-106). */
+type ShopPrice = { kind: "now" | "first" | "final"; label: string; amount: Said };
 
-/** What its first price is: « Maximum »; or, in a plan with a minimum, from the fewest pieces it needs, by its own steps.
- * Offres' line has none, and one published before ADR-085 may have a higher maximum: no number is said there. */
-const fromLabel = ({ minimum, price, tiers }: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>) =>
-  minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price
-    ? tp("plans.own.price.from", { count: grouped(minimum) })
-    : tp("plans.own.maximum");
+/** What its first price is. An older plan may need several pieces: until they're reserved, it's named by them, by its own
+ * steps; or have one price alone. Offres' line has no steps, and one published before ADR-085 may have a higher maximum:
+ * neither is said there. */
+function firstLabel(plan: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>): string {
+  const { confirmed, minimum, price, maximum, tiers } = plan;
+  if (confirmed < minimum && minimum > 1 && tiers?.filter((one) => one.from <= minimum).at(-1)?.price === price)
+    return tp("plans.own.price.from", { count: grouped(minimum) });
+  return tp(tiers?.at(-1)?.price === maximum ? "plans.own.price.only" : "plans.own.start");
+}
 
 /** The price it has at that stage: none once its end has passed without a word from the server. */
 function priceOf(plan: ShopPlanCard, stage: PlanStage): ShopPrice | null {
   if (plan.finalPrice !== null)
     return { kind: "final", label: tp("plans.own.price.final"), amount: planPrice(plan.finalPrice) };
   if (plan.price === null || !(isLive(stage) || stage === "verifying")) return null;
-  // As its buyers read it: until the fewest it needs have paid, no price is « provisoire » (ADR-086).
-  return plan.confirmed >= plan.minimum
+  // As its buyers read it (ADR-106).
+  return plan.confirmed >= plan.minimum && plan.price < plan.maximum
     ? { kind: "now", label: tp("plans.own.price.provisional"), amount: planPrice(plan.price) }
-    : { kind: "from", label: fromLabel(plan), amount: planPrice(plan.price) };
+    : { kind: "first", label: firstLabel(plan), amount: planPrice(plan.price) };
 }
-
-/** « Maximum : 15 000 F », under the price reached (T28). */
-const mostOf = (plan: ShopPlanCard, price: ShopPrice | null): Said | null =>
-  price?.kind === "now"
-    ? {
-        text: tp("plans.own.most", { amount: formatAmountShort(plan.maximum) }),
-        spoken: tp("plans.own.most", { amount: spokenAmount(plan.maximum) }),
-      }
-    : null;
 
 /** Its steps, from the fewest pieces it needs: « Dès 7 pièces · 13 000 F », where the price is now, and the best one.
  * One price alone has no steps. */
@@ -156,9 +150,8 @@ export type ShopPlanLine = {
   card: CardView;
   /** « En cours », « Réussi »: words, never a colour alone (T49). */
   state: string;
-  /** « Maximum », « Prix provisoire » with its maximum (T28), or « Prix final » alone. */
+  /** « Prix de départ », « Prix provisoire » below it, or « Prix final ». */
   price: ShopPrice | null;
-  most: Said | null;
   /** Null once its end has passed without a word from the server: those still paying aren't counted yet. */
   progress: ProgressView | null;
   when: Said | null;
@@ -172,7 +165,6 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
   const price = priceOf(plan, stage);
   const exact = exactOf(plan);
   const state = tp(`plans.own.states.${stage === "unsuccessful" && plan.minimum === 1 ? "nobody" : stage}`);
-  const most = mostOf(plan, price);
   const progress = stage === "ended" ? null : progressOf(plan);
   const when = isLive(stage) ? (opensSaid(plan, now) ?? dated("plans.own.until", plan.closesAt, now)) : null;
   return {
@@ -180,7 +172,6 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
     card: { ...cardOf(plan.card), line: exact },
     state,
     price,
-    most,
     progress,
     when,
     spoken: [
@@ -188,7 +179,6 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
       exact,
       state,
       price && `${price.label}, ${price.amount.spoken}`,
-      most?.spoken,
       progress?.spoken,
       when?.spoken,
     ]
@@ -206,10 +196,8 @@ export type ShopPlanView = {
   /** The branch promised pieces that its stock lacks: the way to it, for whoever counts them (T20). */
   short: boolean;
   price: ShopPrice | null;
-  /** « Prix de départ », its amount crossed out as buyers see it, while the price can still move: nobody pays it (ADR-087). */
+  /** « Prix de départ », its first price, crossed out as buyers see it once the price is below it (ADR-106). */
   start: { label: string; amount: Said } | null;
-  /** « Maximum : 15 000 F », under the price reached (T28). */
-  most: Said | null;
   /** « 24/30 pièces réservées », its bar, and what brings the next price. */
   progress: ProgressView | null;
   next: Said | null;
@@ -430,11 +418,7 @@ export function shopPlanViewOf(
     status: statusOf(plan, stage, now, short),
     short,
     price,
-    start:
-      plan.start !== null && price && price.kind !== "final"
-        ? { label: tp("plans.own.start"), amount: planPrice(plan.start) }
-        : null,
-    most: mostOf(plan, price),
+    start: price?.kind === "now" ? { label: tp("plans.own.start"), amount: planPrice(plan.maximum) } : null,
     progress: moving ? progressOf(plan) : null,
     others: others.length > 0 ? { text: others.join(" · "), spoken: others.join(". ") } : null,
     buyers: result ? boughtOf(result, several) : null,
@@ -496,15 +480,7 @@ export const shopPlanNews = ({ status, price, progress, buyers }: ShopPlanView) 
     .join(". ");
 
 /** « Refaire un plan avec ces prix »: its terms as M13's fields hold them, but for its days, which are over. */
-export function fieldsOfPlan({
-  warrantyMonths,
-  places,
-  maxEach,
-  minimum,
-  tiers,
-  start,
-  upfront,
-}: ShopPlan): PlanFields {
+export function fieldsOfPlan({ warrantyMonths, places, maxEach, minimum, tiers, upfront }: ShopPlan): PlanFields {
   // An older plan may have a price for fewer pieces than its minimum: nobody could pay it (ADR-085). A new plan has no
   // minimum: the first price left is its first one, from one piece, whose field isn't typed (ADR-098).
   const rows = tiers
@@ -517,7 +493,6 @@ export function fieldsOfPlan({
     each: String(maxEach),
     // As many as the form opens with: the one that's missing is there to type.
     rows: [...rows, ...NEW_PLAN.rows.slice(rows.length)],
-    starting: start === null ? "" : String(start),
     upfront: upfront.kind,
     deposit: upfront.kind === "deposit" ? String(upfront.amount) : "",
   };

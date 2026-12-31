@@ -19,8 +19,6 @@ export type EditionView = {
   title: string;
   exact: string;
   condition: string;
-  /** « Prix de départ »: crossed out, as buyers see it. */
-  start: Said | null;
   range: Said;
   upfront: { label: string; amount: Said };
   fees: { label: string; amount: Said } | null;
@@ -45,7 +43,7 @@ const endOf = (closesAt: string, now: string) => ({
   when: { text: formatDateTime(closesAt, { now }), spoken: formatFullDateTime(closesAt) },
 });
 
-/** What buyers read of its prices: « 14 000 F CFA au maximum. Peut encore baisser à 12 500 F CFA. » */
+/** What buyers read of its prices: « Prix de départ : 14 000 F CFA. Peut encore baisser à 12 500 F CFA. » */
 const pricesSaid = (highest: number, lowest: number): Said =>
   said((amount) => tp("plans.publish.range", { highest: amount(highest), lowest: amount(lowest) }));
 
@@ -54,7 +52,7 @@ export function editionView(
   edition: PlanEdition,
   { card, condition, account, now }: Pick<PlanCheck, "card" | "condition"> & { account: Said | null; now: string },
 ): EditionView {
-  const { start, highest, lowest, upfront, each, places, warrantyMonths, online, counter } = edition;
+  const { highest, lowest, upfront, each, places, warrantyMonths, online, counter } = edition;
   const several = each > 1;
   const word = conditionWord(condition);
   const to = (way: keyof Said) =>
@@ -71,7 +69,6 @@ export function editionView(
       warrantyMonths > 0
         ? tp("plans.publish.warranty", { condition: word, months: tp("leads.months", { count: warrantyMonths }) })
         : tp("plans.publish.noWarranty", { condition: word }),
-    start: start === null ? null : sum(start),
     range: pricesSaid(highest, lowest),
     upfront: {
       label:

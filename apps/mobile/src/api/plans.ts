@@ -42,10 +42,7 @@ export type PlanCard = {
   shop: { publicId: string; name: string; zone: string; zoneId: string };
   /** The price now; null once the plan is decided or cancelled (T37). */
   price: number | null;
-  /** The shop's price for one alone, without the plan: nobody pays it here, and it enters no sum. Null when it gave
-   * none. */
-  start: number | null;
-  /** The highest price of a plan that succeeds, and the lowest it can reach; null when the server doesn't say it. */
+  /** Its first price, the highest of a plan that succeeds, and the lowest it can reach; null when the server doesn't say it. */
   maximum: number;
   lowest: number | null;
   /** Set once, by a close that succeeded (T36). */
@@ -160,7 +157,9 @@ const lowestOf = (body: (CampaignPageBody["items"][number] | CampaignBody) & { l
 
 /** Also a shop's page's (src/api/storefront.ts). */
 export const card = (
-  body: (CampaignPageBody["items"][number] | CampaignBody) & { starting_xof?: number; max_each?: number },
+  body: (CampaignPageBody["items"][number] | CampaignBody) & {
+    max_each?: number;
+  },
 ): PlanCard => ({
   id: body.id,
   simulated: body.simulated,
@@ -176,7 +175,6 @@ export const card = (
     zoneId: body.shop.zone.id,
   },
   price: body.provisional_xof ?? null,
-  start: body.starting_xof ?? null,
   maximum: body.maximum_xof,
   lowest: lowestOf(body),
   finalPrice: body.final_xof ?? null,

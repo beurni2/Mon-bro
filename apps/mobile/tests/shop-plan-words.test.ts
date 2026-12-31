@@ -23,19 +23,21 @@ const { running, full, reopened, early, soon, short, halted, verifying, sold, ex
   labShopPlans;
 const { several, severalNone, severalSold, nobody } = labShopPlans;
 
-test("M14 / En cours: three figures apart, the price with its maximum, the next one, its end by its day (T28, T37, T48)", () => {
+test("M14 / En cours: three figures apart, the price under its first one, the next one, its end by its day (T28, T37, T48)", () => {
   const view = viewOf(running);
   expect(view.status).toBeNull();
   expect(view.price?.label).toBe("Prix provisoire");
   // The plan's own prices are short on its page (T48), and said whole; what each buyer pays now keeps « F CFA ».
   expect(plain(view.price?.amount.text ?? "")).toBe("12 000 F");
   expect(view.price?.amount.spoken).toBe(spokenAmount(12_000));
-  expect(plain(view.most?.text ?? "")).toBe("Maximum : 15 000 F");
   expect(plain(view.upfront?.text ?? "")).toBe("Acompte · 3 000 F CFA");
-  // Its starting price while the price can move, never beside the final one; one that gave none says none (ADR-087).
-  expect(plain(view.start?.amount.text ?? "")).toBe("18 000 F");
+  // Its first price once the price is below it, never beside the final one (ADR-106).
+  expect(plain(view.start?.amount.text ?? "")).toBe("15 000 F");
   expect(viewOf(sold).start).toBeNull();
-  expect(viewOf({ ...running, start: null }).start).toBeNull();
+  const first = viewOf({ ...running, price: running.maximum });
+  expect([first.start, first.price?.label]).toEqual([null, "Prix de départ"]);
+  const tiers = [{ from: 1, price: running.maximum }];
+  expect(viewOf({ ...running, price: running.maximum, tiers }).price?.label).toBe("Le même prix pour tous");
   expect(figures(view)).toEqual(["24/30 pièces réservées", "3 pièces en cours de paiement · 3 pièces libres"]);
   expect(view.progress?.spoken).toBe("24 pièces réservées sur 30");
   expect(view.progress?.share).toBeCloseTo(0.8);
@@ -140,7 +142,7 @@ test("the last payments are checked: when the price should be known, never a pro
   expect(all({ ...verifying, resultAt: "2026-12-05T00:08:00Z" })).toContain("le 5 décembre vers 00:08");
   // Its price can still move, and no piece is offered any more.
   expect(view.price?.label).toBe("Prix provisoire");
-  expect(plain(view.most?.text ?? "")).toBe("Maximum : 15 000 F");
+  expect(plain(view.start?.amount.text ?? "")).toBe("15 000 F");
   expect(all(verifying)).not.toContain("pièce libre");
   expect(all(verifying)).not.toContain("pièces libres");
 });
@@ -153,7 +155,7 @@ test("until its fewest pieces are reserved, a shop reads its first price as they
     plain(formatAmountShort(running.maximum)),
   ]);
   // The same figure isn't said twice, and what's missing is said to unlock the plan.
-  expect(view.most).toBeNull();
+  expect(view.start).toBeNull();
   expect([plain(view.next?.text ?? ""), plain(view.next?.spoken ?? "")]).toEqual([
     "Encore 1 pour débloquer le plan",
     "Encore 1 pièce pour débloquer le plan",
@@ -162,10 +164,10 @@ test("until its fewest pieces are reserved, a shop reads its first price as they
   // Offres' line has no steps to tell it from: the amount alone, with what it always is.
   const { tiers, ...line } = few;
   expect(tiers.length).toBeGreaterThan(1);
-  expect(shopPlanLineOf(line, at(few), few.serverTime)).toMatchObject({ price: { label: "Maximum" }, most: null });
+  expect(shopPlanLineOf(line, at(few), few.serverTime)).toMatchObject({ price: { label: "Prix de départ" } });
   // A plan published before ADR-085, whose maximum is above the price of its fewest pieces.
   const older = { ...few, price: running.maximum + 1_000, maximum: running.maximum + 1_000 };
-  expect(viewOf(older).price?.label).toBe("Maximum");
+  expect(viewOf(older).price?.label).toBe("Prix de départ");
 });
 
 test("M15 / Réussi: one final price, what's paid online, what's left to collect (T36, T38)", () => {
@@ -173,7 +175,7 @@ test("M15 / Réussi: one final price, what's paid online, what's left to collect
   expect(view.price?.label).toBe("Prix final");
   expect(view.price?.kind).toBe("final");
   expect(plain(view.price?.amount.text ?? "")).toBe("10 000 F");
-  expect([view.most, view.upfront, view.progress]).toEqual([null, null, null]);
+  expect([view.start, view.upfront, view.progress]).toEqual([null, null, null]);
   // Its steps are over with it: one price is left.
   expect(view.steps).toEqual([]);
   expect(view.buyers).toBe("30 acheteurs");
@@ -277,20 +279,16 @@ test("what each buyer pays now: a deposit or the whole price, with its fees apar
   expect(paid({ kind: "deposit", amount: 3_000, fees: 150 })).toBe("Acompte · 3 000 F CFA + 150 F CFA de frais");
 });
 
-test("a line in Offres: where it stands, its price with its maximum while it can move, its count and its end", () => {
+test("a line in Offres: where it stands, its price and what it is, its count and its end", () => {
   const line = shopPlanLineOf(running, at(running), running.serverTime);
   expect(line.state).toBe("En cours");
-  expect([line.price?.label, plain(line.price?.amount.text ?? ""), plain(line.most?.text ?? "")]).toEqual([
-    "Prix provisoire",
-    "12 000 F",
-    "Maximum : 15 000 F",
-  ]);
+  expect([line.price?.label, plain(line.price?.amount.text ?? "")]).toEqual(["Prix provisoire", "12 000 F"]);
   // The whole card is heard as one, its state with it.
   for (const words of ["En cours", spokenAmount(12_000), "24 pièces réservées sur 30", "2026 à 18"])
     expect(plain(line.spoken)).toContain(words);
   expect(plain(line.when?.text ?? "")).toBe("Jusqu’au vendredi 4 décembre à 18 h");
   const over = shopPlanLineOf(sold, at(sold), sold.serverTime);
-  expect([over.price?.label, over.most]).toEqual(["Prix final", null]);
+  expect(over.price?.label).toBe("Prix final");
   expect(over.when).toBeNull();
   expect(shopPlanLineOf(missed, at(missed), missed.serverTime).price).toBeNull();
   // Not open yet, stopped or not: when it opens. Past its end without a word from the server: no figure passes for its result.
@@ -322,7 +320,7 @@ test("another plan from its prices: its terms as the editor types them, and none
       { from: "20", price: "12000" },
       { from: "30", price: "10000" },
     ],
-    starting: "18000",
+    starting: "",
     upfront: "deposit",
     deposit: "3000",
     endDay: "",
@@ -368,13 +366,13 @@ test("several pieces each: how many one may take, and what's paid said for each 
 
 test("a plan without a minimum never speaks of one: from its first piece to an end with nobody (ADR-098)", () => {
   const first = viewOf(severalNone);
-  expect(first.price?.label).toBe("Maximum");
+  expect(first.price?.label).toBe("Prix de départ");
   expect(first.steps[0]?.pieces).toBe("Dès 1 pièce");
   expect(plain(first.next?.text ?? "")).toBe("Encore 10 pour passer à 13 500 F");
   expect(first.minimum).toBeNull();
-  // One piece is enough for a price: it's the one reached, no longer the highest it could be.
+  // One piece reserved, and the price is still the first.
   const one = viewOf({ ...severalNone, confirmed: 1, free: 29, next: { missing: 9, price: 13_500 } });
-  expect(one.price?.label).toBe("Prix provisoire");
+  expect(one.price?.label).toBe("Prix de départ");
   expect(one.progress?.spoken).toBe("1 pièce réservée sur 30");
   const over = viewOf(nobody);
   expect(over.status?.title).toBe("Ce plan est terminé");

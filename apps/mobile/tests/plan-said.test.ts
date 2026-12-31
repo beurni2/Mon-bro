@@ -104,26 +104,16 @@ test("a field the words don't speak of keeps what it had, and nothing is made up
   expect(fill({ upfront: "full" }, held).patch).toEqual({ upfront: "full", deposit: "" });
 });
 
-test("prices said with a « prix de départ » are left to the shop: that name is the price nobody pays (ADR-087)", () => {
-  const heard: Heard = {
+test("prices said with a « prix de départ » fill the rows: it's the first one (ADR-106)", () => {
+  const { patch, said } = fill({
     places: 30,
     tiers: [
       { from: 1, unit_xof: 18_000 },
       { from: 10, unit_xof: 15_000 },
     ],
-  };
-  const said = (words: string) => fillOf({ heard, unsure: [] }, NEW_PLAN, words);
-  for (const words of [
-    "30 pièces, prix de départ 18 000, 15 000 à partir de 10",
-    "PRIX DE DÉPART : 18 000",
-    "prix de depart 18 000",
-  ]) {
-    const { patch, said: what } = said(words);
-    expect([words, patch]).toEqual([words, { places: "30" }]);
-    expect([words, what.filled, what.left]).toEqual([words, ["places"], ["tiers"]]);
-  }
-  // « Au départ » is the first price buyers pay, as before.
-  expect(said("30 pièces, 18 000 au départ, 15 000 à partir de 10").said.filled).toEqual(["places", "tiers"]);
+  });
+  expect(patch.rows?.[0]).toMatchObject({ from: "" });
+  expect([said.filled, said.left]).toEqual([["places", "tiers"], []]);
 });
 
 test("a plan has no minimum any more: one that's said is answered on the first page, and its price is the first one (ADR-098)", () => {

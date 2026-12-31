@@ -15,7 +15,7 @@ export const hairline = {
 } as const;
 
 /** The founder's mockups of 29 December 2026: what counts most stands on forest at a low alpha, never on sunshine, which
- * is for the best price alone (ADR-086). */
+ * is for the best price (ADR-086). */
 export const ground = { panel: "#14533C17", bar: "#14533C24" } as const;
 
 export const font = {

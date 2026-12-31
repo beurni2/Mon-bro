@@ -1488,8 +1488,6 @@
       "firstSpoken": "Prix à partir d’une pièce",
       "add": "Ajouter un prix",
       "remove": "Retirer ce prix",
-      "starting": "Prix de départ · optionnel",
-      "startingHint": "Votre prix pour un article seul, sans le plan. Les acheteurs le verront barré : dans ce plan, personne ne le paie.",
       "upfront": "L’acheteur paie maintenant",
       "deposit": "Un acompte",
       "full": "Tout le prix",
@@ -1510,10 +1508,9 @@
       "pickup": "Retrait du {from} au {until}",
       "end": "Fin du plan",
       "preview": "Voici ce que l’acheteur verra.",
-      "start": "Prix de départ",
       "warranty": "{condition} · garantie {months}",
       "noWarranty": "{condition} · sans garantie",
-      "range": "{highest} au maximum. Peut encore baisser à {lowest}.",
+      "range": "Prix de départ : {highest}. Peut encore baisser à {lowest}.",
       "deposit": "Acompte",
       "depositEach": "Acompte par pièce",
       "full": "À payer maintenant",
@@ -1572,8 +1569,6 @@
       "notRising": "Il en faut plus que {count}.",
       "notFalling": "Il doit être plus bas que {amount}.",
       "table": "Vérifiez les prix.",
-      "startLow": "Il doit être plus haut que {amount}, votre premier prix.",
-      "startHigh": "{amount} au plus : le double de votre premier prix.",
       "upfront": "Choisissez ce que l’acheteur paie maintenant.",
       "fullOnly": "À un prix aussi bas, l’acompte n’est pas possible. Choisissez « Tout le prix ».",
       "deposit": "Indiquez le montant de l’acompte.",
@@ -1611,6 +1606,7 @@
       "price": {
         "provisional": "Prix provisoire",
         "from": "Prix dès {count} pièces réservées",
+        "only": "Le même prix pour tous",
         "final": "Prix final"
       },
       "several": {
@@ -1619,9 +1615,7 @@
         }
       },
       "start": "Prix de départ",
-      "maximum": "Maximum",
       "dayTime": "{day} à {time}",
-      "most": "Maximum : {amount}",
       "stepsTitle": "Vos prix",
       "step": "Dès {count} pièces",
       "stepOne": "Dès {count} pièce",
