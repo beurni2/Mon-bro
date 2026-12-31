@@ -26,10 +26,12 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
+import { photosMoved } from "./branch-photo-jobs.ts";
 import { audit, idempotencyKey, outbox, requestHash, runCommand, type Outcome, type Refusing } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { versionOf } from "./catalog-entries.ts";
-import { secondsOf } from "./product-details.ts";
+import { photoList, signPrivatePhotos, type PhotoFacts } from "./photos.ts";
+import { photosWith, secondsOf } from "./product-details.ts";
 import { branchOf } from "./reservations.ts";
 import { send } from "./respond.ts";
 import { sendRecording } from "./shop-details.ts";
@@ -644,6 +646,7 @@ interface DetailsReportRow extends Decided, Branched {
   readonly title: string | null;
   readonly shop_note: string | null;
   readonly sound_ms: number | null;
+  readonly photos: readonly PhotoFacts[];
   readonly saved_us: string;
   readonly shown: boolean;
   readonly hidden: boolean;
@@ -656,7 +659,8 @@ interface DetailsReportRow extends Decided, Branched {
 function detailsReportRows(tx: postgres.TransactionSql, rest: postgres.PendingQuery<postgres.Row[]>) {
   return tx<DetailsReportRow[]>`
     SELECT x.id, x.details_id, p.variant_id, published.version OPERATOR(pg_catalog.->>) 'title' AS title,
-           d.note AS shop_note, u.sound_ms, ${us(tx, tx`d.saved_at`)} AS saved_us, d.ended_at IS NULL AS shown,
+           d.note AS shop_note, u.sound_ms, ${photosWith(tx, tx`d.id`)} AS photos, ${us(tx, tx`d.saved_at`)} AS saved_us,
+           d.ended_at IS NULL AS shown,
            d.hidden_at IS NOT NULL AS hidden, x.reason, x.note, ${us(tx, tx`x.created_at`)} AS received_us,
            ${decidedColumns(tx)},
            b.id AS branch_id, b.merchant_id, b.name AS branch_name, z.id AS zone_id, z.name AS zone_name
@@ -672,7 +676,10 @@ function detailsReportRows(tx: postgres.TransactionSql, rest: postgres.PendingQu
   `;
 }
 
-/** The contract's StudioDetailsReport: never who reported, nor who at the shop saved them (T13). */
+/**
+ * The contract's StudioDetailsReport: never who reported, nor who at the shop saved them (T13). The shop's photos of it
+ * (ADR-104) are named here, and signed for the operator once the transaction is over (T14, T24).
+ */
 function detailsReportOf(row: DetailsReportRow): Record<string, unknown> {
   const { state, decision } = decisionOf(row);
   return {
@@ -683,6 +690,7 @@ function detailsReportOf(row: DetailsReportRow): Record<string, unknown> {
     ...(row.variant_id === null || row.title === null ? {} : { variant: { id: row.variant_id, title: row.title } }),
     ...(row.shop_note === null ? {} : { shop_note: row.shop_note }),
     ...(row.sound_ms === null ? {} : { voice: { seconds: secondsOf(row.sound_ms) } }),
+    ...(row.photos.length === 0 ? {} : { photos: row.photos.map(({ id }) => ({ id })) }),
     saved_at: instant(row.saved_us),
     shown: row.shown,
     hidden: row.hidden,
@@ -692,6 +700,9 @@ function detailsReportOf(row: DetailsReportRow): Record<string, unknown> {
     ...(decision === undefined ? {} : { decision }),
   };
 }
+
+/** A report's photos, as `detailsReportOf` names them. */
+const photosOf = (report: Readonly<Record<string, unknown>>) => photoList(report["photos"]);
 
 /**
  * Reported details (listStudioDetailsReports; S04), for support and admin, in the reviews' and messages' order; one
@@ -724,10 +735,12 @@ export async function listStudioDetailsReports(
         ...(last === undefined ? {} : { next_cursor: cursorOf(last) }),
         server_time: contractInstant(now.epochMicroseconds),
       },
+      now,
     };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
   if ("invalid" in answer) return problem(reply, "INVALID_REQUEST", { param: answer.invalid });
+  await signPrivatePhotos(deps, answer.page.items.flatMap(photosOf), answer.now);
   return send(reply, 200, "studio", "StudioDetailsReportPage", answer.page);
 }
 
@@ -743,9 +756,10 @@ export async function getStudioDetailsReport(
     const operator = studioActor(request, "getStudioDetailsReport", now);
     if ("refusal" in operator) return operator;
     const [row] = await detailsReportRows(tx, tx`x.id = ${reportId}`);
-    return row === undefined ? { refusal: "NOT_FOUND" as const } : { value: detailsReportOf(row) };
+    return row === undefined ? { refusal: "NOT_FOUND" as const } : { value: detailsReportOf(row), now };
   });
   if ("refusal" in answer) return problem(reply, answer.refusal);
+  await signPrivatePhotos(deps, photosOf(answer.value), answer.now);
   return send(reply, 200, "studio", "StudioDetailsReport", answer.value);
 }
 
@@ -789,10 +803,12 @@ interface Reported {
 
 /**
  * The sets a decision on `reported` is about: it, and every other of that product at that branch, or of the branch's
- * presentations, that has the same recording, or the same note word for word.
+ * presentations, that has the same recording, one of the same photos, or the same note word for word.
  */
 const alike = (tx: postgres.TransactionSql, reported: Reported) => tx`
-  (d.id = ${reported.details_id} OR d.upload_id = ${reported.upload_id} OR d.note = ${reported.note})
+  (d.id = ${reported.details_id} OR d.upload_id = ${reported.upload_id} OR d.note = ${reported.note}
+   OR EXISTS (SELECT 1 FROM app.product_photo x JOIN app.product_photo y ON y.upload_id = x.upload_id
+              WHERE x.details_id = d.id AND y.details_id = ${reported.details_id}))
   AND ${
     reported.variant_id === null
       ? tx`d.branch_id = ${reported.branch_id}`
@@ -802,8 +818,8 @@ const alike = (tx: postgres.TransactionSql, reported: Reported) => tx`
 
 /**
  * Hides the reported details with every other set `alike`: the shop may have changed the rest since, and an offer may
- * have been sent with either. A recording Studio didn't judge, in a set hidden for its words, stays where another set
- * has it. A product whose own set is among them moves on a version, so a page read before can't save over it; one Studio
+ * have been sent with either. A recording or a photo Studio didn't judge, in a set hidden for its words, stays where
+ * another set has it. A product whose own set is among them moves on a version, so a page read before can't save over it; one Studio
  * archived takes no save, and keeps its version. A branch whose own presentation is among them moves on a version too.
  * The registrations, or the branch, are held (every save takes them), so none is missed.
  */
@@ -843,8 +859,9 @@ async function hideDetails(
  * registrations of it, or for a presentation the branch, then every set of details this may hide, held, so that a report
  * of one of them came before or comes after; the clock and the policy after them (T1); a report already decided
  * STATE_CONFLICT.
- * Hidden: `hideDetails`, with `product_details.hidden` for each set, ids alone (T46). Every report not decided of what
- * this decides is decided with it, the same way, each with an audit row and the reason. A retry with the key answers the
+ * Hidden: `hideDetails`, with `product_details.hidden` for each set, ids alone (T46), and their photos' public copies
+ * for the worker to remove (ADR-104), the job rows last. Every report not decided of what this decides is decided with
+ * it, the same way, each with an audit row and the reason. A retry with the key answers the
  * decision it made, to an admin.
  */
 export async function decideStudioDetailsReport(
@@ -857,7 +874,7 @@ export async function decideStudioDetailsReport(
   const operationId = "decideStudioDetailsReport";
   const prepared = await decisionReceipt(deps, request, reply, operationId, "product_details_report", reportId);
   if ("answered" in prepared) return prepared.answered;
-  return runCommand(deps, reply, prepared.receipt, async (tx): Promise<Outcome> => {
+  const decided = async (tx: postgres.TransactionSql): Promise<Outcome> => {
     const first = studioActor(request, operationId, await deps.clock.sample(tx));
     if ("refusal" in first) return first;
     const named = async () => {
@@ -912,14 +929,14 @@ export async function decideStudioDetailsReport(
     }));
     if (one !== undefined) await outbox(tx, one, ...others);
     const about = body.outcome === "hidden" ? hidden.map((row) => row.id) : [reported.details_id];
-    const decided = await tx<{ id: string }[]>`
+    const closed = await tx<{ id: string }[]>`
       UPDATE app.product_details_report
       SET decided_at = ${at}, outcome = ${body.outcome}, decision_reason = ${body.reason},
           decided_by = ${operator.userId}
       WHERE details_id = ANY(${about}) AND decided_at IS NULL
       RETURNING id
     `;
-    for (const { id } of [...decided].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    for (const { id } of [...closed].sort((a, b) => (a.id < b.id ? -1 : 1))) {
       await audit(tx, {
         actorId: operator.userId,
         action: body.outcome === "hidden" ? "details_report.hide" : "details_report.keep",
@@ -930,10 +947,18 @@ export async function decideStudioDetailsReport(
         now,
       });
     }
+    const products = new Set(hidden.flatMap((row) => row.registration_id ?? []));
+    if (products.size > 0) await photosMoved(tx, { registrationIds: [...products] }, now);
     const [row] = await detailsReportRows(tx, tx`x.id = ${reportId}`);
     if (row === undefined) throw new Error("studio-moderation: a report went missing in its own transaction");
     return {
       ok: { status: 201, audience: "studio", schema: "StudioDetailsReport", value: detailsReportOf(row), now },
     };
+  };
+  // Signed after the commit, for a replay too: the receipt never keeps an address (T13, T14).
+  return runCommand(deps, reply, prepared.receipt, decided, async (answer) => {
+    const out = structuredClone(answer) as Record<string, unknown>;
+    await signPrivatePhotos(deps, photosOf(out));
+    return out;
   });
 }

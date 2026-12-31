@@ -14,7 +14,7 @@
       "kept": "Conserver ces détails",
       "keptHelp": "Rien ne change pour les acheteurs ni pour la boutique.",
       "hidden": "Masquer ces détails",
-      "hiddenHelp": "Sur ce produit, plus aucun acheteur ne les lit ni ne les entend, même sur une offre déjà envoyée. Les autres détails de la boutique sur ce produit, avec le même texte ou le même enregistrement, sont masqués aussi, en entier. Le produit, son prix et les offres restent.",
+      "hiddenHelp": "Sur ce produit, plus aucun acheteur ne les voit ni ne les entend, même sur une offre déjà envoyée. Les autres détails de la boutique sur ce produit, avec le même texte, une même photo ou le même enregistrement, sont masqués aussi, en entier. Le produit, son prix et les offres restent.",
       "hiddenHelpOfItself": "Sur la page de la boutique, plus aucun acheteur ne les lit ni ne les entend. Si elle les a changés depuis en gardant le même texte ou le même enregistrement, les nouveaux sont masqués aussi, en entier. Ses produits, ses prix et ses offres restent.",
       "missingOutcome": "Choisissez de conserver ou de masquer ces détails.",
       "everyReport": "Cette décision vaut pour tous les signalements encore ouverts de ces détails.",

@@ -12,6 +12,7 @@ import {
   lengthWords,
   pickDetailsReport,
   pickDetailsReportPage,
+  pickReportPhotos,
   saidInShort,
   standingWords,
   subjectWords,
@@ -28,6 +29,14 @@ const open = (): Record<string, unknown> => ({
 const hidden = (): Record<string, unknown> => ({ ...(example("decideStudioDetailsReport", "hidden") as object) });
 const without = (from: Record<string, unknown>, ...fields: readonly string[]) =>
   Object.fromEntries(Object.entries(from).filter(([field]) => !fields.includes(field)));
+const STORAGE = "https://storage.test";
+const AT = `${STORAGE}/storage/v1/object/sign/monbro-private/own`;
+const photo = (n: number): Record<string, unknown> => ({
+  id: `upl_own_${String(n)}`,
+  url: `${AT}/${String(n)}.jpg?token=w`,
+  small_url: `${AT}/${String(n)}-640.jpg?token=s`,
+  url_expires_at: "2026-12-02T11:00:00Z",
+});
 const picked = (value: unknown): DetailsReport => {
   const report = pickDetailsReport(value);
   if (report === null) throw new Error("the example should be read");
@@ -42,6 +51,7 @@ describe("a report of a shop's own details", () => {
       branch: { id: expect.any(String) as string, name: "Alimentation Wend · Pissy" },
       product: "Riz parfumé Marque du Marché · 25 kg",
       written: open()["shop_note"],
+      photos: 0,
       voice: 14,
       savedAt: open()["saved_at"],
       standing: "shown",
@@ -66,6 +76,51 @@ describe("a report of a shop's own details", () => {
     expect(picked(without(open(), "voice"))).toMatchObject({ voice: null });
     expect(picked(without(open(), "shop_note"))).toMatchObject({ written: null, voice: 14 });
     expect(pickDetailsReport(without(open(), "shop_note", "voice"))).toBeNull();
+  });
+
+  it("reads how many photos the shop added, never their addresses or ids (ADR-104; T9, T14)", () => {
+    const report = picked({ ...open(), photos: [photo(1), photo(2)] });
+    expect(report.photos).toBe(2);
+    expect(JSON.stringify(report)).not.toMatch(/upl_own|token=/u);
+    expect(picked({ ...open(), photos: [] }).photos).toBe(0);
+    // Photos may be all there is, as in the contract's own report of them; none of the three isn't a report.
+    expect(picked(example("getStudioDetailsReport", "photos"))).toMatchObject({
+      written: null,
+      photos: 2,
+      voice: null,
+    });
+    expect(pickDetailsReportPage(example("listStudioDetailsReports", "with_photos"))?.items.at(-1)?.photos).toBe(2);
+    const alone = without(open(), "shop_note", "voice");
+    expect(picked({ ...alone, photos: [photo(1)] })).toMatchObject({ written: null, photos: 1, voice: null });
+    expect(pickDetailsReport({ ...alone, photos: [] })).toBeNull();
+    for (const photos of [null, "one", ["one"], [photo(1), photo(2), photo(3), photo(4)]]) {
+      expect(pickDetailsReport({ ...open(), photos })).toBeNull();
+    }
+  });
+
+  it("gives the report's page the photos in the shop's order, small and whole, until when they open", () => {
+    const of = (...photos: readonly unknown[]) => pickReportPhotos({ ...open(), photos }, STORAGE);
+    expect(of(photo(1), { ...photo(2), alt: SENTINEL })).toEqual([
+      { small: `${AT}/1-640.jpg?token=s`, whole: `${AT}/1.jpg?token=w`, expiresAt: "2026-12-02T11:00:00Z" },
+      { small: `${AT}/2-640.jpg?token=s`, whole: `${AT}/2.jpg?token=w`, expiresAt: "2026-12-02T11:00:00Z" },
+    ]);
+    // One kept before small copies were made shows whole.
+    expect(of(without(photo(1), "small_url"))?.[0]?.small).toBe(`${AT}/1.jpg?token=w`);
+    expect(pickReportPhotos(open(), STORAGE)).toEqual([]);
+  });
+
+  it("opens no photo elsewhere than at an address the project's storage signed (T14, T15)", () => {
+    for (const broken of [
+      { ...photo(1), url: "https://elsewhere.test/storage/v1/object/sign/1.jpg" },
+      { ...photo(1), url: `${STORAGE}/storage/v1/object/public/1.jpg` },
+      { ...photo(1), small_url: "data:image/png;base64,AAAA" },
+      without(photo(1), "url"),
+      without(photo(1), "url_expires_at"),
+      "one",
+    ]) {
+      expect(pickReportPhotos({ ...open(), photos: [photo(2), broken] }, STORAGE)).toBeNull();
+    }
+    expect(pickReportPhotos({ ...open(), photos: [photo(1)] }, null)).toBeNull();
   });
 
   it("says where they stand now: on the product, no longer, or hidden, which comes before the rest", () => {
@@ -131,17 +186,22 @@ describe("the addresses", () => {
 });
 
 describe("the words", () => {
-  it("say a line of what the shop said: its words cut to one, its recording by its length", () => {
+  it("say a line of what the shop said: its words cut to one, its photos by their number, its recording by its length", () => {
     expect(lengthWords(14)).toBe("14\u00a0s");
-    expect(saidInShort({ written: "Sac  bien\nfermé.", voice: null })).toEqual({
+    expect(saidInShort({ written: "Sac  bien\nfermé.", photos: 0, voice: null })).toEqual({
       words: "Sac bien fermé.",
-      voice: null,
+      beside: null,
     });
-    expect(saidInShort({ written: null, voice: 14 })).toEqual({
+    expect(saidInShort({ written: null, photos: 0, voice: 14 })).toEqual({
       words: null,
-      voice: "Enregistrement de 14\u00a0s",
+      beside: "Enregistrement de 14\u00a0s",
     });
-    expect(saidInShort({ written: "é".repeat(200), voice: 30 }).words?.length).toBeLessThanOrEqual(121);
+    expect(saidInShort({ written: null, photos: 1, voice: null }).beside).toBe("1 photo");
+    expect(saidInShort({ written: "Sac fermé.", photos: 2, voice: 14 })).toEqual({
+      words: "Sac fermé.",
+      beside: "2 photos · Enregistrement de 14\u00a0s",
+    });
+    expect(saidInShort({ written: "é".repeat(200), photos: 0, voice: 30 }).words?.length).toBeLessThanOrEqual(121);
   });
 
   it("say what the details are about: the product's name, or the shop itself", () => {
@@ -153,7 +213,7 @@ describe("the words", () => {
     const standing = (at: Standing, product: string | null = "Riz parfumé") => standingWords({ product, standing: at });
     expect(standing("shown")).toBe("Ces détails sont encore sur le produit de la boutique.");
     expect(standing("replaced")).toBe(
-      "Ces détails ne sont plus sur le produit. Une offre déjà envoyée ou de nouveaux détails de la boutique peuvent encore reprendre le même texte ou le même enregistrement.",
+      "Ces détails ne sont plus sur le produit. De nouveaux détails de la boutique peuvent encore reprendre le même texte, une même photo ou le même enregistrement. Une offre déjà envoyée peut aussi garder ce texte ou cet enregistrement.",
     );
     expect(standing("hidden")).toBe("Les acheteurs ne voient plus ces détails.");
     expect(standing("shown", null)).toBe("Ces détails sont encore ceux de la boutique.");

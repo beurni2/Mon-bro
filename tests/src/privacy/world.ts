@@ -701,13 +701,24 @@ export interface PlantedWorld extends World {
    * owning buyer's report of `counted`, undecided; `decided`, the other buyer's of `hidden`; `page`, the owning buyer's of
    * `page`, undecided. And recordings no product took, at the first branch: the manager's `waiting`, not checked yet, and
    * the revoked manager's, `revoked`.
+   *
+   * What each says of a product has one photo of the shop's own with it (0115; ADR-104), its public copy live as the
+   * worker leaves it before it withdraws one: its upload's id for the branch's staff who may save it, and for Studio once
+   * it's reported; its copy's key, in its public addresses, for everyone beside a price that counts (`counted`), for no
+   * one of the others.
    */
-  readonly details: Readonly<Record<DetailsOf, { readonly id: string; readonly recording: string }>> & {
+  readonly details: Readonly<Record<DetailsOf, PlantedDetails>> & {
     readonly reports: Readonly<Record<DetailsReportOf, string>>;
     readonly waiting: string;
     readonly revoked: string;
     /** A new recording of the role's at the branch, checked, that no product took; its id, planted for `readers`. */
     recorded(role: PersonRole, branchId: string, readers: readonly Role[]): Promise<Sentinel & { readonly id: string }>;
+    /** A photo of the role's of a product of the merchant's, checked, that none took; its id, planted for `readers`. */
+    photographed(
+      role: PersonRole,
+      merchantId: string,
+      readers: readonly Role[],
+    ): Promise<Sentinel & { readonly id: string }>;
   };
   /**
    * The shops' Plans d'offre (B15, B16, M14, M18; T7, T9, T16, T20; db/migrations/0080): one published at the merchant's
@@ -1478,6 +1489,12 @@ export interface Requests {
 /** What a shop says of a product, or of itself (`PlantedWorld["details"]`), and the reports of it. */
 export type DetailsOf = "counted" | "offered" | "own" | "hidden" | "page" | "unpublished" | "closed";
 export type DetailsReportOf = "open" | "decided" | "page";
+/** Its id, its recording's, and its photo's with its public copy's key: a product's alone has one (ADR-104). */
+interface PlantedDetails {
+  readonly id: string;
+  readonly recording: string;
+  readonly photo?: { readonly id: string; readonly key: string };
+}
 
 /** The reservations of `Requests["reservations"]`. */
 export type ReservationOf = "held" | "lapsed" | "counter" | "handed";
@@ -1648,8 +1665,8 @@ export const STUDIO_MODERATION: Reading = {
 
 /**
  * Where Studio's support and admin read what a shop said of its product, reported (S04; spec §19; ADR-092): the details'
- * id and note, the report with its note, and the decision with its reason. Never the recording's id, who saved them, or
- * the reporter's account.
+ * id and note, its photos (ADR-104), the report with its note, and the decision with its reason. Never the recording's
+ * id, who saved them, or the reporter's account.
  */
 export const STUDIO_DETAILS: Reading = {
   roles: ["studio.support", "studio.admin"],
@@ -3201,10 +3218,10 @@ export async function plantWorld(
   });
 
   const said = {
-    counted: { id: random("pdt"), recording: random("upl") },
-    offered: { id: random("pdt"), recording: random("upl") },
-    own: { id: random("pdt"), recording: random("upl") },
-    hidden: { id: random("pdt"), recording: random("upl") },
+    counted: { id: random("pdt"), recording: random("upl"), photo: { id: random("upl"), key: random("bpc") } },
+    offered: { id: random("pdt"), recording: random("upl"), photo: { id: random("upl"), key: random("bpc") } },
+    own: { id: random("pdt"), recording: random("upl"), photo: { id: random("upl"), key: random("bpc") } },
+    hidden: { id: random("pdt"), recording: random("upl"), photo: { id: random("upl"), key: random("bpc") } },
     page: { id: random("pdt"), recording: random("upl") },
     unpublished: { id: random("pdt"), recording: random("upl") },
     closed: { id: random("pdt"), recording: random("upl") },
@@ -3324,7 +3341,7 @@ export async function plantWorld(
     id: string,
     merchant: string,
     uploader: string,
-    purpose: "offer_photo",
+    purpose: "offer_photo" | "product_photo",
   ): Promise<void> {
     await tx`
       INSERT INTO app.upload (id, merchant_id, uploader_id, purpose, content_type, byte_size, status, ready_byte_size,
@@ -3361,7 +3378,8 @@ export async function plantWorld(
    * What a shop says of a product (`PlantedWorld["details"]`), as saveBranchProduct writes it, or of itself, as
    * updateBranch does (no registration named): its id and its note for `readers`, and for `alsoTo`; its recording's id,
    * for its branch's staff alone (`keepers`), who send it back, and within its address for whoever hears it (`hearers`:
-   * its readers, unless named).
+   * its readers, unless named). On a product, its photo too: its id for the same staff, and its copy's key for everyone
+   * who reads it beside a price.
    */
   async function plantDetails(
     tx: TransactionSql,
@@ -3372,7 +3390,7 @@ export async function plantWorld(
     alsoTo: readonly Reading[] = [],
     hearers: readonly Role[] = readers,
   ): Promise<void> {
-    const { id, recording } = said[which];
+    const { id, recording, photo }: PlantedDetails = said[which];
     const label = `what a shop says (${which})`;
     const note = { ...nameSentinel(`${label}, its note`, readers), alsoTo };
     sentinels.push(
@@ -3388,9 +3406,26 @@ export async function plantWorld(
       },
     );
     await plantRecording(tx, recording, at.branch, at.by);
-    await tx`INSERT INTO app.product_details (id, registration_id, branch_id, note, upload_id, saved_by, saved_at)
+    await tx`INSERT INTO app.product_details (id, registration_id, branch_id, note, upload_id, photos, saved_by, saved_at)
              VALUES (${id}, ${at.registration ?? null}, ${at.registration === undefined ? at.branch : null},
-                     ${note.name}, ${recording}, ${at.by}, ${AT})`;
+                     ${note.name}, ${recording}, ${photo === undefined ? 0 : 1}, ${at.by}, ${AT})`;
+    if (photo === undefined) return;
+    sentinels.push(
+      {
+        ...shopSentinel(`${label}, its photo's id`, [photo.id], [...keepers]),
+        alsoTo: alsoTo.filter((reading) => reading === STUDIO_DETAILS),
+      },
+      {
+        ...shopSentinel(`${label}, its photo's public copy's key`, [photo.key], []),
+        alsoTo: alsoTo.filter((reading) => reading === DETAILS_IN_PUBLIC),
+      },
+    );
+    const [owned] = await tx<{ merchant_id: string }[]>`SELECT merchant_id FROM app.branch WHERE id = ${at.branch}`;
+    if (owned === undefined) throw new Error("privacy: no such branch");
+    await merchantUpload(tx, photo.id, owned.merchant_id, at.by, "product_photo");
+    await tx`INSERT INTO app.product_photo (details_id, position, upload_id) VALUES (${id}, 0, ${photo.id})`;
+    await tx`INSERT INTO app.branch_photo_copy (photo_id, key, made, live, small, width, height, taken_at, updated_at)
+             VALUES (${photo.id}, ${photo.key}, 2, 1, 2, 1200, 900, ${AT}, ${AT})`;
   }
 
   /** A buyer's report of what a shop says, as reportShopDetails writes it: its id and its note, Studio's (S04; T13). */
@@ -9164,6 +9199,11 @@ export async function plantWorld(
         const id = random("upl");
         await sql.begin((tx) => plantRecording(tx, id, branchId, personId(role)));
         return { ...shopSentinel(`a recording of ${role}'s for a branch`, [id], [...readers]), id };
+      },
+      async photographed(role, merchantId, readers) {
+        const id = random("upl");
+        await sql.begin((tx) => merchantUpload(tx, id, merchantId, personId(role), "product_photo"));
+        return { ...shopSentinel(`a photo of ${role}'s of a product`, [id], [...readers]), id };
       },
     },
     campaigns,

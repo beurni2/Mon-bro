@@ -1,5 +1,5 @@
-// A case's private files (T14): links signed for this operator, with when they stop working. Studio's
-// CSP shows no picture from another origin, so a link, opened apart with no referrer, is all the page holds.
+// A case's private files (T14): links signed for this operator, with when they stop working,
+// each opened apart with no referrer.
 import type { ReactNode } from "react";
 
 import type { Evidence } from "../../../../../src/cases.ts";

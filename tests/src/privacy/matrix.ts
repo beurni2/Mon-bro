@@ -758,17 +758,23 @@ function uploadCells(owner: Cell, manager: Cell = FORBIDDEN_PRO): Record<ActiveR
 
 /**
  * A request for a signed upload URL for `merchant` (the world's, unless named): a photo, an offer's photo
- * of the actual item (slice 4), a verification document's PDF, or a PDF named a photo; with a fresh key,
- * none, or the key and body the caller sent just before (a replay signs a fresh URL for the same upload).
+ * of the actual item (slice 4), a shop's own photo of a product (ADR-104), a verification document's PDF, or a
+ * PDF named a photo; with a fresh key, none, or the key and body the caller sent just before (a replay signs a
+ * fresh URL for the same upload).
  */
 function uploadRequest(
-  kind: "photo" | "offer_photo" | "document" | "pdf_photo" | "replay" | "keyless",
+  kind: "photo" | "offer_photo" | "product_photo" | "document" | "pdf_photo" | "replay" | "keyless",
   merchant: (w: ReturnType<typeof planted>) => string = (w) => w.shops.merchant,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
     const body = {
-      purpose: kind === "document" ? "verification_document" : kind === "offer_photo" ? "offer_photo" : "branch_photo",
+      purpose:
+        kind === "document"
+          ? "verification_document"
+          : kind === "offer_photo" || kind === "product_photo"
+            ? kind
+            : "branch_photo",
       content_type: kind === "document" || kind === "pdf_photo" ? "application/pdf" : "image/jpeg",
       byte_size: 120_000,
       merchant_id: merchant(w),
@@ -3616,9 +3622,9 @@ function priceBatch(
  * followed from the start at its versions now, with an amount drawn for this cell, readable by `readers` alone;
  * `opening`, the same of a new pack nobody follows, listed by this save; the same key and body sent just before by a
  * caller who may (`replay`); a price at a version it hasn't reached (`stale`); a new product and its count, without a
- * price (`counted`); a new product and what the shop says of it, without a price, a note drawn for this cell and a
- * recording of the caller's own (the revoked manager's, for a caller who may not send one), for the first branch's
- * staff to read (`said`); or without a key.
+ * price (`counted`); a new product and what the shop says of it, without a price, a note drawn for this cell, a
+ * recording of the caller's own (the revoked manager's, for a caller who may not send one) and a photo of theirs, for the
+ * first branch's staff to read (`said`); or without a key.
  */
 function productSave(
   kind: "priced" | "opening" | "replay" | "stale" | "counted" | "said" | "keyless",
@@ -3635,6 +3641,10 @@ function productSave(
     const note = nameSentinel(`what ${role} writes of a product`, FIRST_BRANCH_STAFF);
     const own =
       kind === "said" && isPerson(role) ? await w.details.recorded(role, branchId, FIRST_BRANCH_STAFF) : undefined;
+    const photo =
+      kind === "said" && isPerson(role)
+        ? await w.details.photographed(role, w.shops.merchant, FIRST_BRANCH_STAFF)
+        : undefined;
     const body = {
       variant_id: variantId,
       condition: "new",
@@ -3642,7 +3652,13 @@ function productSave(
       ...(kind === "counted"
         ? { count: { counted_on_hand: 3, expected_version: versions.count } }
         : kind === "said"
-          ? { details: { note: note.name, recording_id: own?.id ?? w.details.revoked } }
+          ? {
+              details: {
+                note: note.name,
+                recording_id: own?.id ?? w.details.revoked,
+                photo_upload_ids: photo === undefined ? [] : [photo.id],
+              },
+            }
           : {
               price: {
                 amount_xof: amount.amount,
@@ -3663,7 +3679,12 @@ function productSave(
     return {
       body,
       headers,
-      sentinels: [amount, ...(kind === "said" ? [note] : []), ...(own === undefined ? [] : [own])],
+      sentinels: [
+        amount,
+        ...(kind === "said" ? [note] : []),
+        ...(own === undefined ? [] : [own]),
+        ...(photo === undefined ? [] : [photo]),
+      ],
     };
   };
 }
@@ -7661,6 +7682,13 @@ export const MATRIX: readonly Row[] = [
         cells: { ...uploadCells(self(201), self(201)), "seller.eligible_branch": self(201) },
       },
       {
+        // Whoever may list a product there (M07; ADR-104): its sales clerk too.
+        name: "a shop's own photo of a product",
+        database: "answers",
+        request: uploadRequest("product_photo"),
+        cells: { ...uploadCells(self(201), self(201)), "seller.eligible_branch": self(201) },
+      },
+      {
         name: "a verification document",
         database: "answers",
         request: uploadRequest("document"),
@@ -10725,10 +10753,11 @@ export const MATRIX: readonly Row[] = [
         cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
       },
       {
-        // Its note and its recording's id are the branch's staff's alone (ADR-092): no price that counts shows them. A
-        // colleague's recording answers NOT_FOUND naming `details.recording_id`, as an unknown one does, which the
-        // database suite compares (tests/src/catalog/shop-details.test.ts): a body's id isn't the path's.
-        name: "a new product there with what its shop says of it, written and recorded",
+        // Its note, its recording's id and its photo's are the branch's staff's alone (ADR-092, ADR-104): no price that
+        // counts shows them. A colleague's recording or photo answers NOT_FOUND naming its place, as an unknown one
+        // does, which the database suite compares (tests/src/catalog/shop-details.test.ts, product-photos.test.ts): a
+        // body's id isn't the path's.
+        name: "a new product there with what its shop says of it, written, recorded and photographed",
         database: "answers",
         params: (world) => ({ branch_id: planted(world).shops.branch }),
         request: productSave("said", (w) => w.shops.branch, []),
