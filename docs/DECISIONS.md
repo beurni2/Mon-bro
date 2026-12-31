@@ -1484,7 +1484,7 @@ Context: the founder, on 31 December 2026 at 18:25 UTC: beside the photos a prod
 Decision:
 - **On the product's page in Espace Pro,** « Vos photos · facultatif », three at most, right under its name and saved by the page's one button.
 - **For buyers, in that shop's card,** under its price, titled « Photos de la boutique »: in Le Prix du Jour and on a product at one shop. The catalog's photos still lead the page.
-- **They're part of the shop's details,** so they're reported, taken off and lost with them, and new and used have their own.
+- **They're part of the shop's details,** so they're reported, taken off and lost with them. On a product sold new only: a used one has no price of the day to stand under (ADR-104).
 Alternatives:
 - **In one row with the catalog's:** in Le Prix du Jour the row is every shop's, so one shop's photo would stand for the others' product.
 - **A page of their own in Espace Pro:** one more step for what is one press.

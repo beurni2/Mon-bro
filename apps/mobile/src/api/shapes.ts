@@ -127,7 +127,7 @@ import type {
   ReservationPage,
   ReservationPreview,
   ShopAudience,
-  ShopDetails,
+  ShopProductDetails,
   ShopNewsPage,
   ShopPrice,
   ShopRecordingLink,
@@ -356,7 +356,8 @@ export type VoiceTicketBody = Static<typeof VoiceRecordingTicket>;
 export type ShopRecordingUploadBody = Static<typeof ShopRecordingUpload>;
 export type ShopRecordingBody = Static<typeof ShopRecordingLink>;
 export type OwnDetailsBody = Static<typeof BranchProductDetails>;
-export type ShopDetailsBody = Static<typeof ShopDetails>;
+/** With its photos, beside a price alone: an offer's and a shop's own page's have none. */
+export type ShopDetailsBody = Static<typeof ShopProductDetails>;
 export type VoiceTranscriptBody = Static<typeof VoiceTranscript>;
 /** An invitation waiting for the caller, with what it would give at its branch: the api lane adds
  * `capabilities` in its slice 7 (agreed 2026-12-10); until the contract has it, it may be absent. */

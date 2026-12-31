@@ -243,7 +243,7 @@ function Item({
     const renoted = typed.note !== null && note !== (own?.note ?? "");
     // The words Mon Bro took off, typed again alone, change nothing for the server: buyers still wouldn't read them.
     const off = line?.details?.takenOffAt === undefined ? undefined : line.details;
-    const again = renoted && off?.note === note && !off.voice && !voice.fresh && !off.photos && !photos.changed;
+    const again = renoted && off?.note === note && !off.voice && !voice.fresh && !photos.changed;
     const wrong = {
       ...(line === null ? { condition: tp("products.page.conditionError") } : {}),
       ...(amount && "error" in amount ? { price: amount.error } : {}),
@@ -460,7 +460,8 @@ function Item({
       conditionError={errors.condition}
       price={priceBox()}
       count={countBox()}
-      own={closed ? null : photos.view}
+      // A used one has no price of the day to show them under: its offers have their own photos (ADR-104).
+      own={closed || condition !== "new" ? null : photos.view}
       details={details}
       short={short > 0 ? { units: short, ahead } : null}
       listed={registration !== undefined}

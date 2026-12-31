@@ -200,21 +200,36 @@ test("the page left, its photos go; left once saved, they're sent first", async 
   expect(copies()).toEqual([]);
 });
 
-test("another condition is another product: what was picked for one never goes to the other", async () => {
+test("a used one has none, and what was picked for a new one goes when used is chosen (ADR-104)", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   world.products.set(BRANCH, [registered(BRANCH, TCL), registered(BRANCH, TCL, { condition: "used" })]);
-  holdDetails(BRANCH, TCL.id, "new", { photos: ["upl_a", "upl_b"].map(ownPhoto) });
+  holdDetails(BRANCH, TCL.id, "new", { photos: [ownPhoto("upl_a")] });
   await open(PAGE);
-  // Picked before new or used was chosen: beside the ones it has already, never in their place.
-  await pick("un", "deux");
+  expect(screen.queryByTestId("products-own-photos")).toBeNull();
   await press("products-condition-new");
+  await pick("un");
+  expect(shown()).toBe(2);
+  await press("products-condition-used");
+  expect(screen.queryByTestId("products-own-photos")).toBeNull();
+  expect(copies()).toEqual([]);
+  await press("products-condition-new");
+  expect(shown()).toBe(1);
+});
+
+test("a colleague's photo since, and these are one too many: said under them, and nothing goes", async () => {
+  await openProduct(() => {
+    world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+    holdDetails(BRANCH, TCL.id, "new", { photos: [ownPhoto("upl_a")] });
+  });
+  await pick("un", "deux");
+  world.products.set(BRANCH, [registered(BRANCH, TCL, { version: 9 })]);
+  holdDetails(BRANCH, TCL.id, "new", { photos: ["upl_a", "upl_b"].map(ownPhoto) });
+  await press("products-save");
   expect(shown()).toBe(4);
+  const sent = details().length;
   await press("products-save");
   expect(screen.getByTestId("products-own-error")).toHaveTextContent(tp("products.page.own.tooMany"));
-  expect(details()).toEqual([]);
-  await press("products-condition-used");
-  expect(shown()).toBe(0);
-  expect(copies()).toEqual([]);
+  expect(details()).toHaveLength(sent);
 });
 
 test("what Mon Bro took off isn't shown again", async () => {
@@ -226,6 +241,18 @@ test("what Mon Bro took off isn't shown again", async () => {
   expect(screen.getByTestId("products-details")).toHaveTextContent(
     new RegExp(tp("products.page.details.takenOff"), "u"),
   );
+});
+
+test("the words it took off with a photo, typed again without one, change nothing: the page says so", async () => {
+  await openProduct(() => {
+    world.products.set(BRANCH, [registered(BRANCH, TCL)]);
+    const note = "Garantie 1 an.";
+    holdDetails(BRANCH, TCL.id, "new", { note, photos: [ownPhoto("upl_a")], taken_off_at: "2026-12-09T07:30:00.000Z" });
+  });
+  await fireEvent.changeText(screen.getByTestId("products-note"), "Garantie 1 an.");
+  await press("products-save");
+  expect(screen.getByText(tp("products.page.details.sameWords"))).toBeOnTheScreen();
+  expect(details()).toEqual([]);
 });
 
 const publicPhoto = (name: string) => {

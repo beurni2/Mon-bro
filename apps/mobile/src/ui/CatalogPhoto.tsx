@@ -13,7 +13,7 @@ import { useInFront } from "../api/focus.ts";
 import { useOnline } from "../api/online.ts";
 import { BADGE_ROOM, keepShortWords, useStacked } from "./Card.tsx";
 import { Icon } from "./Icon.tsx";
-import { color, radius, type } from "./theme.ts";
+import { color, hairline, radius, type } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
 /** At the phone's own text size: the photo's column in a head and among several; the one before a line's words, on a
@@ -203,7 +203,7 @@ export function CatalogPhoto({
   );
   const drawn = loads ? (
     <>
-      <View style={box}>
+      <View style={[box, size === "own" && styles.lined]}>
         {/* Until the photo is there, and under it then. */}
         <Icon name="image" color={color.secondary} size={24} />
         {/* Mounted only once it's to be loaded: iOS takes an image with no address for one that couldn't be. */}
@@ -297,6 +297,8 @@ export function HeadLayout({
 }
 
 const styles = StyleSheet.create({
+  // Several small ones side by side on a white card: where each begins.
+  lined: { borderWidth: 1, borderColor: hairline.card },
   stack: { gap: 8 },
   grow: { flex: 1 },
   centred: { textAlign: "center" },

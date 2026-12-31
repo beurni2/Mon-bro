@@ -15,7 +15,8 @@ is public at once); FQ19, T50 (no invented photo); T14, T15 (a file's way); T20,
   Each photo stands small, whole, with « Retirer ». At three, the two ways to add one are gone until one is taken away.
 - The page's one button saves them with the rest. Nothing leaves the phone before; each copy the picker made is deleted once
   it's saved, taken away, refused, or the page left.
-- They're the product's in that condition: new and used have their own, and what was picked for one never goes to the other.
+- **On a product sold new only** (the api lane's ADR-104): a used one has no price of the day to show them under, and its offers
+  have photos of the very item. The block comes with « Neuf », and what was picked goes when « D'occasion » is chosen.
 - A photo refused (not JPEG or PNG, over 10 MB, unreadable, no longer there) is said under them, and only that one goes.
 - What isn't touched isn't sent: a note changed alone leaves the photos as they are, and a price alone says nothing of either.
 - Mon Bro took the shop's details off: the page starts with none, and says why under « Autres détails ».
@@ -44,6 +45,6 @@ M07-photos, M07-photos-trois, M07-photos-a-corriger; B11-details-photos; B05-un-
 ## Checks
 
 - `tests/own-photos.test.tsx`: the save (none, some, all taken away, a lost answer, a refusal of one), three at most, the copies
-  deleted, the page left before and under a save, the other condition, those Mon Bro took off; B11's row, its words and the large one.
+  deleted, the page left before and under a save, a used one without any, a colleague's meanwhile, those Mon Bro took off; B11's row, its words and the large one.
 - The Android pictures at 390, 320 and 200 %.
 - On a phone, by the founder: the gallery, the camera, and what a buyer sees, once the server is on `dev`.
