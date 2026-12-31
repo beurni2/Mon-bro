@@ -246,7 +246,7 @@ export const IntentCreate = named(
 
 export const PrivatePhoto = named(
   "PrivatePhoto",
-  "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, or a support case's evidence, for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
+  "A private photograph, through a URL signed for this reader after the authorization check (T14): a request's reference photo, an offer's photo of the actual item, a support case's evidence, or a photo a shop added to a product, reported (`StudioDetailsReport`), for its buyer or for the Studio operator reading it. Never cached, logged or shared; ask again once it expires.",
   Type.Object({
     id: id(),
     url: Type.String({

@@ -9,7 +9,8 @@ import Type from "typebox";
 import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogVariantRef, CatalogVariantSummary, productImages } from "./catalog.ts";
-import { ShopDetails } from "./shop-details.ts";
+import { StorefrontPhoto } from "./pro.ts";
+import { ShopRecording } from "./shop-details.ts";
 
 const confirmedAt = (what: string) => instant(`When ${what}, by the server's clock (T1).`);
 const expiresAt = () =>
@@ -97,10 +98,32 @@ export const DailyProductPage = named(
   }),
 );
 
+export const ShopProductDetails = named(
+  "ShopProductDetails",
+  "What a shop says and shows of a product, beside its price of the day alone (ADR-092, ADR-104): its note, its recording, its own photos, one of them at least. They're the shop's own, never Mon Bro's nor the catalog's, and are shown as the shop's: they stand for no price, stock or warranty, and never replace the catalog's photographs (T71). Absent where the shop added nothing or Studio took it off, and, for photos alone, until the first one's public copy is ready. An offer has its own photos of the item offered, so its `details` (`ShopDetails`) show none of these.",
+  Type.Object({
+    id: id("These details' id: each change of the shop's makes new ones. Reported by it (`reportShopDetails`)."),
+    note: opt(
+      Type.String({
+        minLength: 1,
+        maxLength: 300,
+        description: "What the shop wrote, in its own words, as it wrote it.",
+      }),
+    ),
+    voice: opt(ShopRecording),
+    photos: opt(
+      Type.Array(StorefrontPhoto, {
+        description:
+          "The shop's own photos of the product, in its order, 3 at most: the ones whose public copy is ready, a few moments after the save. Absent when there's none, though the shop may have just added some.",
+      }),
+    ),
+  }),
+);
+
 export const ComparedPrice = named(
   "ComparedPrice",
-  "A price of the comparison (B11): `DailyPrice`, with what its shop says of the product in its own words (ADR-092).",
-  Type.Object({ ...dailyPriceFields, details: opt(ShopDetails) }),
+  "A price of the comparison (B11): `DailyPrice`, with what its shop says and shows of the product itself (ADR-092, ADR-104).",
+  Type.Object({ ...dailyPriceFields, details: opt(ShopProductDetails) }),
 );
 
 export const DailyPriceRange = named(

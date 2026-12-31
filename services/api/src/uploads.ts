@@ -159,6 +159,8 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
       if (body.content_type === "application/pdf" && body.purpose !== "verification_document") {
         return { refusal: "INVALID_REQUEST", facts: { param: "content_type" } };
       }
+      // Not kept yet (docs/plans/stage-6-own-photos.md): refused, so no shop sends a photo nothing would show.
+      if (body.purpose === "product_photo") return { refusal: "INVALID_REQUEST", facts: { param: "purpose" } };
       return issue(tx, who.person.userId, body.merchant_id, body, who.now);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, callerId),

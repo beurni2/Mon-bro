@@ -20,7 +20,7 @@ import { renderOpenApi } from "./render.ts";
 import { CodeRequest, MeChange, MyZonesChange, SecondFactorEnrollmentRequest } from "./schemas/identity.ts";
 import { OpeningHoursInput, StaffGrantCreate } from "./schemas/pro.ts";
 import { BranchProductChanges, BranchProductRegistration } from "./schemas/assortment.ts";
-import { BranchProductDetailsSave, ShopRecordingCreate } from "./schemas/shop-details.ts";
+import { BranchPresentationSave, BranchProductDetailsSave, ShopRecordingCreate } from "./schemas/shop-details.ts";
 import {
   GuidanceMessageCreate,
   DailyPriceAnswer,
@@ -558,6 +558,9 @@ describe("the projection rules (T9, T13, T14)", () => {
   it("carries a URL only where the audience is the caller alone or the file is public", () => {
     const urls = list.filter((p) => /(?:^|_)(?:url|uri)$/iu.test(p.split(".").pop() ?? "")).sort();
     expect(urls).toEqual([
+      // A shop's own photo of a product, signed for its branch's staff, short-lived (ADR-104; T14).
+      "BranchProductPhoto.small_url",
+      "BranchProductPhoto.url",
       "CatalogImageSize.url",
       "DocumentReadUrl.url",
       "ImageReadUrl.url",
@@ -816,8 +819,10 @@ describe("the projection rules (T9, T13, T14)", () => {
     ];
     // The shop's own words on it (ADR-092), for its staff: never who wrote or recorded them.
     const ownDetails = [
-      ...of("BranchProductDetails", ["id", "note", "voice", "saved_at", "taken_off_at"]),
+      ...of("BranchProductDetails", ["id", "note", "voice", "saved_at", "taken_off_at", "photos"]),
       ...of("BranchProductRecording", ["recording_id", "seconds"]),
+      // Its own photos (ADR-104), signed for its staff, with the id its page sends back.
+      ...of("BranchProductPhoto", ["upload_id", "url", "small_url", "url_expires_at", "width", "height"]),
     ];
     pinned.BranchProductSaved = [
       ...of("BranchProductSaved", ["product", "details", "prices_hidden_reason", "server_time"]),
@@ -908,6 +913,12 @@ describe("the projection rules (T9, T13, T14)", () => {
     const use = of("DailyPackUse", ["registrations", "prices", "price_inquiries", "price_alerts"]);
     const published = ["status", "version", "category_id", "schema_version"];
     const entryCard = ["id", "title", "attributes", "image", "images", ...published];
+    // A photo of the shop's own by its public copies alone, never the id of its file (ADR-104; T9, T14).
+    const besideItsPrice = [
+      ...of("ShopProductDetails", ["id", "note", "voice", "photos"]),
+      "ShopRecording.seconds",
+      ...of("StorefrontPhoto", ["url", "small_url", "width", "height"]),
+    ];
     const pinned: Record<string, string[]> = {
       DailyProductPage: [
         ...of("DailyProductPage", ["items", "next_cursor", "words_served", "voice_served", "server_time"]),
@@ -932,10 +943,9 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...of("CatalogVariantRef", ["id", "title"]),
         ...card,
         ...price.map((field) => field.replace(/^DailyPrice\./u, "ComparedPrice.")),
-        // Beside the price here alone, what its shop says of the product (ADR-092): never who said it.
+        // Beside the price here alone, what its shop says and shows of the product (ADR-092, ADR-104): never who did.
         "ComparedPrice.details",
-        ...of("ShopDetails", ["id", "note", "voice"]),
-        "ShopRecording.seconds",
+        ...besideItsPrice,
       ],
       // What Trouve-moi ça lists first (ADR-094): the comparison's own prices. Of those above the buyer's price, a count
       // and an amount, never which; and never what the buyer would pay (T8).
@@ -962,8 +972,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         ...card,
         ...price.map((field) => field.replace(/^DailyPrice\./u, "ComparedPrice.")),
         "ComparedPrice.details",
-        ...of("ShopDetails", ["id", "note", "voice"]),
-        "ShopRecording.seconds",
+        ...besideItsPrice,
       ],
       BranchPriceList: [
         ...of("BranchPriceList", ["branch", "hidden_reason", "items", "next_cursor", "server_time"]),
@@ -2433,6 +2442,7 @@ describe("the projection rules (T9, T13, T14)", () => {
         "variant",
         "shop_note",
         "voice",
+        "photos",
         "saved_at",
         "shown",
         "hidden",
@@ -2443,6 +2453,8 @@ describe("the projection rules (T9, T13, T14)", () => {
       ]),
       "ShopRecording.seconds",
       ...of("CatalogVariantRef", ["id", "title"]),
+      // Its own photos of it (ADR-104), signed for the operator.
+      ...of("PrivatePhoto", ["id", "url", "small_url", "url_expires_at"]),
       ...branch,
       ...reportDecision,
     ];
@@ -2827,18 +2839,36 @@ describe("the projection rules (T9, T13, T14)", () => {
     expect(SHOP_DETAILS_OPERATIONS.filter((op) => op.public).map((op) => [op.id, op.errors])).toEqual([
       ["getShopRecording", ["UNAUTHENTICATED"]],
     ]);
-    // What buyers read of a recording is how long it lasts: no address, no id of a file.
+    // What buyers read of a recording is how long it lasts: no address, no id of a file. On an offer and on a shop's
+    // page, no photo of a product's: an offer has its own (ADR-104).
     expect(properties({ $ref: "#/components/schemas/ShopDetails" }).sort()).toEqual([
       "ShopDetails.id",
       "ShopDetails.note",
       "ShopDetails.voice",
       "ShopRecording.seconds",
     ]);
+    expect(properties({ $ref: "#/components/schemas/BranchPresentation" }).sort()).toEqual([
+      "BranchPresentation.id",
+      "BranchPresentation.note",
+      "BranchPresentation.saved_at",
+      "BranchPresentation.taken_off_at",
+      "BranchPresentation.voice",
+      "BranchProductRecording.recording_id",
+      "BranchProductRecording.seconds",
+    ]);
     const save = Schema.Compile(BranchProductDetailsSave);
     expect(save.Check({})).toBe(true);
     expect(save.Check({ note: "Livré avec sa télécommande.", recording_id: "upl_1" })).toBe(true);
     expect(save.Check({ note: "a".repeat(301) })).toBe(false);
     expect(save.Check({ note: "  " })).toBe(false);
+    // Three photos at most, each once, alone or with the rest; a presentation takes none.
+    expect(save.Check({ photo_upload_ids: [] })).toBe(true);
+    expect(save.Check({ photo_upload_ids: ["upl_1", "upl_2", "upl_3"] })).toBe(true);
+    expect(save.Check({ photo_upload_ids: ["upl_1", "upl_2", "upl_3", "upl_4"] })).toBe(false);
+    expect(save.Check({ photo_upload_ids: ["upl_1", "upl_1"] })).toBe(false);
+    const presentation = Schema.Compile(BranchPresentationSave);
+    expect(presentation.Check({ note: "Du neuf, essayé devant vous." })).toBe(true);
+    expect(presentation.Check({ photo_upload_ids: ["upl_1"] })).toBe(false);
     const recording = Schema.Compile(ShopRecordingCreate);
     expect(recording.Check({ content_type: "audio/mp4", byte_size: 1_000_000 })).toBe(true);
     expect(recording.Check({ content_type: "audio/mp4", byte_size: 1_000_001 })).toBe(false);
