@@ -1,15 +1,12 @@
 // Slice 8b (docs/plans/stage-2-app-counter.md): the counter, M16 and M17, over Expo Router's testing
 // library and the fake API in tests/fake-api.ts, where each purchase is a reservation's and the code
 // the buyer presents is its pickup code:
-// - a cashier's Ventes is M16: to hand over, handed over, held by a case, as of the server's time
-//   (T1), kept by its cards' fields alone (T9, T13);
 // - M17 waits for six digits, the shop's receipt number and the tick, then hands over once, under one
 //   key (T54); a refused code reads the same whatever the cause and shows no other order (T25);
 // - no answer: « Remise non confirmée », and « Vérifier la vente » reads the purchase before any new
 //   try, which keeps the key, so the server hands over once (spec §14);
 // - a changed amount, a case's hold, one handed over meanwhile: the purchase read again says so;
 // - the code typed is in no query, cache, route or log, and goes when the branch changes (T13);
-// - the counter's search finds the branch's order by its reference, without the code;
 // - any other role reads M03 / Accès refusé and asks the server nothing (T20).
 import { onlineManager } from "@tanstack/react-query";
 import { formatAmount } from "@monbro/domain/format";
@@ -19,7 +16,6 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
-import type { ShopPurchases } from "../src/api/purchases.ts";
 import { tp } from "../src/copy/index.ts";
 import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import { ROOM } from "../src/ui/Txt.tsx";
@@ -126,6 +122,10 @@ async function tick(seconds: number) {
   });
 }
 
+/** A purchase's card in Ventes: named by its reservation. */
+const cardOf = (purchaseId: string) =>
+  `sale-${String(world.reservations.find((one) => one.purchase_id === purchaseId)?.id)}`;
+
 const redeemed = (purchaseId: string) => sent("POST", `/v1/purchases/${purchaseId}/redeem`);
 
 /** Fills M17 as the cashier would: the code (pasted with spaces), the receipt number, the tick. */
@@ -135,76 +135,12 @@ async function fill(code = PICKUP_CODE) {
   await press("handover-ack");
 }
 
-test("a cashier's Ventes is M16: to hand over, handed over and held, each as F30 to F32 draw it, kept by its cards' fields", async () => {
-  awa();
-  as(["cashier"], ["confirm_pickups"]);
-  const ready = at(BRANCH, "pur_ready");
-  const done = at(BRANCH, "pur_done", { state: "collected" });
-  world.handedOver.pur_done = "2026-12-09T07:10:00.000Z";
-  const held = at(BRANCH, "pur_held", { on_hold: true, deadline: "2026-12-08T09:00:00.000Z" });
-  at(BRANCH, "pur_lapsed", { deadline: "2026-12-09T07:00:00.000Z" });
-  await open();
-  expect(await screen.findByTestId("counter-board")).toBeTruthy();
-  expect(screen.getAllByRole("header").some((h) => h.props.children === tp("counter.title"))).toBe(true);
-  expect(screen.getByTestId("counter-board-filter-ready").props.accessibilityState).toMatchObject({ checked: true });
-
-  // À remettre: the one to hand over alone (the lapsed one has left the board, T1).
-  const card = "counter-card-pur_ready";
-  // The filter says where they stand: no badge says it on each (docs/plans/stage-6-app-pro-pages.md).
-  expect(screen.queryByTestId(`${card}-state`)).toBeNull();
-  expect(screen.getByTestId(`${card}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(125_000)}`);
-  expect(screen.getByTestId(`${card}-time`)).toHaveTextContent("Retrait avant le 9 décembre à 14 h");
-  // The answer's product: its attributes, its condition, the quantity (part 6's F39).
-  expect(screen.getByText(PRODUCT_LINE)).toBeTruthy();
-  expect(screen.queryByTestId("counter-card-pur_done")).toBeNull();
-  expect(screen.queryByTestId("counter-card-pur_held")).toBeNull();
-  expect(screen.queryByTestId("counter-card-pur_lapsed")).toBeNull();
-
-  // Remis: the receipt's way, when it was handed over.
-  await press("counter-board-filter-collected");
-  expect(screen.getByTestId("counter-card-pur_done-time")).toHaveTextContent(/^Remis le 9\sdécembre à 07:10$/);
-  expect(String(screen.getByTestId("counter-card-pur_done-open").props.accessibilityLabel)).toMatch(
-    new RegExp(`^${tp("counter.openReceipt")}\\. ${TITLE}\\. `, "u"),
-  );
-
-  // Contestés: the same card, and why it waits for the case.
-  await press("counter-board-filter-held");
-  expect(screen.getByTestId("counter-card-pur_held-held")).toHaveTextContent(
-    `${tp("counter.suspended.title")} ${tp("reservations.held")}`,
-  );
-  expect(screen.queryByTestId("counter-card-pur_held-time")).toBeNull();
-
-  // Kept by the cards' fields alone: no code, no buyer (T9, T13).
-  const kept = queryClient.getQueryData<{ data: ShopPurchases }>(keys.branch(BRANCH, "purchases"));
-  expect(Object.keys(kept?.data.items[0] ?? {}).sort()).toEqual(
-    [
-      "amountDue",
-      "attributes",
-      "condition",
-      "deadline",
-      "handedOverAt",
-      "id",
-      "onHold",
-      "quantity",
-      "reference",
-      "state",
-      "title",
-    ].sort(),
-  );
-  const saved = persisted();
-  expect(saved).toContain(ready.reference);
-  expect(saved).toContain(done.reference);
-  expect(saved).toContain(held.reference);
-  expect(saved).not.toContain(PICKUP_CODE);
-  expect(sent("GET", BOARD)).toHaveLength(1);
-});
-
 test("« Ouvrir cette réservation » opens M17, which waits for six digits, the receipt number and the tick, then hands over once", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
   const { reference } = at(BRANCH, "pur_ready");
   await open();
-  await press("counter-card-pur_ready-open");
+  await press(`${cardOf("pur_ready")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   expect(await screen.findByTestId("handover")).toBeTruthy();
   // The order in one paragraph, read letter by letter where the reference is.
@@ -502,15 +438,15 @@ test("a sale opened by someone who no longer works at the shop: nothing of the s
   expect(persisted()).toContain(one.reference);
   world.pro.branches = [];
   reply(`GET ${BOARD}/pur_ready`, refusal(404, "NOT_FOUND"));
-  await press("counter-card-pur_ready-open");
+  await press(`${cardOf("pur_ready")}-open`);
   await tick(30);
   expect(persisted()).not.toContain(one.reference);
 });
 
-test("offline, the counter's form and its search say why their buttons wait, in words on the page (T52)", async () => {
+test("offline, the counter's form says why its button waits, in words on the page (T52)", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
-  const one = at(BRANCH, "pur_ready");
+  at(BRANCH, "pur_ready");
   await open(`/pro/ventes/remise?id=pur_ready`);
   await fill();
   expect(screen.queryByText(tp("stopped.offlineReason"))).toBeNull();
@@ -525,17 +461,6 @@ test("offline, the counter's form and its search say why their buttons wait, in 
     await jest.advanceTimersByTimeAsync(400);
   });
   expect(screen.queryByText(tp("stopped.offlineReason"))).toBeNull();
-  await act(() => {
-    navigation.replace("/pro/ventes/comptoir");
-  });
-  await settle();
-  await type("counter-search-reference", one.reference);
-  await act(async () => {
-    onlineManager.setOnline(false);
-    await jest.advanceTimersByTimeAsync(400);
-  });
-  expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
-  expect(screen.getByTestId("counter-search-send").props.accessibilityState).toMatchObject({ disabled: true });
 });
 
 test("a changed amount reads the purchase again and clears the tick; a case's hold shows Remise suspendue", async () => {
@@ -612,58 +537,6 @@ test("another branch chosen starts the counter afresh: nothing typed carries ove
   expect(screen.getByTestId("handover-receipt").props.value).toBe("");
   expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
   expect(redeemed("pur_ready")).toHaveLength(0);
-});
-
-test("the counter's search finds the branch's order by its reference, typed in any case, and says when there's none", async () => {
-  awa();
-  as(["cashier"], ["confirm_pickups"]);
-  const one = at(BRANCH, "pur_ready");
-  await open();
-  await press("counter-board-counter");
-  expect(screen).toHavePathname("/pro/ventes/comptoir");
-  await type("counter-search-reference", "ab");
-  await press("counter-search-send");
-  expect(screen.getByText(tp("counter.search.invalid"))).toBeTruthy();
-  await type("counter-search-reference", "ZZZZ-ZZZZ");
-  told();
-  await press("counter-search-send");
-  expect(screen.getByTestId("counter-search-none")).toBeTruthy();
-  // The answer, said for each search (ux §22).
-  expect(told()).toEqual([tp("counter.search.none")]);
-  await press("counter-search-send");
-  expect(told()).toEqual([tp("counter.search.none")]);
-  await type("counter-search-reference", one.reference.toLowerCase().replace("-", " "));
-  await press("counter-search-send");
-  // Where it stands is heard with it: no filter says it over the search.
-  expect(told()).toEqual([expect.stringContaining(`${TITLE}, ${tp("counter.filters.ready")}. `)]);
-  // Where it stands: what's to collect, until when.
-  expect(screen.getByTestId("counter-card-pur_ready-amount")).toBeTruthy();
-  expect(screen.getByTestId("counter-card-pur_ready-time")).toBeTruthy();
-  // One off the board opens straight away: the last search's answer isn't said again over it.
-  const past = at(BRANCH, "pur_past", { deadline: "2026-12-09T07:00:00.000Z" });
-  await type("counter-search-reference", past.reference);
-  await press("counter-search-send");
-  expect(told()).toEqual([]);
-  await act(() => {
-    navigation.navigate("/pro/ventes/comptoir");
-  });
-  await settle();
-  await type("counter-search-reference", one.reference);
-  await press("counter-search-send");
-  expect(sent("GET", BOARD).map((call) => call.query)).toContain(`?reference=${one.reference}&limit=1`);
-  await press("counter-card-pur_ready-open");
-  expect(screen).toHavePathname("/pro/ventes/remise");
-  expect(await screen.findByTestId("handover")).toBeTruthy();
-});
-
-test("M12's reserved card opens the counter's M17 for its purchase", async () => {
-  awa();
-  as(["cashier"], ["confirm_pickups"]);
-  const one = at(BRANCH, "pur_ready");
-  await open("/pro/ventes/reservations");
-  await press(`shop-reservation-${one.id}-open`);
-  expect(screen).toHavePathname("/pro/ventes/remise");
-  expect(await screen.findByTestId("handover")).toBeTruthy();
 });
 
 test("any other role reads M03 / Accès refusé and asks the server nothing (T20)", async () => {

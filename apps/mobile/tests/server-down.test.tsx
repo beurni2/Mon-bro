@@ -108,9 +108,8 @@ const PAGES: [name: string, id: string, url: string, role: Role | null][] = [
   ["Demandes", "leads", "/pro/demandes", null],
   ["Prix demandés", "asked", `/pro/demandes/prix?id=${TCL.id}`, null],
   ["Offres", "offers", "/pro/offres", null],
-  ["Ventes", "counter-board", "/pro/ventes", null],
-  ["Réservations", "shop-reservations", "/pro/ventes/reservations", null],
-  ["Argent de la boutique", "money", "/pro/ventes/argent", null],
+  ["Ventes", "sales", "/pro/ventes", null],
+  ["Argent de la boutique", "money", "/pro/boutique/argent", null],
   ["Mes produits", "products", "/pro/boutique/produits", null],
   ["Confirmer mes prix", "prices", "/pro/boutique/prix", null],
   ["Stock à régler", "stock", "/pro/boutique/stock", null],
@@ -151,14 +150,14 @@ test.each(PAGES)(
 );
 
 test("without a connection and with a server that failed before, the page says the phone is offline (T52)", async () => {
-  await open("/pro/ventes/reservations");
+  await open("/pro/ventes");
   jest.spyOn(globalThis, "fetch").mockImplementation(down);
   await readAgain();
   await act(() => {
     onlineManager.setOnline(false);
   });
   await settle();
-  expect(panel("shop-reservations")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
+  expect(panel("sales")).toHaveTextContent(new RegExp(tp("stopped.staleTitle"), "u"));
 });
 
 /** The reads whose address matches fail as given; the others go through. */

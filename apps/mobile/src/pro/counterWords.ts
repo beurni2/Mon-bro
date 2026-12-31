@@ -1,5 +1,5 @@
 // The counter's words (slice 8b; docs/plans/stage-2-app-counter.md), for the branch's staff (vous):
-// M16's board (F30 to F32), M17's handover (F21, F33 to F36) and the counter's search. Times are the
+// a purchase's card (a plan's own list, and the one Ventes' search finds) and M17's handover (F21, F33 to F36). Times are the
 // branch's, from the server's clock (T1, T4): a purchase ready past its deadline has ended and leaves
 // the board at that instant, unless a case holds it. The code the buyer presents is never in these
 // words (T13), and a refused code reads the same whatever the cause (T25). The screens only draw what
@@ -20,13 +20,9 @@ import { cardLine, conditionWord } from "./productWords.ts";
 /** A line as a screen shows it and as a screen reader hears it. */
 export type Said = { text: string; spoken: string };
 
-/** M16's filters, in F30's order: to hand over, handed over, held by a case. */
-export type CounterFilter = "ready" | "collected" | "held";
-export const COUNTER_FILTERS: readonly CounterFilter[] = ["ready", "collected", "held"];
-
-/** Where a purchase sits on the board as of now: ready (not held, before its deadline, or after it for a plan's), held
- * by a case, handed over, or ended (cancelled, or past its deadline unheld: off the board, in M12). */
-export type BoardState = CounterFilter | "ended";
+/** Where a purchase stands as of now: ready (not held, before its deadline, or after it for a plan's), held by a case,
+ * handed over, or ended (cancelled, or past its deadline unheld). */
+export type BoardState = "ready" | "collected" | "held" | "ended";
 
 type Placed = Pick<ShopPurchase, "state" | "onHold" | "deadline" | "plan">;
 type Dated = Pick<ShopPurchase, "deadline" | "plan">;
@@ -63,8 +59,14 @@ const amountRow = (label: string, amount: number): AmountView => ({
   spoken: tp("reservations.amountSpoken", { label, amount: spokenAmount(amount) }),
 });
 
-/** One card of M16's board, or of the cashier's Accueil: its filter or its page's title says its state. */
-export type BoardCardView = SaleCardView & { filter: CounterFilter };
+/** « 14 000 F CFA à encaisser », what a card says of the money at the counter. */
+export const dueSaid = (amount: number): Said =>
+  amount === 0
+    ? { text: tp("sales.nothingDue"), spoken: tp("sales.nothingDue") }
+    : {
+        text: tp("sales.due", { amount: formatAmount(amount) }),
+        spoken: tp("sales.due", { amount: spokenAmount(amount) }),
+      };
 
 /** What the variant's card names, then its condition: « Taille M · coton · Neuf », or « Neuf ». */
 function detailsOf(purchase: Pick<CounterPurchase, "id" | "title" | "attributes" | "condition">) {
@@ -94,13 +96,13 @@ export function deadlineSaid(purchase: Dated, now: number): Said {
   };
 }
 
-/** A sale's card. `alone`: the search's answer, under no filter or title that says where it stands, so its label does. */
-export function boardCardOf(purchase: ShopPurchase, now: number, alone = false): BoardCardView | null {
+/** A purchase's card, wherever it stands: a plan's own, or the one a full number finds beyond the list kept. */
+export function purchaseCardOf(purchase: ShopPurchase, now: number): SaleCardView {
   const state = boardStateAt(purchase, now);
-  if (state === "ended") return null;
   const reference = referenceLine(purchase.reference);
   const line = productLine(purchase);
-  const amount = state === "collected" ? null : { ...amountRow(tp("reservations.due"), purchase.amountDue), due: true };
+  const open = state === "ready" || state === "held";
+  const amount = open ? dueSaid(purchase.amountDue) : null;
   const time: Said | null =
     state === "ready"
       ? deadlineSaid(purchase, now)
@@ -110,45 +112,44 @@ export function boardCardOf(purchase: ShopPurchase, now: number, alone = false):
             spoken: tp("counter.handedOver", { date: formatFullDateTime(purchase.handedOverAt) }),
           }
         : null;
-  const held = state === "held" ? { title: tp("counter.suspended.title"), body: tp("reservations.held") } : null;
+  const held = state === "held" ? tp("sales.held") : null;
+  const status = open ? null : state === "collected" ? tp("reservations.badges.collected") : tp("counter.over.title");
   return {
     id: purchase.id,
     simulated: amount !== null && (purchase.plan?.simulated ?? false),
-    filter: state,
     photo: purchase.image ?? null,
     title: purchase.title,
     line,
     reference,
+    status,
     amount,
     time,
     held,
+    problem: null,
     opens: tp(state === "collected" ? "counter.openReceipt" : "reservations.open"),
     spoken: asOne([
-      alone
-        ? tp("reservations.cardSpoken", { title: purchase.title, state: held?.title ?? tp(`counter.filters.${state}`) })
-        : purchase.title,
+      tp("reservations.cardSpoken", {
+        title: purchase.title,
+        state: held ?? status ?? tp("reservations.badges.reserved"),
+      }),
       line,
       reference.spoken,
       amount?.spoken,
       time?.spoken,
-      alone ? null : held?.title,
-      held?.body,
     ]),
   };
 }
 
-/** M16 as drawn as of now: its three filters, the cards the chosen one keeps in the server's order
- * (ready by the nearest deadline; the others the newest first), and the line when it keeps none. A plan's nobody came
- * for wait after those still expected, or they'd stand before the day's own for good. */
-export function boardOf(items: readonly ShopPurchase[], now: number, filter: CounterFilter) {
-  const cards = [...items.filter((one) => !isLate(one, now)), ...items.filter((one) => isLate(one, now))]
-    .map((one) => boardCardOf(one, now))
-    .filter((card): card is BoardCardView => card !== null && card.filter === filter);
-  return {
-    filters: COUNTER_FILTERS.map((one) => ({ filter: one, label: tp(`counter.filters.${one}`) })),
-    cards,
-    none: tp(`counter.none.${filter}`),
-  };
+/** What's left to hand over of a plan, as of now, in the server's order: those nobody came for after those still
+ * expected, then what a case holds. */
+export function planCardsOf(items: readonly ShopPurchase[], now: number): SaleCardView[] {
+  const standing = (state: BoardState) => items.filter((one) => boardStateAt(one, now) === state);
+  const ready = standing("ready");
+  return [
+    ...ready.filter((one) => !isLate(one, now)),
+    ...ready.filter((one) => isLate(one, now)),
+    ...standing("held"),
+  ].map((one) => purchaseCardOf(one, now));
 }
 
 /** M17 / Acquittement (F21): what the cashier checks before the code. */

@@ -77,7 +77,7 @@ const settle = (ms = 400) =>
   act(async () => {
     await jest.advanceTimersByTimeAsync(ms);
   });
-async function open(url = "/pro/ventes/argent") {
+async function open(url = "/pro/boutique/argent") {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
   world.profile = ben();
   await renderRouter(app, { initialUrl: url });
@@ -147,7 +147,7 @@ test("the owner gives another number with the code sent to them, and reads that 
     holder: "owner",
     phone: `+226${NUMBER}`,
   });
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-line")).toHaveTextContent("Réseau B · numéro se terminant par 17");
   expect(screen.getByTestId("account-state")).toHaveTextContent(tp("account.states.checking"));
   const waits = screen.getByTestId("account-waits");
@@ -158,7 +158,7 @@ test("the owner gives another number with the code sent to them, and reads that 
     void testRouter.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/argent");
+  expect(screen).toHavePathname("/pro/boutique/argent");
 });
 
 test("the whole number is in that one request and nowhere else, nor is the code (T13, T14)", async () => {
@@ -186,7 +186,7 @@ test("the finance role reads the account and has no way to change it, not even b
   expect(screen.queryByTestId("account-change")).toBeNull();
   expect(screen.queryByTestId("account-body")).toBeNull();
   await act(() => {
-    router.navigate("/pro/ventes/compte/changer");
+    router.navigate("/pro/boutique/argent/compte/changer");
   });
   await settle();
   expect(screen.queryByTestId("account-number")).toBeNull();
@@ -201,7 +201,7 @@ test.each([
 ])("a %s opens neither page, and nothing is asked of the server (T20)", async (role, capabilities) => {
   awa(verified, { roles: [role], capabilities });
   await open("/pro/ventes");
-  for (const url of ["/pro/ventes/compte", "/pro/ventes/compte/changer"] as const) {
+  for (const url of ["/pro/boutique/argent/compte", "/pro/boutique/argent/compte/changer"] as const) {
     await act(() => {
       router.navigate(url);
     });
@@ -216,13 +216,13 @@ test("the owner finds it from the shop's money, and Back returns there (M18)", a
   await open();
   expect(screen.getByTestId("money-account")).toHaveTextContent(new RegExp(tp("account.title"), "u"));
   await press("money-account");
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-body")).toHaveTextContent(tp("account.changeBody"));
   await act(() => {
     void testRouter.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/argent");
+  expect(screen).toHavePathname("/pro/boutique/argent");
 });
 
 test("the label says simulated money on each of the three pages, and is away with real money, by the answer alone (T44)", async () => {
@@ -230,7 +230,7 @@ test("the label says simulated money on each of the three pages, and is away wit
   await fill();
   expect(screen.queryByTestId("simulated")).toBeNull();
   await act(() => {
-    router.dismissTo("/pro/ventes/compte");
+    router.dismissTo("/pro/boutique/argent/compte");
   });
   await settle();
   expect(screen.queryByTestId("simulated")).toBeNull();
@@ -259,14 +259,14 @@ test("another shop's page starts from its own account, and a form begun for the 
   await press(`switch-branch-${other}`);
   await press("switch-open");
   await act(() => {
-    router.navigate("/pro/ventes/compte/changer");
+    router.navigate("/pro/boutique/argent/compte/changer");
   });
   await settle();
   expect(screen.getByTestId("account-phone").props.value).toBe("");
   await press("account-ask");
   expect(sent("POST", CODES)).toEqual([]);
   await act(() => {
-    router.dismissTo("/pro/ventes/compte");
+    router.dismissTo("/pro/boutique/argent/compte");
   });
   await settle();
   expect(screen.getByTestId("account-line")).toHaveTextContent("Réseau B · numéro se terminant par 99");
@@ -292,7 +292,7 @@ test("the first shop taken away with the form open: what was typed for it isn't 
 
 test("a first account: nothing given yet, then the same two steps", async () => {
   awa({});
-  await open("/pro/ventes/compte");
+  await open("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-none")).toHaveTextContent(tp("account.none"));
   expect(screen.getByTestId("account-change")).toHaveTextContent(tp("account.give"));
   await press("account-change");
@@ -301,12 +301,12 @@ test("a first account: nothing given yet, then the same two steps", async () => 
 
 test("a shop Mon Bro hasn't verified can't give one: it says so, and offers no button (FQ129)", async () => {
   awa({ holders: [] });
-  await open("/pro/ventes/compte");
+  await open("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-reason")).toHaveTextContent(tp("account.errors.shop"));
   expect(screen.getByTestId("account-none")).toHaveTextContent(tp("account.none"));
   expect(screen.queryByTestId("account-change")).toBeNull();
   await act(() => {
-    router.navigate("/pro/ventes/compte/changer");
+    router.navigate("/pro/boutique/argent/compte/changer");
   });
   await settle();
   expect(screen.queryByTestId("account-number")).toBeNull();
@@ -314,7 +314,7 @@ test("a shop Mon Bro hasn't verified can't give one: it says so, and offers no b
 
 test("nothing is sent until the three answers are there, each asked for on its own field", async () => {
   awa();
-  await open("/pro/ventes/compte/changer");
+  await open("/pro/boutique/argent/compte/changer");
   await press("account-ask");
   expect(screen.getByTestId("account-network-error")).toHaveTextContent(tp("account.errors.network"));
   expect(screen.getByText(tp("account.errors.phone"))).toBeTruthy();
@@ -335,7 +335,7 @@ test("nothing is sent until the three answers are there, each asked for on its o
 
 test("one network and one verified name are chosen already", async () => {
   awa({ networks: [{ id: "net_a", name: "Réseau A" }], holders: ["shop"] });
-  await open("/pro/ventes/compte/changer");
+  await open("/pro/boutique/argent/compte/changer");
   await type("account-phone", NUMBER);
   await press("account-ask");
   await type("account-code-field", ACCOUNT_CODE);
@@ -467,13 +467,13 @@ test("a change that may have been made can't be typed over: it's sent again as i
   });
   await settle();
   await act(() => {
-    router.navigate("/pro/ventes/compte/changer");
+    router.navigate("/pro/boutique/argent/compte/changer");
   });
   await settle();
   expect(screen.getByTestId("account-code-field").props.value).toBe(ACCOUNT_CODE);
   expect(screen.getByTestId("account-edit")).toHaveTextContent(tp("account.see"));
   await press("account-edit");
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-line")).toHaveTextContent("Réseau B · numéro se terminant par 17");
   expect(sent("POST", CHANGES)).toHaveLength(1);
 });
@@ -502,7 +502,7 @@ test("Android's Back after a lost answer goes to the account as it stands, too",
   await loseAnswer();
   await pressBack();
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-line")).toHaveTextContent(/17$/u);
 });
 
@@ -594,7 +594,7 @@ test("a refused field takes the focus, a group of choices included, and the form
       .filter(([, event]) => event === "focus")
       .map(([one]) => (one as unknown as { props: { accessibilityLabel?: string } }).props.accessibilityLabel);
   awa();
-  await open("/pro/ventes/compte/changer");
+  await open("/pro/boutique/argent/compte/changer");
   focus.mockClear();
   await press("account-ask");
   expect(groups()).toEqual([`${tp("account.network")}. ${tp("account.errors.network")}`]);
@@ -623,7 +623,7 @@ test("the code typed goes when another tab is chosen (T13)", async () => {
   });
   await settle();
   await act(() => {
-    router.navigate("/pro/ventes/compte/changer");
+    router.navigate("/pro/boutique/argent/compte/changer");
   });
   await settle();
   expect(screen.getByTestId("account-code-field").props.value).toBe("");
@@ -705,7 +705,7 @@ test("another code typed after a refusal that judged nothing is another change, 
   await press("account-confirm");
   const [first, second] = sent("POST", CHANGES);
   expect(second?.key).not.toBe(first?.key);
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
 });
 
 test("a wait before another code leaves the one received to use (T21)", async () => {
@@ -718,7 +718,7 @@ test("a wait before another code leaves the one received to use (T21)", async ()
   expect(screen.getByTestId("account-resend")).toBeDisabled();
   await type("account-code-field", ACCOUNT_CODE);
   await press("account-confirm");
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
 });
 
 test("a shop whose check was taken back meanwhile: the account's page says so (FQ129)", async () => {
@@ -726,7 +726,7 @@ test("a shop whose check was taken back meanwhile: the account's page says so (F
   await fill();
   world.accounts.set(MERCHANT, { ...verified, holders: [] });
   await press("account-ask");
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-reason")).toHaveTextContent(tp("account.errors.shop"));
   expect(screen.queryByTestId("account-change")).toBeNull();
   // Left once: Back goes to the money at the first press.
@@ -734,12 +734,12 @@ test("a shop whose check was taken back meanwhile: the account's page says so (F
     void testRouter.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/argent");
+  expect(screen).toHavePathname("/pro/boutique/argent");
 });
 
 test("an owner who can't change the account reads why, whatever the account; the finance role reads no such line", async () => {
   awa({ ...verified, networks: [] });
-  await open("/pro/ventes/compte");
+  await open("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-reason")).toHaveTextContent(tp("account.noNetwork"));
   expect(screen.queryByTestId("account-change")).toBeNull();
   const access = world.pro.branches[0];
@@ -754,7 +754,7 @@ test("an owner who can't change the account reads why, whatever the account; the
 test("one account for every branch of the shop: said when the person follows more than one of them", async () => {
   addMerchant("Maison Awa", [gounghin, pissy], "approved");
   world.accounts.set(MERCHANT, verified);
-  await open("/pro/ventes/compte");
+  await open("/pro/boutique/argent/compte");
   expect(screen.getByTestId("account-several")).toHaveTextContent(tp("account.several"));
   world.pro.branches = world.pro.branches.slice(0, 1);
   await act(() => queryClient.invalidateQueries({ queryKey: keys.pro() }));
@@ -786,7 +786,7 @@ test.each([
   await press("account-ask");
   expect(sent("POST", CODES)).toHaveLength(1);
   await press("account-confirm");
-  expect(screen).toHavePathname("/pro/ventes/compte");
+  expect(screen).toHavePathname("/pro/boutique/argent/compte");
 });
 
 test("no longer an owner: the change is refused, and Espace Pro shows where it stands (T20)", async () => {
@@ -819,7 +819,7 @@ test("offline, the account stays readable with its time and can't be changed; wh
   await press("account-ask");
   expect(screen.getByTestId("account-new")).toHaveTextContent("Réseau B · 70 00 00 17");
   await act(() => {
-    router.dismissTo("/pro/ventes/compte");
+    router.dismissTo("/pro/boutique/argent/compte");
   });
   await settle();
   await act(() => {
@@ -842,7 +842,7 @@ test("the service down: what was asked can be tried again, and the page says so 
   reply(`GET ${READ}`, down, down, down);
   queryClient.clear();
   await act(() => {
-    router.dismissTo("/pro/ventes/compte");
+    router.dismissTo("/pro/boutique/argent/compte");
   });
   await settle(10_000);
   expect(screen.getByTestId("account-failed")).toHaveTextContent(new RegExp(tp("account.failed"), "u"));

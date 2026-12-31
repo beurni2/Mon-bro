@@ -92,7 +92,7 @@ import {
   useLost,
   useOpenedFor,
 } from "./ProductsFlow.tsx";
-import { RESERVATIONS } from "./ReservationsFlow.tsx";
+import { SALES } from "./ReservationsFlow.tsx";
 import { NEW_PLAN_PAGE } from "./PlanEditorFlow.tsx";
 import { OFFERS } from "./planRoutes.ts";
 import { usePlanRights, useShopPlans } from "./ShopPlanFlow.tsx";
@@ -1026,7 +1026,7 @@ export function OfferPageFlow() {
           ? () => {
               // Read again with it: the list may be from before this reservation.
               void client.invalidateQueries({ queryKey: keys.branch(branchId, "reservations"), exact: true });
-              router.push(RESERVATIONS, { withAnchor: true });
+              router.navigate({ pathname: SALES, params: { vue: "ready" } });
             }
           : undefined
       }

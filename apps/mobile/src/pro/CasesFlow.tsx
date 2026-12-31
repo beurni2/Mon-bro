@@ -56,7 +56,7 @@ import { EMPTY, joined, useWriting, type Draft } from "./writing.ts";
 export const CASES = "/pro/boutique/assistance";
 const CASE = "/pro/boutique/assistance/dossier";
 /** A case opened from « Bloqué » stays over it, in Ventes. */
-const SALE_CASE = "/pro/ventes/dossier";
+const SALE_CASE = "/pro/boutique/argent/dossier";
 
 /** Whether any of the active branch's cases is this person's to read (T20). */
 export const readsCases = (context: ProContextState) =>

@@ -238,15 +238,15 @@ describe("the ways in", () => {
         { id: "ord_2", reference: "H6WN-2PQD", title: FAN, amount: 10_000, reasons: ["partner_difference"] },
       ],
     });
-    await open("/pro/ventes/argent");
+    await open("/pro/boutique/argent");
     await press("money-blocked");
     expect(screen.queryByTestId("blocked-case-ord_2")).toBeNull();
     expect(label("blocked-case-ord_1")).toBe("Voir le dossier, Vente V 5 K D, 8 H W N");
     await press("blocked-case-ord_1");
-    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/dossier");
     expect(screen.getByTestId("shop-case-question")).toBeTruthy();
     await goBack();
-    expect(screen).toHavePathname("/pro/ventes/bloque");
+    expect(screen).toHavePathname("/pro/boutique/argent/bloque");
   });
 
   test("Boutique: « Assistance » is there once the shop has a case, and leaves nothing to read without one", async () => {
@@ -316,7 +316,7 @@ describe("who reads which (T20)", () => {
         { id: "ord_1", reference: "V5KD-8HWN", title: FAN, amount: 10_000, reasons: ["dispute"], caseId: "cas_1" },
       ],
     });
-    await open("/pro/ventes/bloque");
+    await open("/pro/boutique/argent/bloque");
     expect(screen.getByTestId("blocked-case-ord_1")).toBeTruthy();
     await press("blocked-case-ord_1");
     expect(screen.getByTestId("shop-case-question")).toBeTruthy();
@@ -1083,7 +1083,7 @@ describe("contesting a decision", () => {
   });
 });
 
-const BLOCKED = "/pro/ventes/bloque";
+const BLOCKED = "/pro/boutique/argent/bloque";
 const PHOTO_SALE = { id: "ord_2", reference: "H6WN-2PQD", title: FAN, amount: 10_000 };
 function blocked(more: object = {}, role?: Role) {
   awa([], role);
@@ -1105,11 +1105,11 @@ const ASK = "Pourquoi cette vente est-elle bloquée ?";
 describe("opening a case", () => {
   test("from a blocked sale: its name, the message and a photo go once, then the case is there, over « Bloqué »", async () => {
     blocked();
-    await open("/pro/ventes/argent");
+    await open("/pro/boutique/argent");
     await press("money-blocked");
     expect(label("blocked-ask-ord_2")).toBe("Contacter l’assistance, Vente H 6 W N, 2 P Q D");
     await press("blocked-ask-ord_2");
-    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/nouveau-dossier");
     expect(screen.getByTestId("new-case-about")).toHaveTextContent(FAN);
     // Words are needed: a photo alone doesn't say what's asked.
     nextPhoto({ name: "recu.jpg" });
@@ -1125,7 +1125,7 @@ describe("opening a case", () => {
       photo_upload_ids: [expect.any(String)],
     });
     expect(filesLeft()).toEqual([]);
-    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/dossier");
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
     expect(screen.getByTestId("shop-case-title")).toHaveTextContent("Votre question sur une vente");
     expect(screen.getByText(ASK)).toBeTruthy();
@@ -1143,7 +1143,7 @@ describe("opening a case", () => {
     expect(screen.getByTestId("blocked-ord_2")).toBeTruthy();
     expect(screen.queryByTestId("blocked-ask-ord_2")).toBeNull();
     await act(() => {
-      router.push("/pro/ventes/nouveau-dossier?id=ord_2");
+      router.push("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     });
     await settle();
     expect(screen.queryByTestId("case-text")).toBeNull();
@@ -1164,7 +1164,7 @@ describe("opening a case", () => {
 
   test("a sale that isn't blocked, or another branch's: said, and nothing to send (T7)", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_9");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_9");
     expect(screen.getByTestId("new-case-gone")).toHaveTextContent("Cette vente n’est plus bloquée.");
     expect(screen.queryByTestId("case-text")).toBeNull();
     expect(screen.queryByTestId("case-send")).toBeNull();
@@ -1172,7 +1172,7 @@ describe("opening a case", () => {
 
   test("the sale no longer blocked while it's written about: it stays named, and the message goes", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     const all = world.money.get(BRANCH);
     world.money.set(BRANCH, { ...all, sales: [] });
@@ -1206,7 +1206,7 @@ describe("opening a case", () => {
     const one = dispute({ kind: "sale", sale: about(PHOTO_SALE) });
     delete one.question;
     await askThen([dispute({ id: "cas_9" }), one]);
-    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/dossier");
     expect(screen.getByTestId("shop-case-line")).toHaveTextContent(/2PQD$/);
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.already"));
     expect(screen.getByTestId("case-send")).toHaveTextContent("Envoyer ma précision");
@@ -1269,7 +1269,7 @@ describe("opening a case", () => {
       lost: null,
     });
     await press("case-send");
-    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/nouveau-dossier");
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.moved"));
     expect(screen.getByTestId("case-text").props.value).toBe(ASK);
   });
@@ -1282,7 +1282,7 @@ describe("opening a case", () => {
     reply(`POST ${LIST}`, refusing(409, "STATE_CONFLICT"));
     world.shopCases.set(BRANCH, [dispute(), dispute({ ...decided(), id: "cas_2", sale: about(PHOTO_SALE) })]);
     await press("case-send");
-    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/nouveau-dossier");
     expect(queryClient.getQueryData(keys.branch(BRANCH, "case-draft", "cas_1:add"))).toBeUndefined();
   });
 
@@ -1315,8 +1315,8 @@ describe("opening a case", () => {
     await slow.release();
     await settle();
     expect(screen).toHavePathname("/pro/accueil");
-    await press("tab-ventes");
-    expect(screen).toHavePathname("/pro/ventes/dossier");
+    await press("tab-boutique");
+    expect(screen).toHavePathname("/pro/boutique/argent/dossier");
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
     await goBack();
     expect(screen).toHavePathname(BLOCKED);
@@ -1324,12 +1324,12 @@ describe("opening a case", () => {
 
   test("« Votre message est envoyé. » is said once, and never by an address", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     await press("case-send");
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.sent"));
     await act(() => {
-      router.push("/pro/ventes/dossier?id=cas_new_1&from=sent");
+      router.push("/pro/boutique/argent/dossier?id=cas_new_1&from=sent");
     });
     await settle();
     expect(screen.getByTestId("shop-case-title")).toBeTruthy();
@@ -1341,7 +1341,7 @@ describe("opening a case", () => {
     const other = { ...PHOTO_SALE, id: "ord_3", reference: "K7TM-4WXC", title: "Mixeur", reasons: ["refund_open"] };
     const all = world.money.get(BRANCH);
     world.money.set(BRANCH, { ...all, sales: [...(all?.sales ?? []), other] });
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     await act(() => {
       router.setParams({ id: "ord_3" });
@@ -1353,13 +1353,13 @@ describe("opening a case", () => {
 
   test("refused with nothing to lead to: it says so, and the words stay", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     reply(`POST ${LIST}`, refusing(409, "STATE_CONFLICT"));
     const announced = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
     announced.mockClear();
     await press("case-send");
-    expect(screen).toHavePathname("/pro/ventes/nouveau-dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/nouveau-dossier");
     expect(screen.getByTestId("shop-case-told")).toHaveTextContent(tp("cases.new.moved"));
     expect(announced.mock.calls.flat().filter((words) => words === tp("cases.new.moved"))).toHaveLength(1);
     expect(screen.getByTestId("case-text").props.value).toBe(ASK);
@@ -1374,7 +1374,7 @@ describe("opening a case", () => {
 
   test("a lost answer goes again under the same key: one case (T54)", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     reply(`POST ${LIST}`, down);
     await press("case-send");
@@ -1383,7 +1383,7 @@ describe("opening a case", () => {
     const tries = sent("POST", LIST);
     expect([tries.length, new Set(tries.map(({ key }) => key)).size]).toEqual([2, 1]);
     expect(opened()).toHaveLength(1);
-    expect(screen).toHavePathname("/pro/ventes/dossier");
+    expect(screen).toHavePathname("/pro/boutique/argent/dossier");
   });
 
   test("the page left while it's on its way: nobody is taken anywhere, and « Bloqué » has the case", async () => {
@@ -1407,7 +1407,7 @@ describe("opening a case", () => {
 
   test("offline: the button is off and says why; the words stay (T52)", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     await act(() => {
       onlineManager.setOnline(false);
@@ -1421,7 +1421,7 @@ describe("opening a case", () => {
   test("never read: the panel and « Réessayer »", async () => {
     blocked();
     reply(`GET /v1/branches/${BRANCH}/blocked-sales`, down, down, down);
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     expect(screen.queryByTestId("case-send")).toBeNull();
     await settle(20_000);
     expect(screen.getByTestId("new-case-failed")).toHaveTextContent(/Impossible d’afficher cette vente/u);
@@ -1521,7 +1521,7 @@ describe("opening a case", () => {
 
   test("signed out while it's on its way: nothing of the case comes back into the memory (T14)", async () => {
     blocked();
-    await open("/pro/ventes/nouveau-dossier?id=ord_2");
+    await open("/pro/boutique/argent/nouveau-dossier?id=ord_2");
     await write(ASK);
     const slow = held();
     reply(`POST ${LIST}`, slow.reply);

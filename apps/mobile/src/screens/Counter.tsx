@@ -1,9 +1,5 @@
 // The counter, Espace Pro's Ventes (ux §16; spec §14, §18; docs/plans/stage-2-app-counter.md, part 8b),
 // as handoff 3's part 2 and handoff 0 draw it:
-// - M16: « Ventes », the filters « À remettre », « Remis », « Contestés », and what the filter keeps, each on its card
-//   (src/screens/SaleCard.tsx; the founder's mockups, ADR-088; docs/plans/stage-6-app-pro-pages.md): the photo, the
-//   product, its reference, what's to collect in large, until when. The whole card opens it: the handover, the receipt,
-//   or why it waits. Then « Réservations de la boutique » (M12), and the dock: « Rechercher une réservation ».
 // - M17 (F21, F33, F34, F37): « Confirmer la remise », the order, the amount to collect on forest
 //   beside what was paid online, the code the buyer presents (one field, the digits shown as typed),
 //   the shop's receipt number when money is due, the acknowledgement unticked, « Une fois la remise
@@ -13,28 +9,17 @@
 // - F35: the recorded receipt; after an attempt that found it, « Aucune nouvelle remise effectuée ».
 // - F36: « Remise non confirmée », the last try, the order as last read, « Confirmer la remise » held
 //   and « Vérifier la vente » in the dock.
-// - Remise suspendue, Réservation introuvable, and the counter's search by reference (built from
-//   components).
+// - Remise suspendue and Réservation introuvable (built from components).
+// Ventes itself, where they're opened from, is src/screens/ShopReservations.tsx.
 // Every word comes from src/pro/counterWords.ts or the strings; this file only draws it.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import { allSimulated } from "../payments/paymentWords.ts";
-import type {
-  BoardCardView,
-  CannotView,
-  CounterFilter,
-  HandoverView,
-  OrderView,
-  OverView,
-  ReceiptView,
-  Said,
-} from "../pro/counterWords.ts";
+import type { CannotView, HandoverView, OrderView, OverView, ReceiptView, Said } from "../pro/counterWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Notice, Rows, StatusCard } from "../ui/Card.tsx";
-import { CheckRow, Chip } from "../ui/Choice.tsx";
-import { Growing } from "../ui/Growing.tsx";
+import { CheckRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
@@ -43,124 +28,8 @@ import { Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
 import { Offline } from "./Register.tsx";
-import { SaleCard } from "./SaleCard.tsx";
+import { SaleCards, type SaleCardView } from "./SaleCard.tsx";
 import { AmountRow } from "./ShopReservations.tsx";
-
-/** The board's cards one after the other, wherever a page lists them. */
-export function BoardCards({
-  cards,
-  onOpen,
-}: {
-  cards: readonly BoardCardView[];
-  onOpen: (card: BoardCardView) => void;
-}) {
-  const simulated = allSimulated(cards);
-  return (
-    <>
-      {simulated ? <Simulated /> : null}
-      <Growing total={cards.length}>
-        {(shown) =>
-          cards.slice(0, shown).map((card) => (
-            <SaleCard
-              key={card.id}
-              card={card}
-              simulationSaid={simulated}
-              onOpen={() => {
-                onOpen(card);
-              }}
-              testID={`counter-card-${card.id}`}
-            />
-          ))
-        }
-      </Growing>
-    </>
-  );
-}
-
-export type SalesBoardProps = {
-  header: ReactNode;
-  filters: readonly { filter: CounterFilter; label: string }[];
-  filter: CounterFilter;
-  onFilter: (filter: CounterFilter) => void;
-  /** The cards the filter keeps; null until the first answer. */
-  cards: readonly BoardCardView[] | null;
-  none: string;
-  stale?: ProStale | null | undefined;
-  failed?: { offline: boolean; onRetry: () => void } | null | undefined;
-  onOpen: (card: BoardCardView) => void;
-  onReservations: () => void;
-  /** « Argent de la boutique » (M18), for whoever may read it. */
-  onMoney: (() => void) | null;
-  onCounter: () => void;
-};
-
-/** M16: F30, F31, F32. */
-export function SalesBoard(props: SalesBoardProps) {
-  return (
-    <Screen
-      testID="counter-board"
-      tabbed
-      header={props.header}
-      dock={
-        <Dock>
-          <Button label={tp("counter.search.open")} onPress={props.onCounter} testID="counter-board-counter" />
-        </Dock>
-      }
-    >
-      <Txt variant="title" accessibilityRole="header">
-        {tp("counter.title")}
-      </Txt>
-      {props.stale ? <ProStalePanel stale={props.stale} id="counter-board" /> : null}
-      {props.failed && !props.cards ? (
-        <FailurePanel
-          tone="stopped"
-          icon={props.failed.offline ? "offline" : "warning"}
-          title={tp("counter.failedTitle")}
-          retry={{ label: tp("stopped.retry"), onPress: props.failed.onRetry, testID: "counter-board-retry" }}
-          testID="counter-board-failed"
-        >
-          {props.failed.offline ? tp("stopped.offlineBody") : tp("reservations.failedBody")}
-        </FailurePanel>
-      ) : null}
-      {!props.cards && !props.failed ? (
-        <Txt variant="sub" testID="counter-board-loading">
-          {tp("loading")}
-        </Txt>
-      ) : null}
-      {props.cards ? (
-        <>
-          <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={tp("counter.filtersLabel")}>
-            {props.filters.map((one) => (
-              <Chip
-                key={one.filter}
-                role="radio"
-                label={one.label}
-                checked={props.filter === one.filter}
-                onPress={() => {
-                  props.onFilter(one.filter);
-                }}
-                testID={`counter-board-filter-${one.filter}`}
-              />
-            ))}
-          </View>
-          {props.cards.length === 0 ? (
-            <Txt variant="sub" testID="counter-board-none">
-              {props.none}
-            </Txt>
-          ) : null}
-          <BoardCards cards={props.cards} onOpen={props.onOpen} />
-        </>
-      ) : null}
-      <Link
-        label={tp("counter.reservationsLink")}
-        chevron
-        onPress={props.onReservations}
-        testID="counter-board-reservations"
-      />
-      {props.onMoney ? <Link label={tp("money.title")} chevron onPress={props.onMoney} testID="sales-money" /> : null}
-    </Screen>
-  );
-}
 
 export type HandoverFormProps = {
   header: ReactNode;
@@ -594,9 +463,9 @@ export function CannotSupply(props: CannotSupplyProps) {
 
 export type PlanSalesListProps = {
   header: ReactNode;
-  cards: readonly BoardCardView[];
+  cards: readonly SaleCardView[];
   stale: ProStale | null;
-  onOpen: (card: BoardCardView) => void;
+  onOpen: (card: SaleCardView) => void;
   onBack: () => void;
 };
 
@@ -619,10 +488,10 @@ export function PlanSalesList(props: PlanSalesListProps) {
       {props.stale ? <ProStalePanel stale={props.stale} id="plan-sales" /> : null}
       {props.cards.length === 0 ? (
         <Txt variant="sub" testID="plan-sales-none">
-          {tp("counter.none.ready")}
+          {tp("sales.none.ready")}
         </Txt>
       ) : null}
-      <BoardCards cards={props.cards} onOpen={props.onOpen} />
+      <SaleCards cards={props.cards} onOpen={props.onOpen} />
     </Screen>
   );
 }
@@ -648,66 +517,8 @@ export function HandoverMissing(props: { header: ReactNode; onBack: () => void; 
   );
 }
 
-export type CounterSearchProps = {
-  header: ReactNode;
-  value: string;
-  onChange: (typed: string) => void;
-  error?: string | null | undefined;
-  busy: boolean;
-  offline: boolean;
-  onSearch: () => void;
-  /** The answer: the purchase found, none, or not asked yet. */
-  found: BoardCardView | "none" | null;
-  onOpen: (card: BoardCardView) => void;
-};
-
-/** The counter's search: the branch's order by the reference the buyer shows (spec §14). */
-export function CounterSearch(props: CounterSearchProps) {
-  return (
-    <Screen
-      testID="counter-search"
-      tabbed
-      header={props.header}
-      dock={
-        <Dock>
-          <Button
-            label={tp("counter.search.send")}
-            onPress={props.onSearch}
-            busy={props.busy}
-            busyLabel={tp("counter.search.searching")}
-            disabled={props.busy || props.offline || props.value.trim() === ""}
-            testID="counter-search-send"
-          />
-        </Dock>
-      }
-    >
-      <Txt variant="title" accessibilityRole="header">
-        {tp("counter.search.title")}
-      </Txt>
-      <TextField
-        label={tp("counter.search.label")}
-        value={props.value}
-        onChange={props.onChange}
-        onSubmit={props.onSearch}
-        hint={tp("counter.search.hint")}
-        hintWithError
-        error={props.error ?? undefined}
-        maxLength={12}
-        autoCapitalize="characters"
-        autoComplete="off"
-        returnKeyType="search"
-        testID="counter-search-reference"
-      />
-      <Offline offline={props.offline} />
-      {props.found === "none" ? <Notice testID="counter-search-none">{tp("counter.search.none")}</Notice> : null}
-      {props.found && props.found !== "none" ? <BoardCards cards={[props.found]} onOpen={props.onOpen} /> : null}
-    </Screen>
-  );
-}
-
 const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
   online: { borderBottomWidth: 1, borderBottomColor: hairline.row },
   due: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },

@@ -238,7 +238,6 @@ test("M21's states each sit beside their own frame (app/st1-pro-staff; handoff 4
 
 test("the counter and the storefront's later states are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-team)", () => {
   for (const id of [
-    "M17-comptoir",
     "M17-retrait-remise-confirmee",
     "M17-retrait-montant-modifie",
     "M17-retrait-remise-suspendue",
@@ -252,10 +251,6 @@ test("the counter and the storefront's later states are rebuilt from handoff 4's
     "M20-invitation-en-attente",
   ])
     expect([id, STATES.find((s) => s.id === id)?.reference]).toEqual([id, `design/reference/screens/${id}.png`]);
-  // The search with no result is one of the part's references, not a frame of its own.
-  expect(STATES.find((s) => s.id === "M17-comptoir-aucun-resultat")?.reference).toBe(
-    "design/reference/claude-design/handoff-4/part-6/png/references/R07-M17-comptoir-aucun-resultat.png",
-  );
 });
 
 test("M01's photo refused and documents, M02 while it's sent and M03's drafts and refusals are rebuilt from handoff 4's part 6, each beside its own frame (app/st2a-frames-pro-setup)", () => {
@@ -322,26 +317,16 @@ test("Accueil's pickup due today and Mes réservations sit beside their frames (
     expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
 });
 
-test("M12's list and release sit beside their frames, and a case, a stock exception, the list kept offline, failed or without the reservation beside handoff 4's part 6 (app/st2-branch-reservations, app/st2a-frames-pro-stock)", () => {
-  for (const id of ["M12-liste", "M12-liberee"]) {
-    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${id}.png`);
-    expect(STATES.find((s) => s.id === `${id}-bas`)?.reference).toBe(`design/reference/screens/${id}.png`);
-  }
-  // Its own frame since handoff 4's part 6 (F08), where it sat beside F11 of handoff 2.
-  expect(STATES.find((s) => s.id === "M03-acces-refuse-ventes")?.reference).toBe(
-    "design/reference/screens/M03-acces-refuse-ventes.png",
-  );
-  const later: [string, string][] = [
-    ["M12-dossier-et-ecart", "M12-dossier-et-ecart"],
-    ["M12-dossier-et-ecart-bas", "M12-dossier-et-ecart"],
-    ["M12-dossier-ouvert-bas", "M12-dossier-et-ecart"],
-    ["M12-ecart-de-stock-bas", "M12-dossier-et-ecart"],
-    ["M12-hors-ligne", "M12-hors-ligne"],
-    ["M12-echec", "M12-echec"],
+test("one reservation released sits beside its frame, one the list no longer holds beside handoff 4's part 6; Ventes' one list has none (ADR-108)", () => {
+  for (const [id, frame] of [
+    ["M12-liberee", "M12-liberee"],
+    ["M12-liberee-bas", "M12-liberee"],
     ["M12-introuvable", "M12-introuvable"],
-  ];
-  for (const [id, frame] of later)
-    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${frame}.png`);
+    // Its own frame since handoff 4's part 6 (F08), where it sat beside F11 of handoff 2.
+    ["M03-acces-refuse-ventes", "M03-acces-refuse-ventes"],
+  ])
+    expect(STATES.find((s) => s.id === id)?.reference).toBe(`design/reference/screens/${String(frame)}.png`);
+  expect(STATES.find((s) => s.id === "M12-ventes")).toEqual({ id: "M12-ventes" });
 });
 
 test("M07's guided search and voice and M06's guided offer are rebuilt from handoff 4's part 1, each beside its own frame (app/st2a-frames-pro)", () => {

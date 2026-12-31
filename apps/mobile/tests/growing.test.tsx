@@ -5,10 +5,8 @@ import { render } from "@testing-library/react-native";
 import { View } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
-import type { BoardCardView } from "../src/pro/counterWords.ts";
-import type { ShopCardView } from "../src/pro/reservationWords.ts";
-import { SalesBoard } from "../src/screens/Counter.tsx";
-import { ShopReservations } from "../src/screens/ShopReservations.tsx";
+import type { SaleCardView } from "../src/screens/SaleCard.tsx";
+import { Sales } from "../src/screens/ShopReservations.tsx";
 import { firstOf, Growing, LAID_OUT_MS, STEP } from "../src/ui/Growing.tsx";
 import { Screen } from "../src/ui/Screen.tsx";
 import { Txt } from "../src/ui/Txt.tsx";
@@ -263,61 +261,34 @@ describe("a shop with many products", () => {
     expect(screen.getAllByText(/^Produit \d+/).at(-1)).toHaveTextContent("Produit 70");
   });
 
-  const card = (at: number, simulated: boolean) => ({
+  const card = (at: number, simulated: boolean): SaleCardView => ({
     ...{ id: `sale_${String(at)}`, simulated, photo: null, title: `Produit ${String(at)}`, line: "Neuf" },
     ...{ reference: { text: "R3K8-4TXD", spoken: "R 3 K 8" }, time: null, held: null, spoken: `Produit ${String(at)}` },
-    opens: "Ouvrir",
-    amount: { due: true, label: "Payé", text: "15 000 F CFA", spoken: "15000 francs CFA" },
+    ...{ opens: "Ouvrir", status: null, problem: null },
+    amount: { text: "15 000 F CFA à encaisser", spoken: "15000 francs CFA à encaisser" },
   });
   const nothing = () => undefined;
   const drawn = () => screen.queryAllByText(/^Produit \d+/).length;
 
   it("opens Ventes on its first cards, and says « Simulation » over them only when it's true of them all", async () => {
-    const cards = Array.from({ length: MANY }, (_, at): BoardCardView => ({
-      ...card(at, at < 60),
-      filter: "ready",
-    }));
+    const cards = Array.from({ length: MANY }, (_, at) => card(at, at < 60));
     const board = (read: typeof cards | null) => (
-      <SalesBoard
-        {...{ header: null, filters: [], filter: "ready", none: "", cards: read }}
-        {...{ onFilter: nothing, onOpen: nothing, onReservations: nothing, onMoney: null, onCounter: nothing }}
+      <Sales
+        {...{ header: null, views: [], view: "ready", none: "", typed: "", found: null, cards: read }}
+        {...{ onView: nothing, onOpen: nothing, onType: nothing }}
       />
     );
     // « Chargement… » is on the same page, already laid out.
     const page = await render(board(null));
     const height = ROOM;
-    await fireEvent(bodyOf("counter-board"), "layout", { nativeEvent: { layout: { height } } });
-    await fireEvent(bodyOf("counter-board"), "contentSizeChange", 390, 100);
+    await fireEvent(bodyOf("sales"), "layout", { nativeEvent: { layout: { height } } });
+    await fireEvent(bodyOf("sales"), "contentSizeChange", 390, 100);
     await page.rerender(board(cards));
-    await fireEvent(bodyOf("counter-board"), "contentSizeChange", 390, 4000);
+    await fireEvent(bodyOf("sales"), "contentSizeChange", 390, 4000);
     expect(drawn()).toBe(STEP);
     // Each card says it, since the last ones aren't simulated.
     expect(screen.getAllByText(/^Simulation/)).toHaveLength(STEP);
-    await readToTheEnd("counter-board");
-    expect(drawn()).toBe(MANY);
-  });
-
-  it("opens Réservations on its first cards, a section after the other", async () => {
-    const some = (from: number, count: number, simulated: (at: number) => boolean) =>
-      Array.from({ length: count }, (_, at): ShopCardView => ({
-        ...card(from + at, simulated(at)),
-        ...{ stockException: null, opens: null },
-      }));
-    const sections = [
-      { state: "reserved", title: "Réservées", cards: some(0, 30, (at) => at < 25) },
-      { state: "collected", title: "Remises", cards: some(30, 60, () => true) },
-    ];
-    await render(
-      <ShopReservations
-        {...{ header: null, filters: [], filter: "all", none: "", sections }}
-        {...{ onFilter: nothing, onOpen: nothing }}
-      />,
-    );
-    expect(drawn()).toBe(STEP);
-    expect(screen.queryByText("Remises")).toBeNull();
-    expect(screen.getAllByText(/^Simulation/)).toHaveLength(STEP);
-    await readToTheEnd("shop-reservations");
-    expect(screen.getByText("Remises")).toBeTruthy();
+    await readToTheEnd("sales");
     expect(drawn()).toBe(MANY);
   });
 });

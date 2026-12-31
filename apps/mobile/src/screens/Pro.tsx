@@ -280,7 +280,6 @@ export function ProEmpty({
   onRequests,
   onPlan,
   onProducts,
-  onMoney,
   header,
   head,
 }: {
@@ -293,8 +292,6 @@ export function ProEmpty({
   /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
    * bring requests (T65). For a role that may register. */
   onProducts?: (() => void) | undefined;
-  /** « Argent de la boutique » (M18) from M16 / Aucune vente, for whoever may read it. */
-  onMoney?: (() => void) | null;
   header: ReactNode;
   /** What stands over the panel in place of the tab's title (M05's, src/screens/Leads.tsx
    * `LeadsHead`). */
@@ -315,9 +312,6 @@ export function ProEmpty({
       ) : null}
       {tab === "requests" && onProducts ? (
         <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
-      ) : null}
-      {tab === "sales" && onMoney ? (
-        <Link label={tp("money.title")} onPress={onMoney} chevron testID="sales-money" />
       ) : null}
       {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
     </Screen>

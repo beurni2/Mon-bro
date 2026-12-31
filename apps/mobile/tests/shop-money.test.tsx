@@ -87,7 +87,7 @@ const settle = (ms = 400) =>
   act(async () => {
     await jest.advanceTimersByTimeAsync(ms);
   });
-async function open(url = "/pro/ventes/argent") {
+async function open(url = "/pro/boutique/argent") {
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
   world.profile = ben();
   await renderRouter(app, { initialUrl: url });
@@ -110,12 +110,11 @@ const words = () => {
 };
 const asked = () => world.calls.filter(({ path }) => /finances|payouts|blocked-sales/u.test(path));
 
-test("the owner opens it from Ventes: both totals as sent, and only what the partner says it paid under « Montant réglé » (F08, T34)", async () => {
+test("the owner opens it from Boutique: both totals as sent, and only what the partner says it paid under « Montant réglé » (F08, T34)", async () => {
   awa();
-  await open("/pro/ventes");
-  // No sale yet: the way is there all the same.
-  await press("sales-money");
-  expect(screen).toHavePathname("/pro/ventes/argent");
+  await open("/pro/boutique");
+  await press("shop-way-money");
+  expect(screen).toHavePathname("/pro/boutique/argent");
   expect(screen.getByTestId("money-at-partner")).toHaveTextContent(/180.000/u);
   expect(screen.getByTestId("money-paid-out")).toHaveTextContent(/165.000/u);
   expect(new URLSearchParams(sent("GET", at("payouts"))[0]?.query).getAll("state")).toEqual(["paid"]);
@@ -159,7 +158,7 @@ test("« Bloqué » opens each sale and why, and offers no way into a case yet (
   awa();
   await open();
   await press("money-blocked");
-  expect(screen).toHavePathname("/pro/ventes/bloque");
+  expect(screen).toHavePathname("/pro/boutique/argent/bloque");
   expect(screen.getByTestId("blocked-amount")).toHaveTextContent(/20.000/u);
   expect(screen.getByTestId("blocked-said")).toHaveTextContent(tp("money.others"));
   expect(screen.getByTestId("blocked-ord_1")).toHaveTextContent(new RegExp(tp("money.reasons.dispute"), "u"));
@@ -174,14 +173,15 @@ test("« Bloqué » opens each sale and why, and offers no way into a case yet (
     void testRouter.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/argent");
+  expect(screen).toHavePathname("/pro/boutique/argent");
 });
 
-test("the finance role finds it in place of Ventes, and never a sale to hand over", async () => {
+test("the finance role's Ventes leads to it, in Boutique, and never a sale to hand over", async () => {
   awa(FINANCE);
   await open("/pro/ventes");
+  expect(screen).toHavePathname("/pro/boutique/argent");
   expect(screen.getByTestId("money")).toBeTruthy();
-  expect(world.calls.filter(({ path }) => path.includes("/purchases"))).toEqual([]);
+  expect(world.calls.filter(({ path }) => /purchases|reservations/u.test(path))).toEqual([]);
   await press("money-blocked");
   expect(screen.getByTestId("blocked")).toBeTruthy();
 });
@@ -196,7 +196,12 @@ test.each([
     awa({ roles: [role], capabilities });
     await open("/pro/ventes");
     expect(screen.queryByTestId("sales-money")).toBeNull();
-    for (const url of ["/pro/ventes/argent", "/pro/ventes/bloque"] as const) {
+    await act(() => {
+      router.navigate("/pro/boutique");
+    });
+    await settle();
+    expect(screen.queryByTestId("shop-way-money")).toBeNull();
+    for (const url of ["/pro/boutique/argent", "/pro/boutique/argent/bloque"] as const) {
       await act(() => {
         router.navigate(url);
       });
@@ -219,7 +224,7 @@ test("another branch's page starts from its own money: nothing of the last one's
   await press(`switch-branch-${OTHER}`);
   await press("switch-open");
   await act(() => {
-    router.navigate("/pro/ventes/argent");
+    router.navigate("/pro/boutique/argent");
   });
   await settle();
   expect(screen.queryByTestId("money")).toBeNull();
@@ -243,7 +248,7 @@ test("the right taken away while it's open: nothing of it stays (T7, T20)", asyn
   });
   await settle();
   await act(() => {
-    router.navigate("/pro/ventes/argent");
+    router.navigate("/pro/boutique/argent");
   });
   await settle();
   expect(screen.queryByTestId("money")).toBeNull();
@@ -293,7 +298,7 @@ test("nothing for the shop yet, its payout account not given either: one sentenc
   expect(screen.queryByTestId("money-at-partner")).toBeNull();
   expect(screen.queryByTestId("money-wide")).toBeNull();
   await act(() => {
-    router.navigate("/pro/ventes/bloque");
+    router.navigate("/pro/boutique/argent/bloque");
   });
   await settle();
   expect(screen.getByTestId("blocked-none")).toHaveTextContent(tp("money.noneBlocked"));

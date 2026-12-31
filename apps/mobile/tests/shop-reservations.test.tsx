@@ -1,18 +1,19 @@
-// Slice 7c (docs/plans/stage-2-app-reservations.md): M12 · Réservations, the branch's reservations for
-// its staff, over Expo Router's testing library and the fake API in tests/fake-api.ts, which plants in
-// every reservation what M12 never keeps (the total, the catalog photo's id):
-// - a role holding `confirm_pickups` reads the active branch's reservations by state, in the server's
-//   order, with F28's filters and counts; each card's words; one reserved past its deadline reads
-//   expired at that instant, by the server's clock (T1); a case or a stock exception says so;
-// - an expired or cancelled one opens M12 / Libérée (F29): its units back once (T23), M11's line for
-//   a role that may manage stock; a reserved one opens the counter's M17 for its purchase (slice 8b);
-// - the list is kept by its cards' fields alone (T9, T13), read offline with its time (T52), refused
-//   when it names another branch, gone once the role no longer confirms pickups, and every page read;
+// Ventes (ADR-108; docs/plans/stage-6-app-pro-sales.md): the branch's reservations in one list for its staff, over Expo
+// Router's testing library and the fake API in tests/fake-api.ts, which plants in every reservation what the list never
+// keeps (the total, the catalog photo's id):
+// - a role holding `confirm_pickups` reads what's to hand over, then what's over, in the server's order, each card's words;
+//   one reserved past its deadline is over at that instant, by the server's clock (T1); a case or a stock exception says so;
+// - the number a buyer shows finds its reservation as it's typed; a whole one the list doesn't hold is asked of the server,
+//   without the code (spec §14), and never kept;
+// - an expired or cancelled one opens M12 / Libérée (F29): its units back once (T23), M11's line for a role that may manage
+//   stock; one to hand over or handed over opens the counter's M17;
+// - the list is kept by its cards' fields alone (T9, T13), read offline with its time (T52), refused when it names another
+//   branch, gone once the role no longer confirms pickups, and every page read;
 // - any other role reads M03 / Accès refusé and asks the server nothing (T20); none: M16.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { keys } from "../src/api/keys.ts";
@@ -92,7 +93,7 @@ const settle = () =>
     await jest.advanceTimersByTimeAsync(400);
   });
 
-async function open(url = "/pro/ventes/reservations") {
+async function open(url = "/pro/ventes") {
   signIn();
   await renderRouter(app, { initialUrl: url });
   await settle();
@@ -108,26 +109,21 @@ const text = (testID: string) => {
   return Array.isArray(children) ? children.join("") : String(children);
 };
 
-/** The section a card stands in: its heading says its state. */
-const sectionOf = (testID: string) =>
-  ["reserved", "expired", "cancelled", "collected", "resolved"].find((state) => {
-    const section = screen.queryByTestId(`shop-reservations-${state}`);
-    return section !== null && within(section).queryByTestId(testID) !== null;
-  });
-
 /** The test ids, in the order the screen draws them. */
 const drawn = () =>
   [...JSON.stringify(screen.toJSON()).matchAll(/"testID":"([^"]+)"/gu)].map((match) => match[1] ?? "");
-const cardOrder = () => drawn().filter((id) => /^shop-reservation-res_\d+$/u.test(id));
-const sectionOrder = () =>
-  drawn().filter((id) => /^shop-reservations-(reserved|expired|cancelled|collected|resolved)$/u.test(id));
-/** A filter chip, as a screen reader hears it (« Réservées, 2 »; shown « Réservées · 2 »). */
-const chip = (filter: string) =>
-  screen.getByTestId(`shop-reservations-filter-${filter}`).props.accessibilityLabel as string;
+const cardOrder = () => drawn().filter((id) => /^sale-res_\d+$/u.test(id));
+/** A view's name, with how many there are to hand over. */
+const viewName = (of: "ready" | "done") => screen.getByTestId(`sales-view-${of}`).props.accessibilityLabel as string;
+const ids = (...all: { id: string }[]) => all.map((one) => `sale-${one.id}`);
+async function type(typed: string) {
+  await fireEvent.changeText(screen.getByTestId("sales-search"), typed);
+  await settle();
+}
 const kept = () =>
   queryClient.getQueryData<{ data: ShopReservations; at: string }>(keys.branch(BRANCH, "reservations"));
 
-test("a cashier reads the branch's reservations by state, in the server's order, each card as F28 draws it", async () => {
+test("a cashier reads what's to hand over, then what's over, in the server's order, each card's words", async () => {
   awa();
   as(["cashier"], ["confirm_pickups"]);
   const later = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
@@ -138,49 +134,28 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   const collected = at(BRANCH, { state: "collected", amount_due_xof: 0, created_at: "2026-12-07T07:00:00.000Z" });
   const resolved = at(BRANCH, { state: "resolved", created_at: "2026-12-06T07:00:00.000Z" });
   await open();
-  expect(await screen.findByTestId("shop-reservations")).toBeTruthy();
+  expect(await screen.findByTestId("sales")).toBeTruthy();
   expect(sent("GET", LIST)[0]?.query).toBe("?limit=100");
-  expect(screen.getByText(tp("reservations.title"))).toBeTruthy();
+  expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("counter.title")]);
   expect(proMode()).toBe("Espace Pro · Caisse");
-
-  // F28's filters, each count as of the read.
-  expect(chip("all")).toBe(tp("reservations.filters.all"));
-  expect(chip("reserved")).toBe("Réservées, 2");
-  expect(chip("expired")).toBe("Expirées, 1");
-  expect(screen.getByText("Réservées · 2")).toBeTruthy();
-  expect(screen.getByText("Expirées · 1")).toBeTruthy();
-  expect(screen.getByTestId("shop-reservations-filter-all").props.accessibilityState).toMatchObject({ checked: true });
-
-  // A section per state, in F28's order; reserved by the nearest deadline, the rest the newest first.
-  expect(sectionOrder()).toEqual([
-    "shop-reservations-reserved",
-    "shop-reservations-expired",
-    "shop-reservations-cancelled",
-    "shop-reservations-collected",
-    "shop-reservations-resolved",
-  ]);
-  expect(cardOrder()).toEqual(
-    [sooner, later, lapsed, cancelled, collected, resolved].map((one) => `shop-reservation-${one.id}`),
-  );
+  expect(viewName("ready")).toBe("À remettre · 2");
+  expect(screen.getByTestId("sales-view-ready").props.accessibilityState).toMatchObject({ selected: true });
+  expect(cardOrder()).toEqual(ids(sooner, later));
 
   // To collect: its words, the amount the counter collects and the deadline.
-  const id = `shop-reservation-${sooner.id}`;
-  expect(sectionOf(id)).toBe("reserved");
-  expect(screen.getAllByText(TITLE).length).toBe(6);
-  expect(screen.getAllByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2")).toHaveLength(1);
+  const id = `sale-${sooner.id}`;
+  expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2")).toBeTruthy();
   expect(text(`${id}-reference`)).toBe(`Réservation ${shownReference(sooner.reference)}`);
-  expect(screen.getByTestId(`${id}-amount`)).toHaveTextContent(`${tp("reservations.due")}${formatAmount(250_000)}`);
+  expect(screen.getByTestId(`${id}-amount`)).toHaveTextContent(tp("sales.due", { amount: formatAmount(250_000) }));
   expect(screen.getByTestId(`${id}-time`)).toHaveTextContent("Retrait avant le 9 décembre à 10 h");
-  expect(screen.getByTestId(`${id}-open`)).toBeTruthy();
-  expect(screen.queryByTestId(`${id}-held`)).toBeNull();
-  expect(screen.queryByTestId(`${id}-stock`)).toBeNull();
+  for (const none of ["status", "held", "stock"]) expect(screen.queryByTestId(`${id}-${none}`)).toBeNull();
   expect(screen.getByTestId(`${id}-open`).props.accessibilityLabel).toBe(
     [
       tp("reservations.open"),
       `${TITLE}, Réservée`,
       "43 pouces · Smart TV · Wi-Fi · Neuf · quantité\u00a02",
       `Réservation ${spokenReference(sooner.reference)}`,
-      tp("reservations.amountSpoken", { label: tp("reservations.due"), amount: spokenAmount(250_000) }),
+      tp("sales.due", { amount: spokenAmount(250_000) }),
       tp("reservations.deadline", { date: formatFullDateTime("2026-12-09T10:00:00.000Z") }),
       // The photo drawn on it, as the catalog says it (T71).
       `${ALT}. ${tp("products.photoHeard.exact")}`,
@@ -188,103 +163,162 @@ test("a cashier reads the branch's reservations by state, in the server's order,
   );
   // The deadline is heard once, with the card: no node of its own (Android focuses one apart).
   expect(screen.getByTestId(`${id}-time`).props.accessible).toBeUndefined();
-  // Expired: what was planned, when its deadline passed, and a way to M12 / Libérée.
-  const expired = `shop-reservation-${lapsed.id}`;
-  expect(sectionOf(expired)).toBe("expired");
-  expect(screen.getByTestId(`${expired}-amount`)).toHaveTextContent(
-    `${tp("reservations.planned")}${formatAmount(125_000)}`,
-  );
-  expect(screen.getByTestId(`${expired}-time`)).toHaveTextContent("Délai passé le 9 décembre à 7 h");
-  expect(screen.getByTestId(`${expired}-open`)).toBeTruthy();
-  // Cancelled: what was planned, no time, a way to M12 / Libérée.
-  const gone = `shop-reservation-${cancelled.id}`;
-  expect(sectionOf(gone)).toBe("cancelled");
-  expect(screen.getByTestId(`${gone}-amount`)).toHaveTextContent(
-    `${tp("reservations.planned")}${formatAmount(125_000)}`,
-  );
-  expect(screen.queryByTestId(`${gone}-time`)).toBeNull();
-  expect(screen.getByTestId(`${gone}-open`).props.accessibilityLabel).toContain(
-    `Réservation ${spokenReference(cancelled.reference)}`,
-  );
-  // Handed over: its state alone, nothing to collect and nowhere to go yet.
-  const done = `shop-reservation-${collected.id}`;
-  expect(sectionOf(done)).toBe("collected");
-  expect(screen.queryByTestId(`${done}-amount`)).toBeNull();
-  expect(screen.queryByTestId(`${done}-open`)).toBeNull();
+
+  await press("sales-view-done");
+  expect(screen.getByTestId("sales-view-done").props.accessibilityState).toMatchObject({ selected: true });
+  expect(cardOrder()).toEqual(ids(cancelled, lapsed, collected, resolved));
+  const status = (one: { id: string }) => screen.getByTestId(`sale-${one.id}-status`);
+  for (const [one, said] of [
+    [lapsed, "expired"],
+    [cancelled, "cancelled"],
+    [collected, "collected"],
+    [resolved, "resolved"],
+  ] as const) {
+    expect(status(one)).toHaveTextContent(tp(`reservations.badges.${said}`), { exact: false });
+    // Nothing is collected any more: no sum.
+    expect(screen.queryByTestId(`sale-${one.id}-amount`)).toBeNull();
+  }
+  expect(screen.getByTestId(`sale-${lapsed.id}-time`)).toHaveTextContent("Délai passé le 9 décembre à 7 h");
+  expect(screen.queryByTestId(`sale-${cancelled.id}-time`)).toBeNull();
   // Closed by a case: its state alone (the case may have released or handed over its units).
-  const closed = `shop-reservation-${resolved.id}`;
-  expect(sectionOf(closed)).toBe("resolved");
-  expect(screen.queryByTestId(`${closed}-amount`)).toBeNull();
-  expect(screen.queryByTestId(`${closed}-open`)).toBeNull();
+  expect(screen.queryByTestId(`sale-${resolved.id}-open`)).toBeNull();
+  // Handed over: its receipt.
+  await press(`sale-${collected.id}-open`);
+  expect(screen).toHavePathname("/pro/ventes/remise");
 });
 
-test("the filters keep one state each, with the line for none", async () => {
+test("a view with none says so; coming back to Ventes keeps the view it was left at", async () => {
   awa();
-  const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   const cancelled = at(BRANCH, { state: "cancelled" });
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
-  await press("shop-reservations-filter-reserved");
-  expect(screen.getByTestId("shop-reservations-filter-reserved").props.accessibilityState).toMatchObject({
-    checked: true,
-  });
-  expect(cardOrder()).toEqual([`shop-reservation-${due.id}`]);
-  await press("shop-reservations-filter-expired");
-  expect(cardOrder()).toEqual([]);
-  expect(text("shop-reservations-none")).toBe(tp("reservations.noneFiltered"));
-  await press("shop-reservations-filter-all");
-  expect(cardOrder()).toEqual([due, cancelled].map((one) => `shop-reservation-${one.id}`));
+  expect(viewName("ready")).toBe("À remettre");
+  expect(text("sales-none")).toBe(tp("sales.none.ready"));
+  await press("sales-view-done");
+  await press(`sale-${cancelled.id}-open`);
+  await press("shop-reservation-back");
+  expect(cardOrder()).toEqual(ids(cancelled));
 });
 
-test("a reservation reserved past its deadline reads expired at that instant, by the server's clock (T1)", async () => {
+test("a reservation past its deadline is over at that instant, by the server's clock (T1)", async () => {
   awa();
   // Ten seconds after the server's time of the read (08:00).
   const due = at(BRANCH, { deadline: "2026-12-09T08:00:10.000Z" });
-  const old = at(BRANCH, {
-    state: "expired",
-    deadline: "2026-12-08T20:00:00.000Z",
-    created_at: "2026-12-08T09:00:00.000Z",
-  });
   await open();
-  expect(await screen.findByTestId("shop-reservations-reserved")).toBeTruthy();
-  expect(chip("reserved")).toBe("Réservées, 1");
-  expect(chip("expired")).toBe("Expirées, 1");
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(9_000);
   });
-  expect(sectionOf(`shop-reservation-${due.id}`)).toBe("reserved");
+  expect(cardOrder()).toEqual(ids(due));
   await act(async () => {
     await jest.advanceTimersByTimeAsync(1_000);
   });
-  expect(screen.queryByTestId("shop-reservations-reserved")).toBeNull();
-  expect(screen.getByTestId("shop-reservations-expired")).toBeTruthy();
-  expect(chip("expired")).toBe("Expirées, 2");
-  // The one that just lapsed heads Expirées, as the server would put it at the next read.
-  expect(cardOrder()).toEqual([due, old].map((one) => `shop-reservation-${one.id}`));
-  expect(sectionOf(`shop-reservation-${due.id}`)).toBe("expired");
-  expect(screen.getByTestId(`shop-reservation-${due.id}-time`)).toHaveTextContent("Délai passé le 9 décembre à 8 h");
-  expect(screen.getByTestId(`shop-reservation-${due.id}-open`)).toBeTruthy();
+  expect(cardOrder()).toEqual([]);
+  expect(viewName("ready")).toBe("À remettre");
+  await press("sales-view-done");
+  expect(screen.getByTestId(`sale-${due.id}-time`)).toHaveTextContent("Délai passé le 9 décembre à 8 h");
 });
 
-test("one held by a case says so, without a deadline, and never lapses; a stock exception says so too", async () => {
+test("one held by a case says not to hand it over, without a deadline, and never lapses; a stock exception says so too", async () => {
   awa();
   // Held past its deadline: the case decides, so it stays reserved.
   const held = at(BRANCH, { deadline: "2026-12-09T07:00:00.000Z", on_hold: true });
   const short = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z", stock_exception: true });
   await open();
-  const id = `shop-reservation-${held.id}`;
-  expect(await screen.findByTestId(id)).toBeTruthy();
-  expect(sectionOf(id)).toBe("reserved");
-  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("counter.suspended.title"))).toBeTruthy();
-  expect(within(screen.getByTestId(`${id}-held`)).getByText(tp("reservations.held"))).toBeTruthy();
+  // What can be handed over first, and counted alone.
+  expect(cardOrder()).toEqual(ids(short, held));
+  expect(viewName("ready")).toBe("À remettre · 1");
+  const id = `sale-${held.id}`;
+  expect(text(`${id}-held`)).toBe(tp("sales.held"));
   expect(screen.queryByTestId(`${id}-time`)).toBeNull();
-  expect(screen.getByTestId(`${id}-amount`)).toBeTruthy();
-  expect(screen.getByTestId(`${id}-open`).props.accessibilityLabel).toContain(tp("reservations.held"));
-  const other = `shop-reservation-${short.id}`;
+  expect(screen.getByTestId(`${id}-open`).props.accessibilityLabel).toContain(tp("sales.held"));
+  const other = `sale-${short.id}`;
   expect(text(`${other}-stock`)).toBe(tp("reservations.stockException"));
   expect(screen.getByTestId(`${other}-time`)).toBeTruthy();
   expect(screen.queryByTestId(`${other}-held`)).toBeNull();
-  expect(chip("reserved")).toBe("Réservées, 2");
+});
+
+describe("the number a buyer shows", () => {
+  const PURCHASES = `/v1/branches/${BRANCH}/purchases`;
+
+  test("finds its reservation as it's typed, whichever view it's in, and nothing is asked of the server", async () => {
+    awa();
+    const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
+    const done = at(BRANCH, { state: "collected", amount_due_xof: 0 });
+    await open();
+    await type(due.reference.toLowerCase().replace("-", " "));
+    expect(cardOrder()).toEqual(ids(due));
+    expect(screen.queryByTestId("sales-view-ready")).toBeNull();
+    await type(done.reference);
+    expect(cardOrder()).toEqual(ids(done));
+    expect(sent("GET", PURCHASES)).toHaveLength(0);
+    await type("");
+    expect(screen.getByTestId("sales-view-ready")).toBeTruthy();
+    await type(due.reference);
+    await press(`sale-${due.id}-open`);
+    expect(screen).toHavePathname("/pro/ventes/remise");
+    // The next buyer's starts from the list.
+    await act(() => {
+      navigation.back();
+    });
+    await settle();
+    expect(screen.getByTestId("sales-search").props.value).toBe("");
+  });
+
+  test("not whole yet and nobody's here: the rest is asked for, and nothing goes to the server", async () => {
+    awa();
+    at(BRANCH);
+    await open();
+    await type("ZZ");
+    expect(text("sales-found-none")).toBe(tp("counter.search.invalid"));
+    expect(sent("GET", PURCHASES)).toHaveLength(0);
+  });
+
+  test("whole and not in the list: the server is asked once, and what it finds opens the counter; nothing of it is kept", async () => {
+    awa();
+    at(BRANCH);
+    await open();
+    // Made since the list was read.
+    const fresh = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z", purchase_id: "pur_fresh" });
+    await type(fresh.reference);
+    expect(sent("GET", PURCHASES).map((call) => call.query)).toEqual([`?reference=${fresh.reference}&limit=1`]);
+    expect(screen.getByTestId("sale-pur_fresh-amount")).toBeTruthy();
+    expect(persisted()).not.toContain(fresh.reference);
+    await press("sale-pur_fresh-open");
+    expect(screen).toHavePathname("/pro/ventes/remise");
+    expect(screen).toHaveSearchParams({ id: "pur_fresh" });
+  });
+
+  test("nobody's here, another branch's included: said the same (T7)", async () => {
+    awa([gounghin, pissy]);
+    at(BRANCH);
+    const theirs = at(OTHER);
+    await open();
+    for (const typed of ["ZZZZ-ZZZZ", theirs.reference]) {
+      await type(typed);
+      expect(text("sales-found-none")).toBe(tp("counter.search.none"));
+      expect(cardOrder()).toEqual([]);
+    }
+  });
+
+  test("offline it says so, and never that there's none; a failure offers to try again (T52)", async () => {
+    awa();
+    at(BRANCH);
+    await open();
+    reply(`GET ${PURCHASES}`, json(500, { code: "INTERNAL", message: "x", request_id: "r" }));
+    await type("ZZZZ-ZZZZ");
+    expect(screen.queryByTestId("sales-found-none")).toBeNull();
+    await press("sales-found-retry");
+    expect(text("sales-found-none")).toBe(tp("counter.search.none"));
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await type("YYYY-YYYY");
+    expect(screen.getByText(tp("stopped.offlineReason"))).toBeTruthy();
+    expect(screen.queryByTestId("sales-found-none")).toBeNull();
+    await act(() => {
+      onlineManager.setOnline(true);
+    });
+  });
 });
 
 test("an expired one opens M12 / Libérée: its units back once, when, and M11's line for a role that manages stock", async () => {
@@ -292,7 +326,8 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   const lapsed = at(BRANCH, { deadline: "2026-12-09T07:00:00.000Z", quantity: 2, amount_due_xof: 250_000 });
   stockAt(BRANCH, { ...TV, id: "var_hisense_43", label: TITLE }, { on_hand: 2 });
   await open();
-  await press(`shop-reservation-${lapsed.id}-open`);
+  await press("sales-view-done");
+  await press(`sale-${lapsed.id}-open`);
   expect(screen).toHavePathname("/pro/ventes/reservation");
   expect(await screen.findByTestId("shop-reservation-released")).toBeTruthy();
   expect(screen.getByText(tp("reservations.released.title"))).toBeTruthy();
@@ -301,9 +336,7 @@ test("an expired one opens M12 / Libérée: its units back once, when, and M11's
   expect(screen.getByText("43 pouces · Smart TV · Wi-Fi · Neuf · quantité 2")).toBeTruthy();
   // Its card, as the list has it: on its own page it opens nothing.
   expect(screen.queryByTestId("shop-reservation-card-open")).toBeNull();
-  expect(screen.getByTestId("shop-reservation-card-amount")).toHaveTextContent(
-    `${tp("reservations.planned")}${formatAmount(250_000)}`,
-  );
+  expect(screen.queryByTestId("shop-reservation-card-amount")).toBeNull();
   expect(screen.getByTestId("shop-reservation-card-time")).toHaveTextContent("Délai passé le 9 décembre à 7 h");
   expect(screen.queryByTestId("shop-reservation-cancelled")).toBeNull();
   expect(screen.getByText("2 unités sont de nouveau libres")).toBeTruthy();
@@ -343,19 +376,20 @@ test("a cancelled one opens M12 / Libérée without a time; a cashier has no way
   as(["cashier"], ["confirm_pickups"]);
   const cancelled = at(BRANCH, { state: "cancelled" });
   await open();
-  await press(`shop-reservation-${cancelled.id}-open`);
+  await press("sales-view-done");
+  await press(`sale-${cancelled.id}-open`);
   expect(await screen.findByTestId("shop-reservation-released")).toBeTruthy();
   expect(text("shop-reservation-cancelled")).toBe(tp("reservations.released.cancelled"));
   expect(screen.getByText(tp("reservations.released.unitsOne"))).toBeTruthy();
   expect(screen.queryByTestId("shop-reservation-card-time")).toBeNull();
   expect(screen.queryByTestId("shop-reservation-movement")).toBeNull();
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes/reservations");
-  expect(screen.getByTestId(`shop-reservation-${cancelled.id}`)).toBeTruthy();
-  await press(`shop-reservation-${cancelled.id}-open`);
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen.getByTestId(`sale-${cancelled.id}`)).toBeTruthy();
+  await press(`sale-${cancelled.id}-open`);
   expect(await pressBack()).toBe(true);
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/reservations");
+  expect(screen).toHavePathname("/pro/ventes");
 });
 
 test("a link to a reservation the list doesn't hold says it isn't there; one still reserved opens the list", async () => {
@@ -366,13 +400,13 @@ test("a link to a reservation the list doesn't hold says it isn't there; one sti
   expect(screen.getByText(tp("reservations.released.goneBody"))).toBeTruthy();
   expect(screen.queryByTestId("shop-reservation-units")).toBeNull();
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes/reservations");
-  expect(screen.getByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(screen).toHavePathname("/pro/ventes");
+  expect(screen.getByTestId(`sale-${due.id}`)).toBeTruthy();
   await act(() => {
     navigation.navigate({ pathname: "/pro/ventes/reservation", params: { id: due.id } });
   });
   await settle();
-  expect(screen).toHavePathname("/pro/ventes/reservations");
+  expect(screen).toHavePathname("/pro/ventes");
   expect(screen.queryByTestId("shop-reservation-gone")).toBeNull();
 });
 
@@ -380,7 +414,7 @@ test("the list is kept by its cards' fields alone, its purchase's id included: n
   awa();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
   expect(Object.keys(kept()?.data.items[0] ?? {}).sort()).toEqual(
     [
       "amountDue",
@@ -414,17 +448,17 @@ test("offline, the list kept shows with the time of its last refresh; Réessayer
   awa();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
   });
-  expect(await screen.findByTestId("shop-reservations-stale")).toBeTruthy();
-  expect(screen.getByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(await screen.findByTestId("sales-stale")).toBeTruthy();
+  expect(screen.getByTestId(`sale-${due.id}`)).toBeTruthy();
   const read = new Date(kept()?.at ?? "");
   expect(screen.getByText(tp("stopped.lastRefresh", { when: formatDateTime(read, { now: read }) }))).toBeTruthy();
   const later = at(BRANCH, { deadline: "2026-12-09T15:00:00.000Z" });
-  await press("shop-reservations-retry");
-  expect(await screen.findByTestId(`shop-reservation-${later.id}`)).toBeTruthy();
+  await press("sales-retry");
+  expect(await screen.findByTestId(`sale-${later.id}`)).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(true);
   });
@@ -436,18 +470,18 @@ test("nothing kept and a read that fails says so, with Réessayer that reads it 
   // The first read and its two retries.
   reply(`GET ${LIST}`, failing(), failing(), failing());
   await open();
-  expect(screen.getByTestId("shop-reservations-loading")).toBeTruthy();
+  expect(screen.getByTestId("sales-loading")).toBeTruthy();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5000);
   });
-  expect(await screen.findByTestId("shop-reservations-failed")).toBeTruthy();
-  expect(screen.getByText(tp("reservations.failedTitle"))).toBeTruthy();
+  expect(await screen.findByTestId("sales-failed")).toBeTruthy();
+  expect(screen.getByText(tp("counter.failedTitle"))).toBeTruthy();
   expect(screen.getByText(tp("reservations.failedBody"))).toBeTruthy();
-  expect(screen.queryByTestId("shop-reservations-loading")).toBeNull();
+  expect(screen.queryByTestId("sales-loading")).toBeNull();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
-  await press("shop-reservations-retry");
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
-  expect(screen.queryByTestId("shop-reservations-failed")).toBeNull();
+  await press("sales-retry");
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
+  expect(screen.queryByTestId("sales-failed")).toBeNull();
 });
 
 test("offline before the first read, the list says to check the connection, and reads it once back online", async () => {
@@ -458,16 +492,16 @@ test("offline before the first read, the list says to check the connection, and 
     onlineManager.setOnline(false);
   });
   await act(() => {
-    navigation.navigate("/pro/ventes/reservations");
+    navigation.navigate("/pro/ventes");
   });
   await settle();
-  expect(await screen.findByTestId("shop-reservations-failed")).toBeTruthy();
+  expect(await screen.findByTestId("sales-failed")).toBeTruthy();
   expect(screen.getByText(tp("stopped.offlineBody"))).toBeTruthy();
   expect(sent("GET", LIST)).toHaveLength(0);
   await act(() => {
     onlineManager.setOnline(true);
   });
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
 });
 
 test("none at all reads M16 / Aucune vente", async () => {
@@ -496,7 +530,7 @@ test("a role that no longer confirms pickups keeps no reservation on the phone, 
   awa();
   const due = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${due.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`sale-${due.id}`)).toBeTruthy();
   expect(persisted()).toContain(due.reference);
   as(["sales_clerk"], ["answer_requests", "confirm_prices"]);
   await act(() => queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true }));
@@ -509,18 +543,18 @@ test("another branch chosen reads its own reservations, none of the first's (T20
   const first = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   const second = at(OTHER, { deadline: "2026-12-09T15:00:00.000Z" });
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${first.id}`)).toBeTruthy();
-  expect(screen.queryByTestId(`shop-reservation-${second.id}`)).toBeNull();
+  expect(await screen.findByTestId(`sale-${first.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`sale-${second.id}`)).toBeNull();
   await act(() => {
     navigation.navigate("/pro/boutique/changer");
   });
   await fireEvent.press(await screen.findByTestId(`switch-branch-${OTHER}`));
   await press("switch-open");
   await act(() => {
-    navigation.navigate("/pro/ventes/reservations");
+    navigation.navigate("/pro/ventes");
   });
-  expect(await screen.findByTestId(`shop-reservation-${second.id}`)).toBeTruthy();
-  expect(screen.queryByTestId(`shop-reservation-${first.id}`)).toBeNull();
+  expect(await screen.findByTestId(`sale-${second.id}`)).toBeTruthy();
+  expect(screen.queryByTestId(`sale-${first.id}`)).toBeNull();
   expect(sent("GET", `/v1/branches/${OTHER}/reservations`)).toHaveLength(1);
 });
 
@@ -534,8 +568,8 @@ test("an answer naming another branch's reservation is refused: nothing of it is
   await act(async () => {
     await jest.advanceTimersByTimeAsync(5000);
   });
-  expect(await screen.findByTestId("shop-reservations-failed")).toBeTruthy();
-  expect(screen.queryByTestId(`shop-reservation-${theirs.id}`)).toBeNull();
+  expect(await screen.findByTestId("sales-failed")).toBeTruthy();
+  expect(screen.queryByTestId(`sale-${theirs.id}`)).toBeNull();
   expect(persisted()).not.toContain(theirs.reference);
 });
 
@@ -553,9 +587,9 @@ test("every page of the list is read, each reservation shown and kept once, wher
   const second = at(BRANCH, { deadline: "2026-12-09T14:00:00.000Z" });
   reply(`GET ${LIST}`, firstPage);
   await open();
-  expect(await screen.findByTestId(`shop-reservation-${second.id}`)).toBeTruthy();
+  expect(await screen.findByTestId(`sale-${second.id}`)).toBeTruthy();
   expect(sent("GET", LIST).map((call) => call.query)).toEqual(["?limit=100", "?limit=100&cursor=1"]);
-  expect(cardOrder()).toEqual([first, second].map((one) => `shop-reservation-${one.id}`));
+  expect(cardOrder()).toEqual([first, second].map((one) => `sale-${one.id}`));
   expect(kept()?.data.items.map((one) => one.id)).toEqual([first.id, second.id]);
 });
 
@@ -564,13 +598,14 @@ test("Ventes shown again reads the list again once its copy is older than half a
   const lapsed = at(BRANCH, { deadline: "2026-12-09T07:00:00.000Z" });
   await open();
   expect(sent("GET", LIST)).toHaveLength(1);
-  await press(`shop-reservation-${lapsed.id}-open`);
+  await press("sales-view-done");
+  await press(`sale-${lapsed.id}-open`);
   expect(await screen.findByTestId("shop-reservation-released")).toBeTruthy();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(31_000);
   });
   await press("shop-reservation-back");
-  expect(screen).toHavePathname("/pro/ventes/reservations");
+  expect(screen).toHavePathname("/pro/ventes");
   expect(sent("GET", LIST)).toHaveLength(2);
 });
 
@@ -581,8 +616,8 @@ test("an empty list kept offline says the branch has none", async () => {
   await act(() => {
     onlineManager.setOnline(false);
   });
-  expect(await screen.findByTestId("shop-reservations-stale")).toBeTruthy();
-  expect(text("shop-reservations-none")).toBe(tp("reservations.none"));
+  expect(await screen.findByTestId("sales-stale")).toBeTruthy();
+  expect(text("sales-none")).toBe(tp("sales.none.ready"));
   await act(() => {
     onlineManager.setOnline(true);
   });

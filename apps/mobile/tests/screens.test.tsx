@@ -1644,25 +1644,17 @@ describe("M07 and M11 (slice 6)", () => {
     );
   });
 
-  test("a reservation held by a case says « Remise suspendue » in a panel of its own; a stock exception in the critical colour; the whole card opens it (F35, ADR-088)", async () => {
-    await show("M12-dossier-et-ecart");
-    const held = `shop-reservation-${labShopReservations.held.id}`;
-    expect(texts(screen.getByTestId(`${held}-held`))).toEqual([
-      tp("counter.suspended.title"),
-      ROOM,
-      tp("reservations.held"),
-    ]);
-    expect(screen.getByTestId(`${held}-open`).props.accessibilityLabel).toContain(
-      `${tp("counter.suspended.title")}. ${tp("reservations.held")}`,
-    );
-    const short = `shop-reservation-${labShopReservations.short.id}`;
-    expect(StyleSheet.flatten(screen.getByTestId(`${short}-stock`).props.style as StyleProp<TextStyle>)).toMatchObject({
-      color: color.critical,
-      fontSize: type.body.fontSize,
-    });
-    expect(screen.getByTestId(`${held}-open`).props.accessibilityRole).toBe("button");
-    for (const said of [tp("reservations.open"), spokenReference(labShopReservations.held.reference)])
-      expect(screen.getByTestId(`${held}-open`).props.accessibilityLabel).toContain(said);
+  test("a reservation a case holds says not to hand it over, a stock exception what's missing, both in the critical colour; the whole card opens it (ADR-088, ADR-108)", async () => {
+    await show("M12-ventes-dossier-et-ecart");
+    const [short, held] = labShopReservations.exceptions.map((one) => `sale-${one.id}`);
+    const look = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<TextStyle>);
+    expect(screen.getByTestId(`${String(held)}-held`)).toHaveTextContent(tp("sales.held"));
+    expect(look(`${String(held)}-held`)).toMatchObject({ color: color.critical });
+    expect(look(`${String(short)}-stock`)).toMatchObject({ color: color.critical, fontSize: type.body.fontSize });
+    const open = screen.getByTestId(`${String(held)}-open`);
+    expect(open.props.accessibilityRole).toBe("button");
+    for (const said of [tp("reservations.open"), tp("sales.held"), spokenReference("H6PD-2QNC")])
+      expect(open.props.accessibilityLabel).toContain(said);
   });
 
   test("no request yet: Mes produits is a button under the panel (R03)", async () => {
@@ -3522,21 +3514,14 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     expect(proMode()).toBe(`Espace Pro · ${tp(`roles.${id}`)}`);
   };
 
-  test("the counter's search: the order found names its product, condition and quantity, its way in a button (F39)", async () => {
-    await show("M17-comptoir");
-    const line = "Taille M · coton · Neuf · quantité 1";
-    expect(screen.getByText(line)).toBeTruthy();
-    const open = screen.getByTestId(`counter-card-${labCounter.found.id}-open`);
-    expect(open.props.accessibilityRole).toBe("button");
-    expect(open.props.accessibilityLabel).toContain(spokenReference(labCounter.found.reference));
-    expect(screen.queryByTestId("counter-search-none")).toBeNull();
-  });
-
-  test("no order with that reference: said in a notice, with nothing to open (R07)", async () => {
-    await show("M17-comptoir-aucun-resultat");
-    expect(screen.getByTestId("counter-search-none")).toHaveTextContent(tp("counter.search.none"));
-    expect(style("counter-search-none")).toMatchObject({ borderLeftWidth: 3 });
-    expect(screen.queryByTestId(/^counter-card-/u)).toBeNull();
+  test("a number typed in Ventes: the reservation it finds alone, whichever view it's in; none, in words (F39, R07)", async () => {
+    const first = await show("M12-ventes-numero");
+    expect(screen.getByText("Taille M · coton · Neuf · quantité 1")).toBeTruthy();
+    expect(screen.queryByTestId("sales-view-ready")).toBeNull();
+    await first.unmount();
+    await show("M12-ventes-numero-inconnu");
+    expect(screen.getByTestId("sales-found-none")).toHaveTextContent(tp("counter.search.none"));
+    expect(screen.queryByTestId(/^sale-res/u)).toBeNull();
   });
 
   test("the order is one paragraph under the title, the amount due labelled small on the forest, the money online ending with a rule (F41, F43)", async () => {

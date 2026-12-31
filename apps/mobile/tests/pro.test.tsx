@@ -659,7 +659,7 @@ test.each([
     await openBoutique();
     expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(screen.getAllByTestId(/^shop-way-/u).map((one) => one.props.testID as string)).toEqual(
-      ["products", "prices", "fiche", "audience", "team", "add-branch"].map((way) => `shop-way-${way}`),
+      ["products", "prices", "fiche", "money", "audience", "team", "add-branch"].map((way) => `shop-way-${way}`),
     );
     expect(screen.queryByTestId("verification-status")).toBeNull();
     expect(screen.queryByTestId("shop-menu-activities")).toBeNull();

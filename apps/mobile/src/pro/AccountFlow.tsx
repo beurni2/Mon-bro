@@ -46,8 +46,8 @@ import { useProHeader } from "./header.tsx";
 import { readsMoney, useMoney } from "./MoneyFlow.tsx";
 import { useGate } from "./ProductsFlow.tsx";
 
-export const ACCOUNT = "/pro/ventes/compte";
-export const CHANGE = "/pro/ventes/compte/changer";
+export const ACCOUNT = "/pro/boutique/argent/compte";
+export const CHANGE = "/pro/boutique/argent/compte/changer";
 
 function useAccount(context: ProContextState) {
   const send = useApi();

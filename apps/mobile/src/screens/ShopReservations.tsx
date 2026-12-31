@@ -1,26 +1,25 @@
-// M12 · Réservations, Espace Pro's Ventes (ux §16; spec §9, §14, §18; docs/plans/stage-2-app-reservations.md, part 7c),
-// drawn again from the founder's mockups (ADR-088; docs/plans/stage-6-app-pro-pages.md):
-// - The list: the filters « Toutes », « Réservées · 1 », « Expirées · 1 », then a section per state, whose heading says
-//   it for its cards (src/screens/SaleCard.tsx). A reserved one opens the counter's handover (M17, slice 8b), one
-//   released its own page, one a plan made its page there.
-// - Libérée: the same card, its units back in free stock once (T23), and M11's line.
+// Ventes (M12, M16; ux §16; spec §9, §14, §18; ADR-108; docs/plans/stage-6-app-pro-sales.md), as the founder approved it
+// on 31 December 2026:
+// - `Sales`: the number a buyer shows, typed at the top, and one list of the branch's reservations in two views, « À
+//   remettre » and « Terminées », each on its card (src/screens/SaleCard.tsx). While a number is typed, only those that
+//   hold it show, whichever view they're in.
+// - Libérée: one expired or cancelled, its units back in free stock once (T23), and M11's line.
 // A shop never ends a buyer's reservation (FQ45): nothing here sends anything.
 // Every word comes from src/pro/reservationWords.ts; this file only draws it.
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import { allSimulated } from "../payments/paymentWords.ts";
-import type { ReleasedView, ShopCardView, ShopFilter } from "../pro/reservationWords.ts";
+import type { ReleasedView, SalesView } from "../pro/reservationWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard, useStacked } from "../ui/Card.tsx";
-import { Chip } from "../ui/Choice.tsx";
-import { firstOf, Growing } from "../ui/Growing.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { Segment } from "../ui/Segment.tsx";
+import { SearchField } from "../ui/TextField.tsx";
 import { Txt } from "../ui/Txt.tsx";
-import { Simulated } from "./Payments.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
-import { SaleCard } from "./SaleCard.tsx";
+import { Offline } from "./Register.tsx";
+import { SaleCard, SaleCards, type SaleCardView } from "./SaleCard.tsx";
 
 /** A label and its amount at the row's end, as the counter's pages draw them (M17); the amount under its label when
  * the text is large for the screen (T51). Not a node of its own for a screen reader: the card's
@@ -39,105 +38,108 @@ export function AmountRow({ label, amount, testID }: { label: string; amount: st
   );
 }
 
-export type ShopReservationsProps = {
+/** What a typed number finds: its cards; or why there's none. */
+export type SalesFound = {
+  cards: readonly SaleCardView[];
+  /** The number isn't whole yet, or is nobody's here. */
+  none: string | null;
+  searching: boolean;
+  failed: { onRetry: () => void } | null;
+  offline: boolean;
+};
+
+export type SalesProps = {
   header: ReactNode;
-  /** Each with its words, and as a screen reader hears it (« Réservées, 1 »). */
-  filters: readonly { filter: ShopFilter; label: string; spoken: string }[];
-  filter: ShopFilter;
-  onFilter: (filter: ShopFilter) => void;
-  /** The reservations the filter keeps, by state; null until the first answer. */
-  sections: readonly { state: string; title: string; cards: readonly ShopCardView[] }[] | null;
-  /** The line when the filter keeps none. */
+  views: readonly { of: SalesView; label: string }[];
+  view: SalesView;
+  onView: (view: SalesView) => void;
+  /** The cards the view keeps; null until the first answer. */
+  cards: readonly SaleCardView[] | null;
   none: string;
+  typed: string;
+  onType: (typed: string) => void;
+  /** Null while nothing is typed. */
+  found: SalesFound | null;
   /** Offline or after a failed read with a copy kept: the copy under the panel. */
   stale?: ProStale | null | undefined;
   /** Nothing to show: offline or the read failed. */
   failed?: { offline: boolean; onRetry: () => void } | null | undefined;
-  onOpen: (id: string) => void;
+  onOpen: (card: SaleCardView) => void;
 };
 
-/** The list. */
-export function ShopReservations(props: ShopReservationsProps) {
-  // Said of a whole section, whatever part of it is drawn.
-  const sections = (props.sections ?? []).map((section) => ({
-    ...section,
-    simulated: allSimulated(section.cards),
-  }));
+function Found({ found, onOpen }: { found: SalesFound; onOpen: (card: SaleCardView) => void }) {
   return (
-    <Screen testID="shop-reservations" tabbed header={props.header}>
-      <Txt variant="title" accessibilityRole="header">
-        {tp("reservations.title")}
-      </Txt>
-      {props.stale ? <ProStalePanel stale={props.stale} id="shop-reservations" /> : null}
-      {props.failed && !props.sections ? (
-        <FailurePanel
-          tone="stopped"
-          icon={props.failed.offline ? "offline" : "warning"}
-          look="outlined"
-          title={tp("reservations.failedTitle")}
-          retry={{ label: tp("stopped.retry"), onPress: props.failed.onRetry, testID: "shop-reservations-retry" }}
-          testID="shop-reservations-failed"
-        >
-          {props.failed.offline ? tp("stopped.offlineBody") : tp("reservations.failedBody")}
-        </FailurePanel>
-      ) : null}
-      {!props.sections && !props.failed ? (
-        <Txt variant="sub" testID="shop-reservations-loading">
-          {tp("loading")}
+    <>
+      {found.searching ? (
+        <Txt variant="sub" testID="sales-searching">
+          {tp("counter.search.searching")}
         </Txt>
       ) : null}
-      {props.sections ? (
+      {found.none ? <Txt testID="sales-found-none">{found.none}</Txt> : null}
+      {found.failed ? (
+        <FailurePanel
+          tone="stopped"
+          icon="warning"
+          title={tp("counter.search.failed")}
+          retry={{ label: tp("stopped.retry"), onPress: found.failed.onRetry, testID: "sales-found-retry" }}
+          testID="sales-found-failed"
+        />
+      ) : null}
+      <Offline offline={found.offline} />
+      <SaleCards cards={found.cards} onOpen={onOpen} />
+    </>
+  );
+}
+
+/** The tab itself. */
+export function Sales(props: SalesProps) {
+  return (
+    <Screen testID="sales" tabbed header={props.header}>
+      <Txt variant="title" accessibilityRole="header">
+        {tp("counter.title")}
+      </Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="sales" /> : null}
+      <SearchField
+        label={tp("counter.search.label")}
+        value={props.typed}
+        onChange={props.onType}
+        maxLength={12}
+        testID="sales-search"
+      />
+      {props.found ? (
+        <Found found={props.found} onOpen={props.onOpen} />
+      ) : (
         <>
-          <View
-            style={styles.chips}
-            accessibilityRole="radiogroup"
-            accessibilityLabel={tp("reservations.filtersLabel")}
-          >
-            {props.filters.map((one) => (
-              <Chip
-                key={one.filter}
-                role="radio"
-                label={one.label}
-                spoken={one.spoken}
-                checked={props.filter === one.filter}
-                onPress={() => {
-                  props.onFilter(one.filter);
-                }}
-                testID={`shop-reservations-filter-${one.filter}`}
-              />
-            ))}
-          </View>
-          {props.sections.length === 0 ? (
-            <Txt variant="sub" testID="shop-reservations-none">
-              {props.none}
+          {props.failed && !props.cards ? (
+            <FailurePanel
+              tone="stopped"
+              icon={props.failed.offline ? "offline" : "warning"}
+              look="outlined"
+              title={tp("counter.failedTitle")}
+              retry={{ label: tp("stopped.retry"), onPress: props.failed.onRetry, testID: "sales-retry" }}
+              testID="sales-failed"
+            >
+              {props.failed.offline ? tp("stopped.offlineBody") : tp("reservations.failedBody")}
+            </FailurePanel>
+          ) : null}
+          {!props.cards && !props.failed ? (
+            <Txt variant="sub" testID="sales-loading">
+              {tp("loading")}
             </Txt>
           ) : null}
-          <Growing total={sections.reduce((sum, { cards }) => sum + cards.length, 0)}>
-            {(shown) =>
-              firstOf(sections, shown).map((section) => (
-                <View key={section.state} style={styles.section} testID={`shop-reservations-${section.state}`}>
-                  <Txt variant="section" accessibilityRole="header">
-                    {section.title}
-                  </Txt>
-                  {section.simulated ? <Simulated /> : null}
-                  {section.cards.map((card) => (
-                    <SaleCard
-                      key={card.id}
-                      card={card}
-                      simulationSaid={section.simulated}
-                      problem={card.stockException}
-                      onOpen={() => {
-                        props.onOpen(card.id);
-                      }}
-                      testID={`shop-reservation-${card.id}`}
-                    />
-                  ))}
-                </View>
-              ))
-            }
-          </Growing>
+          {props.cards ? (
+            <>
+              <Segment options={props.views} chosen={props.view} onChoose={props.onView} testID="sales-view" />
+              {props.cards.length === 0 ? (
+                <Txt variant="sub" testID="sales-none">
+                  {props.none}
+                </Txt>
+              ) : null}
+              <SaleCards cards={props.cards} onOpen={props.onOpen} />
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
     </Screen>
   );
 }
@@ -161,7 +163,7 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
       header={props.header}
       dock={
         <Dock>
-          <Button label={tp("reservations.released.back")} onPress={props.onBack} testID="shop-reservation-back" />
+          <Button label={tp("counter.back")} onPress={props.onBack} testID="shop-reservation-back" />
         </Dock>
       }
     >
@@ -193,8 +195,6 @@ export function ReleasedReservation(props: ReleasedReservationProps) {
 }
 
 const styles = StyleSheet.create({
-  section: { gap: 12 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   // `Rows`' row (src/ui/Card.tsx), without a node of its own for a screen reader.
   amountRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 10 },
   amountStacked: { gap: 2, paddingVertical: 10 },
