@@ -56,6 +56,7 @@ const refundOf = <T extends typeof late>(payment: Paid, refund: T) => ({
   simulated: true,
   no_trace: false,
   product_title: payment.for.variant.title,
+  quantity: 1,
   branch: payment.for.branch,
 });
 
@@ -87,6 +88,7 @@ const refusedRow = {
   trouble: "refused",
   no_trace: false,
   product_title: "Kit solaire",
+  quantity: 1,
   branch: products.ventilateur.branch,
   partner: word("failed", day5("07:15")),
   owed_since: day5("07:00"),
@@ -449,6 +451,7 @@ const found = (payment: Paid, more: object) => ({
   state: payment.state,
   amount_xof: payment.amount_xof,
   product_title: payment.for.variant.title,
+  quantity: 1,
   branch: payment.for.branch,
   started_at: payment.started_at,
   ...more,

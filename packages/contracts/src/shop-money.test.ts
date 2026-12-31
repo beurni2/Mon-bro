@@ -223,6 +223,7 @@ describe("what a shop reads (T9, T13)", () => {
         "reference",
         "simulated",
         "product_title",
+        "quantity",
         "amount_xof",
         "collected_at",
         "reasons",
@@ -236,7 +237,7 @@ describe("what a shop reads (T9, T13)", () => {
     ],
     getBranchPayout: [
       ...of("BranchPayout", [...payout, "currency", "lines", "case_id", "server_time"]),
-      ...of("BranchPayoutSale", ["sale_id", "reference", "product_title", "amount_xof", "collected_at"]),
+      ...of("BranchPayoutSale", ["sale_id", "reference", "product_title", "quantity", "amount_xof", "collected_at"]),
     ],
     getPayoutAccount: account,
     requestPayoutAccountCode: of("PayoutAccountCode", [

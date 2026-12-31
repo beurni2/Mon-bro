@@ -177,6 +177,7 @@ interface RefundRow {
   /** All null for a debit nobody asked for. */
   readonly final_price_xof: number | null;
   readonly product_title: string | null;
+  readonly quantity: number;
   readonly branch_id: string | null;
   readonly merchant_id: string;
   /** The shop it names to the partner. */
@@ -222,6 +223,7 @@ export async function refundRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Ref
            d.taken_xof::float8 AS taken_xof, held.fees AS fees_xof, held.back AS back_xof, held.owed AS owed_xof,
            held.taken_back AS taken_back_xof, o.final_price_xof::float8 AS final_price_xof,
            accepted.title AS product_title, o.branch_id, b.merchant_id,
+           COALESCE((SELECT place.quantity FROM app.participation place WHERE place.order_id = o.id), 1) AS quantity,
            ${shopNamed(tx, tx`r.debit_id`)} AS names_shop, o.branch_name, o.zone_id, o.zone_name
     FROM app.refund r
     JOIN app.debit d ON d.id = r.debit_id
@@ -268,7 +270,11 @@ export const refundSummary = (row: RefundRow) => ({
   no_trace: row.no_trace,
   ...(row.product_title === null || row.branch_id === null
     ? {}
-    : { product_title: row.product_title, branch: branchOf({ ...row, branch_id: row.branch_id }) }),
+    : {
+        product_title: row.product_title,
+        quantity: row.quantity,
+        branch: branchOf({ ...row, branch_id: row.branch_id }),
+      }),
   ...wordOf(row),
   ...(row.assignee_id === null ? {} : { assignee: operatorOf(row.assignee_id, row.assignee_name) }),
   ...(row.next_check_us === null ? {} : { next_check_at: instantOf(row.next_check_us) }),

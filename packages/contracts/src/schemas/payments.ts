@@ -71,7 +71,7 @@ export const piecesOfASale = () =>
   Type.Integer({
     minimum: 1,
     description:
-      "How many pieces of it the buyer took: a Plan d'offre may let them take several (ADR-095). Every price and amount beside it is for them all. Always sent; optional until every page reads it.",
+      "How many pieces of it the buyer took, in a Plan d'offre too (ADR-095). Every price and amount beside it is for them all. Always sent for a sale; optional until every page reads it.",
   });
 
 export const PaymentProduct = named(

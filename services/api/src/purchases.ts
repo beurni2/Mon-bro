@@ -279,6 +279,7 @@ const summaryOf = (row: PurchaseRow) => ({
   state: row.state,
   branch: branchOf(row),
   title: row.product.title,
+  quantity: row.quantity,
   total_xof: row.total_xof,
   ...(row.handed_over_us === null ? {} : { handed_over_at: instant(row.handed_over_us) }),
   on_hold: row.on_hold,

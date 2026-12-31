@@ -439,6 +439,10 @@ describe.each(KINDS)("reserving at a %s (createReservation; B22; ADR-072)", (kin
     expect(receipt).toMatchObject({ quantity: 2, fees: [], total_xof: 2 * AMOUNT, paid_at_counter_xof: 2 * AMOUNT });
     expect(receipt).not.toHaveProperty("warranty_months");
     expect((await purchaseOf(one.who, kept))["receipt"]).toEqual(receipt);
+    // The history says how many the total is for.
+    expect(items(await call(kit, "GET", "/v1/me/purchases", one.who.access))).toMatchObject([
+      { id: kept["purchase_id"], quantity: 2, total_xof: 2 * AMOUNT },
+    ]);
     expect(await lineOf(one)).toEqual({ on_hand: 1, free: 1, reserved: 0, uncovered: 0 });
     expect(await events(String(kept["purchase_id"]))).toEqual([
       {
@@ -463,9 +467,12 @@ describe.each(KINDS)("reserving at a %s (createReservation; B22; ADR-072)", (kin
         headers: { ...keyed(randomUUID()), "if-match": '"1"' },
       });
     };
-    for (const outcome of ["hold_lifted", "reservation_cancelled"]) {
+    for (const [outcome, quantity] of [
+      ["hold_lifted", 1],
+      ["reservation_cancelled", 2],
+    ] as const) {
       const one = await quote(kind);
-      const kept = made(await reserve(one.who, body(one)));
+      const kept = made(await reserve(one.who, body(one, { quantity })));
       const opened = await counter.held(one.who, idOf(kept));
       expect((await events(idOf(kept))).at(-1)).toEqual({
         event_type: "reservation.held",
@@ -477,6 +484,10 @@ describe.each(KINDS)("reserving at a %s (createReservation; B22; ADR-072)", (kin
       expect(await reservationOf(who, kept)).toMatchObject({ state: "reserved", on_hold: true });
       const decided = await decide(idOf(opened), outcome);
       expect(decided.statusCode, decided.body).toBe(201);
+      // Support reads how many the case's total is for.
+      const admin = await operator(kit, "admin");
+      const about = (await call(kit, "GET", `/v1/studio/support-cases/${idOf(opened)}`, admin.access)).json<Json>();
+      expect(about["subject"]).toMatchObject({ quantity, total_xof: quantity * AMOUNT });
       if (outcome === "hold_lifted") {
         const lifted = await reservationOf(who, kept);
         expect(lifted).toMatchObject({ state: "reserved", on_hold: false });

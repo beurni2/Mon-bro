@@ -7,6 +7,7 @@
 import { pickFollowing, type Following } from "./follow.ts";
 import {
   closedWithoutTrace,
+  maySoldOf,
   NEXT_SENDINGS,
   PARTNER_STATUSES,
   pickCaseAbout,
@@ -35,7 +36,6 @@ import {
   idOf,
   instant,
   may,
-  mayText,
   must,
   oneOf,
   ours,
@@ -90,7 +90,7 @@ function pickRow(value: unknown): RefundRow {
     awaitingRecovery: must(row["awaiting_recovery"], flag),
     trouble: may(row["trouble"], oneOf(REFUND_TROUBLES)),
     noTrace: may(row["no_trace"], flag) ?? false,
-    product: mayText(row["product_title"]),
+    product: maySoldOf(row),
     place: may(row["branch"], pickPlace),
     partner,
     following: pickFollowing(row),

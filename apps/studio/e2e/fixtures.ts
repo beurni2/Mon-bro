@@ -24,6 +24,7 @@ import { PHOTO_FIXTURES, PHOTO_ON_CARD } from "./photo-fixtures.ts";
 import { DETAILS_FIXTURES } from "./details-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
+import { PIECES_FIXTURES } from "./pieces-fixtures.ts";
 import { PLAN_FIXTURES } from "./plan-fixtures.ts";
 import { PURCHASE_CASE_FIXTURES } from "./purchase-case-fixtures.ts";
 import { REFUND_FIXTURES } from "./refund-fixtures.ts";
@@ -2982,6 +2983,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...PAYOUT_FIXTURES,
   ...REFUND_FIXTURES,
   ...SETTLEMENT_FIXTURES,
+  ...PIECES_FIXTURES,
   // The products' photos (e2e/photo-fixtures.ts).
   ...PHOTO_FIXTURES,
   // S02's submissions v2 (e2e/submission-fixtures.ts).

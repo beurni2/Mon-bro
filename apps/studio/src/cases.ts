@@ -23,8 +23,8 @@ import {
 } from "./case-money.ts";
 import { proposedIn } from "./corrections.ts";
 import { lookAt, type Look } from "./follow.ts";
-import { pickPlace, type Place } from "./payments.ts";
-import { each, whole, yourPartIn, type YourPart } from "./reading.ts";
+import { pickPlace, soldOf, type Place } from "./payments.ts";
+import { each, pieces, whole, yourPartIn, type YourPart } from "./reading.ts";
 import { financeAlone, type StudioRole } from "./roles.ts";
 import { t, type StringKey } from "./strings.ts";
 import { CASE_KINDS, ofPlan, type CaseKind, type CaseState } from "./support.ts";
@@ -275,6 +275,7 @@ export function pickCasePage(
 export interface CaseSubject {
   readonly type: "reservation" | "purchase" | "intent";
   readonly reference: string | null;
+  /** The product, and how many pieces of it once there are several: its amounts are for them all (ADR-095). */
   readonly title: string;
   /** "Wend Électronique · Pissy". */
   readonly branch: string | null;
@@ -302,6 +303,7 @@ function pickSubject(value: unknown): CaseSubject | null {
   const total = optional(value["total_xof"], (v) => (isAmount(v) ? v : null));
   const due = optional(value["amount_due_xof"], (v) => (isAmount(v) ? v : null));
   const deadline = optional(value["deadline"], (v) => (isInstant(v) ? v : null));
+  const quantity = optional(value["quantity"], pieces);
   if (
     type === null ||
     reference === undefined ||
@@ -310,14 +312,15 @@ function pickSubject(value: unknown): CaseSubject | null {
     purchase === undefined ||
     total === undefined ||
     due === undefined ||
-    deadline === undefined
+    deadline === undefined ||
+    quantity === undefined
   ) {
     return null;
   }
   return {
     type,
     reference,
-    title: shortened(value["title"].trim()),
+    title: soldOf(shortened(value["title"].trim()), quantity),
     branch,
     reservationState: reservation,
     purchaseState: purchase,

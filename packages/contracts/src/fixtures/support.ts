@@ -120,6 +120,7 @@ const summaryOf = (c: ReturnType<typeof caseAt>) => ({
 // The same case as Studio reads it.
 const studioSubject = {
   ...subject,
+  quantity: 1,
   reservation_state: "reserved",
   purchase_state: "ready",
   total_xof: 160_000,
