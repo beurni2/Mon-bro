@@ -42,29 +42,18 @@ export function PackTile({
           {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
         </View>
         <View style={styles.foot} testID={`day-pack-${pack.id}-prices`}>
-          {pack.tile || pack.line ? (
-            <Txt variant={pack.tile ? "section" : "body"}>
-              {pack.tile ? pack.tile.price : pack.line}
-              <Room />
-            </Txt>
-          ) : null}
+          <Txt variant={pack.tile ? "section" : "body"}>
+            {pack.tile ? pack.tile.price : pack.line}
+            <Room />
+          </Txt>
           {/* Right under the price it's the hour of: the other shops may have confirmed at another (T4). */}
           {pack.tile ? <Txt variant="sub">{pack.tile.confirmed}</Txt> : null}
           {pack.tile?.shops ? <Txt variant="sub">{pack.tile.shops}</Txt> : null}
-          {pack.press ? <Press label={pack.press} /> : null}
         </View>
       </View>
     </Pressable>
   );
 }
-
-/** What a press on the card does, in the card's own words and as a link looks: the card itself is what's pressed. */
-const Press = ({ label }: { label: string }) => (
-  <Txt variant="strong" tone="forest">
-    {label}
-    <Room />
-  </Txt>
-);
 
 /** One pack at large text (B10, B04), where two cards side by side have no room: its words, the whole line its target.
  * B11 has its photo. */
@@ -82,9 +71,8 @@ export function PackLine({ pack, onOpen }: { pack: HomePackView; onOpen: (id: st
       <View style={styles.words}>
         <Txt variant="strong">{pack.entry.title}</Txt>
         {pack.detail === "" ? null : <Txt variant="sub">{pack.detail}</Txt>}
-        {pack.line ? <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt> : null}
+        <Txt testID={`day-pack-${pack.id}-prices`}>{pack.line}</Txt>
         {pack.confirmed ? <Txt variant="sub">{pack.confirmed}</Txt> : null}
-        {pack.press ? <Press label={pack.press} /> : null}
       </View>
       <Icon name="forward" color={color.ink} />
     </Pressable>

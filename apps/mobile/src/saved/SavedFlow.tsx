@@ -36,7 +36,7 @@ import {
 import type { Send } from "../api/session.ts";
 import { tb } from "../copy/index.ts";
 import { endsOfPacks, pastOf } from "../daily/dayWords.ts";
-import { noneIsKnown, staleOf, stoppedOf, useReadAgain } from "../daily/read.ts";
+import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain, type Read } from "../daily/read.ts";
 import type { Destination } from "../nav/destination.ts";
 import { failureOf } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
@@ -104,10 +104,10 @@ async function keptNow(client: QueryClient, send: Send, what: Keepable): Promise
 }
 
 /** Why a press changed nothing, or may not have. `wait`: the seconds the server holds every request for;
- * `offline`: said only while there's no connection. */
-type Stop = { text: string; wait?: number; offline?: true };
+ * `offline`: said only while there's no connection; `gone`: it has left Mon Bro. */
+type Stop = { text: string; wait?: number; offline?: true; gone?: true };
 
-function stopOf(error: unknown): Stop {
+function stopOf(error: unknown, { type }: Keepable): Stop {
   const failure = failureOf(error);
   if (failure.kind === "rateLimited") {
     const text = tooManyTitle(failure.waitSeconds);
@@ -115,6 +115,8 @@ function stopOf(error: unknown): Stop {
   }
   if (retryable(error)) return { text: tb("favourites.unsure") };
   if (failure.kind === "rule" && failure.code === "NOT_FOLLOWED") return { text: tb("ask.notFollowed") };
+  // Its page has left Mon Bro since: trying again would change nothing (T7, T16).
+  if (type === "shop" && failure.kind === "missing") return { text: tb("follow.gone"), gone: true };
   return { text: tb("favourites.failed") };
 }
 
@@ -218,7 +220,10 @@ export function useKeeping() {
         if (now !== null) commands.current.delete(name);
         if ((now !== null) === wishes.current.get(name)) return now;
       }
-      say(name, stopOf(thrown));
+      say(name, stopOf(thrown, what));
+      // The lists that still show it, and its own page, are read again.
+      if (what.type === "shop" && failureOf(thrown).kind === "missing")
+        for (const queryKey of [keys.anyShops(), keys.shop(what.id)]) void client.invalidateQueries({ queryKey });
       return undefined;
     }
   }
@@ -267,8 +272,17 @@ export function useKeeping() {
     }
   }
 
+  /** On its way: a press on it hasn't been answered yet. */
+  const waiting = (what: Keepable) => wishes.current.has(nameOf(what));
+
   return {
     toggle,
+    waiting,
+    /** Kept or not, as asked, and never the other way round: nothing when it's so already, nor for the second tap of a
+     * press on its way. */
+    put: async (what: Keepable, keptAs: string | null, kept: boolean) => {
+      if (!waiting(what) && (keptAs !== null) !== kept) await toggle(what, keptAs);
+    },
     /** What its heart shows: what was just asked, else what the server said. */
     shows: (what: Keepable, keptAs: string | null) => wanted[nameOf(what)] ?? keptAs !== null,
     added: (what: Keepable) => added === nameOf(what),
@@ -277,6 +291,7 @@ export function useKeeping() {
         ? {
             of: stop.of,
             text: left === null ? stop.text : tooManyTitle(left),
+            gone: stop.gone === true,
             wait: stop.wait !== undefined,
             turn: attempt,
           }
@@ -284,30 +299,36 @@ export function useKeeping() {
   };
 }
 
+/** Whether a shop's « Suivre » shows although what the buyer follows couldn't be read: it's a page's one thing to do, and
+ * following a shop twice is following it once. */
+export const followAnyway = (query: Read<unknown>, online: boolean) => unread(query) && !cut(query, online);
+
+/** What a press on it does, by what it asks: kept, or no longer. */
+export type HeartOf = HeartProps & { put: (kept: boolean) => void; waiting: () => boolean };
+
 /** The heart of a pack's page, or a shop's « Suivre »: null while nobody knows whether it's kept. `next`: where a guest
  * lands once signed in; `before`: what that page needs carried there. */
-export function useHeart(what: Keepable, next: Destination, before?: () => void): HeartProps | null {
+export function useHeart(what: Keepable, next: Destination, before?: () => void): HeartOf | null {
   const router = useRouter();
   const send = useApi();
   const focused = useIsFocused();
   const { session } = useSession();
+  const online = useOnline();
   const keeping = useKeeping();
   const query = useQuery({
     queryKey: keys.favouriteOf(what.type, what.id),
     queryFn: keptQuery(send, what),
     enabled: focused && session.status === "signedIn" && what.id !== "",
   });
-  if (session.status === "guest")
-    return {
-      kept: false,
-      added: false,
-      notice: null,
-      onPress: () => {
-        before?.();
-        router.push({ pathname: "/connexion", params: { next } });
-      },
+  if (session.status === "guest") {
+    const signIn = () => {
+      before?.();
+      router.push({ pathname: "/connexion", params: { next } });
     };
-  const known = session.status === "signedIn" ? query.data?.data : undefined;
+    return { kept: false, added: false, notice: null, onPress: signIn, put: signIn, waiting: () => false };
+  }
+  const held = query.data ? query.data.data : what.type === "shop" && followAnyway(query, online) ? null : undefined;
+  const known = session.status === "signedIn" ? held : undefined;
   if (known === undefined) return null;
   const keptAs = known?.keptAs ?? null;
   return {
@@ -315,6 +336,8 @@ export function useHeart(what: Keepable, next: Destination, before?: () => void)
     added: keeping.added(what),
     notice: keeping.notice,
     onPress: () => void keeping.toggle(what, keptAs),
+    put: (kept) => void keeping.put(what, keptAs, kept),
+    waiting: () => keeping.waiting(what),
   };
 }
 

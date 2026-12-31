@@ -2913,6 +2913,7 @@ const shopRows = (
     line: shopLine(one, looking),
     photo: one.photo,
     followed: followed.some(({ id }) => id === one.id),
+    closed: one.closed,
   }));
 const shopsPage = (more: Partial<ShopsPageProps> = {}) => (
   <ShopsPage
@@ -2936,7 +2937,8 @@ const shopsPage = (more: Partial<ShopsPageProps> = {}) => (
   />
 );
 const newsNow = Date.parse(labShops.now);
-const newsViews = (news: readonly ShopNews[]) => news.flatMap((one) => newsViewOf(one, newsNow, labShops.now) ?? []);
+const newsViews = (news: readonly ShopNews[]) =>
+  news.flatMap((one) => newsViewOf(one, newsNow, labShops.now, null) ?? []);
 const myShopsPage = (more: Partial<MyShopsPageProps> = {}) => (
   <MyShopsPage
     onBack={noop}
@@ -4101,7 +4103,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B31-suivre-hors-connexion": () =>
     shopPage(labShopPrices.one, {
       follow: heart(false, {
-        notice: { of: "shop-bq_awa_gounghin", text: tb("follow.offline"), wait: false, turn: 0 },
+        notice: { of: "shop-bq_awa_gounghin", text: tb("follow.offline"), gone: false, wait: false, turn: 0 },
       }),
     }),
   "B31-un-produit": () => listedOne({}, true, shopProductPage),
@@ -4917,7 +4919,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B26-hors-connexion": () =>
     favourites(labSaved.favourites, {
       stale: { reason: "offline", refreshedAt: refreshedOf(labSaved.now), onRetry: noop },
-      notice: { of: "pack-var_farine_50kg", text: tb("favourites.offline"), wait: false, turn: 0 },
+      notice: { of: "pack-var_farine_50kg", text: tb("favourites.offline"), gone: false, wait: false, turn: 0 },
     }),
   // ADR-100, the founder's drawing of 31 December 2026: the shops of three zones; one kind of them, one word nobody
   // answers to, no shop in these zones; a press that changed nothing, and the one that asks first; and read before.
@@ -4936,7 +4938,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B36-hors-connexion": () =>
     shopsPage({
       stale: { reason: "offline", refreshedAt: refreshedOf(labShops.now), onRetry: noop },
-      notice: { of: "shop-bq_elegance", text: tb("follow.offline"), wait: false, turn: 0 },
+      notice: { of: "shop-bq_elegance", text: tb("follow.offline"), gone: false, wait: false, turn: 0 },
     }),
   "B36-ne-plus-suivre": () => shopsPage({ stop: { ...noStop, name: "Debby Shop" } }),
   "B36-voir-plus": () => atEnd(shopsPage({ more: noop })),

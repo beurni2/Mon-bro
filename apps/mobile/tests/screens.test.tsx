@@ -3748,7 +3748,8 @@ describe("B31 as handoff 3's part 1 draws it (F56 to F59)", () => {
   test("F59: an inactive branch has no forest edge and nothing to reserve, and keeps its details; no button is held", async () => {
     await show("B31-inactive-ou-restreinte");
     expect(style("shop-standing").borderLeftColor).not.toBe(color.forest);
-    screen.getByTestId("shop-no-reservations");
+    expect(screen.queryByTestId("shop-products")).toBeNull();
+    expect(screen.queryByTestId("shop-plans")).toBeNull();
     screen.getByTestId("shop-details");
     screen.getByText("Avis issus d’achats terminés");
     for (const control of controls(screen.root))

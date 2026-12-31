@@ -16,7 +16,7 @@ import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Ratings } from "./receipt.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
-import type { NowPrice } from "./shops.ts";
+import { nowPrice, type NowPrice } from "./shops.ts";
 import {
   isCampaignCard,
   isPublicPhoto,
@@ -113,12 +113,12 @@ export const shopOf = (body: StorefrontBody): Shop => ({
     small: typeof small === "string" && small.startsWith("https://") ? small : url,
     large: url,
   })),
-  categories: body.categories.map(({ id, name }) => ({ id, name })),
-  products: body.products.map(({ variant, price }) => ({
+  categories: (body.storefront.categories ?? []).map(({ id, name }) => ({ id, name })),
+  products: (body.products ?? []).map(({ variant, price }) => ({
     entry: buyerVariant(variant),
-    price: price ? { amount: price.amount_xof, confirmedAt: price.confirmed_at, expiresAt: price.expires_at } : null,
+    price: price ? nowPrice(price) : null,
   })),
-  productCount: body.product_count,
+  productCount: body.product_count ?? 0,
   // Its own alone; and one this version can't read doesn't take the shop's page away.
   plans: (body.campaigns ?? [])
     .filter((one) => isCampaignCard(one) && one.shop.public_id === body.storefront.public_id)

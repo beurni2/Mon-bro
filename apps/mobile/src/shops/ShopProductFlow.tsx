@@ -4,9 +4,10 @@
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 
 import { tb } from "../copy/index.ts";
+import { useSeenPrice } from "../daily/seen.ts";
 import { shopProduct, shopProductReview } from "../nav/destination.ts";
 import { OneAtShop } from "../requests/OneAtShop.tsx";
-import { toShop } from "../requests/open.ts";
+import { atShop, toPrices, toShop } from "../requests/open.ts";
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
@@ -17,6 +18,7 @@ export function ShopProductScreen() {
   const publicId = text(params.id);
   const variantId = text(params.produit);
   const zoneId = text(params.zone);
+  const was = useSeenPrice(atShop(publicId, variantId));
   /** The shop's page: the one under this one when it was opened from it. */
   const onShop = () => {
     const stack = navigation.getState();
@@ -30,6 +32,7 @@ export function ShopProductScreen() {
       variantId={variantId}
       zoneId={zoneId}
       pick={(price) => price.shop.publicId === publicId}
+      was={was}
       quantity={1}
       here={shopProduct(publicId, variantId, zoneId)}
       reviewOf={(priceId) => shopProductReview(publicId, variantId, priceId, zoneId)}
@@ -37,8 +40,8 @@ export function ShopProductScreen() {
       gone={{ label: tb("shop.backShop"), onPress: onShop }}
       onShop={onShop}
       visit={publicId}
-      onCompare={() => {
-        router.push({ pathname: "/prix-du-jour/[id]", params: { id: variantId } });
+      onCompare={(zone) => {
+        toPrices(router, variantId, zone);
       }}
     />
   );

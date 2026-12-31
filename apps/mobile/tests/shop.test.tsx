@@ -24,8 +24,11 @@ import {
   cardOfEntry,
   type Entry,
   follow,
+  gounghin,
   installFakeApi,
+  offered,
   pissy,
+  planCardBody,
   published,
   refusal,
   removeFakeApi,
@@ -105,8 +108,11 @@ function shops(more: { front?: Front; page?: Record<string, unknown> } = {}) {
     standing: "verified",
   });
   world.shops.set(PISSY, {
-    categories: [{ id: "cat_electronique", name: "Électronique" }],
-    storefront: { ...front(PISSY, "Pissy"), ...more.front },
+    storefront: {
+      ...front(PISSY, "Pissy"),
+      categories: [{ id: "cat_electronique", name: "Électronique" }],
+      ...more.front,
+    },
     other_branches: [other(GOUNGHIN, "Gounghin")],
     ...more.page,
   });
@@ -254,7 +260,7 @@ test("a branch changed to that welcomes no buyer for now speaks of no pickup (F5
   shops({ front: { standing: "closed" } });
   world.shopReviews.set(PISSY, { summary: { reviews: 1 }, items: [review(1)] });
   await open(`/boutique/${PISSY}?de=${GOUNGHIN}`);
-  expect(await screen.findByTestId("shop-no-reservations")).toBeTruthy();
+  expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
   expect(screen.queryByTestId("shop-confirm-pickup")).toBeNull();
   expect(screen.getByText(tb("shop.reviewsHere"))).toBeTruthy();
 });
@@ -295,6 +301,7 @@ const product = (n: number, amount: number | null, confirmedAt = "2026-12-09T07:
     ? {}
     : {
         price: {
+          id: `prq_${String(n)}`,
           amount_xof: amount,
           confirmed_at: confirmedAt,
           expires_at: `2026-12-${confirmedAt.startsWith("2026-12-08") ? "09" : "10"}${confirmedAt.slice(10)}`,
@@ -335,14 +342,25 @@ test("what the shop sells: four, then all; each opens that product at this shop 
   expect(pages(PISSY).length).toBeGreaterThan(0);
 });
 
-test("a product without a price of the day leads to « Demander le prix » (B12)", async () => {
+test("a product without a price of the day says so, and opens where it can be asked for, its shop's zone among those (B12; T17)", async () => {
   shops({ page: sells([product(1, null)]) });
-  follow({ ...RIZ, id: "var_riz_1" }, []);
+  follow({ ...RIZ, id: "var_riz_1" }, [], { sellers: [{ shop: PISSY, zone: pissy }] });
   signIn();
+  // The shop is in a zone that isn't one of theirs.
+  world.profile = { ...world.profile, zones: [gounghin] };
   await open(`/boutique/${PISSY}`);
-  expect(screen.getByTestId("shop-products")).toHaveTextContent(/Demander le prix/u);
+  expect(screen.getByTestId("shop-products")).toHaveTextContent(/Prix à voir en boutique/u);
+  expect(screen.getByTestId("shop-products")).not.toHaveTextContent(/Demander/u);
   await press("day-pack-var_riz_1");
   expect(screen).toHavePathname("/prix-du-jour/var_riz_1");
+  const [read] = sent("GET", "/v1/daily-prices/var_riz_1");
+  expect(new URLSearchParams(read?.query).getAll("zone_id")).toEqual([gounghin.id, pissy.id]);
+  await press("ask-price");
+  expect(sent("POST", "/v1/price-inquiries").map(({ body }) => body)).toEqual([
+    { variant_id: "var_riz_1", zone_ids: [gounghin.id, pissy.id] },
+  ]);
+  // For that visit alone.
+  expect(world.profile.zones).toEqual([gounghin]);
 });
 
 test("a price past its last instant is said no more, and the shop's page is read again (T2)", async () => {
@@ -365,9 +383,9 @@ test("an opening is counted once for the shop, a product's too, naming nobody; o
     { shop: PISSY, zone: pissy, amount: 5_700, confirmedAt: "2026-12-09T07:40:00.000Z", units: 5 },
   ]);
   await open(`/boutique/${PISSY}`);
-  expect(visits()).toEqual([{}]);
+  expect(visits()).toEqual([{ opened: "page" }]);
   await press("day-pack-var_riz_2");
-  expect(visits()).toEqual([{}, { variant_id: "var_riz_2" }]);
+  expect(visits()).toEqual([{ opened: "page" }, { opened: "product" }]);
   // Back on the page still open, and read again: the same visit.
   await press("listed-see-shop");
   await settle(31_000);
@@ -429,15 +447,18 @@ test("the shop's photos lead its page, each opened large; none, its first letter
   expect(screen.queryByTestId("shop-photo")).toBeNull();
 });
 
-test("a branch that welcomes no buyer for now keeps its details and its reviews; a restricted one says so (F59; FQ42)", async () => {
-  shops({ front: { standing: "closed" } });
+test("a branch that welcomes no buyer for now keeps its details and its reviews, and offers nothing; a restricted one says so (F59; FQ42)", async () => {
+  const plan = planCardBody(offered({ shop: PISSY }));
+  shops({ front: { standing: "closed" }, page: { ...sells([product(1, 14_500)]), campaigns: [plan] } });
   world.shopReviews.set(PISSY, {
     summary: { reviews: 1 },
     items: [review(1, { text: undefined, response: undefined })],
   });
   await open(`/boutique/${PISSY}`);
   expect(await screen.findByText(tb("shop.standing.closed.title"))).toBeTruthy();
-  expect(screen.getByTestId("shop-no-reservations")).toBeTruthy();
+  expect(screen.queryByTestId("shop-products")).toBeNull();
+  expect(screen.queryByTestId("shop-plans")).toBeNull();
+  expect(screen.queryByTestId("shop-follow")).toBeNull();
   expect(screen.getByTestId("shop-address-0")).toBeTruthy();
   expect(screen.getByTestId("shop-review-rev_1")).toBeTruthy();
   expect(screen.queryByText(tb("shop.response"))).toBeNull();

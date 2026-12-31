@@ -8,7 +8,7 @@
 // while the page is open.
 // What it sells comes with the page (Stage 3, slice 4b; ADR-100): a price of the day leaves at its last instant by the
 // server's clock (T1, T2), and its card opens that product at this shop (src/shops/ShopProductFlow.tsx); a product without
-// one leads to « Demander le prix ».
+// one opens its page in Le Prix du Jour, where others say theirs or where it's asked for.
 // Its Plans d'offre (Stage 6, slice 11) come with it too, a section apart (T66): each opens its own page, and leaves at
 // its end. Others pay meanwhile, so while there's one the page is read again as a plan's is.
 // « Suivre la boutique » follows it (ADR-100; src/shops/following.ts), « Partager » sends its public page's address.
@@ -21,9 +21,11 @@ import { useState } from "react";
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
+import { recordVisit } from "../api/shops.ts";
 import { shopQuery, shopReviewsQuery } from "../api/storefront.ts";
 import { counts } from "../daily/dayWords.ts";
 import { useReadAtEnd } from "../daily/read.ts";
+import { sawPrice } from "../daily/seen.ts";
 import { agedOf, FOLLOW_MS } from "../plans/follow.ts";
 import { endsOfPlan, pastOfPlan } from "../plans/planWords.ts";
 import { usePreferencesGate } from "../prefs/gate.tsx";
@@ -33,6 +35,7 @@ import { canShare, shareShop } from "../shops/share.ts";
 import { useFollow } from "../shops/following.ts";
 import { useVisit } from "../shops/visit.ts";
 import { useServerNow } from "./CompareFlow.tsx";
+import { atShop, toPrices } from "./open.ts";
 import { refreshedOf } from "./pickupWords.ts";
 import { newestLine, reviewViewOf, shopViewOf } from "./shopWords.ts";
 
@@ -70,7 +73,7 @@ export function ShopPageScreen() {
   const shop = page.data?.data ?? null;
   const { follow, stop } = useFollow(publicId, shop?.front.name ?? "");
   const gone = publicId === "" || page.data?.data === null;
-  useVisit(publicId, shop !== null && online);
+  useVisit(publicId, shop !== null && online, "page");
   const readAt = shop?.serverTime ?? "";
   const plans = shop?.plans ?? [];
   const now = useServerNow(shop?.serverTime, page.dataUpdatedAt, [
@@ -142,10 +145,17 @@ export function ShopPageScreen() {
           setAllProducts(true);
         },
         onOpen: (id) => {
-          // Without a price here, the way to ask for one.
-          if (!view?.products.find((one) => one.id === id)?.tile)
-            router.push({ pathname: "/prix-du-jour/[id]", params: { id } });
-          else if (shop) router.push(shopProduct(publicId, id, shop.front.zone.id));
+          if (!shop) return;
+          const { zone } = shop.front;
+          const price = shop.products.find(({ entry }) => entry.id === id)?.price;
+          // Without a price of its own today, the product's page in Le Prix du Jour.
+          if (!price || !counts(price, now)) {
+            recordVisit(send, publicId, "product");
+            toPrices(router, id, zone);
+            return;
+          }
+          sawPrice(atShop(publicId, id), price.amount);
+          router.push(shopProduct(publicId, id, zone.id));
         },
       }}
       plans={{

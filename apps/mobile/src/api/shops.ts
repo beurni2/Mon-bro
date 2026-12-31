@@ -7,10 +7,13 @@ import { buyerVariant, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
   isShopAudience,
+  isShopCard,
+  isShopNews,
   isShopNewsPage,
   isStorefrontPage,
-  type NewsPriceBody,
+  type ShopAudienceBody,
   type ShopNewsPageBody,
+  type ShopPriceBody,
   type StorefrontPageBody,
 } from "./shapes.ts";
 
@@ -27,14 +30,14 @@ export type ShopCard = {
 };
 
 /** One of a shop's prices of the day, as its news and its products say it. */
-export type NowPrice = { amount: number; confirmedAt: string; expiresAt: string };
+export type NowPrice = { id: string; amount: number; confirmedAt: string; expiresAt: string };
 
 /** Something that changed at a shop followed, with what it is now. */
 export type ShopNews = {
   id: string;
   at: string;
-  shop: { id: string; name: string; zoneId: string; photo: string | null };
-  /** How many others of that kind the shop had that day, not listed one by one. */
+  shop: { id: string; name: string; zone: { id: string; name: string } };
+  /** How many others of that kind the shop had that day, not listed one by one: on the last listed. */
   more: number;
 } & (
   | { kind: "price_drop"; entry: BuyerEntry; before: number; price: NowPrice }
@@ -46,8 +49,9 @@ export type ShopNews = {
 export type Shops = { items: ShopCard[]; serverTime: string };
 
 /** A photo's address, or none: an image is only ever loaded over HTTPS. */
-export const photoUrl = (photo: { small_url?: string; url: string } | undefined): string | null =>
-  [photo?.small_url, photo?.url].find((url) => url?.startsWith("https://")) ?? null;
+export const photoUrl = (photo: { small_url?: unknown; url?: unknown } | undefined): string | null =>
+  [photo?.small_url, photo?.url].find((url): url is string => typeof url === "string" && url.startsWith("https://")) ??
+  null;
 
 export const shopCard = (body: StorefrontPageBody["items"][number]): ShopCard => ({
   id: body.public_id,
@@ -77,7 +81,8 @@ export const shopsQuery = (send: Send, zones: string) => async (): Promise<Fetch
       },
       isStorefrontPage,
     );
-    for (const one of last.data.items) if (!items.has(one.public_id)) items.set(one.public_id, shopCard(one));
+    for (const one of last.data.items.filter(isShopCard))
+      if (!items.has(one.public_id)) items.set(one.public_id, shopCard(one));
     cursor = last.data.next_cursor;
     if (!cursor) break;
   }
@@ -85,7 +90,8 @@ export const shopsQuery = (send: Send, zones: string) => async (): Promise<Fetch
   return { data: { items: [...items.values()], serverTime: last.data.server_time }, at: last.at };
 };
 
-const nowPrice = (body: NewsPriceBody): NowPrice => ({
+export const nowPrice = (body: ShopPriceBody): NowPrice => ({
+  id: body.id,
   amount: body.amount_xof,
   confirmedAt: body.confirmed_at,
   expiresAt: body.expires_at,
@@ -96,18 +102,18 @@ function newsOf(body: ShopNewsPageBody["items"][number]): ShopNews {
   const about = {
     id: body.id,
     at: body.at,
-    shop: { id: shop.public_id, name: shop.name, zoneId: shop.zone.id, photo: photoUrl(shop.photo) },
-    more: body.more,
+    shop: { id: shop.public_id, name: shop.name, zone: { id: shop.zone.id, name: shop.zone.name } },
+    more: body.more ?? 0,
   };
-  if (body.kind === "new_plan") return { ...about, kind: body.kind, plan: card(body.campaign) };
+  if (body.type === "new_plan") return { ...about, kind: body.type, plan: card(body.campaign) };
   const entry = buyerVariant(body.variant);
-  if (body.kind === "price_drop")
-    return { ...about, kind: body.kind, entry, before: body.before_xof, price: nowPrice(body.price) };
+  if (body.type === "price_drop")
+    return { ...about, kind: body.type, entry, before: body.before_xof, price: nowPrice(body.price) };
   return {
     ...about,
-    kind: body.kind,
+    kind: body.type,
     entry,
-    available: body.state === "available",
+    available: body.available,
     price: body.price ? nowPrice(body.price) : null,
   };
 }
@@ -124,20 +130,29 @@ export const shopNewsQuery = (send: Send, cursor: string | null) => async (): Pr
     { method: "GET", path: "/v1/me/shop-news", query: { limit: NEWS_PAGE, ...(cursor ? { cursor } : {}) } },
     isShopNewsPage,
   );
-  return { data: { items: data.items.map(newsOf), next: data.next_cursor ?? null, serverTime: data.server_time }, at };
+  const items = data.items.filter(isShopNews).map(newsOf);
+  return { data: { items, next: data.next_cursor ?? null, serverTime: data.server_time }, at };
 };
 
 /** What a shop reads of its own audience: counts, never who (T9). */
 export type ShopAudience = { followers: number; newFollowers: number; visits: number; productViews: number };
 
 /** `GET /v1/branches/{branch_id}/audience`: how many follow the branch, and this month's new followers, visits and products
- * looked at. */
-export const audienceQuery = (send: Send, branchId: string) => async (): Promise<Fetched<ShopAudience>> => {
-  const { data, at } = await fetched(
-    send,
-    { method: "GET", path: "/v1/branches/{branch_id}/audience", params: { branch_id: branchId } },
-    isShopAudience,
-  );
+ * looked at; null from a server that doesn't count them yet, or when the branch isn't one's own any more, which the page's
+ * other read says. */
+export const audienceQuery = (send: Send, branchId: string) => async (): Promise<Fetched<ShopAudience | null>> => {
+  let read: Fetched<ShopAudienceBody>;
+  try {
+    read = await fetched(
+      send,
+      { method: "GET", path: "/v1/branches/{branch_id}/audience", params: { branch_id: branchId } },
+      isShopAudience,
+    );
+  } catch (error) {
+    if (error instanceof FailureError && error.failure.kind === "missing") return { data: null, at: null };
+    throw error;
+  }
+  const { data, at } = read;
   return {
     data: {
       followers: data.followers,
@@ -149,13 +164,14 @@ export const audienceQuery = (send: Send, branchId: string) => async (): Promise
   };
 };
 
-/** `POST /v1/storefronts/{public_id}/visits`: a shop's page opened, or one of its products there. It only counts, for the
- * shop's « Mon audience », and names nobody; the page never waits for it nor says that it failed. */
-export function recordVisit(send: Send, publicId: string, variantId?: string) {
+/** `POST /v1/storefronts/{public_id}/visits`: a shop's page opened, or one of its products there or from its news. It only
+ * counts, for the shop's « Mon audience »: never which product, and the server keeps nothing of who; the page never waits
+ * for it nor says that it failed. */
+export function recordVisit(send: Send, publicId: string, opened: "page" | "product") {
   send({
     method: "POST",
     path: "/v1/storefronts/{public_id}/visits",
     params: { public_id: publicId },
-    body: variantId === undefined ? {} : { variant_id: variantId },
+    body: { opened },
   }).catch(() => undefined);
 }

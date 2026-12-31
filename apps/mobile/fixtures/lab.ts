@@ -2376,7 +2376,12 @@ export const labDay = {
  * and the five prices it confirmed that morning. */
 const awaPrice = (entry: typeof dayRice, amount: number) => ({
   entry,
-  price: { amount, confirmedAt: "2026-12-02T08:40:00.000Z", expiresAt: "2026-12-03T08:40:00.000Z" },
+  price: {
+    id: `prq_${entry.id}`,
+    amount,
+    confirmedAt: "2026-12-02T08:40:00.000Z",
+    expiresAt: "2026-12-03T08:40:00.000Z",
+  },
 });
 const awaRice = awaPrice(dayRice, 14_500);
 export const labShopPrices = {
@@ -4219,9 +4224,14 @@ const debbyShop = shopCard("debby", "Debby Shop", "Gounghin", [kinds.tech, kinds
 const wendShop = shopCard("wend", "Maison Wend", "Pissy", [kinds.home]);
 const fasoShop = shopCard("faso", "Faso Market", "Patte d’Oie", [kinds.food]);
 const elegance = shopCard("elegance", "Élégance Faso", "Gounghin", [kinds.wear]);
-const newsShop = ({ id, name }: { id: string; name: string }) => ({ id, name, zoneId: "zone_gounghin", photo: null });
+const newsShop = ({ id, name }: { id: string; name: string }) => ({
+  id,
+  name,
+  zone: { id: "zone_gounghin", name: "Gounghin" },
+});
 const newsAt = "2026-12-02T09:40:00.000Z";
 const nowPrice = (amount: number) => ({
+  id: `prq_${String(amount)}`,
   amount,
   confirmedAt: "2026-12-02T09:20:00.000Z",
   expiresAt: "2026-12-03T09:20:00.000Z",

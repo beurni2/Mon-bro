@@ -49,51 +49,84 @@ export type ShopReviewView = {
 };
 
 const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+const DAY = 24 * 60;
+const WEEK_LONG = 7 * DAY;
 /** How a period that closes at midnight ends (src/pro/words.ts). */
 const LAST = "23:59";
 
-/** The day of the week of an instant, in branch time: every branch keeps UTC+0 (T4; the domain's
- * `BRANCH_TIME_ZONE`). `WEEK` starts on Monday, `getUTCDay` on Sunday. */
-const dayAt = (at: number) => WEEK[(new Date(at).getUTCDay() + 6) % 7];
+const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const clockAt = (minute: number) => new Date((minute % DAY) * MINUTE_MS).toISOString().slice(11, 16);
+
+/** The week as the times the shop stays open without closing, in minutes from Monday 0 h: its periods end on the day they
+ * start, so a night of 18 h to 2 h is two of them that touch, and Sunday's goes on into Monday's. */
+function openTimes(hours: readonly Period[]): { opens: number; closes: number }[] {
+  const joined: { opens: number; closes: number }[] = [];
+  const periods = hours.map((one) => {
+    const start = WEEK.indexOf(one.day) * DAY;
+    // Midnight is written 23:59, and that last minute is before it.
+    return { opens: start + minuteOf(one.opens), closes: start + (one.closes === LAST ? DAY : minuteOf(one.closes)) };
+  });
+  for (const one of periods.sort((a, b) => a.opens - b.opens)) {
+    const last = joined.at(-1);
+    if (last && one.opens <= last.closes) last.closes = Math.max(last.closes, one.closes);
+    else joined.push(one);
+  }
+  const first = joined[0];
+  const last = joined.at(-1);
+  if (first?.opens === 0 && last?.closes === WEEK_LONG) {
+    if (first === last) last.closes = Infinity;
+    else {
+      last.closes += first.closes;
+      joined.shift();
+    }
+  }
+  return joined;
+}
 
 /** Whether it's open now, and until when, or when it opens next (F58): the shop's week against the server's clock (T1,
- * T4). Null when it gave no hours at all. */
+ * T4), as its public page says it (apps/site/src/storefront.ts). Null when it gave no hours at all. */
 export function openLineOf(hours: readonly Period[], now: number): string | null {
-  const clock = new Date(now).toISOString().slice(11, 16);
-  for (let ahead = 0; ahead <= 7; ahead += 1) {
-    const day = dayAt(now + ahead * DAY_MS);
-    const periods = hours.filter((one) => one.day === day).sort((a, b) => a.opens.localeCompare(b.opens));
-    // Midnight is written 23:59, and that last minute is before it.
-    const open = periods.find(
-      (one) => ahead === 0 && one.opens <= clock && (clock < one.closes || one.closes === LAST),
-    );
-    if (open) return tb("shop.openUntil", { time: open.closes === LAST ? tb("shop.midnight") : timeWord(open.closes) });
-    const next = periods.find((one) => ahead > 0 || one.opens > clock);
-    if (!next || !day) continue;
-    const time = timeWord(next.opens);
-    if (ahead === 0) return tb("shop.opensToday", { time });
-    return ahead === 1 ? tb("shop.opensTomorrow", { time }) : tb("shop.opensOn", { day: tp(`days.${day}`), time });
+  const today = (new Date(now).getUTCDay() + 6) % 7;
+  // Every branch keeps UTC+0 (T4; the domain's `BRANCH_TIME_ZONE`). `WEEK` starts on Monday, `getUTCDay` on Sunday.
+  const minute = today * DAY + Math.floor((now % DAY_MS) / MINUTE_MS);
+  const week = openTimes(hours);
+  // This week's, then the next one's, which is also where Sunday's night goes on.
+  for (const at of [minute, minute + WEEK_LONG]) {
+    const open = week.find(({ opens, closes }) => opens <= at && at < closes);
+    if (!open) continue;
+    if (open.closes - at > DAY) return tb("shop.openAllDay");
+    const time = open.closes % DAY === 0 ? tb("shop.midnight") : timeWord(clockAt(open.closes));
+    return tb("shop.openUntil", { time });
   }
-  return null;
+  const next = week.find(({ opens }) => opens > minute)?.opens ?? (week[0] ? week[0].opens + WEEK_LONG : null);
+  if (next === null) return null;
+  const ahead = Math.floor(next / DAY) - today;
+  const time = timeWord(clockAt(next));
+  if (ahead === 0) return tb("shop.opensToday", { time });
+  if (ahead === 1) return tb("shop.opensTomorrow", { time });
+  const day = tp(`days.${WEEK[(today + ahead) % 7] ?? "monday"}`);
+  return tb(ahead === 7 ? "shop.opensNext" : "shop.opensOn", { day, time });
 }
 
 /** The page as of now by the server's clock (`now`, milliseconds). */
 export function shopViewOf(shop: Shop, now: number): ShopView {
   const { front } = shop;
   const place = tb("shop.place", { zone: front.zone.name, city: front.locality.name });
-  const plans = shop.plans.flatMap((one) => planLineOf(one, now, shop.serverTime, false) ?? []);
+  // A shop that welcomes no buyer for now shows nothing to buy (F59).
+  const closed = front.standing === "closed";
+  const plans = closed ? [] : shop.plans.flatMap((one) => planLineOf(one, now, shop.serverTime, false) ?? []);
   return {
     name: front.name,
     line: shopLine({ ...shop, zone: front.zone.name, closed: false }),
     standing: front.standing,
-    photos: front.standing === "closed" ? [] : shop.photos,
+    photos: closed ? [] : shop.photos,
     address: front.address === "" || front.address === place ? null : front.address,
     landmark: front.landmark ? tb("reserve.landmark", { landmark: front.landmark }) : null,
     hours: hoursLines(front.hours),
-    // A shop that welcomes no buyer for now says that alone (F59).
-    open: front.standing === "closed" ? null : openLineOf(front.hours, now),
-    products: shopProductsOf(shop.products, now),
-    productCount: shop.productCount,
+    open: closed ? null : openLineOf(front.hours, now),
+    products: closed ? [] : shopProductsOf(shop.products, now),
+    productCount: closed ? 0 : shop.productCount,
     plans,
     simulated: shop.plans.some((one) => one.simulated && plans.some(({ id }) => id === one.id)),
     others: shop.others.map(({ publicId, name, zone, standing }) => ({

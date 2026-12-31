@@ -3,7 +3,7 @@
 // that one can be told from the other without its colour (T49). « Les boutiques » and « Mes boutiques » draw it alike, every
 // shop the same, so the look recommends nobody (T73). Following is free, holds nothing and asks the shop nothing; the shop reads
 // how many follow it, never who (T14). What a press does is src/saved/SavedFlow.tsx's.
-import { useRef, type ComponentRef } from "react";
+import { useRef, type ComponentRef, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -18,13 +18,23 @@ import { color, ground, hairline, radius, touch } from "../ui/theme.ts";
 import { HANG, Room, Txt } from "../ui/Txt.tsx";
 import { HeartTrouble, type HeartNotice } from "./Heart.tsx";
 
-/** « Suivre » or « Suivie », beside a shop's line. Null while nobody knows which: its place is kept. */
-function Follow({ shop, onPress }: { shop: ShopRowView; onPress: () => void }) {
-  const { followed, name } = shop;
+/** What opened « Ne plus suivre … ? », for a screen reader's focus to come back to it (src/ui/Sheet.tsx). */
+type OpenerRef = RefObject<ComponentRef<typeof View> | null>;
+
+/** « Suivre » or « Suivie », beside a shop's line. Null while nobody knows which, its place kept; none on a shop that takes
+ * no buyer for now, which only who follows it can leave. */
+function Follow({ shop, onPress, openerRef }: { shop: ShopRowView; onPress: () => void; openerRef: OpenerRef }) {
+  const { followed, name, closed } = shop;
+  const own = useRef<ComponentRef<typeof View>>(null);
+  if (closed && !followed) return null;
   if (followed === null) return <View style={styles.follow} />;
   return (
     <Pressable
-      onPress={onPress}
+      ref={own}
+      onPress={() => {
+        openerRef.current = own.current;
+        onPress();
+      }}
       accessibilityRole="button"
       accessibilityLabel={tb(followed ? "follow.oneFollowed" : "follow.one", { name })}
       testID={`follow-${shop.id}`}
@@ -41,10 +51,11 @@ function Follow({ shop, onPress }: { shop: ShopRowView; onPress: () => void }) {
 
 export type ShopRowsProps = {
   shops: readonly ShopRowView[];
-  /** Why the last press changed nothing: under its line. */
+  /** Why the last press changed nothing: under its line, or over the list for a shop that has just left it. */
   notice: HeartNotice | null;
   onOpen: (shop: ShopRowView) => void;
   onFollow: (shop: ShopRowView) => void;
+  openerRef: OpenerRef;
 };
 
 function ShopRow({
@@ -53,7 +64,8 @@ function ShopRow({
   last,
   onOpen,
   onFollow,
-}: { shop: ShopRowView; last: boolean } & Pick<ShopRowsProps, "notice" | "onOpen" | "onFollow">) {
+  openerRef,
+}: { shop: ShopRowView; last: boolean } & Omit<ShopRowsProps, "shops">) {
   const stacked = useStacked();
   const block = useRef<ComponentRef<typeof View>>(null);
   const said = notice?.of === `shop-${shop.id}` ? notice : null;
@@ -86,6 +98,7 @@ function ShopRow({
         </Pressable>
         <Follow
           shop={shop}
+          openerRef={openerRef}
           onPress={() => {
             onFollow(shop);
           }}
@@ -100,13 +113,26 @@ function ShopRow({
   );
 }
 
-export const ShopRows = ({ shops, ...rest }: ShopRowsProps) => (
-  <View style={styles.list}>
-    {shops.map((shop, index) => (
-      <ShopRow key={shop.id} shop={shop} last={index === shops.length - 1} {...rest} />
-    ))}
-  </View>
-);
+export function ShopRows({ shops, ...rest }: ShopRowsProps) {
+  const { notice } = rest;
+  const left = notice?.gone && !shops.some(({ id }) => notice.of === `shop-${id}`) ? notice : null;
+  const words = useRef<ComponentRef<typeof View>>(null);
+  useBroughtUp(left?.turn ?? null, words);
+  return (
+    <>
+      {left ? (
+        <View ref={words} collapsable={false}>
+          <HeartTrouble notice={left} />
+        </View>
+      ) : null}
+      <View style={styles.list}>
+        {shops.map((shop, index) => (
+          <ShopRow key={shop.id} shop={shop} last={index === shops.length - 1} {...rest} />
+        ))}
+      </View>
+    </>
+  );
+}
 
 export type StopFollowingProps = {
   /** The shop's name; null: nothing asked. */
@@ -116,11 +142,12 @@ export type StopFollowingProps = {
 };
 
 /** « Ne plus suivre Debby Shop ? »: a press on « Suivie » never stops by itself. */
-export const StopFollowing = ({ name, onStop, onKeep }: StopFollowingProps) => (
+export const StopFollowing = ({ name, onStop, onKeep, openerRef }: StopFollowingProps & { openerRef: OpenerRef }) => (
   <Sheet
     open={name !== null}
     title={tb("follow.stopTitle", { name: name ?? "" })}
     onClose={onKeep}
+    returnTo={openerRef}
     testID="follow-stop"
   >
     <Txt>{tb("follow.stopBody")}</Txt>

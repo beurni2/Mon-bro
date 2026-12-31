@@ -59,7 +59,7 @@ const favourite = (body: FavouritePageBody["items"][number]): Kept =>
         zone: body.shop.zone.name,
         closed: body.standing === "closed",
         photo: photoUrl(body.photo),
-        categories: body.categories.map(({ id, name }) => ({ id, name })),
+        categories: (body.categories ?? []).map(({ id, name }) => ({ id, name })),
       };
 
 const page = (send: Send, query: Record<string, string | number>): Promise<Fetched<FavouritePageBody>> =>
@@ -83,10 +83,10 @@ export const favouritesQuery = (send: Send) => async (): Promise<Fetched<Favouri
   return { data: { items: [...items.values()], serverTime: last.data.server_time }, at: last.at };
 };
 
-/** Whether the buyer keeps anything (Moi's line). */
+/** Whether the buyer keeps a product (Moi's « Favoris »): the shops they follow are in « Mes boutiques ». */
 export const anyFavouriteQuery = (send: Send) => async (): Promise<Fetched<boolean>> => {
-  const { data, at } = await page(send, { limit: 1 });
-  return { data: data.items.length > 0, at };
+  const { data, at } = await page(send, { type: "pack", limit: 1 });
+  return { data: data.items.some(({ type }) => type === "pack"), at };
 };
 
 /** The favourite a pack or a shop is kept as; null when it isn't (B11, B31). */

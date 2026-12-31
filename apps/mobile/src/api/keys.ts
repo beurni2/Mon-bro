@@ -115,6 +115,8 @@ export const keys = {
   shop: (publicId: string) => ["shop", publicId] as const,
   /** « Les boutiques » (ADR-100): the shops of those zones: memory only. */
   shops: (zones: string) => ["shops", zones] as const,
+  /** All of those, to read again. */
+  anyShops: () => ["shops"] as const,
   /** What changed at the shops this buyer follows: memory only, as what they follow is. */
   shopNews: () => ["shop-news"] as const,
   /** The same branch's reviews, their own kind so that reading the page again never cancels them. */

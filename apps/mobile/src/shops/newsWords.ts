@@ -13,15 +13,17 @@ import { entryLine } from "../requests/termWords.ts";
 
 export type NewsView = {
   id: string;
-  /** What it opens: this shop's product, or, for one without a price of now, where one is asked for; or the plan. */
+  /** What it opens: this shop's product at its price of now; without one, the product's page in Le Prix du Jour, where
+   * others say theirs or where one is asked for; the shop's page for one it ran out of; or the plan. */
   opens:
-    | { kind: "product"; publicId: string; variantId: string; zoneId: string }
-    | { kind: "ask"; variantId: string }
+    | { kind: "product"; publicId: string; variantId: string; zoneId: string; amount: number }
+    | { kind: "prices"; publicId: string; variantId: string; zone: { id: string; name: string } }
+    | { kind: "shop"; publicId: string }
     | { kind: "plan"; id: string };
   shop: string;
   shopPhoto: string | null;
-  /** « Aujourd'hui à 09:20 ». */
-  when: string;
+  /** « Aujourd'hui à 09:20 »; null when its line says that time already, the price's own. */
+  when: string | null;
   /** « Baisse de prix », « Nouveau produit », « De retour », « Nouveau bon plan ». */
   what: string;
   /** A price put down, on sunshine: a real chance to pay less. */
@@ -33,7 +35,7 @@ export type NewsView = {
   price: string | null;
   /** The price before, crossed out; only beside a price that still counts. */
   before: string | null;
-  /** « Confirmé aujourd'hui à 09:20 », « Peut encore baisser à 6 000 F », « Ce plan est terminé », « Demander le prix ». */
+  /** « Confirmé aujourd'hui à 09:20 », « Peut encore baisser à 6 000 F », « Ce plan est terminé », « Prix à voir en boutique ». */
   line: string | null;
   /** « Et 3 autres baisses de prix dans la boutique ». */
   more: string | null;
@@ -90,8 +92,9 @@ function planNow(plan: Extract<ShopNews, { kind: "new_plan" }>["plan"], now: num
 export const endsOfNews = (one: ShopNews, readAt: string): string[] =>
   one.kind === "new_plan" ? endsOfPlan(one.plan, readAt) : one.price ? [one.price.expiresAt] : [];
 
-/** One of them as of `now`, by the server's clock in milliseconds; null for a price put down that no longer counts. */
-export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView | null {
+/** One of them as of `now`, by the server's clock in milliseconds; null for a price put down that no longer counts.
+ * `shopPhoto`: its shop's, as the shops followed say it. */
+export function newsViewOf(one: ShopNews, now: number, readAt: string, shopPhoto: string | null): NewsView | null {
   const entry = one.kind === "new_plan" ? one.plan.entry : one.entry;
   const what = tb(WHAT[one.kind]);
   const priceNow = (): Now | null => {
@@ -100,15 +103,18 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView
     if (one.kind === "price_drop" && !price) return null;
     if (price) {
       const before = one.kind === "price_drop" ? one.before : null;
-      // Every price says when it was confirmed (T4): the news's own time says it when the two are one.
-      const confirmed =
-        price.confirmedAt === one.at
-          ? null
-          : tb("daily.tileConfirmed", {
-              when: formatConfirmedAt(price.confirmedAt, { now: new Date(now).toISOString(), start: false }),
-            });
+      // Every price says when it was confirmed (T4).
+      const confirmed = tb("daily.tileConfirmed", {
+        when: formatConfirmedAt(price.confirmedAt, { now: new Date(now).toISOString(), start: false }),
+      });
       return {
-        opens: { kind: "product", publicId: one.shop.id, variantId: entry.id, zoneId: one.shop.zoneId },
+        opens: {
+          kind: "product",
+          publicId: one.shop.id,
+          variantId: entry.id,
+          zoneId: one.shop.zone.id,
+          amount: price.amount,
+        },
         price: formatAmountShort(price.amount),
         before: before === null ? null : formatAmountShort(before),
         line: confirmed,
@@ -119,13 +125,24 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView
         ],
       };
     }
-    const line = tb(one.kind !== "price_drop" && !one.available ? "myShops.soldOut" : "shop.noPrice");
-    return { opens: { kind: "ask", variantId: entry.id }, price: null, before: null, line, spoken: [line] };
+    const gone = one.kind !== "price_drop" && !one.available;
+    const line = tb(gone ? "myShops.soldOut" : "shop.noPrice");
+    return {
+      opens: gone
+        ? { kind: "shop", publicId: one.shop.id }
+        : { kind: "prices", publicId: one.shop.id, variantId: entry.id, zone: one.shop.zone },
+      price: null,
+      before: null,
+      line,
+      spoken: [line],
+    };
   };
   const said = priceNow();
   if (!said) return null;
   const exact = entryLine(entry);
-  const when = formatConfirmedAt(one.at, { now: new Date(now).toISOString(), start: true });
+  // The time once: a price just put down was confirmed at that instant, and its line says so.
+  const once = one.kind !== "new_plan" && said.price !== null && one.price?.confirmedAt === one.at;
+  const when = once ? null : formatConfirmedAt(one.at, { now: new Date(now).toISOString(), start: true });
   const more =
     one.more === 0 ? null : one.more === 1 ? tb("myShops.oneMore") : tb("myShops.others", { count: one.more });
   const { spoken, ...shown } = said;
@@ -133,7 +150,7 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView
     id: one.id,
     ...shown,
     shop: one.shop.name,
-    shopPhoto: one.shop.photo,
+    shopPhoto,
     when,
     what,
     drop: one.kind === "price_drop",
@@ -142,7 +159,7 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string): NewsView
     exact,
     more,
     simulated: one.kind === "new_plan" && one.plan.simulated,
-    spoken: [what, one.shop.name, entry.title, exact, ...spoken, formatFullDateTime(one.at), more]
+    spoken: [what, one.shop.name, entry.title, exact, ...spoken, once ? null : formatFullDateTime(one.at), more]
       .filter(Boolean)
       .join(". "),
   };

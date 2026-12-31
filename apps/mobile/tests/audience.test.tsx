@@ -11,7 +11,19 @@ import { Linking, Share } from "react-native";
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
 import { audienceViewOf, countWords } from "../src/pro/audienceWords.ts";
-import { addMerchant, app, ben, gounghin, installFakeApi, removeFakeApi, sent, session, world } from "./fake-api.ts";
+import {
+  addMerchant,
+  app,
+  ben,
+  gounghin,
+  installFakeApi,
+  refusal,
+  removeFakeApi,
+  reply,
+  sent,
+  session,
+  world,
+} from "./fake-api.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -26,7 +38,13 @@ const PATH = `/v1/branches/${BRANCH}/audience`;
 const SITE = "https://monbro-site-dev.fly.dev/boutique/pub_brn_mer_1_1";
 const plain = (text: string) => text.replace(/[\u00a0\u202f\u2060\u200a]/gu, " ").trim();
 const spoken = (testID: string) => plain(String(screen.getByTestId(testID).props.accessibilityLabel));
-const COUNTS = { followers: 428, new_followers: 32, visits: 1240, product_views: 786 };
+const COUNTS = {
+  followers: 428,
+  new_followers: 32,
+  visits: 1240,
+  product_views: 786,
+  since: "2026-12-01T00:00:00Z",
+};
 
 /** Ben at Maison Awa's branch in Gounghin: its owner, or with a role given these capabilities. */
 async function openAs(
@@ -47,11 +65,19 @@ describe("Mon audience (M24)", () => {
     await openAs("/pro/boutique");
     await fireEvent.press(await screen.findByTestId("verification-audience"));
     await screen.findByTestId("audience");
-    expect(spoken("audience-followers")).toBe("428 personnes suivent votre boutique. 32 de plus ce mois-ci");
+    expect(spoken("audience-followers")).toBe("428 personnes suivent votre boutique, dont 32 depuis le début du mois");
     expect(spoken("audience-visits")).toBe("1240 visites ce mois-ci");
-    expect(spoken("audience-products")).toBe("786 produits consultés ce mois-ci");
+    expect(spoken("audience-products")).toBe("786 consultations de vos produits ce mois-ci");
     expect(screen.getByText(countWords(1240))).toBeTruthy();
     expect(screen.getByText("+32 ce mois-ci")).toBeTruthy();
+  });
+
+  test("a server that doesn't count them yet: the ways to make the shop known, and no count", async () => {
+    reply(`GET ${PATH}`, ...Array.from({ length: 4 }, () => () => Promise.resolve(refusal(404, "NOT_FOUND"))));
+    await openAs("/pro/boutique/audience");
+    expect(await screen.findByTestId("audience-qr")).toBeTruthy();
+    expect(screen.queryByTestId("audience-followers")).toBeNull();
+    expect(screen.queryByTestId("audience-visits")).toBeNull();
   });
 
   test("a shop nobody follows yet is told so, with the ways to make it known; one of each takes the singular", async () => {
@@ -64,7 +90,7 @@ describe("Mon audience (M24)", () => {
     expect([one.followersWords, one.visitsWords, one.productsWords]).toEqual([
       "personne suit votre boutique",
       "visite ce mois-ci",
-      "produit consulté ce mois-ci",
+      "consultation de vos produits ce mois-ci",
     ]);
   });
 
@@ -126,7 +152,7 @@ describe("Mon audience (M24)", () => {
 describe("Mon QR code (M25)", () => {
   test("the site's picture of the page's own address; the poster opens in the browser; sharing sends the address alone", async () => {
     const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "dismissedAction", activityType: undefined });
-    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
     await openAs("/pro/boutique/audience");
     await fireEvent.press(await screen.findByTestId("audience-qr"));
     const code = await screen.findByTestId("qr-code");

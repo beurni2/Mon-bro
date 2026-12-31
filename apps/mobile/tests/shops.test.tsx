@@ -8,6 +8,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, testRouter } from "expo-router/testing-library";
+import { Dimensions, StyleSheet } from "react-native";
 
 import { queryClient } from "../src/api/client.ts";
 import { tb } from "../src/copy/index.ts";
@@ -18,6 +19,7 @@ import {
   cardOfEntry,
   follow,
   gounghin,
+  held,
   installFakeApi,
   keepIn,
   offered,
@@ -71,8 +73,8 @@ type Shop = { id: string; name: string; zone: typeof gounghin; categories: { id:
 const published = (...shops: Shop[]) => {
   for (const { id, name, zone, categories } of shops)
     world.shops.set(id, {
-      categories,
       storefront: {
+        categories,
         public_id: id,
         business_name: name,
         name,
@@ -135,18 +137,18 @@ delete RIZ.brand;
 const change = (id: string, shop: Shop, more: Record<string, unknown>) => ({
   id,
   at: "2026-12-09T07:00:00.000Z",
-  more: 0,
   shop: { public_id: shop.id, name: shop.name, zone: shop.zone },
   ...more,
 });
 const price = (amount: number, confirmedAt = "2026-12-09T07:00:00.000Z") => ({
+  id: `prq_${String(amount)}`,
   amount_xof: amount,
   confirmed_at: confirmedAt,
   expires_at: new Date(Date.parse(confirmedAt) + 86_400_000).toISOString(),
 });
 const drop = (id: string, shop: Shop, more: Record<string, unknown> = {}) =>
   change(id, shop, {
-    kind: "price_drop",
+    type: "price_drop",
     variant: cardOfEntry(RIZ),
     before_xof: 16_000,
     price: price(15_000),
@@ -348,30 +350,34 @@ test("Actualités: each change says its shop, when, what and the price of now, a
   const plan = offered({ shop: WEND.id, zone: pissy });
   world.shopNews = [
     drop("n1", DEBBY, { more: 3 }),
-    change("n2", WEND, { kind: "new_plan", campaign: planCardBody(plan) }),
+    change("n2", WEND, { type: "new_plan", campaign: planCardBody(plan) }),
     change("n3", DEBBY, {
-      kind: "back_in_stock",
+      type: "back_in_stock",
       variant: cardOfEntry({ ...RIZ, id: "var_sucre", title: "Sucre en poudre · 1 kg" }),
-      state: "available",
+      available: true,
       price: price(900, "2026-12-09T07:40:00.000Z"),
     }),
     change("n4", DEBBY, {
-      kind: "new_product",
+      type: "new_product",
       variant: cardOfEntry({ ...RIZ, id: "var_farine", title: "Farine · 50 kg" }),
-      state: "available",
+      available: true,
     }),
   ];
   await open("/mes-boutiques");
   expect(spoken("news-n1")).toBe(
-    "Baisse de prix. Debby Shop. Riz parfumé · sac de 25 kg. 15000 francs CFA. au lieu de 16000 francs CFA. mercredi 9 décembre 2026 à 7 h. Et 3 autres dans la boutique",
+    "Baisse de prix. Debby Shop. Riz parfumé · sac de 25 kg. 15000 francs CFA. au lieu de 16000 francs CFA. Confirmé aujourd’hui à 7 h. Et 3 autres dans la boutique",
   );
-  expect(screen.getByTestId("news-n1")).toHaveTextContent(/Aujourd’hui à 7\sh.*15\s000\sF.*16\s000\sF/u);
+  // Put down at the instant it was confirmed: that time is said once, as its price's (T4).
+  expect(screen.getByTestId("news-n1")).toHaveTextContent(/15\s000\sF.*16\s000\sF.*Confirmé aujourd’hui à 7\sh/u);
+  expect(screen.getByTestId("news-n1")).not.toHaveTextContent(/Aujourd’hui/u);
   expect(screen.getByTestId("news-n2")).toHaveTextContent(
     /Nouveau bon plan.*13\s500\sF.*Peut encore baisser à 10\s000\sF/u,
   );
   // Its price was confirmed since it came back: that hour is said too.
   expect(screen.getByTestId("news-n3")).toHaveTextContent(/De retour.*900\sF.*Confirmé aujourd’hui à 07:40/u);
-  expect(screen.getByTestId("news-n4")).toHaveTextContent(/Nouveau produit.*Demander le prix/u);
+  expect(screen.getByTestId("news-n4")).toHaveTextContent(
+    /Aujourd’hui à 7\sh.*Nouveau produit.*Prix à voir en boutique/u,
+  );
   await press("news-n1");
   expect(screen).toHavePathname("/boutique/bq_debby/produit/var_riz_25");
   await back();
@@ -388,15 +394,22 @@ test("a price put down leaves at its last instant; a plan that ended says how, w
   const over = offered({ shop: DEBBY.id, ended: "successful", confirmed: 20 });
   world.shopNews = [
     drop("n1", DEBBY, { at: "2026-12-08T08:00:20.000Z", price: price(15_000, "2026-12-08T08:00:20.000Z") }),
-    change("n2", DEBBY, { kind: "new_plan", at: "2026-12-08T08:00:00.000Z", campaign: planCardBody(over) }),
-    change("n3", DEBBY, { kind: "new_product", variant: cardOfEntry(RIZ), state: "unavailable" }),
+    change("n2", DEBBY, { type: "new_plan", at: "2026-12-08T08:00:00.000Z", campaign: planCardBody(over) }),
+    change("n3", DEBBY, { type: "new_product", variant: cardOfEntry(RIZ), available: false }),
   ];
   await open("/mes-boutiques");
   expect(screen.getByTestId("news-n1")).toBeTruthy();
   expect(screen.getByTestId("news-n2")).toHaveTextContent(/12\s000\sF.*Prix final · Ce plan est terminé/u);
   expect(screen.getByTestId("news-n3")).toHaveTextContent(/Plus en stock/u);
+  // Nothing to buy there: its shop.
+  await press("news-n3");
+  expect(screen).toHavePathname("/boutique/bq_debby");
+  await back();
   await settle(10_000);
+  // Read again as it ends, by a server whose clock has gone on too.
+  world.priceTime = "2026-12-09T08:00:21.000Z";
   await settle(11_000);
+  await settle();
   expect(screen.queryByTestId("news-n1")).toBeNull();
   expect(screen.getByTestId("news-n2")).toBeTruthy();
 });
@@ -497,4 +510,289 @@ test("whom they follow stays off the phone's storage; another's, and nothing pla
   );
   for (const secret of [SAVED_SENTINELS.kept_by, String(SAVED_SENTINELS.budget_xof), "followers"])
     expect([secret, memory.includes(secret)]).toEqual([secret, false]);
+});
+
+// What the independent review of 31 December 2026 found, each kept from coming back.
+
+/** Every read of what the buyer follows fails. */
+const failing = (route: string, status = 503, times = 12) => {
+  reply(route, ...Array.from({ length: times }, () => () => Promise.resolve(refusal(status, "INTERNAL"))));
+};
+
+test("a second tap of « Suivre » asks nothing: one follow, and no « Ne plus suivre ? » (T54)", async () => {
+  published(DEBBY);
+  await open("/boutiques");
+  const first = held("answer");
+  reply(`POST ${FAVOURITES}`, first.reply);
+  await fireEvent.press(screen.getByTestId("follow-bq_debby"));
+  await fireEvent.press(screen.getByTestId("follow-bq_debby"));
+  await settle();
+  expect(screen.queryByTestId("follow-stop")).toBeNull();
+  await first.release();
+  await settle();
+  expect(spoken("follow-bq_debby")).toBe("Suivie. Ne plus suivre Debby Shop");
+  expect(sent("POST", FAVOURITES)).toHaveLength(1);
+  expect(kept()).toEqual(["bq_debby"]);
+  await go("/boutique/bq_debby");
+  await press("shop-follow");
+  await press("follow-stop-yes");
+  const second = held("answer");
+  reply(`POST ${FAVOURITES}`, second.reply);
+  await fireEvent.press(screen.getByTestId("shop-follow"));
+  await fireEvent.press(screen.getByTestId("shop-follow"));
+  await settle();
+  expect(screen.queryByTestId("follow-stop")).toBeNull();
+  await second.release();
+  await settle();
+  expect(kept()).toEqual(["bq_debby"]);
+});
+
+test("« Ne plus suivre » never follows: taken off on another phone meanwhile, it sends nothing", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  await open("/boutiques");
+  await press("follow-bq_debby");
+  world.favourites = [];
+  await act(async () => {
+    await queryClient.refetchQueries();
+  });
+  await settle();
+  await press("follow-stop-yes");
+  expect(sent("POST", FAVOURITES)).toEqual([]);
+  expect(spoken("follow-bq_debby")).toBe("Suivre Debby Shop");
+});
+
+test("what they follow can't be read: « Suivre » stays, on the list and on the shop's page, and works", async () => {
+  published(DEBBY, WEND);
+  failing(`GET ${FAVOURITES}`, 503, 40);
+  await open("/boutiques");
+  await settle(30_000);
+  expect(spoken("follow-bq_debby")).toBe("Suivre Debby Shop");
+  await go("/boutique/bq_wend");
+  await settle(30_000);
+  world.replies.delete(`GET ${FAVOURITES}`);
+  await press("shop-follow");
+  expect(kept()).toEqual(["bq_wend"]);
+  expect(spoken("shop-follow")).toBe("Boutique suivie. Ne plus suivre");
+});
+
+test("following a shop that has gone since says so, and the list is read again (T7, T16)", async () => {
+  published(DEBBY, WEND);
+  await open("/boutiques");
+  world.shops.delete("bq_debby");
+  await press("follow-bq_debby");
+  expect(sent("GET", SHOPS)).toHaveLength(2);
+  expect(listed()).toEqual(["Maison Wend. Électronique · Pissy"]);
+  // Its line has left: the page still says why.
+  expect(screen.getByText(tb("follow.gone"))).toBeTruthy();
+  await press("follow-bq_wend");
+  expect(screen.queryByText(tb("follow.gone"))).toBeNull();
+  expect(kept()).toEqual(["bq_wend"]);
+});
+
+test("Accueil says nothing of the shops until it's known, then never that they follow none when it can't be read", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  // Accueil reads them once, and Moi's line another time.
+  const reads = [held("answer"), held("answer"), held("answer")];
+  reply(`GET ${FAVOURITES}`, ...reads.map((one) => one.reply));
+  await open("/accueil");
+  for (const id of ["home-shops", "home-my-shops", "home-my-shops-way"]) expect(screen.queryByTestId(id)).toBeNull();
+  for (const one of reads) await one.release();
+  await settle();
+  expect(screen.getByTestId("home-my-shops")).toBeTruthy();
+});
+
+test("at large text a shop followed keeps a column as wide as its letters, so a name breaks between its words (T51)", async () => {
+  const window = Dimensions.get("window");
+  const wide = () =>
+    (StyleSheet.flatten(screen.getByTestId("home-shop-bq_debby").props.style) as { width: number }).width;
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  Dimensions.set({ window: { ...window, width: 390, fontScale: 1 } });
+  await open("/accueil");
+  const narrow = wide();
+  await act(() => {
+    Dimensions.set({ window: { ...window, width: 390, fontScale: 2 } });
+  });
+  expect(wide()).toBe(narrow * 2);
+  await act(() => {
+    Dimensions.set({ window });
+  });
+});
+
+test("Accueil, when what they follow can't be read: the way to « Mes boutiques », which says so and tries again", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  failing(`GET ${FAVOURITES}`, 503, 40);
+  await open("/accueil");
+  await settle(30_000);
+  expect(screen.queryByTestId("home-shops")).toBeNull();
+  await press("home-my-shops-way");
+  expect(screen).toHavePathname("/mes-boutiques");
+  await settle(30_000);
+  world.replies.delete(`GET ${FAVOURITES}`);
+  await press("day-retry");
+  expect(screen.getByTestId("my-shops")).toBeTruthy();
+});
+
+test("Moi has no « Favoris » for who only follows shops (B26)", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  await open("/moi");
+  expect(screen.queryByTestId("me-favourites")).toBeNull();
+});
+
+test("a product nobody knows at that shop is said to be gone, never read for ever (T7)", async () => {
+  published(DEBBY);
+  await open(`/boutique/bq_debby/produit/var_inconnu?zone=${gounghin.id}`);
+  expect(screen.getByTestId("listed-gone")).toBeTruthy();
+  await press("listed-back-results");
+  expect(screen).toHavePathname("/boutique/bq_debby");
+});
+
+test("a price that moved between the news and the product's page is pointed out (F40, T27)", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  follow(RIZ, [{ shop: DEBBY.id, zone: gounghin, amount: 17_000, confirmedAt: "2026-12-09T07:30:00.000Z" }]);
+  world.shopNews = [drop("n1", DEBBY)];
+  await open("/mes-boutiques");
+  await press("news-n1");
+  expect(plain(String(screen.getByTestId("listed-moved").props.accessibilityLabel))).toMatch(/15000 francs CFA/u);
+});
+
+test("a kind of news a later server tells, or a price raised back, takes none of the others away", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  world.shopNews = [
+    change("n1", DEBBY, { type: "message", text: "Bonjour" }),
+    drop("n2", DEBBY, { before_xof: 15_000 }),
+    drop("n3", DEBBY),
+  ];
+  await open("/mes-boutiques");
+  expect(screen.getAllByTestId(/^news-/u).map((one) => one.props.testID as string)).toEqual(["news-n3"]);
+});
+
+test("a server that doesn't tell the news yet has nothing new", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  reply(`GET ${NEWS}`, ...Array.from({ length: 4 }, () => () => Promise.resolve(refusal(404, "NOT_FOUND"))));
+  await open("/mes-boutiques");
+  expect(screen.getByTestId("my-shops-no-news")).toBeTruthy();
+  expect(screen.queryByTestId("day-failed")).toBeNull();
+});
+
+test("« Voir plus » that brings nothing says so in its place, and « Réessayer » brings the next ones", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  world.shopNews = Array.from({ length: 25 }, (_, n) => drop(`n${String(n)}`, DEBBY));
+  await open("/mes-boutiques");
+  failing(`GET ${NEWS}`);
+  await press("my-shops-more");
+  await settle(20_000);
+  expect(screen.queryByTestId("day-stale")).toBeNull();
+  expect(screen.queryByTestId("my-shops-more")).toBeNull();
+  expect(screen.getByTestId("day-failed")).toBeTruthy();
+  world.replies.delete(`GET ${NEWS}`);
+  // On its way, it says so.
+  const next = held("answer");
+  reply(`GET ${NEWS}`, next.reply);
+  await press("day-retry");
+  expect(screen.queryByTestId("day-failed")).toBeNull();
+  expect(screen.getByTestId("my-shops-more")).toHaveTextContent(tb("myShops.newsLoading"));
+  await next.release();
+  await settle();
+  expect(screen.getAllByTestId(/^news-/u)).toHaveLength(25);
+});
+
+test("« Voir plus » without a connection says so in its place, and what's shown when it was read (T49, T52)", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  world.shopNews = Array.from({ length: 25 }, (_, n) => drop(`n${String(n)}`, DEBBY));
+  await open("/mes-boutiques");
+  await act(() => {
+    onlineManager.setOnline(false);
+  });
+  await settle();
+  expect(screen.getByTestId("my-shops-more")).toBeTruthy();
+  expect(screen.queryByTestId("day-offline")).toBeNull();
+  await press("my-shops-more");
+  expect(screen.queryByTestId("my-shops-more")).toBeNull();
+  expect(screen.getByTestId("day-offline")).toBeTruthy();
+  expect(screen.getByTestId("day-stale")).toBeTruthy();
+  await act(() => {
+    onlineManager.setOnline(true);
+  });
+  await settle(20_000);
+  expect(screen.queryByTestId("day-offline")).toBeNull();
+  expect(screen.getAllByTestId(/^news-/u)).toHaveLength(25);
+});
+
+test("« Voir plus » never brings back a price that ended since the page was read (T1, T2)", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  world.priceTime = "2026-12-09T08:00:00.000Z";
+  world.shopNews = [
+    drop("ends", DEBBY, { price: price(15_000, "2026-12-08T08:05:00.000Z") }),
+    ...Array.from({ length: 24 }, (_, n) => drop(`n${String(n)}`, DEBBY)),
+  ];
+  await open("/mes-boutiques");
+  expect(screen.getByTestId("news-ends")).toBeTruthy();
+  // The news can't be read again when it ends: the first page stays as it was.
+  failing(`GET ${NEWS}`, 503, 40);
+  // One reading of the clock sets the next.
+  for (const ms of [6 * 60_000, 400, 30_000]) await settle(ms);
+  expect(screen.queryByTestId("news-ends")).toBeNull();
+  world.replies.delete(`GET ${NEWS}`);
+  world.priceTime = "2026-12-09T08:07:00.000Z";
+  await press("my-shops-more");
+  expect(screen.getAllByTestId(/^news-n/u)).toHaveLength(24);
+  expect(screen.queryByTestId("news-ends")).toBeNull();
+});
+
+test("a product back in stock whose price has ended is read again: the shop may have confirmed another (T2)", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  const back = (now: ReturnType<typeof price>) =>
+    change("n1", DEBBY, { type: "back_in_stock", variant: cardOfEntry(RIZ), available: true, price: now });
+  world.shopNews = [back(price(900, "2026-12-08T08:00:20.000Z"))];
+  await open("/mes-boutiques");
+  expect(screen.getByTestId("news-n1")).toHaveTextContent(/900\sF/u);
+  world.shopNews = [back(price(950, "2026-12-09T08:00:00.000Z"))];
+  await settle(10_000);
+  await settle(11_000);
+  expect(screen.getByTestId("news-n1")).toHaveTextContent(/950\sF/u);
+  expect(sent("GET", NEWS)).toHaveLength(2);
+});
+
+test("« Suivre » while the shops followed can't be read: once followed, its line says so", async () => {
+  published(DEBBY);
+  failing(`GET ${FAVOURITES}`, 503, 40);
+  await open("/boutiques");
+  await settle(30_000);
+  await press("follow-bq_debby");
+  await settle(30_000);
+  expect(kept()).toEqual(["bq_debby"]);
+  expect(spoken("follow-bq_debby")).toBe(tb("follow.oneFollowed", { name: "Debby Shop" }));
+});
+
+test("only a page or a product opened is counted, never which product nor who", async () => {
+  published(DEBBY);
+  keepIn({ shop: DEBBY });
+  follow(RIZ, [{ shop: DEBBY.id, zone: gounghin, amount: 15_000, confirmedAt: "2026-12-09T07:00:00.000Z" }]);
+  world.shopNews = [
+    drop("n1", DEBBY),
+    change("n2", DEBBY, { type: "new_product", variant: cardOfEntry(RIZ), available: true }),
+  ];
+  await open("/boutique/bq_debby");
+  await go("/mes-boutiques");
+  await press("news-n1");
+  await back();
+  // One without a price opens Le Prix du Jour's page, and was still looked at.
+  await press("news-n2");
+  expect(sent("POST", `${SHOPS}/bq_debby/visits`).map(({ body }) => body)).toEqual([
+    { opened: "page" },
+    { opened: "product" },
+    { opened: "product" },
+  ]);
 });

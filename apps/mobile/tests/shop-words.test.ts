@@ -8,6 +8,7 @@ import type { Period } from "../src/api/pro.ts";
 import { isPublicStorefront, type StorefrontBody, type StorefrontReviewsBody } from "../src/api/shapes.ts";
 import { reviewsOf, shopOf } from "../src/api/storefront.ts";
 import { tb, tp } from "../src/copy/index.ts";
+import { WEEK } from "../src/pro/words.ts";
 import { newestLine, openLineOf, reviewViewOf, shopViewOf } from "../src/requests/shopWords.ts";
 
 type Examples = Record<string, { value: unknown }>;
@@ -21,10 +22,8 @@ const example = (path: string, name: string) => {
   return found.value;
 };
 const PAGE = "/v1/storefronts/{public_id}";
-/** What it sells: PROVISIONAL, until the contract's examples have it. */
-const NOTHING = { categories: [], products: [], product_count: 0 };
-const awa = { ...(example(PAGE, "maison_awa") as object), ...NOTHING } as unknown as StorefrontBody;
-const priced = example(PAGE, "with_prices") as StorefrontBody;
+const awa = example(PAGE, "maison_awa") as StorefrontBody;
+const sells = example(PAGE, "with_products") as StorefrontBody;
 const [theirPlan] = (example(PAGE, "with_a_plan") as StorefrontBody).campaigns ?? [];
 if (!theirPlan) throw new Error("no plan in the example");
 const plan = { ...theirPlan, shop: { ...theirPlan.shop, public_id: awa.storefront.public_id } };
@@ -43,6 +42,7 @@ test("only the public projection's fields get past shopOf, and never a field the
     storefront: {
       ...awa.storefront,
       legal_name: "SENTINEL",
+      categories: [{ id: "cat_a", name: "Électronique", shops: "SENTINEL" }],
       phone_suffix: "27",
       photos: [
         {
@@ -60,14 +60,13 @@ test("only the public projection's fields get past shopOf, and never a field the
       ],
     },
     other_branches: awa.other_branches.map((one) => ({ ...one, address: "SENTINEL" })),
-    categories: [{ id: "cat_a", name: "Électronique", shops: "SENTINEL" }],
-    products: (priced.prices ?? []).map(({ variant, ...price }, index) => ({
+    products: (sells.products ?? []).map(({ variant, price }) => ({
       variant,
-      ...(index === 0 ? { price: { ...price, private_answer: 9_000, phone: "27" } } : {}),
+      ...(price ? { price: { ...price, private_answer: 9_000, phone: "27" } } : {}),
       stock: "SENTINEL",
       details: "SENTINEL",
     })),
-    product_count: 2,
+    product_count: 3,
     campaigns: [{ ...plan, buyers: ["SENTINEL"], shop: { ...plan.shop, phone: "SENTINEL" }, floor_xof: 9_000 }],
   } as unknown as StorefrontBody;
   const shop = shopOf(planted);
@@ -90,10 +89,10 @@ test("only the public projection's fields get past shopOf, and never a field the
   ]);
   expect(shop.categories).toEqual([{ id: "cat_a", name: "Électronique" }]);
   // Its products (ADR-100): the pack, and its price of the day with when it was confirmed and its end, or none.
-  expect(shop.products).toHaveLength(2);
+  expect(shop.products).toHaveLength(3);
   for (const one of shop.products) expect(Object.keys(one).sort()).toEqual(["entry", "price"]);
-  expect(shop.products[1]?.price).toBeNull();
-  expect(Object.keys(shop.products[0]?.price ?? {}).sort()).toEqual(["amount", "confirmedAt", "expiresAt"]);
+  expect(shop.products[2]?.price).toBeNull();
+  expect(Object.keys(shop.products[0]?.price ?? {}).sort()).toEqual(["amount", "confirmedAt", "expiresAt", "id"]);
   // Its Plans d'offre (Stage 6, slice 11): what B15's line reads of them.
   expect(shop.plans).toHaveLength(1);
   expect(shop.plans[0]?.shop).toEqual({
@@ -176,10 +175,19 @@ test("open until when, or when it opens next, by the server's clock in branch ti
   // Two periods in a day: closed between them; the next day it opens, whatever is between, over a year's end.
   const friday = [...week(["friday"], "15:00", "19:00"), ...week(["friday"], "08:30", "12:30")];
   expect(says(friday, "2026-12-11T13:00:00Z")).toBe("Fermée · ouvre à 15 h");
-  expect(says(friday, "2026-12-11T19:00:00Z")).toBe("Fermée · ouvre vendredi à 08:30");
+  expect(says(friday, "2026-12-11T19:00:00Z")).toBe("Fermée · ouvre vendredi prochain à 08:30");
   expect(says(friday, "2026-12-31T09:00:00Z")).toBe("Fermée · ouvre demain à 08:30");
   // Until midnight, which its last minute is before.
   expect(says(week(["friday"], "20:00", "23:59"), "2026-12-11T23:59:30Z")).toBe("Ouverte jusqu’à minuit");
+  // A night's periods end on the day they start: 18 h to 2 h is two that touch, Sunday's going on into Monday's.
+  const nights = WEEK.flatMap((day) => [...week([day], "18:00", "23:59"), ...week([day], "00:00", "02:00")]);
+  expect(says(nights, "2026-12-11T22:00:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-13T22:00:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-14T01:59:00Z")).toBe("Ouverte jusqu’à 2 h");
+  expect(says(nights, "2026-12-14T02:00:00Z")).toBe("Fermée · ouvre à 18 h");
+  expect(says(week([...WEEK], "00:00", "23:59"), "2026-12-13T22:00:00Z")).toBe("Ouverte jour et nuit");
+  // Open one day a week: the same day of the next one.
+  expect(says(friday, "2026-12-11T19:30:00Z")).toBe("Fermée · ouvre vendredi prochain à 08:30");
   // No hours at all say nothing.
   expect(openLineOf([], NOW)).toBeNull();
 });

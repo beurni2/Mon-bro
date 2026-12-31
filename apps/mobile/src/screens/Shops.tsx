@@ -1,6 +1,7 @@
 // « Les boutiques » (ADR-100; docs/plans/stage-6-app-mes-boutiques.md), as the founder's drawing of 31 December 2026 shows
 // it: the zones of this visit, a search by name, what they sell, then the shops, each opening its page and followed from
 // its line. One thing to do at a time: nothing about their prices here.
+import { useRef, type ComponentRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -53,6 +54,7 @@ export function ShopsPage(props: ShopsPageProps) {
   const searched = words.trim() !== "" || category !== null;
   /** No shop at all in these zones: nothing to search. */
   const empty = shops?.length === 0 && !searched;
+  const openerRef = useRef<ComponentRef<typeof View>>(null);
   return (
     <>
       <Screen
@@ -118,11 +120,17 @@ export function ShopsPage(props: ShopsPageProps) {
         ) : null}
         {shops?.length === 0 ? <None searched={searched} onZones={props.onZones} /> : null}
         {shops && shops.length > 0 ? (
-          <ShopRows shops={shops} notice={props.notice} onOpen={props.onOpen} onFollow={props.onFollow} />
+          <ShopRows
+            shops={shops}
+            notice={props.notice}
+            onOpen={props.onOpen}
+            onFollow={props.onFollow}
+            openerRef={openerRef}
+          />
         ) : null}
         {more ? <Button kind="secondary" label={tb("shops.more")} onPress={more} testID="shops-more" /> : null}
       </Screen>
-      <StopFollowing {...props.stop} />
+      <StopFollowing {...props.stop} openerRef={openerRef} />
     </>
   );
 }

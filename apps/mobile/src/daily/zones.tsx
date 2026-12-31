@@ -18,8 +18,8 @@ type Added = { extra: readonly Place[]; toggle: (zone: Place) => void; add: (zon
 
 const AddedCtx = createContext<Added | null>(null);
 
-/** The zones a guest was comparing when « Demander le prix » asked them to sign in (T19): in memory, for the
- * pack's page they come back to, whatever Mes zones their account has. */
+/** The zones a guest was comparing when « Demander le prix » asked them to sign in (T19), or the zone of the shop a pack's
+ * page is opened from (ADR-100): in memory, for that page, whatever Mes zones their account has. */
 let carried: readonly Place[] = [];
 export function carryZones(zones: readonly Place[]) {
   carried = zones;

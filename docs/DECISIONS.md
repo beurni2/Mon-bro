@@ -1410,9 +1410,10 @@ Decision:
 - **The founder's specification amends those three.** « Les boutiques » lists the shops of the buyer's zones, and a shop's page lists the products it has in stock. Nothing else of T62 moves: no message, no post, no public list of followers, no ranking by them.
 - **One entry on Accueil at a time:** the way to the shops for someone who follows none, their own shops for someone who does. The founder chose it over a row of four shortcuts.
 - **Following is the shop's favourite.** « Suivre » takes the heart's place on shops, and Favoris keeps products. One command, one list, one place to stop.
-- **Every page a shop leads to is one the app already has:** a product at that shop, a plan, Le Prix du Jour's « Demander le prix ». Its page has one filled button, « Suivre la boutique ».
+- **Every page a shop leads to is one the app already has:** a product at that shop, a plan, or, for a product with no price today, Le Prix du Jour's page of it. Its page has one filled button, « Suivre la boutique ».
 - **What a shop's page doesn't have, it doesn't say.** Its hours for now are one line on the card of its address, and its phone is on no page (the founder's « No number for now », T13).
 - **The list is read once, then searched on the phone.** No request per letter, and it works without a connection.
+- **A shop that takes no buyers says it once,** and shows nothing to buy or to follow, its plans included (the specification's §13); a plan's own page and « Mes plans » go on (FQ143).
 - **The app shows news as the server gives them now,** and never decides that a price fell. Each keeps its time, and a price keeps when it was confirmed (T4).
 - **« Mon audience » is counts.** The app reads no name, and would show none that came with them (T9).
 - **The QR code is the site's picture** of the shop's public address. The app draws none, and needs no new package.
@@ -1421,5 +1422,5 @@ Alternatives:
 - **Following beside the favourites:** two hearts for one wish, and two lists to look in.
 - **A page of a product made for the shop's page:** the founder refused it too; the shop's words, its voice and « Réserver » would have to be kept the same twice.
 - **Settings for notifications that no phone can receive yet:** switches that do nothing (ADR-067).
-Consequences: four families beside the specs' 72 (B36, B37, M24, M25), built from the drawing they approved (T50, ADR-088). `src/ui/Segment.tsx` is shared with Les bons plans. The app needs the server's `listStorefronts`, its new fields on a shop's page and on favourites, `listMyShopNews`, `recordStorefrontVisit` and `getShopAudience`. Notifications wait for Stage 5. To undo: take the two entries off Accueil and Boutique; shops followed stay kept by the server.
-Links: B04, B05, B26, B31, B36, B37, M20, M24, M25; spec §18, §22; ai §1.2; T2, T4, T9, T13, T47 to T54, T62, T66, T73; FQ52, FQ159, FQ164; ADR-067, ADR-088, ADR-092, ADR-101; `docs/plans/stage-6-app-mes-boutiques.md`.
+Consequences: four families beside the specs' 72 (B36, B37, M24, M25), built from the drawing they approved (T50, ADR-088). `src/ui/Segment.tsx` is shared with Les bons plans. The app needs the server's `listStorefronts`, its new fields on a shop's page and on favourites, `listMyShopNews`, `recordStorefrontVisit` and `getShopAudience` (ADR-099); an address that isn't there yet is read as nothing new, or as no count. Notifications wait for Stage 5. To undo: take the two entries off Accueil and Boutique; shops followed stay kept by the server.
+Links: B04, B05, B26, B31, B36, B37, M20, M24, M25; spec §18, §22; ai §1.2; T2, T4, T9, T13, T47 to T54, T62, T66, T73; FQ52, FQ159, FQ163, FQ164; ADR-067, ADR-088, ADR-092, ADR-099, ADR-101; `docs/plans/stage-6-app-mes-boutiques.md`.

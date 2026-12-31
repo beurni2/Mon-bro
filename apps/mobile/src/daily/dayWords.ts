@@ -99,12 +99,10 @@ export const confirmedWhen = (at: string, now: number): Said => ({
 });
 
 /** `confirmed`: when its lowest price was; `tile`: the same on its card, a price alone on its line (`shops` null when
- * their count is no longer known). Both null once that price has passed its last instant. `press`: what a press does, in
- * the price's place: « Demander le prix », of a shop's product without one (B31). */
+ * their count is no longer known). Both null once that price has passed its last instant. */
 export type HomePackView = DayPackView & {
   confirmed: string | null;
   tile: { price: string; confirmed: string; shops: string | null } | null;
-  press?: string;
 };
 
 /** A pack on its card (B04, B10): its line, and when its lowest price was confirmed, since no shop is named beside
@@ -235,16 +233,16 @@ export function pricesViewOf(comparison: DayComparison, now: number): DayPricesV
 }
 
 /** What a shop sells, on its page (B31), in the server's order: a pack's card as Le Prix du Jour draws it, with this shop's
- * price alone and when it was confirmed (T4), those with a price that still counts first (T2); for the others, « Demander le
- * prix ». `id` is the pack's. */
+ * price alone and when it was confirmed (T4), those with a price that still counts first (T2); the others say « Prix à
+ * voir en boutique ». `id` is the pack's. */
 export function shopProductsOf(products: readonly FrontProduct[], now: number): HomePackView[] {
   const views = products.map(({ entry, price }): HomePackView => {
     const detail = entryLine(entry);
     const card = { id: entry.id, entry, detail };
     const spoken = (words: string[]) => [entry.title, detail, ...words].filter(Boolean).join(". ");
     if (price === null || !counts(price, now)) {
-      const ask = tb("shop.noPrice");
-      return { ...card, line: "", confirmed: null, tile: null, press: ask, spoken: spoken([ask]) };
+      const none = tb("shop.noPrice");
+      return { ...card, line: none, confirmed: null, tile: null, spoken: spoken([none]) };
     }
     const when = confirmedWhen(price.confirmedAt, now);
     const confirmed = tb("daily.tileConfirmed", { when: when.text });

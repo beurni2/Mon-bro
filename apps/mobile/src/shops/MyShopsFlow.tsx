@@ -11,10 +11,14 @@ import { useState } from "react";
 import { useApi } from "../api/ApiContext.tsx";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { shopNewsQuery } from "../api/shops.ts";
-import { staleOf, stoppedOf, useReadAgain } from "../daily/read.ts";
+import { recordVisit, shopNewsQuery } from "../api/shops.ts";
+import { counts } from "../daily/dayWords.ts";
+import { cut, staleOf, stoppedOf, unread, useReadAgain } from "../daily/read.ts";
+import { sawPrice } from "../daily/seen.ts";
 import { shopProduct } from "../nav/destination.ts";
+import { failureOf } from "../prefs/save.ts";
 import { useServerNow } from "../requests/CompareFlow.tsx";
+import { atShop, toPrices } from "../requests/open.ts";
 import type { HomeShopsProps } from "../screens/HomeShops.tsx";
 import { MyShopsPage, type MyShopsView } from "../screens/MyShops.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
@@ -28,6 +32,7 @@ const rowOf = (shop: FollowedShop, followed: boolean | null): ShopRowView => ({
   line: shopLine(shop),
   photo: shop.photo,
   followed,
+  closed: shop.closed,
 });
 
 export function MyShopsScreen() {
@@ -49,32 +54,49 @@ export function MyShopsScreen() {
     getNextPageParam: (last) => last.data.next,
     enabled: focused && session.status === "signedIn" && some,
   });
-  // A shop followed meanwhile, on the pages over this one, brings its own.
-  useReadAgain(client, queryKey, 0, focused);
   const pages = news.data?.pages;
   const latest = pages?.at(0);
-  const read = pages?.flatMap(({ data }) => data.items) ?? [];
-  const readAt = latest?.data.serverTime ?? "";
+  const read = pages?.flatMap(({ data }) => data.items.map((one) => ({ one, readAt: data.serverTime }))) ?? [];
+  // « Voir plus » came last: the time goes on from its answer, never back to the first page's (T1).
   const now = useServerNow(
-    latest?.data.serverTime,
+    pages?.at(-1)?.data.serverTime,
     news.dataUpdatedAt,
-    read.flatMap((one) => endsOfNews(one, readAt)),
+    read.flatMap(({ one, readAt }) => endsOfNews(one, readAt)),
   );
+  const over = read.filter(({ one }) => one.kind !== "new_plan" && one.price && !counts(one.price, now)).length;
+  // A shop followed meanwhile, on the pages over this one, brings its own; and one whose price ended may have confirmed another.
+  useReadAgain(client, queryKey, over, focused);
+  /** How many pages there were at the last « Voir plus »: as many still, and it has brought nothing. */
+  const [asked, setAsked] = useState(0);
   if (session.status === "guest") return <Redirect href="/boutiques" />;
+  // A server that doesn't tell them yet has nothing new.
+  const untold = news.error !== null && !pages && failureOf(news.error).kind === "missing";
   const seen = new Set<string>();
   const items = pages
-    ? read.flatMap((one): NewsView[] => {
+    ? read.flatMap(({ one, readAt }): NewsView[] => {
         // One that moved between two pages shows once; and one of a shop left here goes with it.
         if (seen.has(one.id) || !shops?.some(({ id }) => id === one.shop.id)) return [];
         seen.add(one.id);
-        const shown = newsViewOf(one, now, readAt);
+        const shown = newsViewOf(one, now, readAt, shops.find(({ id }) => id === one.shop.id)?.photo ?? null);
         return shown ? [shown] : [];
       })
-    : null;
+    : untold
+      ? []
+      : null;
   const again = () => {
     void news.refetch();
   };
   const readNews = { data: latest, error: news.error, fetchStatus: news.fetchStatus };
+  const further = () => {
+    setAsked(pages?.length ?? 0);
+    void news.fetchNextPage();
+  };
+  // « Voir plus » that brought nothing says so in its own place, until the next try is on its way.
+  const waits = asked > 0 && asked === pages?.length && cut(readNews, online);
+  const nextStopped =
+    !news.isFetchingNextPage && (waits || news.isFetchNextPageError)
+      ? { kind: waits ? ("offline" as const) : ("failed" as const), onRetry: further }
+      : null;
   const readShops = () => {
     void query.refetch();
   };
@@ -90,22 +112,30 @@ export function MyShopsScreen() {
       shopsStopped={stoppedOf(query, online, readShops)}
       shopsStale={query.data ? staleOf(query, query.data.data.serverTime, online, readShops) : null}
       news={items}
-      newsStopped={stoppedOf(readNews, online, again)}
-      newsStale={latest ? staleOf(readNews, readAt, online, again) : null}
+      newsStopped={untold ? null : stoppedOf(readNews, online, again)}
+      // What's shown isn't older because the next ones failed; without a connection it is, and says when it was read (T52).
+      newsStale={
+        latest && nextStopped?.kind !== "failed" ? staleOf(readNews, latest.data.serverTime, online, again) : null
+      }
       more={
         news.hasNextPage
           ? {
               busy: news.isFetchingNextPage,
-              onPress: () => {
-                void news.fetchNextPage();
-              },
+              stopped: nextStopped,
+              onPress: further,
             }
           : null
       }
       onNews={({ opens }) => {
         if (opens.kind === "plan") router.push({ pathname: "/plans-d-offre/[id]", params: { id: opens.id } });
-        else if (opens.kind === "ask") router.push({ pathname: "/prix-du-jour/[id]", params: { id: opens.variantId } });
-        else router.push(shopProduct(opens.publicId, opens.variantId, opens.zoneId));
+        else if (opens.kind === "prices") {
+          recordVisit(send, opens.publicId, "product");
+          toPrices(router, opens.variantId, opens.zone);
+        } else if (opens.kind === "shop") router.push({ pathname: "/boutique/[id]", params: { id: opens.publicId } });
+        else {
+          sawPrice(atShop(opens.publicId, opens.variantId), opens.amount);
+          router.push(shopProduct(opens.publicId, opens.variantId, opens.zoneId));
+        }
       }}
       notice={following.notice}
       onOpen={({ id }) => {
@@ -120,12 +150,17 @@ export function MyShopsScreen() {
   );
 }
 
-/** Accueil's own (B04): the shops followed, once they're read; before that, and following none, the way to them all. */
-export function useHomeShops(): HomeShopsProps {
+/** Accueil's own (B04): the shops followed; following none, or a guest, the way to « Les boutiques ». Null until it's known
+ * which; when it can't be, the way to « Mes boutiques », which says why. */
+export function useHomeShops(): HomeShopsProps | null {
   const router = useRouter();
-  const { shops, followed } = useFollowing();
+  const online = useOnline();
+  const { session } = useSession();
+  const { query, shops, followed } = useFollowing();
+  const guest = session.status === "guest";
+  if (!guest && !shops && (session.status !== "signedIn" || !(cut(query, online) || unread(query)))) return null;
   return {
-    followed: shops?.map((one) => rowOf(one, followed(one.id))) ?? [],
+    followed: guest ? [] : (shops?.map((one) => rowOf(one, followed(one.id))) ?? null),
     onDiscover: () => {
       router.push("/boutiques");
     },

@@ -1631,11 +1631,13 @@
     "productsAllSpoken": "Voir tous les produits de la boutique",
     "productsFirst": "Les {count} premiers produits sont affichés.",
     "openUntil": "Ouverte jusqu’à {time}",
+    "openAllDay": "Ouverte jour et nuit",
     "midnight": "minuit",
     "opensToday": "Fermée · ouvre à {time}",
     "opensTomorrow": "Fermée · ouvre demain à {time}",
     "opensOn": "Fermée · ouvre {day} à {time}",
-    "noPrice": "Demander le prix",
+    "opensNext": "Fermée · ouvre {day} prochain à {time}",
+    "noPrice": "Prix à voir en boutique",
     "standing": {
       "verified": {
         "title": "Boutique vérifiée",
@@ -1650,8 +1652,6 @@
         "line": "La boutique n’accueille pas d’acheteurs sur Mon Bro pour le moment."
       }
     },
-    "noReservations": "Aucune réservation disponible",
-    "noReservationsBody": "Cette fiche reste accessible pour retrouver les informations de la boutique.",
     "confirmPickup": "Un retrait doit être confirmé auprès de cette succursale.",
     "reviews": "Avis issus d’achats terminés",
     "reviewsHere": "Avis de cette succursale",
@@ -2113,7 +2113,8 @@
     "stopTitle": "Ne plus suivre {name} ?",
     "stopBody": "Tu ne verras plus ses nouveautés dans Mes boutiques.",
     "stop": "Ne plus suivre",
-    "keep": "Continuer à suivre"
+    "keep": "Continuer à suivre",
+    "gone": "Cette boutique n’est plus disponible."
   },
   "myShops": {
     "title": "Mes boutiques",

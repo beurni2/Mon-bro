@@ -73,6 +73,7 @@ import {
   isStockMovementPage,
   isStockPage,
   isPublicStorefront,
+  isStorefrontPage,
   isStorefrontPreview,
   isStorefrontReviews,
   isReportReceipt,
@@ -124,6 +125,10 @@ import {
   isPriceAlertList,
   isPriceAlertResult,
   isSavings,
+  isShopAudience,
+  isShopCard,
+  isShopNews,
+  isShopNewsPage,
   isPriceAnswerResult,
   isPriceInquiry,
   isPriceInquiryCount,
@@ -399,14 +404,16 @@ test("slice 9: the public storefront's and its reviews' examples pass their guar
   expect(isPublicStorefront({ ...page, other_branches: [{ ...other, zone: undefined }] })).toBe(false);
   expect(isPublicStorefront({ ...page, other_branches: [{ ...other, standing: "gone" }] })).toBe(false);
   expect(isPublicStorefront({ ...page, server_time: undefined })).toBe(false);
-  // Its prices of the day (Stage 3, slice 4b): each whole, or the page is no answer.
-  const priced = (examples("getPublicStorefront") as { prices?: Record<string, unknown>[] }[]).find(
-    (one) => one.prices?.length,
-  );
-  const [price] = priced?.prices ?? [];
-  if (!priced || !price) throw new Error("no example with prices");
-  for (const wrong of [{ expires_at: undefined }, { confirmed_at: "hier" }, { amount_xof: 0 }, { variant: undefined }])
-    expect(isPublicStorefront({ ...priced, prices: [{ ...price, ...wrong }] })).toBe(false);
+  // What it sells (ADR-100): each product whole, and its price whole or not there, or the page is no answer.
+  type Sold = { variant: object; price?: object };
+  const sells = (examples("getPublicStorefront") as { products?: Sold[] }[]).find((one) => one.products?.length);
+  const [sold] = sells?.products ?? [];
+  if (!sells || !sold?.price) throw new Error("no example with products");
+  const { price } = sold;
+  expect(isPublicStorefront({ ...sells, products: [{ variant: sold.variant }] })).toBe(true);
+  for (const wrong of [{ expires_at: undefined }, { confirmed_at: "hier" }, { amount_xof: 0 }, { id: undefined }])
+    expect(isPublicStorefront({ ...sells, products: [{ ...sold, price: { ...price, ...wrong } }] })).toBe(false);
+  expect(isPublicStorefront({ ...sells, products: [{ price }] })).toBe(false);
 
   expect(examples("listStorefrontReviews").length).toBeGreaterThan(1);
   for (const value of examples("listStorefrontReviews")) expect(isStorefrontReviews(value)).toBe(true);
@@ -418,6 +425,48 @@ test("slice 9: the public storefront's and its reviews' examples pass their guar
   expect(isStorefrontReviews({ items: [{ ...review, purchase_month: "2026-12-03" }] })).toBe(false);
   expect(isStorefrontReviews({ items: [{ ...review, response: {} }] })).toBe(false);
   expect(isStorefrontReviews({ items: undefined })).toBe(false);
+});
+
+test("Mes boutiques is read as the contract gives it: every shop, every news and the four counts; one this version can't read is left out alone (ADR-100, T2, T9)", () => {
+  type Items = { items: Record<string, unknown>[] };
+  const shops = examples("listStorefronts") as Items[];
+  const news = examples("listMyShopNews") as Items[];
+  expect([shops, news].map((one) => one.length > 1)).toEqual([true, true]);
+  for (const value of shops) expect([isStorefrontPage(value), value.items.every(isShopCard)]).toEqual([true, true]);
+  for (const value of news) expect([isShopNewsPage(value), value.items.every(isShopNews)]).toEqual([true, true]);
+  const card = shops.flatMap(({ items }) => items).find((one) => one.photo) ?? {};
+  // A photo that can't be drawn is no photo, never no shop.
+  expect(isShopCard({ ...card, photo: { url: "http://photos.example/a.jpg" } })).toBe(true);
+  for (const wrong of [{ public_id: "" }, { zone: undefined }, { standing: "suspended" }, { categories: undefined }])
+    expect(isShopCard({ ...card, ...wrong })).toBe(false);
+  // The page stays, whatever one of its lines is; it's no page without its time.
+  expect(isStorefrontPage({ ...shops[0], items: [card, { ...card, zone: undefined }] })).toBe(true);
+  expect(isStorefrontPage({ ...shops[0], server_time: undefined })).toBe(false);
+  const all = news.flatMap(({ items }) => items);
+  const of = (type: string) => all.find((one) => one.type === type) ?? {};
+  const drop = of("price_drop");
+  const { amount_xof: now } = drop.price as { amount_xof: number };
+  for (const wrong of [
+    // Raised back since: no price put down.
+    { ...drop, before_xof: now },
+    { ...drop, price: undefined },
+    { ...drop, at: "hier" },
+    { ...drop, more: 0 },
+    { ...drop, shop: undefined },
+    { ...drop, type: "post" },
+    { ...of("new_product"), available: undefined },
+    { ...of("back_in_stock"), price: { ...(drop.price as object), expires_at: undefined } },
+    { ...of("new_plan"), campaign: undefined },
+  ])
+    expect([wrong, isShopNews(wrong)]).toEqual([wrong, false]);
+  expect(isShopNewsPage({ ...news[0], items: [{ ...drop, type: "post" }] })).toBe(true);
+  expect(isShopNewsPage({ ...news[0], server_time: undefined })).toBe(false);
+
+  const audiences = examples("getShopAudience") as Record<string, unknown>[];
+  expect(audiences.length).toBeGreaterThan(0);
+  for (const value of audiences) expect(isShopAudience(value)).toBe(true);
+  for (const wrong of [{ followers: -1 }, { visits: "12" }, { product_views: undefined }, { since: undefined }])
+    expect(isShopAudience({ ...audiences[0], ...wrong })).toBe(false);
 });
 
 test("slice 7a: the storefront preview's examples pass its guard, and one missing what F42 shows is refused", () => {
@@ -2004,6 +2053,7 @@ test("Favoris and Mes économies are read as the contract gives them: a price on
     { ...shop, shop: { ...(shop.shop as object), public_id: undefined } },
     { ...shop, standing: "gone" },
     { ...shop, saved_at: "hier" },
+    { ...shop, categories: ["Alimentation"] },
   ])
     expect([one, withOne(one)]).toEqual([one, false]);
 

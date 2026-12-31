@@ -14,9 +14,11 @@ export type ShopRowView = {
   photo: string | null;
   /** Null until it's known. */
   followed: boolean | null;
+  /** It takes no buyer for now. */
+  closed: boolean;
 };
 
-/** What a line says a shop sells: two kinds at most, the one being looked at first; its page has them all. */
+/** What a line says a shop sells: two kinds at most, the one being looked at first. */
 const MOST_KINDS = 2;
 
 export function shopLine(

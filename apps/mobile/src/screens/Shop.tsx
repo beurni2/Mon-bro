@@ -5,6 +5,7 @@
 // d'offre and what it sells, each on the card its own page draws; then the reviews of completed purchases. Nothing is said
 // of what it doesn't have. It draws only what the projection says (T9); « Signaler cet avis » is left out (the contract's
 // report is the shop's). Every word comes from src/requests/shopWords.ts, src/daily/dayWords.ts or strings/buyer.json.
+import { useRef, type ComponentRef, type Ref } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -288,9 +289,10 @@ function Head({ view }: { view: ShopView }) {
 }
 
 /** « Suivre la boutique », the page's one filled button; once it's followed, « Boutique suivie », outlined and checked. */
-const Follow = ({ follow }: { follow: HeartProps }) =>
+const Follow = ({ follow, ref }: { follow: HeartProps; ref: Ref<ComponentRef<typeof View> | null> }) =>
   follow.kept ? (
     <Button
+      ref={ref}
       kind="secondary"
       icon="check"
       label={tb("follow.pageFollowed")}
@@ -299,12 +301,13 @@ const Follow = ({ follow }: { follow: HeartProps }) =>
       testID="shop-follow"
     />
   ) : (
-    <Button icon="plus" label={tb("follow.page")} onPress={follow.onPress} testID="shop-follow" />
+    <Button ref={ref} icon="plus" label={tb("follow.page")} onPress={follow.onPress} testID="shop-follow" />
   );
 
 /** B31 · La boutique. */
 export function ShopPage(props: ShopPageProps) {
   const { view, stopped, stale } = props;
+  const followRef = useRef<ComponentRef<typeof View>>(null);
   return (
     <>
       <Screen
@@ -370,7 +373,7 @@ export function ShopPage(props: ShopPageProps) {
             {/* A shop that welcomes no buyer for now isn't followed from here; who follows it may stop. */}
             {props.follow && (view.standing !== "closed" || props.follow.kept) ? (
               <View style={styles.follow}>
-                <Follow follow={props.follow} />
+                <Follow ref={followRef} follow={props.follow} />
                 <KeptLine heart={props.follow} added={tb("follow.added")} />
               </View>
             ) : null}
@@ -379,11 +382,6 @@ export function ShopPage(props: ShopPageProps) {
             {view.others.length > 0 ? <Branches others={view.others} branches={props.branches} /> : null}
             <Plans view={view} plans={props.plans} />
             <Products view={view} products={props.products} />
-            {view.standing === "closed" ? (
-              <StatusCard icon="shop" title={tb("shop.noReservations")} testID="shop-no-reservations">
-                <Txt>{tb("shop.noReservationsBody")}</Txt>
-              </StatusCard>
-            ) : null}
             {props.changed && view.standing !== "closed" ? (
               <Txt variant="sub" testID="shop-confirm-pickup">
                 {tb("shop.confirmPickup")}
@@ -393,7 +391,7 @@ export function ShopPage(props: ShopPageProps) {
           </>
         ) : null}
       </Screen>
-      <StopFollowing {...props.stop} />
+      <StopFollowing {...props.stop} openerRef={followRef} />
     </>
   );
 }

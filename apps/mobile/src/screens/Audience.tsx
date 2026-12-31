@@ -19,7 +19,8 @@ import { ProStalePanel, type ProStale } from "./Pro.tsx";
 
 export type AudienceProps = {
   header: ReactNode;
-  view: AudienceView;
+  /** Null while the server doesn't count them: the ways to make the shop known alone. */
+  view: AudienceView | null;
   stale?: ProStale | null | undefined;
   /** The ways to make it known, once buyers can open its page; null before that. */
   known: { code: string | null; onQr: () => void; onShare: () => void } | null;
@@ -62,13 +63,11 @@ function SmallCode({ code }: { code: string | null }) {
   );
 }
 
-/** M24 · Mon audience. */
-export function Audience({ header, view, stale, known }: AudienceProps) {
+/** How many follow the shop, then this month's visits and products looked at. */
+function Counts({ view }: { view: AudienceView }) {
   const stacked = useStacked();
   return (
-    <Screen testID="audience" tabbed header={header}>
-      {stale ? <ProStalePanel stale={stale} id="audience" /> : null}
-      <Txt variant="title">{tp("audience.title")}</Txt>
+    <>
       {view.followers === 0 ? (
         <Card testID="audience-followers">
           <Txt variant="strong">{tp("audience.nobody")}</Txt>
@@ -79,7 +78,7 @@ export function Audience({ header, view, stale, known }: AudienceProps) {
           accessibilityLabel={[
             `${String(view.followers)} ${view.followersWords}`,
             ...(view.newFollowers > 0 ? [tp("audience.newSpoken", { count: view.newFollowers })] : []),
-          ].join(". ")}
+          ].join(", ")}
           testID="audience-followers"
         >
           <Card>
@@ -102,6 +101,17 @@ export function Audience({ header, view, stale, known }: AudienceProps) {
         <Count count={view.visits} words={view.visitsWords} wide={stacked} testID="audience-visits" />
         <Count count={view.products} words={view.productsWords} wide={stacked} testID="audience-products" />
       </View>
+    </>
+  );
+}
+
+/** M24 · Mon audience. */
+export function Audience({ header, view, stale, known }: AudienceProps) {
+  return (
+    <Screen testID="audience" tabbed header={header}>
+      {stale ? <ProStalePanel stale={stale} id="audience" /> : null}
+      <Txt variant="title">{tp("audience.title")}</Txt>
+      {view ? <Counts view={view} /> : null}
       {known ? (
         <>
           <Txt variant="section">{tp("audience.known")}</Txt>

@@ -14,9 +14,9 @@ import { color, touch } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { NoticeLine } from "./Ask.tsx";
 
-/** Why a press changed nothing; `of`: which one's, by its name (`nameOf`); `wait`: being counted down; `turn`: which
- * press it was, each bringing its words into view. */
-export type HeartNotice = { of: string; text: string; wait: boolean; turn: number };
+/** Why a press changed nothing; `of`: which one's, by its name (`nameOf`); `gone`: it has left Mon Bro, and so the lists;
+ * `wait`: being counted down; `turn`: which press it was, each bringing its words into view. */
+export type HeartNotice = { of: string; text: string; gone: boolean; wait: boolean; turn: number };
 
 /** The heart of a page about one pack or one shop. */
 export type HeartProps = {

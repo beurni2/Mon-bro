@@ -214,7 +214,7 @@ export const OWNER_CAPABILITIES = [
 ];
 
 /** A shop nobody follows or has looked at. */
-const NOBODY_YET = { followers: 0, new_followers: 0, visits: 0, product_views: 0 };
+const NOBODY_YET = { followers: 0, new_followers: 0, visits: 0, product_views: 0, since: "2026-12-01T00:00:00Z" };
 
 export const world: {
   profile: Profile;
@@ -1358,13 +1358,12 @@ function shopAnswer(method: string, path: string, query: URLSearchParams): Respo
         zone: Place;
         standing: string;
         photos: object[];
+        categories?: object[];
       };
       if (!zones.includes(front.zone.id)) return [];
-      const { public_id, name, zone, standing, photos } = front;
+      const { public_id, name, zone, standing, photos, categories = [] } = front;
       const [photo] = photos;
-      return [
-        { public_id, name, zone, standing, categories: shop.categories ?? [], ...(photo ? { photo } : {}), ...planted },
-      ];
+      return [{ public_id, name, zone, standing, categories, ...(photo ? { photo } : {}), ...planted }];
     });
     return json(200, { ...paged(items, query), server_time: SERVER_TIME });
   }
@@ -4801,7 +4800,12 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
   const mine = world.favourites.filter((one) => !one.other);
   if (method === "GET" && route[1] === undefined) {
     const only = query.get("variant_id") ?? query.get("public_id");
-    const items = mine.filter((one) => only === null || keptId(one) === only).map(favouriteBody);
+    const type = query.get("type");
+    const items = mine
+      .filter(
+        (one) => (only === null || keptId(one) === only) && (type === null || "shop" in one === (type === "shop")),
+      )
+      .map(favouriteBody);
     return json(200, { ...paged(items, query), server_time: world.priceTime });
   }
   if (method === "DELETE") {
@@ -4821,8 +4825,7 @@ function savedAnswer(method: string, path: string, query: URLSearchParams, body:
   const found = world.shops.get(asked.public_id ?? "");
   const front = found?.storefront as Omit<FakeShop, "id"> | undefined;
   if (!front) return refusal(404, "NOT_FOUND", { param: "public_id" });
-  const kinds = (found?.categories ?? []) as { id: string; name: string }[];
-  return answer(keepIn({ shop: { ...front, categories: kinds, id: asked.public_id ?? "" } }));
+  return answer(keepIn({ shop: { ...front, id: asked.public_id ?? "" } }));
 }
 
 // Stage 4, slice 2 (B28): a buyer's payments, as the contract describes them (listMyPayments, getPaymentAttempt,

@@ -68,7 +68,7 @@ function Counts({ context, active }: { context: ProContextState; active: BranchA
     <Audience
       header={header}
       stale={staleOf(earliest(read.at, front.at), online, [audience, preview], again)}
-      view={audienceViewOf(read.data)}
+      view={read.data && audienceViewOf(read.data)}
       known={
         front.data.published && canShare
           ? {

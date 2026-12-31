@@ -59,6 +59,7 @@ import type {
   DailyPriceGuidanceCreate,
   DailyProductPage,
   FavouritePage,
+  FavouriteResult,
   GuidanceMessageCreate,
   Intent,
   IntentChange,
@@ -118,12 +119,16 @@ import type {
   StockMovement,
   StockMovementPage,
   StockPage,
+  StorefrontCardPage,
   StorefrontPreview,
   ReportReceipt,
   Reservation,
   ReservationCreate,
   ReservationPage,
   ReservationPreview,
+  ShopAudience,
+  ShopNewsPage,
+  ShopPrice,
   ShopRecordingLink,
   ShopRecordingUpload,
   Thread,
@@ -184,60 +189,13 @@ export type MovementBody = Omit<Static<typeof StockMovement>, "reason"> & {
 };
 export type MovementPageBody = Static<typeof StockMovementPage>;
 export type PreviewBody = Static<typeof StorefrontPreview>;
+export type StorefrontBody = Static<typeof PublicStorefrontView>;
+/** The shops of some zones, what changed at those a buyer follows, and a shop's own audience (ADR-100). */
+export type StorefrontPageBody = Static<typeof StorefrontCardPage>;
+export type ShopNewsPageBody = Static<typeof ShopNewsPage>;
+export type ShopAudienceBody = Static<typeof ShopAudience>;
 /** A shop's price of the day, as its page and its news say it. */
-export type NewsPriceBody = { amount_xof: number; confirmed_at: string; expires_at: string };
-type PhotoBody = { url: string; small_url?: string };
-type RefBody = { id: string; name: string };
-/** ADR-100: PROVISIONAL, as agreed with the api lane on 31 December 2026, until its contract names them. */
-export type StorefrontBody = Static<typeof PublicStorefrontView> & {
-  categories: RefBody[];
-  products: { variant: DailyProductPageBody["items"][number]["variant"]; price?: NewsPriceBody }[];
-  product_count: number;
-};
-export type StorefrontPageBody = {
-  items: {
-    public_id: string;
-    name: string;
-    zone: RefBody;
-    standing: "verified" | "restricted" | "closed";
-    categories: RefBody[];
-    photo?: PhotoBody;
-  }[];
-  next_cursor?: string;
-  server_time: string;
-};
-type NewsBody = {
-  id: string;
-  at: string;
-  more: number;
-  shop: { public_id: string; name: string; zone: RefBody; photo?: PhotoBody };
-};
-export type ShopNewsPageBody = {
-  items: (
-    | (NewsBody & {
-        kind: "price_drop";
-        variant: DailyProductPageBody["items"][number]["variant"];
-        before_xof: number;
-        price: NewsPriceBody;
-      })
-    | (NewsBody & {
-        kind: "new_product" | "back_in_stock";
-        variant: DailyProductPageBody["items"][number]["variant"];
-        state: "available" | "unavailable";
-        price?: NewsPriceBody;
-      })
-    | (NewsBody & { kind: "new_plan"; campaign: CampaignPageBody["items"][number] })
-  )[];
-  next_cursor?: string;
-  server_time: string;
-};
-export type ShopAudienceBody = {
-  followers: number;
-  new_followers: number;
-  visits: number;
-  product_views: number;
-  server_time: string;
-};
+export type ShopPriceBody = Static<typeof ShopPrice>;
 export type StorefrontReviewsBody = Static<typeof PublicReviewPage>;
 export type StaffGrantBody = Static<typeof StaffGrant>;
 export type StaffGrantListBody = Static<typeof StaffGrantList>;
@@ -319,11 +277,8 @@ export type PriceInquiryPageBody = Static<typeof PriceInquiryPage>;
 export type PriceAlertListBody = Static<typeof PriceAlertList>;
 export type PriceAlertResultBody = Static<typeof PriceAlertResult>;
 /** Slice 9 (B26, B27): what a buyer keeps, and what their purchases saved. */
-type FavouriteBody<T> = T extends { type: "shop" } ? T & { categories: RefBody[]; photo?: PhotoBody } : T;
-export type FavouritePageBody = Omit<Static<typeof FavouritePage>, "items"> & {
-  items: FavouriteBody<Static<typeof FavouritePage>["items"][number]>[];
-};
-export type FavouriteResultBody = { favourite: FavouritePageBody["items"][number]; server_time: string };
+export type FavouritePageBody = Static<typeof FavouritePage>;
+export type FavouriteResultBody = Static<typeof FavouriteResult>;
 export type SavingsBody = Static<typeof Savings>;
 export type PaymentPageBody = Static<typeof PaymentPage>;
 export type CampaignPageBody = Static<typeof CampaignPage>;
@@ -867,6 +822,7 @@ const isPublicFront = (front: unknown) =>
   isListOf(front.hours, isPeriod) &&
   Array.isArray(front.photos) &&
   isListOf(front.category_ids, isText) &&
+  isOptional(front.categories, (list) => isListOf(list, isRef)) &&
   typeof front.standing === "string" &&
   STANDINGS.includes(front.standing);
 
@@ -880,8 +836,16 @@ export const isStorefrontPreview = (value: unknown): value is PreviewBody =>
   isPublicFront(value.storefront);
 
 /** A shop's price of the day: the amount, when it was confirmed and its last instant (T2, T4). */
-const isNowPrice = (value: unknown) =>
-  isObject(value) && isWhole(value.amount_xof, 1) && isInstant(value.confirmed_at) && isInstant(value.expires_at);
+const isShopPrice = (value: unknown): value is ShopPriceBody =>
+  isObject(value) &&
+  isText(value.id) &&
+  isWhole(value.amount_xof, 1) &&
+  isInstant(value.confirmed_at) &&
+  isInstant(value.expires_at);
+
+/** A shop's photo beside its name: whatever isn't an address to draw is no photo (src/api/shops.ts `photoUrl`), and never
+ * takes the shop away. */
+const isPhotoOrNot = (value: unknown) => value === undefined || isObject(value);
 
 /** `GET /v1/branches/{id}/audience` (M24): counts only. */
 export const isShopAudience = (value: unknown): value is ShopAudienceBody =>
@@ -890,6 +854,7 @@ export const isShopAudience = (value: unknown): value is ShopAudienceBody =>
   isWhole(value.new_followers, 0) &&
   isWhole(value.visits, 0) &&
   isWhole(value.product_views, 0) &&
+  isInstant(value.since) &&
   isInstant(value.server_time);
 
 /** `GET /v1/storefronts/{public_id}` (B31): the branch's public projection, what it sells, its plans (`shopOf` reads
@@ -897,12 +862,10 @@ export const isShopAudience = (value: unknown): value is ShopAudienceBody =>
 export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
   isObject(value) &&
   isPublicFront(value.storefront) &&
-  isListOf(value.categories, isRef) &&
-  isListOf(
-    value.products,
-    (one) => isObject(one) && isVariantSummary(one.variant) && isOptional(one.price, isNowPrice),
+  isOptional(value.products, (list) =>
+    isListOf(list, (one) => isObject(one) && isVariantSummary(one.variant) && isOptional(one.price, isShopPrice)),
   ) &&
-  isWhole(value.product_count, 0) &&
+  isOptional(value.product_count, (count) => isWhole(count, 0)) &&
   (value.campaigns === undefined || Array.isArray(value.campaigns)) &&
   isListOf(
     value.other_branches,
@@ -916,8 +879,8 @@ export const isPublicStorefront = (value: unknown): value is StorefrontBody =>
   ) &&
   isInstant(value.server_time);
 
-/** A shop in « Les boutiques » (ADR-100): its public card. One photo it can't draw is none (`photoUrl`). */
-const isShopCard = (value: unknown) =>
+/** A shop in « Les boutiques » (ADR-100): its public card. */
+export const isShopCard = (value: unknown): value is StorefrontPageBody["items"][number] =>
   isObject(value) &&
   isText(value.public_id) &&
   isText(value.name) &&
@@ -925,36 +888,37 @@ const isShopCard = (value: unknown) =>
   typeof value.standing === "string" &&
   STANDINGS.includes(value.standing) &&
   isListOf(value.categories, isRef) &&
-  isOptional(value.photo, isPublicPhoto);
+  isPhotoOrNot(value.photo);
 
-/** `GET /v1/storefronts`. */
+/** `GET /v1/storefronts`: each shop is read on its own (`isShopCard`), so that one this version can't read is left out and
+ * the others stay. */
 export const isStorefrontPage = (value: unknown): value is StorefrontPageBody =>
-  isPageOf(value, isShopCard) && isObject(value) && isInstant(value.server_time);
+  isPageOf(value, isObject) && isObject(value) && isInstant(value.server_time);
 
 /** What changed at a shop followed: a price put down, below what it was; a product added or back, with its price if it has
  * one; or a Plan d'offre. */
-const isShopNews = (value: unknown) =>
+export const isShopNews = (value: unknown): value is ShopNewsPageBody["items"][number] =>
   isObject(value) &&
   isText(value.id) &&
   isInstant(value.at) &&
-  isWhole(value.more, 0) &&
+  isOptional(value.more, (more) => isWhole(more, 1)) &&
   isObject(value.shop) &&
   isText(value.shop.public_id) &&
   isText(value.shop.name) &&
   isRef(value.shop.zone) &&
-  isOptional(value.shop.photo, isPublicPhoto) &&
-  (value.kind === "new_plan"
+  (value.type === "new_plan"
     ? isCampaignCard(value.campaign)
     : isVariantSummary(value.variant) &&
-      (value.kind === "price_drop"
-        ? isNowPrice(value.price) && isWhole(value.before_xof, (value.price as NewsPriceBody).amount_xof + 1)
-        : oneOf("new_product", "back_in_stock")(value.kind) &&
-          oneOf("available", "unavailable")(value.state) &&
-          isOptional(value.price, isNowPrice)));
+      (value.type === "price_drop"
+        ? isShopPrice(value.price) && isWhole(value.before_xof, value.price.amount_xof + 1)
+        : oneOf("new_product", "back_in_stock")(value.type) &&
+          typeof value.available === "boolean" &&
+          isOptional(value.price, isShopPrice)));
 
-/** `GET /v1/me/shop-news`. */
+/** `GET /v1/me/shop-news`: each is read on its own (`isShopNews`), so that a kind of news a later server tells takes none of
+ * the others away. */
 export const isShopNewsPage = (value: unknown): value is ShopNewsPageBody =>
-  isPageOf(value, isShopNews) && isObject(value) && isInstant(value.server_time);
+  isPageOf(value, isObject) && isObject(value) && isInstant(value.server_time);
 
 const GRANT_STATUSES = ["invited", "active", "revoked", "expired"];
 const isMember = (value: unknown) =>
@@ -2415,8 +2379,8 @@ const isFavourite = (value: unknown) =>
       isPublicShop(value.shop) &&
       typeof value.standing === "string" &&
       STANDINGS.includes(value.standing) &&
-      isListOf(value.categories, isRef) &&
-      isOptional(value.photo, isPublicPhoto));
+      isOptional(value.categories, (list) => isListOf(list, isRef)) &&
+      isPhotoOrNot(value.photo));
 
 /** `GET /v1/me/favourites` (B26). */
 export const isFavouritePage = (value: unknown): value is FavouritePageBody =>

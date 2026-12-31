@@ -35,6 +35,8 @@ export type OneAtShopProps = {
   pick: (price: DayPrice) => boolean;
   /** What the page it was opened from said of it, while it's read again. */
   item?: { price: DayPrice; entry: BuyerEntry; serverTime: string; at: number } | null;
+  /** What it cost there, for a page that carries no more of it (src/daily/seen.ts). */
+  was?: number | null;
   quantity: number;
   /** This page, where a guest who signs in to report comes back. */
   here: Destination;
@@ -45,8 +47,8 @@ export type OneAtShopProps = {
   gone: { label: string; onPress: () => void };
   /** Its shop's page; opened over this one without it. */
   onShop?: (() => void) | undefined;
-  /** The other shops' prices for it, one line under; none without it. */
-  onCompare?: (() => void) | undefined;
+  /** The other shops' prices for it, this shop's zone among those compared, one line under; none without it. */
+  onCompare?: ((zone: { id: string; name: string }) => void) | undefined;
   /** The shop's page it was opened from, whose « Mon audience » counts it. */
   visit?: string | undefined;
   /** What a guest carries through the sign-in: Trouve-moi ça's search. */
@@ -58,6 +60,7 @@ export function OneAtShop({
   zoneId,
   pick,
   item,
+  was = null,
   quantity,
   here,
   reviewOf,
@@ -81,8 +84,11 @@ export function OneAtShop({
     enabled: focused && variantId !== "" && zoneId !== "",
     refetchOnMount: "always",
   });
-  const read = prices.data?.data;
-  const price = read ? read.prices.find(pick) : item?.price;
+  const answer = prices.data?.data;
+  // Answered as not there: no price of it is (T7).
+  const missing = answer === null;
+  const read = answer ?? undefined;
+  const price = missing ? undefined : read ? read.prices.find(pick) : item?.price;
   const entry = read?.entry ?? item?.entry;
   const now = useServerNow(
     read?.serverTime ?? item?.serverTime,
@@ -91,7 +97,7 @@ export function OneAtShop({
   );
   const holds = price !== undefined && counts(price, now);
   useReadAgain(client, queryKey, read && price && !holds ? 1 : 0, focused);
-  useVisit(visit ?? "", visit !== undefined && read !== undefined && holds && online, variantId);
+  useVisit(visit ?? "", visit !== undefined && read !== undefined && holds && online, "product");
   const sound = useSound();
   /** What a shop said is gone, or changed: the page keeps saying so, and its next visit reads it again. */
   const detailsGone = () => void client.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
@@ -104,11 +110,12 @@ export function OneAtShop({
   const stopped = (): ListedOneProps["stopped"] => {
     if (variantId === "" || zoneId === "") return { kind: "gone" };
     if (price && entry && holds) return null;
-    if (read && prices.fetchStatus !== "fetching" && !unread(prices)) return { kind: "gone" };
+    if ((missing || read) && prices.fetchStatus !== "fetching" && !unread(prices)) return { kind: "gone" };
     if (cut(prices, online)) return { kind: "offline", onRetry: retry };
     return unread(prices) ? { kind: "failed", onRetry: retry } : { kind: "loading" };
   };
   const stopping = stopped();
+  const before = item?.price.amount ?? was ?? undefined;
   return (
     <ListedOne
       header={header}
@@ -123,7 +130,7 @@ export function OneAtShop({
               entry,
               amount: { text: formatAmount(price.amount), spoken: spokenAmount(price.amount) },
               total: totalFor(quantity, price.amount * quantity),
-              moved: movedOf(item?.price.amount, price.amount),
+              moved: movedOf(before, price.amount),
               says: {
                 text: tb("daily.confirmed", { when: confirmedWhen(price.confirmedAt, now).text }),
                 spoken: tb("daily.confirmed", { when: confirmedWhen(price.confirmedAt, now).spoken }),
@@ -145,7 +152,7 @@ export function OneAtShop({
         online && price
           ? () => {
               // What it cost where the buyer found it: another price since is accepted before it's reserved (T27).
-              sawPrice(price.id, item?.price.amount ?? price.amount);
+              sawPrice(price.id, before ?? price.amount);
               const review = reviewOf(price.id);
               if (session.status === "signedIn") {
                 router.push(review);
@@ -157,7 +164,13 @@ export function OneAtShop({
             }
           : null
       }
-      onCompare={onCompare}
+      onCompare={
+        onCompare && price
+          ? () => {
+              onCompare({ id: zoneId, name: price.shop.zone });
+            }
+          : undefined
+      }
     />
   );
 }

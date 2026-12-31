@@ -87,6 +87,7 @@ export function ShopsScreen() {
           line: shopLine(one, category),
           photo: one.photo,
           followed: following.followed(one.id),
+          closed: one.closed,
         })) ?? null
       }
       more={

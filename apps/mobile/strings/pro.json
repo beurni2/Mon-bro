@@ -742,14 +742,14 @@
       "many": "personnes suivent votre boutique"
     },
     "new": "+{count} ce mois-ci",
-    "newSpoken": "{count} de plus ce mois-ci",
+    "newSpoken": "dont {count} depuis le début du mois",
     "visits": {
       "one": "visite ce mois-ci",
       "many": "visites ce mois-ci"
     },
     "products": {
-      "one": "produit consulté ce mois-ci",
-      "many": "produits consultés ce mois-ci"
+      "one": "consultation de vos produits ce mois-ci",
+      "many": "consultations de vos produits ce mois-ci"
     },
     "known": "Faire connaître ma boutique",
     "qr": "Mon QR code",

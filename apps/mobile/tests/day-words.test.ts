@@ -94,10 +94,10 @@ test("on Accueil a pack also says when its lowest price was confirmed, heard wit
   expect([past.line, past.confirmed, past.tile]).toEqual(["Prix à actualiser", null, null]);
 });
 
-test("what a shop sells: those with a price that counts first, each to its last instant; then « Demander le prix » (B31; T2, T4)", () => {
+test("what a shop sells: those with a price that counts first, each to its last instant; then « Prix à voir en boutique » (B31; T2, T4)", () => {
   const own = (id: string, amount: number, confirmedAt: string) => {
     const { expiresAt } = price("Awa", amount, confirmedAt);
-    return { entry: { ...RIZ, id }, price: { amount, confirmedAt, expiresAt } };
+    return { entry: { ...RIZ, id }, price: { id: `prq_${id}`, amount, confirmedAt, expiresAt } };
   };
   const views = shopProductsOf(
     [
@@ -109,16 +109,16 @@ test("what a shop sells: those with a price that counts first, each to its last 
   );
   // `id` is the pack's: its card opens that product at this shop.
   expect(
-    views.map(({ id, tile, press }) => [id, plain(tile?.price), plain(tile?.confirmed), tile?.shops, press]),
+    views.map(({ id, tile, line }) => [id, plain(tile?.price), plain(tile?.confirmed), tile?.shops, plain(line)]),
   ).toEqual([
-    ["a", "14 500 F", "Confirmé aujourd’hui à 08:40", null, undefined],
-    ["asked", "", "", undefined, "Demander le prix"],
-    ["ended", "", "", undefined, "Demander le prix"],
+    ["a", "14 500 F", "Confirmé aujourd’hui à 08:40", null, "14 500 F CFA"],
+    ["asked", "", "", undefined, "Prix à voir en boutique"],
+    ["ended", "", "", undefined, "Prix à voir en boutique"],
   ]);
   expect(plain(views[0]?.spoken)).toBe(
     "Riz parfumé · Marque du Marché · sac de 25 kg. 14500 francs CFA. En stock · confirmé le mercredi 9 décembre 2026 à 08:40",
   );
-  expect(plain(views[2]?.spoken)).toBe("Riz parfumé · Marque du Marché · sac de 25 kg. Demander le prix");
+  expect(plain(views[2]?.spoken)).toBe("Riz parfumé · Marque du Marché · sac de 25 kg. Prix à voir en boutique");
 });
 
 test("a shop's price names the shop, its zone and when it was confirmed, heard with the full date (T4)", () => {

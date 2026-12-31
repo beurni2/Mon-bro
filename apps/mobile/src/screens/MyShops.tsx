@@ -2,6 +2,7 @@
 // it, in two views: « Actualités », what changed at the shops followed, the latest first, and « Boutiques », the shops
 // themselves. Nobody writes a post: each line is a price put down, a product put back or added, a Plan d'offre opened, with
 // the price of now, so none sells what has ended (T2, T28). No like, no comment, no count of who follows.
+import { useRef, type ComponentRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
@@ -35,8 +36,9 @@ export type MyShopsPageProps = {
   news: readonly NewsView[] | null;
   newsStopped: DayStopped | null;
   newsStale: DayStale | null;
-  /** « Voir plus », the days before; null when they're all here. */
-  more: { busy: boolean; onPress: () => void } | null;
+  /** « Voir plus », the days before; null when they're all here. `stopped`: why the last press brought nothing, said in
+   * its place. */
+  more: { busy: boolean; stopped: DayStopped | null; onPress: () => void } | null;
   onNews: (one: NewsView) => void;
   notice: HeartNotice | null;
   onOpen: (shop: ShopRowView) => void;
@@ -64,7 +66,12 @@ function News({ one, onOpen }: { one: NewsView; onOpen: (one: NewsView) => void 
           {one.shop}
           <Room />
         </Txt>
-        <Txt variant="sub">{one.when}</Txt>
+        {one.when ? (
+          <Txt variant="sub" style={stacked ? styles.under : null}>
+            {one.when}
+            <Room />
+          </Txt>
+        ) : null}
       </View>
       <View style={[styles.body, stacked && styles.column]}>
         <EntryPhoto entry={one.entry} size="row" quiet />
@@ -96,11 +103,7 @@ function News({ one, onOpen }: { one: NewsView; onOpen: (one: NewsView) => void 
           {one.line ? <Txt variant="sub">{one.line}</Txt> : null}
         </View>
       </View>
-      {one.more ? (
-        <Txt variant="sub" style={styles.more}>
-          {one.more}
-        </Txt>
-      ) : null}
+      {one.more ? <Txt variant="sub">{one.more}</Txt> : null}
     </Pressable>
   );
 }
@@ -122,7 +125,9 @@ function Activity(props: MyShopsPageProps) {
       {news?.map((one) => (
         <News key={one.id} one={one} onOpen={props.onNews} />
       ))}
-      {more ? (
+      {more?.stopped ? (
+        <Stopped stopped={more.stopped} loading={tb("myShops.newsLoading")} failed={tb("myShops.newsFailed")} />
+      ) : more ? (
         <Button
           kind="secondary"
           label={tb("myShops.moreNews")}
@@ -138,6 +143,7 @@ function Activity(props: MyShopsPageProps) {
 
 export function MyShopsPage(props: MyShopsPageProps) {
   const { view, shops, shopsStopped, shopsStale } = props;
+  const openerRef = useRef<ComponentRef<typeof View>>(null);
   const none = shops?.length === 0;
   return (
     <>
@@ -175,14 +181,20 @@ export function MyShopsPage(props: MyShopsPageProps) {
             ) : (
               <>
                 {shopsStale ? <Stale stale={shopsStale} failed={tb("shops.failed")} body={null} /> : null}
-                <ShopRows shops={shops} notice={props.notice} onOpen={props.onOpen} onFollow={props.onFollow} />
+                <ShopRows
+                  shops={shops}
+                  notice={props.notice}
+                  onOpen={props.onOpen}
+                  onFollow={props.onFollow}
+                  openerRef={openerRef}
+                />
                 <Link label={tb("myShops.discover")} chevron onPress={props.onDiscover} testID="my-shops-discover" />
               </>
             )}
           </>
         ) : null}
       </Screen>
-      <StopFollowing {...props.stop} />
+      <StopFollowing {...props.stop} openerRef={openerRef} />
     </>
   );
 }
@@ -198,6 +210,8 @@ const styles = StyleSheet.create({
   },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   wrap: { flexWrap: "wrap" },
+  // At large text the hour has a line of its own: beside it, the shop's name would break inside its words (T51).
+  under: { flexBasis: "100%" },
   body: { flexDirection: "row", alignItems: "center", gap: 14 },
   column: { flexDirection: "column", alignItems: "flex-start" },
   words: { flex: 1, gap: 2 },
@@ -214,6 +228,5 @@ const styles = StyleSheet.create({
   dropWords: { color: color.ink },
   price: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 },
   before: { textDecorationLine: "line-through" },
-  more: { color: color.forest, fontFamily: font.semibold },
   pressed: { opacity: 0.7 },
 });

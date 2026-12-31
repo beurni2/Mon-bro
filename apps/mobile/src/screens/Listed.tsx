@@ -25,6 +25,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, ground, hairline, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
+import { Stopped as PriceStopped, type DayStopped } from "./Daily.tsx";
 import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
 import { ShopSays, type ShopSaysView } from "./ShopSays.tsx";
 import { WordsField, type VoiceSlot } from "./Voice.tsx";
@@ -535,7 +536,7 @@ export type ListedOneProps = {
     /** « Réserver »; the shop's page instead, when none can be reserved. */
     reservable: boolean;
   } | null;
-  stopped: ListedStopped | { kind: "gone" } | null;
+  stopped: DayStopped | { kind: "gone" } | null;
   /** Its price is no longer there: where to go. */
   gone: { label: string; onPress: () => void };
   onShop: () => void;
@@ -563,7 +564,7 @@ export function ListedOne({ header, onBack, one, stopped, gone, onShop, onReserv
         {stopped?.kind === "gone" ? (
           <StatusCard icon="info" title={tb("reserve.priceGone")} testID="listed-gone" />
         ) : (
-          <Stopped stopped={stopped ?? { kind: "loading" }} />
+          <PriceStopped stopped={stopped ?? { kind: "loading" }} />
         )}
       </Screen>
     );
