@@ -21,6 +21,7 @@ const dates = (view: ReturnType<typeof viewOf>) => texts(view.dates.map(({ said 
 const all = (plan: ShopPlan) => plain(JSON.stringify(viewOf(plan)));
 const { running, full, reopened, early, soon, short, halted, verifying, sold, exceptions, missed, cancelled } =
   labShopPlans;
+const { several, severalNone, severalSold, nobody } = labShopPlans;
 
 test("M14 / En cours: three figures apart, the price with its maximum, the next one, its end by its day (T28, T37, T48)", () => {
   const view = viewOf(running);
@@ -35,8 +36,8 @@ test("M14 / En cours: three figures apart, the price with its maximum, the next 
   expect(plain(view.start?.amount.text ?? "")).toBe("18 000 F");
   expect(viewOf(sold).start).toBeNull();
   expect(viewOf({ ...running, start: null }).start).toBeNull();
-  expect(figures(view)).toEqual(["24/30 paiements confirmés", "3 paiements en cours · 3 places libres"]);
-  expect(view.progress?.spoken).toBe("24 paiements confirmés sur 30");
+  expect(figures(view)).toEqual(["24/30 pièces réservées", "3 pièces en cours de paiement · 3 pièces libres"]);
+  expect(view.progress?.spoken).toBe("24 pièces réservées sur 30");
   expect(view.progress?.share).toBeCloseTo(0.8);
   expect(plain(view.next?.text ?? "")).toBe("Encore 6 pour passer à 10 000 F");
   expect(dates(view)).toEqual(["Jusqu’au vendredi 4 décembre à 18 h", "Retrait du 5 au 11 décembre à 18 h"]);
@@ -45,44 +46,47 @@ test("M14 / En cours: three figures apart, the price with its maximum, the next 
   expect(dates(viewOf(whole))[1]).toBe("Retrait du 5 au 11 décembre");
   // Its hours by ear.
   expect(plain(view.dates[1]?.said.spoken ?? "")).toContain("vendredi 11 décembre 2026 à 18 h");
-  // The buyers it needs are there: what too few would do isn't said.
+  // The pieces it needs are reserved: what too few would do isn't said.
   expect(view.minimum).toBeNull();
   expect(plain(view.card.line)).toBe("Neuf · garantie 6 mois");
 });
 
-test("its steps, from the fewest buyers it needs: where the price is now, and the best one, in words (T36, T49)", () => {
+test("its steps, from the fewest pieces it needs: where the price is now, and the best one, in words (T36, T49)", () => {
   const steps = (plan: ShopPlan) =>
-    viewOf(plan).steps.map(({ buyers, amount, mark }) => [buyers, plain(amount), mark].filter(Boolean));
+    viewOf(plan).steps.map(({ pieces, amount, mark }) => [pieces, plain(amount), mark].filter(Boolean));
   expect(steps(running)).toEqual([
-    ["Dès 5 acheteurs", "15 000 F"],
-    ["Dès 10 acheteurs", "13 500 F"],
-    ["Dès 20 acheteurs", "12 000 F", "Prix actuel"],
-    ["Dès 30 acheteurs", "10 000 F", "Meilleur prix"],
+    ["Dès 5 pièces", "15 000 F"],
+    ["Dès 10 pièces", "13 500 F"],
+    ["Dès 20 pièces", "12 000 F", "Prix actuel"],
+    ["Dès 30 pièces", "10 000 F", "Meilleur prix"],
   ]);
-  expect(viewOf(running).steps[2]?.spoken).toBe(`Dès 20 acheteurs, ${spokenAmount(12_000)}. Prix actuel`);
-  // Under its fewest buyers none is reached yet.
+  expect(viewOf(running).steps[2]?.spoken).toBe(`Dès 20 pièces, ${spokenAmount(12_000)}. Prix actuel`);
+  // Under its fewest pieces none is reached yet.
   expect(viewOf(early).steps.some(({ current }) => current)).toBe(false);
-  // Published before ADR-085, with a price for fewer buyers than it needs: nobody could pay it, so it isn't a step.
+  // Published before ADR-085, with a price for fewer pieces than it needs: nobody could pay it, so it isn't a step.
   const older = { ...running, tiers: [{ from: 1, price: 16_000 }, ...running.tiers] };
-  expect(steps(older)[0]).toEqual(["Dès 5 acheteurs", "15 000 F"]);
+  expect(steps(older)[0]).toEqual(["Dès 5 pièces", "15 000 F"]);
   // One price alone has no steps.
   expect(viewOf({ ...running, tiers: running.tiers.slice(0, 1) }).steps).toEqual([]);
 });
 
-test("full, then a place free again: each as it is, one place in the singular", () => {
-  expect(viewOf(full).status?.title).toBe("Toutes les places sont prises pour le moment");
-  expect(figures(viewOf(full))).toEqual(["28/30 paiements confirmés", "2 paiements en cours · Aucune place libre"]);
+test("full, then a piece free again: each as it is, one piece in the singular", () => {
+  expect(viewOf(full).status?.title).toBe("Toutes les pièces sont prises pour le moment");
+  expect(figures(viewOf(full))).toEqual([
+    "28/30 pièces réservées",
+    "2 pièces en cours de paiement · Aucune pièce libre",
+  ]);
   expect(viewOf(reopened).status).toBeNull();
-  expect(figures(viewOf(reopened))).toEqual(["29/30 paiements confirmés", "1 place libre"]);
-  expect(viewOf(reopened).next?.spoken).toContain("Encore 1 acheteur pour");
+  expect(figures(viewOf(reopened))).toEqual(["29/30 pièces réservées", "1 pièce libre"]);
+  expect(viewOf(reopened).next?.spoken).toContain("Encore 1 pièce pour");
 });
 
-test("under the buyers it needs: what happens then is said; not yet open: when it opens", () => {
+test("under the pieces it needs: what happens then is said; not yet open: when it opens", () => {
   expect(plain(viewOf(early).minimum ?? "")).toBe(
-    "Moins de 5 acheteurs à la fin : le plan s’arrête et l’argent leur revient.",
+    "Moins de 5 pièces réservées à la fin : le plan s’arrête et l’argent revient aux acheteurs.",
   );
   expect(plain(viewOf(soon).status?.title ?? "")).toBe("Ouvre le mercredi 2 décembre à 8 h");
-  expect(figures(viewOf(soon))).toEqual(["0/30 paiement confirmé", "30 places libres"]);
+  expect(figures(viewOf(soon))).toEqual(["0/30 pièces réservées", "30 pièces libres"]);
   expect(dates(viewOf(soon))[0]).toBe("Jusqu’au vendredi 4 décembre à 18 h");
 });
 
@@ -134,32 +138,32 @@ test("the last payments are checked: when the price should be known, never a pro
     "Plus personne ne peut participer. Le prix est fixé vers 18:10, une fois les derniers paiements vérifiés.",
   );
   expect(all({ ...verifying, resultAt: "2026-12-05T00:08:00Z" })).toContain("le 5 décembre vers 00:08");
-  // Its price can still move, and no place is offered any more.
+  // Its price can still move, and no piece is offered any more.
   expect(view.price?.label).toBe("Prix provisoire");
   expect(plain(view.most?.text ?? "")).toBe("Maximum : 15 000 F");
-  expect(all(verifying)).not.toContain("place libre");
-  expect(all(verifying)).not.toContain("places libres");
+  expect(all(verifying)).not.toContain("pièce libre");
+  expect(all(verifying)).not.toContain("pièces libres");
 });
 
-test("until its fewest buyers have paid, a shop reads its first price as they do (T28, T36)", () => {
+test("until its fewest pieces are reserved, a shop reads its first price as they do (T28, T36)", () => {
   const few = { ...running, confirmed: running.minimum - 1, price: running.maximum };
   const view = viewOf(few);
   expect([view.price?.label, plain(view.price?.amount.text ?? "")]).toEqual([
-    `Prix dès ${String(running.minimum)} acheteurs`,
+    `Prix dès ${String(running.minimum)} pièces réservées`,
     plain(formatAmountShort(running.maximum)),
   ]);
   // The same figure isn't said twice, and what's missing is said to unlock the plan.
   expect(view.most).toBeNull();
   expect([plain(view.next?.text ?? ""), plain(view.next?.spoken ?? "")]).toEqual([
     "Encore 1 pour débloquer le plan",
-    "Encore 1 acheteur pour débloquer le plan",
+    "Encore 1 pièce pour débloquer le plan",
   ]);
   expect(all(few)).not.toContain("provisoire");
   // Offres' line has no steps to tell it from: the amount alone, with what it always is.
   const { tiers, ...line } = few;
   expect(tiers.length).toBeGreaterThan(1);
   expect(shopPlanLineOf(line, at(few), few.serverTime)).toMatchObject({ price: { label: "Maximum" }, most: null });
-  // A plan published before ADR-085, whose maximum is above the price of its fewest buyers.
+  // A plan published before ADR-085, whose maximum is above the price of its fewest pieces.
   const older = { ...few, price: running.maximum + 1_000, maximum: running.maximum + 1_000 };
   expect(viewOf(older).price?.label).toBe("Maximum");
 });
@@ -184,25 +188,25 @@ test("M15 / Réussi: one final price, what's paid online, what's left to collect
 
 test("M15 / Exceptions: each kind with its number, and nobody named", () => {
   expect(texts(viewOf(exceptions).notes.map(({ said }) => said))).toEqual([
-    "26 produits remis sur 30",
-    "2 produits pas encore retirés : le délai est passé",
-    "1 produit bloqué par un dossier avec le client",
+    "26 réservations remises sur 30",
+    "2 réservations pas encore retirées : le délai est passé",
+    "1 réservation bloquée par un dossier avec le client",
     "1 vente n’a pas abouti",
   ]);
   const { result } = exceptions;
   const other = { ...exceptions, result: { ...result, handedOver: 1, late: 1, onHold: 2, ended: 2 } };
   expect(texts(viewOf(other).notes.map(({ said }) => said))).toEqual([
-    "1 produit remis sur 30",
-    "1 produit pas encore retiré : le délai est passé",
-    "2 produits bloqués par un dossier avec le client",
+    "1 réservation remise sur 30",
+    "1 réservation pas encore retirée : le délai est passé",
+    "2 réservations bloquées par un dossier avec le client",
     "2 ventes n’ont pas abouti",
   ]);
 });
 
-test("too few buyers, or cancelled: why, what goes back, and never « remboursé » (T34, T47)", () => {
+test("too few pieces reserved, or cancelled: why, what goes back, and never « remboursé » (T34, T47)", () => {
   expect(viewOf(missed).status?.title).toBe("Minimum non atteint");
   expect(plain(viewOf(missed).status?.body ?? "")).toBe(
-    "3 acheteurs sur les 5 nécessaires. Vos pièces sont de nouveau libres.",
+    "3 pièces réservées sur les 5 nécessaires. Vos pièces sont de nouveau libres.",
   );
   expect(texts(viewOf(missed).notes.map(({ said }) => said))).toEqual(["9 000 F CFA reviennent à 3 acheteurs."]);
   expect(plain(viewOf(cancelled).status?.body ?? "")).toBe(
@@ -232,15 +236,15 @@ test("too few buyers, or cancelled: why, what goes back, and never « remboursé
     expect(viewOf(plan).again).toBe(true);
     expect(viewOf(plan, false).again).toBe(false);
   }
-  const one = viewOf({ ...missed, confirmed: 1, back: 3_000 });
-  expect(plain(one.status?.body ?? "")).toContain("1 acheteur sur les 5 nécessaires.");
+  const one = viewOf({ ...missed, confirmed: 1, back: { buyers: 1, back: 3_000 } });
+  expect(plain(one.status?.body ?? "")).toContain("1 pièce réservée sur les 5 nécessaires.");
   expect(texts(one.notes.map(({ said }) => said))).toEqual(["3 000 F CFA reviennent à 1 acheteur."]);
   // One of them had their money already: it goes back to the others alone.
-  expect(texts(viewOf({ ...missed, confirmed: 4, back: 9_000 }).notes.map(({ said }) => said))).toEqual([
-    "9 000 F CFA reviennent à 3 acheteurs.",
-  ]);
-  expect(viewOf({ ...missed, confirmed: 1, back: 0 }).notes).toEqual([]);
-  const nobody = viewOf({ ...missed, confirmed: 0, back: 0 });
+  expect(
+    texts(viewOf({ ...missed, confirmed: 4, back: { buyers: 3, back: 9_000 } }).notes.map(({ said }) => said)),
+  ).toEqual(["9 000 F CFA reviennent à 3 acheteurs."]);
+  expect(viewOf({ ...missed, confirmed: 1, back: { buyers: 0, back: 0 } }).notes).toEqual([]);
+  const nobody = viewOf({ ...missed, confirmed: 0, back: { buyers: 0, back: 0 } });
   expect(nobody.status?.body).toContain("Personne n’a payé");
   expect(nobody.notes).toEqual([]);
   for (const plan of Object.values(labShopPlans)) expect(all(plan).toLowerCase()).not.toContain("rembours");
@@ -282,7 +286,7 @@ test("a line in Offres: where it stands, its price with its maximum while it can
     "Maximum : 15 000 F",
   ]);
   // The whole card is heard as one, its state with it.
-  for (const words of ["En cours", spokenAmount(12_000), "24 paiements confirmés sur 30", "2026 à 18"])
+  for (const words of ["En cours", spokenAmount(12_000), "24 pièces réservées sur 30", "2026 à 18"])
     expect(plain(line.spoken)).toContain(words);
   expect(plain(line.when?.text ?? "")).toBe("Jusqu’au vendredi 4 décembre à 18 h");
   const over = shopPlanLineOf(sold, at(sold), sold.serverTime);
@@ -309,7 +313,9 @@ test("another plan from its prices: its terms as the editor types them, and none
   expect(fieldsOfPlan(cancelled)).toMatchObject({
     warranty: "6",
     places: "30",
-    minimum: "5",
+    each: "1",
+    // A new plan has none, whatever the older one's (ADR-098).
+    minimum: "",
     rows: [
       { from: "", price: "15000" },
       { from: "10", price: "13500" },
@@ -326,7 +332,7 @@ test("another plan from its prices: its terms as the editor types them, and none
   expect(fieldsOfPlan({ ...cancelled, upfront: { kind: "full", amount: 15_000, fees: 0 } }).deposit).toBe("");
 });
 
-test("an older plan's prices for fewer buyers than its minimum aren't taken up: nobody could pay them (ADR-085)", () => {
+test("an older plan's prices for fewer pieces than its minimum aren't taken up: nobody could pay them (ADR-085)", () => {
   const [, ...lower] = cancelled.tiers;
   const older = { ...cancelled, tiers: [{ from: 1, price: 15_000 }, ...lower] };
   const rows = (minimum: number) => fieldsOfPlan({ ...older, minimum }).rows;
@@ -343,4 +349,54 @@ test("an older plan's prices for fewer buyers than its minimum aren't taken up: 
     { from: "", price: "10000" },
     { from: "", price: "" },
   ]);
+});
+
+test("several pieces each: how many one may take, and what's paid said for each piece, its fees once (T38; ADR-098)", () => {
+  const view = viewOf(several);
+  expect(plain(view.card.line)).toBe("Neuf · garantie 6 mois · jusqu’à 3 par acheteur");
+  expect(viewOf(running).card.line).not.toContain("par acheteur");
+  expect(plain(view.upfront?.text ?? "")).toBe("Acompte par pièce · 3 000 F CFA");
+  const upfront = { kind: "full" as const, amount: 15_000, fees: 150 };
+  expect(plain(viewOf({ ...several, upfront }).upfront?.text ?? "")).toBe(
+    "Paiement intégral, par pièce · 15 000 F CFA, et 150 F CFA de frais une seule fois",
+  );
+  // Its price goes by pieces, and the money goes back to people.
+  expect(figures(view)[0]).toBe("24/30 pièces réservées");
+  expect(plain(view.cancel?.text ?? "")).toContain("72 000 F CFA reviennent à 15 acheteurs.");
+  expect(shopPlanLineOf(several, at(several), several.serverTime).card.line).toContain("jusqu’à 3 par acheteur");
+});
+
+test("a plan without a minimum never speaks of one: from its first piece to an end with nobody (ADR-098)", () => {
+  const first = viewOf(severalNone);
+  expect(first.price?.label).toBe("Maximum");
+  expect(first.steps[0]?.pieces).toBe("Dès 1 pièce");
+  expect(plain(first.next?.text ?? "")).toBe("Encore 10 pour passer à 13 500 F");
+  expect(first.minimum).toBeNull();
+  // One piece is enough for a price: it's the one reached, no longer the highest it could be.
+  const one = viewOf({ ...severalNone, confirmed: 1, free: 29, next: { missing: 9, price: 13_500 } });
+  expect(one.price?.label).toBe("Prix provisoire");
+  expect(one.progress?.spoken).toBe("1 pièce réservée sur 30");
+  const over = viewOf(nobody);
+  expect(over.status?.title).toBe("Ce plan est terminé");
+  expect(over.status?.body).toBe("Personne n’a payé. Vos pièces sont de nouveau libres.");
+  expect(over.notes).toEqual([]);
+  expect(over.again).toBe(true);
+  expect(shopPlanLineOf(nobody, at(nobody), nobody.serverTime).state).toBe("Aucune réservation");
+  for (const plan of [severalNone, nobody]) {
+    expect(viewOf(plan).minimum).toBeNull();
+    expect(all(plan).replace('"minimum":null', "").toLowerCase()).not.toContain("minimum");
+  }
+});
+
+test("what it sold: its pieces, then the buyers they went to, each with one reservation to hand over (T38, T39)", () => {
+  expect(viewOf(severalSold).buyers).toBe("30 pièces, pour 18 acheteurs");
+  const { result } = severalSold;
+  expect(viewOf({ ...severalSold, result: { ...result, pieces: 1, buyers: 1 } }).buyers).toBe(
+    "1 pièce, pour 1 acheteur",
+  );
+  const handed = { ...result, toHandOver: 13, handedOver: 5 };
+  expect(texts(viewOf({ ...severalSold, result: handed }).notes.map(({ said }) => said))).toEqual([
+    "5 réservations remises sur 18",
+  ]);
+  expect(shopPlanNews(viewOf(severalSold))).toContain("30 pièces, pour 18 acheteurs");
 });

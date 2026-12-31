@@ -1,7 +1,8 @@
 // B21 · Le résultat d'un Plan d'offre, for a buyer who had a place in it (Stage 6, slice 6; ux §13; spec §12, §13;
 // docs/plans/stage-6-app-outcome.md), from the same parts as the founder's mockups of 29 December 2026 (ADR-086):
-// - It succeeded: its product, « Prix final », how many buyers made it, what was paid, what comes back and what is left to
-//   pay at the counter, 0 included (T39); then when to collect, and « Prix fixé le … » with its real hour (D8).
+// - It succeeded: its product, « Prix final », how many pieces made it, what theirs cost when they took several, what was
+//   paid, what comes back and what is left to pay at the counter, 0 included (T39); then when to collect, and « Prix fixé
+//   le … » with its real hour (D8).
 // - It didn't, or was cancelled: that first, what comes back, then its product.
 // A refund has its own state's words (T34, T41); « Suivre le remboursement » opens its payment. With none, whatever the
 // page doesn't say of the money is one press away too. The words are src/plans/planWords.ts's.
@@ -71,7 +72,7 @@ export function Outcome({ view, outcome, onPayment }: Omit<Props, "onPickup">) {
         <>
           {product}
           <PagePrice price={price}>
-            {outcome.buyers ? <Txt testID="plan-buyers">{outcome.buyers}</Txt> : null}
+            {outcome.reserved ? <Txt testID="plan-reserved">{outcome.reserved}</Txt> : null}
           </PagePrice>
         </>
       ) : null}

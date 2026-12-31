@@ -35,6 +35,14 @@ export const allSimulated = (cards: readonly { simulated: boolean }[]) =>
   cards.length > 0 && cards.every((card) => card.simulated);
 const placeOf = ({ shop, zone }: MyPayment) => tb("daily.place", { shop, zone });
 const kindOf = ({ kind }: MyPayment) => tb(`payments.kinds.${kind}`);
+/** « Taille M · 2 pièces »: every amount said of it is for all of them. */
+const detailOf = ({ entry, quantity }: MyPayment) =>
+  [entryLine(entry), quantity > 1 ? tb("payments.pieces.count", { count: quantity }) : ""].filter(Boolean).join(" · ");
+
+/** « Prix final », or « Prix final pour 2 pièces »: the sum of a buyer who took several (src/plans/planWords.ts,
+ * src/requests/pickupWords.ts). */
+export const finalFor = (quantity: number) =>
+  quantity > 1 ? tb("payments.pieces.price.final", { count: quantity }) : tb("plan.price.final");
 
 /** What became of the payment itself. */
 function stateOf(one: MyPayment): string {
@@ -47,7 +55,7 @@ function stateOf(one: MyPayment): string {
 export type PaymentLineView = {
   id: string;
   title: string;
-  /** What tells the product from another of the same name; empty for most. */
+  /** What tells the product from another of the same name, and how many when it's several; empty for most. */
   detail: string;
   shop: string;
   /** « Acompte · 3 000 F CFA · aujourd’hui ». */
@@ -65,7 +73,7 @@ export function paymentLineOf(one: PaymentLine, now: string): PaymentLineView {
   return {
     id: one.id,
     title: one.entry.title,
-    detail: entryLine(one.entry),
+    detail: detailOf(one),
     shop: placeOf(one),
     paid: {
       text: tb("payments.paidOn", { kind: kindOf(one), amount: formatAmount(one.amount), day: day ?? "" }),
@@ -191,7 +199,7 @@ export function paymentViewOf(one: TheirPayment, now: string): PaymentView {
       ...(one.taken !== null && one.taken !== one.amount + one.fees
         ? [row("payment-taken", tb("payments.taken"), one.taken)]
         : []),
-      ...(one.finalPrice === null ? [] : [row("payment-final", tb("payments.price.final"), one.finalPrice)]),
+      ...(one.finalPrice === null ? [] : [row("payment-final", finalFor(one.quantity), one.finalPrice)]),
       ...(one.balance === null ? [] : [row("payment-balance", tb("payments.pickup"), one.balance)]),
       ...others.map((refund) =>
         row(`payment-refund-${refund.id}`, tb(`payments.refund.${refund.state}.title`), refund.amount),
@@ -200,7 +208,7 @@ export function paymentViewOf(one: TheirPayment, now: string): PaymentView {
     reason: why === body ? null : why,
     reasonFirst: others.length > 0,
     product: one.entry.title,
-    detail: entryLine(one.entry),
+    detail: detailOf(one),
     shop: placeOf(one),
     kind: lead || (one.state === "confirmed" && one.hasPlace) ? null : kindOf(one),
     startedAt: momentOf(one.startedAt, now),

@@ -15,6 +15,8 @@ import {
   isMyCampaign,
   isMyParticipationPage,
   isParticipationCancelled,
+  atMostEach,
+  piecesOf,
   PLACE_ENDS,
   PLACE_STATES,
   type CampaignBody,
@@ -50,22 +52,27 @@ export type PlanCard = {
   finalPrice: number | null;
   /** What is paid now for the product, its fees apart, and both: what the partner asks for (T38). */
   upfront: { kind: "deposit" | "full"; amount: number; fees: number; total: number };
+  /** Pieces reserved, of how many; the fewest it needs, 1 but in a plan published before ADR-095. */
   confirmed: number;
   places: number;
   minimum: number;
+  /** The most pieces one buyer may take. */
+  maxEach: number;
   opensAt: string;
   closesAt: string;
 };
 
-/** One step of the ladder: from how many buyers to how many, the price each pays (T31). */
+/** One step of the ladder: from how many pieces reserved to how many, the price of each one (T31). */
 export type PlanTier = { from: number; to: number; price: number; current: boolean };
 
 const SETTLED = ["confirmed", "failed", "reversed"] as const;
 
 /** The buyer's own place in it, for them alone (T9, T32). */
 export type MyPlace = {
-  /** Null in the phone's copy (`keptPlan`), as are `paymentId`, `paid`, `back` and `refund`. */
+  /** Null in the phone's copy (`keptPlan`), as are `quantity`, `paymentId`, `paid`, `back` and `refund`. */
   id: string | null;
+  /** How many pieces it's for: its own amounts are for all of them. */
+  quantity: number | null;
   state: ParticipationBody["state"];
   /** Why there's none any more; null when this version of the app doesn't know. */
   ended: ParticipationBody["ended_because"] | null;
@@ -101,9 +108,9 @@ export type MyPlans = { items: MyPlan[]; serverTime: string };
 export type TheirPlan = PlanCard & {
   warrantyMonths: number;
   tiers: PlanTier[];
-  /** How many more buyers bring which price; none at the lowest. */
+  /** How many more pieces bring which price; none at the lowest. */
   next: { missing: number; price: number } | null;
-  /** Left to pay at the counter, at the price now and at the maximum. */
+  /** Left to pay at the counter for one piece, at the price now and at the maximum. */
   balance: { now: number; most: number } | null;
   cancelBefore: string;
   /** About when the price is set, the last payments checked: « vers », never a promise (FQ137). */
@@ -125,6 +132,7 @@ export const keptPlan = (read: Fetched<TheirPlan | null>): Fetched<TheirPlan | n
   read.data?.place ? { ...read, data: { ...read.data, place: keptPlace(read.data.place) } } : read;
 const keptPlace = ({ state, ended, checking, settled, pickupId }: MyPlace): MyPlace => ({
   id: null,
+  quantity: null,
   state,
   ended,
   checking,
@@ -152,7 +160,7 @@ const lowestOf = (body: (CampaignPageBody["items"][number] | CampaignBody) & { l
 
 /** Also a shop's page's (src/api/storefront.ts). */
 export const card = (
-  body: (CampaignPageBody["items"][number] | CampaignBody) & { starting_xof?: number },
+  body: (CampaignPageBody["items"][number] | CampaignBody) & { starting_xof?: number; max_each?: number },
 ): PlanCard => ({
   id: body.id,
   simulated: body.simulated,
@@ -181,6 +189,7 @@ export const card = (
   confirmed: body.confirmed,
   places: body.places,
   minimum: body.minimum,
+  maxEach: atMostEach(body),
   opensAt: body.opens_at,
   closesAt: body.closes_at,
 });
@@ -192,6 +201,7 @@ const place = (body: ParticipationBody): MyPlace => {
   const settled = known(SETTLED, body.payment_state);
   return {
     id: body.id,
+    quantity: piecesOf(body),
     // One this version doesn't know is still being checked: nothing is said to be confirmed (T34).
     state: state ?? "checking",
     ended: known(PLACE_ENDS, body.ended_because),

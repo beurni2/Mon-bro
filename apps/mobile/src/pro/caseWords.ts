@@ -43,7 +43,11 @@ export const mayOpenCase = (capabilities: readonly string[]) => hasCapability(ca
 
 /** What it's about: the product and its sale, the payout, or the restriction. */
 function aboutOf({ sale, payout, kind }: ShopCaseSummary): { title: Said; line: Said | null } | null {
-  if (sale) return { title: plain(sale.title), line: referred("money.sale", sale.reference) };
+  if (sale)
+    return {
+      title: plain(sale.quantity > 1 ? tp("cases.pieces", { title: sale.title, count: sale.quantity }) : sale.title),
+      line: referred("money.sale", sale.reference),
+    };
   if (payout)
     return { title: summed("cases.payout", payout.amount), line: referred("cases.payoutReference", payout.reference) };
   return kind === "restriction" ? { title: plain(tp("cases.restriction")), line: null } : null;

@@ -172,6 +172,7 @@ const NAMED_AGAIN = new Set([
   "M17-retrait-acquittement",
   "M17-retrait-code-invalide",
   "M17-retrait-dernier-jour-passe",
+  "M17-retrait-deux-pieces",
   "M17-retrait-mauvaise-boutique",
   "M17-retrait-montant-modifie",
   "M17-retrait-prepaye",

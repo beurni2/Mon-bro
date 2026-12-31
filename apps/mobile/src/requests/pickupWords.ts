@@ -12,7 +12,7 @@ import type { TheirRefund } from "../api/payments.ts";
 import type { OfPlan, OwnReservation, TheirReservation } from "../api/reservations.ts";
 import type { IntentBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
-import { refundLineOf } from "../payments/paymentWords.ts";
+import { finalFor, refundLineOf } from "../payments/paymentWords.ts";
 import { place, type Said } from "./matchWords.ts";
 import {
   badgeOf,
@@ -106,8 +106,9 @@ export function kindOf(
   return state;
 }
 
-const partsOf = ({ finalPrice, paidOnline }: OfPlan) => [
-  { label: tb("plan.price.final"), amount: amountOf(finalPrice), testID: "reservation-final" },
+/** The two sums are for every piece the buyer took. */
+const partsOf = ({ finalPrice, paidOnline }: OfPlan, quantity: number) => [
+  { label: finalFor(quantity), amount: amountOf(finalPrice), testID: "reservation-final" },
   // All of it paid, 0 F CFA left to pay says so.
   ...(paidOnline < finalPrice
     ? [{ label: tb("plan.participation.depositPaid"), amount: amountOf(paidOnline), testID: "reservation-paid" }]
@@ -226,7 +227,7 @@ export function reservationViewOf(
       pickup === null,
     ),
     pay: live ? dueOf(reservation.amountDue) : null,
-    parts: live && isFull(reservation) && reservation.plan ? partsOf(reservation.plan) : [],
+    parts: live && isFull(reservation) && reservation.plan ? partsOf(reservation.plan, reservation.quantity) : [],
     pickup,
     deadline: kind === "ready" && !isLate(reservation, now) ? deadlineOf(reservation.deadline, now) : null,
     suspended:

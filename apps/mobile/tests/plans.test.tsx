@@ -106,7 +106,7 @@ test("the list: the plans of Mes zones, the soonest to close first, each opening
   expect(price()).toBe(FAN_NOW);
   expect(screen.getByText(tb("payments.simulated"))).toBeTruthy();
   expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
-    "17 acheteurs confirmés sur 30. Encore 3 acheteurs pour passer à 12000 francs CFA.",
+    "17 pièces réservées sur 30. Encore 3 pièces pour passer à 12000 francs CFA.",
   );
   expect(screen.getByTestId("plan-reached")).toHaveTextContent(new RegExp(tb("plan.reached"), "u"));
   expect(screen.getAllByTestId(/^plan-tier-/u)).toHaveLength(3);
@@ -203,7 +203,7 @@ test("others pay meanwhile: the page is read again every half minute, until the 
     /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,
   );
   expect(plain(screen.getByTestId("plan-count").props.accessibilityLabel)).toBe(
-    "20 acheteurs confirmés sur 30. Encore 10 acheteurs pour passer à 10000 francs CFA.",
+    "20 pièces réservées sur 30. Encore 10 pièces pour passer à 10000 francs CFA.",
   );
   Object.assign(fan, { ended: "successful", closesAt: world.priceTime });
   await pass(31_000);
@@ -243,7 +243,7 @@ test("the server's word on it follows: the last payments being checked, then the
   // Each change is said once by ear, and nothing at the reads that change nothing.
   expect(said.mock.calls.map(([text]) => plain(text))).toEqual([
     "Vérification des derniers paiements. Plus personne ne peut participer. Le prix est fixé vers 08:11, une fois les derniers paiements vérifiés.",
-    "Minimum non atteint. 7 acheteurs sur les 10 nécessaires. Le plan est terminé.",
+    "Minimum non atteint. 7 pièces réservées sur les 10 nécessaires. Le plan est terminé.",
   ]);
   expect(status()).toHaveTextContent(new RegExp(tb("plan.unsuccessful.title"), "u"));
   expect(screen.queryByTestId("plan-price")).toBeNull();
@@ -326,7 +326,7 @@ test("others pay meanwhile: the list in front is read again every half minute (T
   await pass(31_000);
   expect(sent("GET", "/v1/campaigns")).toHaveLength(before + 1);
   expect(plain(screen.getByTestId(`plan-${fan.id}`).props.accessibilityLabel)).toContain(
-    "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA. 20 acheteurs",
+    "Prix provisoire, 12000 francs CFA. Peut encore baisser à 10000 francs CFA. Maximum, 13500 francs CFA. 20 pièces",
   );
   expect(screen.getByTestId(`plan-${fan.id}`)).toHaveTextContent(
     /12 000 F prix provisoire.*Peut encore baisser à 10 000 F.*Maximum : 13 500 F/u,

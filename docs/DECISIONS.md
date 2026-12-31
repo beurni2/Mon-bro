@@ -1384,3 +1384,22 @@ Alternatives:
 - **Leaving out the refusal's number:** the app would try every quantity below, one by one.
 Consequences: a shop's page says people and pieces apart, since what it gives back follows the pieces. One buyer may bring a plan to its lowest price alone, if the shop's maximum lets them: that's the shop's choice, and it can keep the maximum small. Migration 0110 adds three columns, all one for what's there. To undo: the server before this one runs on the columns while no plan allows more than one piece; one that does has to end first. The app's readers of a shop's plan go back with it, since they ask for the new fields.
 Links: spec §10.1, §11, §12, §13, §27, §40; ux §11; T10, T22, T24, T31 to T39, T59; FQ115, FQ131, FQ141, FQ160; ADR-079, ADR-085; `docs/plans/stage-6-plan-pieces.md`.
+
+## ADR-098 · A buyer says how many pieces over the amounts, each amount is for all of them, and the shop's form has no minimum · 2026-12-30 · the founder's words
+Context: on 30 December 2026 the founder asked that a shop choose how many pieces each buyer may take in a Plan d'offre, and that a buyer be able to reserve more than one; then, on the app's drawing, « remove the section minimum » and simpler words. ADR-095 is the server's part: one place per buyer holding the pieces chosen before paying, a price that follows the pieces, a plan that goes ahead from the first one. The app said « acheteurs » everywhere, asked for a minimum, and showed every amount for one.
+Decision:
+- **The number is chosen on « Confirmer ma participation », over the amounts,** with « − » and « + », from one to what the shop allows. The plan's own page says only how many each may take: no second page, and no basket (T62).
+- **On that page and after it, a sum is for all the pieces,** as the server quotes, charges and gives it back. The app multiplies two of the plan's own prices alone, by the number the place says: what's left to pay at the shop and the final price, which the server gives for one piece. It refuses a place that isn't paid for exactly that many. The plan's page and its conditions speak of one piece, and say « par pièce » where a buyer may take several.
+- **A sum never stands beside a number it isn't for** (T28). A press takes the amounts away until the server has answered for that number, and takes the tick back (T33).
+- **How many are left is said only when it's fewer than were asked for,** as the server says it (T24, T10). The page goes down to them, and the buyer reads and ticks again; read again later, it no longer says it, since places nobody paid for come free.
+- **A payment refused shows no sum until the server has given new ones,** and a place begun on another phone for another number is said, never opened as this one's.
+- **The plan counts « pièces réservées », and people are « acheteurs » only where people are meant:** what goes back, and what's left to hand over.
+- **The shop's form has « Maximum par acheteur » where the minimum was,** one unless it says more. A minimum said in the shop's words is answered: this plan has none.
+- **A plan already published keeps its minimum and its words about it,** said in pieces. A draft that had one loses it, and its first page says so; one already sent goes again with it, and says it.
+Alternatives:
+- **Choosing the number on the plan's page:** every buyer would meet a choice most don't have, before they know what they pay.
+- **Working out what's paid now on the phone:** quicker to show, and a second arithmetic of the money that could differ from what's charged.
+- **A field to type the number:** a keyboard over the amounts, for a number that's nearly always under ten.
+- **Keeping the minimum under « plus d'options »:** the founder asked for it to go.
+Consequences: 17 new states, built from components after the drawing they approved (T50; ADR-088); a new component, `src/ui/Stepper.tsx`. Plans kept on phones are read again once. The app needs the server of ADR-095: it refuses an answer that doesn't say the number. To undo: put the minimum's field back, which the server still takes, and publish plans of one piece each; the pages then read as before, but in pieces.
+Links: B15 to B17, B20, B21, B23, B28, M13 to M15, M17; spec §10.1, §11 to §13; T10, T24, T27, T28, T31 to T39, T54, T62, T67; FQ160, FQ162; ADR-085, ADR-086, ADR-088, ADR-095; `docs/plans/stage-6-app-plan-pieces.md`.

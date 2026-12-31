@@ -159,7 +159,8 @@ export type HandoverView = {
   head: Said;
   due: AmountView;
   paidOnline: AmountView;
-  /** « Prix final »: what a plan's piece is sold at, of which the two above are the parts; null for a reservation. */
+  /** « Prix final », « Prix final pour 2 pièces »: what a plan's sale comes to, of which the two above are the parts; null
+   * for a reservation. */
   final: AmountView | null;
   /** Its last day has passed: it can still be handed over (FQ135). */
   late: string | null;
@@ -170,7 +171,13 @@ export type HandoverView = {
   ack: { text: string; spoken: string };
 };
 
-const finalOf = (plan: PlanSale | undefined) => (plan ? amountRow(tp("plans.own.price.final"), plan.finalPrice) : null);
+const finalOf = ({ plan, quantity }: Pick<CounterPurchase, "plan" | "quantity">) =>
+  plan
+    ? amountRow(
+        quantity > 1 ? tp("plans.own.several.price.final", { count: quantity }) : tp("plans.own.price.final"),
+        plan.finalPrice,
+      )
+    : null;
 /** Nothing is paid online for a reservation (spec §14). */
 const onlineOf = (plan: PlanSale | undefined) => amountRow(tp("counter.handover.paidOnline"), plan?.paidOnline ?? 0);
 
@@ -182,7 +189,7 @@ export function handoverOf(purchase: CounterPurchase, now: number): HandoverView
     head: { text: head(shownReference(purchase.reference)), spoken: head(spokenReference(purchase.reference)) },
     due: amountRow(tp("counter.handover.due"), purchase.amountDue),
     paidOnline: onlineOf(purchase.plan),
-    final: finalOf(purchase.plan),
+    final: finalOf(purchase),
     late: isLate(purchase, now) ? tp("counter.handover.late") : null,
     needsReceipt: purchase.amountDue > 0,
     ack:
@@ -293,7 +300,7 @@ export function orderOf(purchase: CounterPurchase): OrderView {
     line: titled(purchase),
     due: amountRow(tp("reservations.due"), purchase.amountDue),
     paidOnline: onlineOf(purchase.plan),
-    final: finalOf(purchase.plan),
+    final: finalOf(purchase),
   };
 }
 

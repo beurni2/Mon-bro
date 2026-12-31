@@ -578,6 +578,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
   test("all of it paid: said as a payment, with nothing left at the counter", async () => {
     const plan = placed("confirmed", "confirmed");
     plan.upfront = { kind: "full", amount: 13_500 };
+    Object.assign(world.payments[0] ?? {}, { kind: "full", amount: 13_500 });
     await openPlan(plan);
     expect(screen.getByTestId("plan-place")).toHaveTextContent(/Ton paiement est confirmé\. Tu participes/u);
     expect(screen.queryByTestId("plan-left-0")).toBeNull();
@@ -604,6 +605,7 @@ describe("the plan's page by where the buyer's place stands (B20, T32, T35)", ()
       settled: "confirmed",
       pickupId: null,
       id: null,
+      quantity: null,
       paymentId: null,
       paid: null,
       canLeave: false,

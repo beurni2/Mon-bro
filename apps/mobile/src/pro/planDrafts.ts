@@ -62,14 +62,15 @@ function hold(next: ReadonlyMap<string, PlanDraft>) {
 
 function fieldsOf(value: unknown): PlanFields | null {
   if (!isObject(value) || !Array.isArray(value.rows)) return null;
-  const { warranty, places, minimum, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil } = value;
-  // A draft kept before the form had this field (ADR-087) isn't lost.
-  const { starting = "" } = value;
+  const { warranty, places, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil } = value;
+  // A draft kept before the form had one of these (ADR-087, ADR-098) isn't lost.
+  const { starting = "", each = "", minimum = "" } = value;
   const rows = value.rows.flatMap((row: unknown) =>
     isObject(row) && fits(row.from, COUNT) && fits(row.price, AMOUNT) ? [{ from: row.from, price: row.price }] : [],
   );
   return fits(warranty, /^\d{0,2}$/u) &&
     fits(places, COUNT) &&
+    fits(each, COUNT) &&
     fits(minimum, COUNT) &&
     rows.length === value.rows.length &&
     rows.length >= NEW_PLAN.rows.length &&
@@ -81,16 +82,24 @@ function fieldsOf(value: unknown): PlanFields | null {
     fits(endTime, TIME) &&
     isDayOrNone(pickupFrom) &&
     isDayOrNone(pickupUntil)
-    ? { warranty, places, minimum, rows, starting, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil }
+    ? { warranty, places, each, minimum, rows, starting, upfront, deposit, endDay, endTime, pickupFrom, pickupUntil }
     : null;
 }
+
+/** One that's written, or written again: it goes ahead from its first piece, and says how many a buyer may take (ADR-098).
+ * One kept from before that had a minimum, which is no longer a field. */
+const written = (fields: PlanFields): PlanFields => ({ ...fields, each: fields.each || NEW_PLAN.each, minimum: "" });
+
+/** A minimum it had and no longer has is said on its first page (`saidOn`), as one asked for in words is. */
+const NO_MINIMUM: PlanSaid = { filled: [], left: [], minimum: true, seen: [] };
+const hadMinimum = (minimum: unknown) => typeof minimum === "string" && Number(minimum) > 1;
 
 function draftOf(value: unknown): PlanDraft | null {
   if (!isObject(value)) return null;
   const { sent } = value;
   const fields = fieldsOf(value.fields);
   if (!fields) return null;
-  if (sent === null) return { fields, sent };
+  if (sent === null) return { fields: written(fields), sent };
   return isObject(sent) && fits(sent.key, /^[0-9a-f-]{8,64}$/u) && fits(sent.hash, /^[0-9a-f]{64}$/u)
     ? { fields, sent: { key: sent.key, hash: sent.hash } }
     : null;
@@ -164,6 +173,8 @@ export async function restorePlans(tag: string): Promise<void> {
     (entries ?? []).flatMap(([key, one]): [string, PlanDraft][] => {
       const [branchId = "", registration = "", more] = key.split(" ");
       const draft = draftOf(one);
+      if (draft?.sent === null && isObject(one) && isObject(one.fields) && hadMinimum(one.fields.minimum))
+        said.set(key, NO_MINIMUM);
       return draft && more === undefined && ID.test(branchId) && ID.test(registration) ? [[key, draft]] : [];
     }),
   );
@@ -288,7 +299,8 @@ export async function releaseSent(
   const key = keyOf(branchId, registration);
   const draft = drafts.get(key);
   if (draft?.sent?.key !== sentKey) return;
-  put(key, { fields: { ...draft.fields, ...typed }, sent: null });
+  if (hadMinimum(draft.fields.minimum)) said.set(key, NO_MINIMUM);
+  put(key, { fields: written({ ...draft.fields, ...typed }), sent: null });
   await write();
 }
 

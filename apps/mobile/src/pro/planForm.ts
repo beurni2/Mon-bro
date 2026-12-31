@@ -19,9 +19,12 @@ export type PlanFields = {
   /** Months, "0" for none, or nothing chosen. */
   warranty: string;
   places: string;
+  /** « Maximum par acheteur »: the most pieces one buyer may take (ADR-098). */
+  each: string;
+  /** Not a field any more: a plan goes ahead from its first piece (ADR-098). Only one sent before that, whose answer isn't
+   * known, still says the fewest buyers it was sent with, since the same command goes again as it was (T54). */
   minimum: string;
-  /** From the highest price down. The first is the one from the plan's minimum of buyers, since below that nobody buys
-   * (T36, ADR-085): the contract takes it as « from 1 », and its row's `from` stays empty. */
+  /** From the highest price down. The first is from one piece, and its row's `from` stays empty. */
   rows: PlanRow[];
   /** « Prix de départ (facultatif) »: the shop's price for one piece without the plan, which nobody pays (ADR-087). */
   starting: string;
@@ -38,6 +41,7 @@ export type PlanFields = {
 export const NEW_PLAN: PlanFields = {
   warranty: "",
   places: "",
+  each: "1",
   minimum: "",
   rows: [
     { from: "", price: "" },
@@ -128,22 +132,20 @@ const wholeOf = (text: string): number | null => {
 const given = <K extends string, V>(key: K, value: V | null | ""): Partial<Record<K, V>> =>
   value === null || value === "" ? {} : ({ [key]: value } as Record<K, V>);
 
-/** For how many buyers the first price is, on its row and by ear: from the minimum typed on the page before. */
-export function firstRowWords(minimum: string): { text: string; spoken: string } {
-  const count = wholeOf(minimum);
-  if (count === null || count < 1)
-    return { text: tp("plans.prices.firstUnknown"), spoken: tp("plans.prices.firstSpokenUnknown") };
-  return {
-    text: tp("plans.prices.first", { count: grouped(count) }),
-    spoken: count === 1 ? tp("plans.prices.firstSpokenOne") : tp("plans.prices.firstSpoken", { count: grouped(count) }),
-  };
+/** « Maximum par acheteur » as its buttons change it, up to the pieces of the plan and to the server's most. */
+export function eachOf({ each, places }: Pick<PlanFields, "each" | "places">, { maxEach }: PlanLimits) {
+  return { value: wholeOf(each) ?? 1, most: Math.max(1, Math.min(maxEach, wholeOf(places) ?? maxEach)) };
 }
+
+/** Whether a buyer may take several: what one pays is then said for each piece. */
+export const severalEach = ({ each }: Pick<PlanFields, "each">): boolean => (wholeOf(each) ?? 1) > 1;
 
 /** What's typed, as the contract takes it. `pickup`: the days the page shows (`pickupOf`). */
 export function termsOf(fields: PlanFields, pickup: { from: string; until: string }): PlanTerms {
   const time = parseTime(fields.endTime);
   return {
     ...given("places", wholeOf(fields.places)),
+    ...given("max_each", wholeOf(fields.each)),
     ...given("minimum", wholeOf(fields.minimum)),
     ...given("warranty_months", wholeOf(fields.warranty)),
     tiers: fields.rows.map((row, index) => ({
@@ -165,7 +167,7 @@ export const sameTerms = (one: PlanTerms, other: PlanTerms): boolean => JSON.str
 const PAGES: Record<string, PlanPage> = {
   product: "pieces",
   places: "pieces",
-  minimum: "pieces",
+  max_each: "pieces",
   warranty_months: "pieces",
   tiers: "prices",
   starting_xof: "prices",
@@ -178,14 +180,18 @@ export const pageOf = (problem: PlanProblem): PlanPage => PAGES[problem.field] ?
 /** What a problem was found on: a field changed since is judged afresh. */
 const heldBy = (problem: PlanProblem, { tiers, upfront, ...terms }: PlanTerms): unknown =>
   problem.field === "tiers"
-    ? // One for no more buyers than the minimum goes with the minimum too.
-      [tiers, problem.problem === "too_low" ? terms.minimum : null]
+    ? tiers
     : problem.field === "starting_xof"
       ? [terms.starting_xof, tiers?.[0]?.unit_xof]
       : problem.field === "upfront" || problem.field === "deposit_xof"
         ? [upfront, terms.deposit_xof, tiers]
-        : problem.field === "minimum"
-          ? [terms.minimum, terms.places]
+        : problem.field === "max_each"
+          ? // The plan's pieces may bound it, or else what one buyer would have to pay.
+            [
+              terms.max_each,
+              terms.places,
+              ...(problem.most === terms.places ? [] : [tiers, upfront, terms.deposit_xof]),
+            ]
           : problem.field === "product"
             ? null
             : (terms as Record<string, unknown>)[problem.field];
@@ -198,7 +204,7 @@ export type RowErrors = { from?: string; price?: string };
 export type PlanErrors = Partial<
   Record<
     | "places"
-    | "minimum"
+    | "each"
     | "warranty"
     | "table"
     | "starting"
@@ -224,6 +230,8 @@ type Around = {
   /** « Gounghin ». */
   zone: string;
   deposit: PlanCheck["deposit"];
+  /** The most any plan lets one buyer take, once it's read. */
+  maxEach: number | null;
   now: string;
 };
 
@@ -241,47 +249,43 @@ function placesWords({ problem, least, most }: PlanProblem, zone: string): strin
   return tp("plans.errors.other");
 }
 
-function minimumWords({ problem, least, most }: PlanProblem, places: number | null): string {
-  if (problem === "missing") return tp("plans.errors.minimum");
-  if (problem === "too_low" && least !== null) return tp("plans.errors.buyersLeast", { count: grouped(least) });
-  if (problem === "too_high" && most !== null) {
-    const count = grouped(most);
-    // Why, when it's the pieces typed; the stock or the most any plan may have can come first, said on the pieces.
-    if (most === places) return tp("plans.errors.buyersMost", { count });
-    if (places !== null && most === places - 1)
-      return tp("plans.errors.buyersFall", { count, places: grouped(places) });
-    return tp("plans.errors.most", { count });
-  }
-  return tp("plans.errors.other");
+function eachWords({ problem, most }: PlanProblem, { fields, maxEach }: Around, placesHold: boolean): string {
+  if (problem !== "too_high" || most === null) return tp("plans.errors.other");
+  const count = grouped(most);
+  if (most === wholeOf(fields.places)) return tp("plans.errors.piecesMost", { count });
+  // Below the most of any plan, it's what one buyer would have to pay at once (FQ160), unless the pieces typed don't
+  // hold either: then it's as many as the plan could have.
+  const dear = placesHold && maxEach !== null && most < maxEach;
+  return tp(dear ? "plans.errors.eachDear" : "plans.errors.most", { count });
 }
 
-/** A price's row: on its buyers or on its price. */
+/** A price's row: on its pieces or on its price. */
 function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanFields): RowErrors {
   const index = (row ?? 1) - 1;
   const typed = fields.rows[index];
   const before = fields.rows[index - 1];
   if (problem === "missing") {
-    const noBuyers = index > 0 && !wholeOf(typed?.from ?? "");
+    const noPieces = index > 0 && !wholeOf(typed?.from ?? "");
     return {
-      ...(noBuyers ? { from: tp("plans.errors.buyers") } : {}),
+      ...(noPieces ? { from: tp("plans.errors.from") } : {}),
       ...(francsOf(typed?.price ?? "") ? {} : { price: tp("plans.errors.price") }),
     };
   }
   if (problem === "not_rising") {
-    // The first price has no number typed: it's from the plan's minimum.
-    const count = wholeOf((index === 1 ? fields.minimum : before?.from) ?? "") ?? 1;
+    // The first price has no number typed: it's from one piece.
+    const count = wholeOf(before?.from ?? "") ?? 1;
     return { from: tp("plans.errors.notRising", { count: grouped(count) }) };
   }
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
-  // For no more buyers than the plan's minimum: the first price is theirs, and nobody could pay another (ADR-085).
+  // The first price is the first pieces': nobody could pay another for them (ADR-085).
   if (problem === "too_low" && least !== null)
-    return { from: tp("plans.errors.overMinimum", { count: grouped(least - 1) }) };
-  if (problem === "too_high" && most !== null) return { from: tp("plans.errors.buyersMost", { count: grouped(most) }) };
+    return { from: tp("plans.errors.notRising", { count: grouped(least - 1) }) };
+  if (problem === "too_high" && most !== null) return { from: tp("plans.errors.piecesMost", { count: grouped(most) }) };
   return { from: tp("plans.errors.other") };
 }
 
-/** How many prices the plan may have: fewer when its minimum leaves few buyers above it. */
+/** How many prices the plan may have: never more than its pieces. */
 function tableWords({ problem, least, most }: PlanProblem): string {
   if (problem === "too_low" && least !== null) return tp("plans.errors.tiersLeast", { count: grouped(least) });
   if (problem === "too_high" && most !== null) return tp("plans.errors.tiersMost", { count: grouped(most) });
@@ -336,9 +340,10 @@ export function errorsOf(problems: readonly PlanProblem[], around: Around): Plan
   const say = (field: Exclude<keyof PlanErrors, "rows">, words: string) => {
     errors[field] ??= words;
   };
+  const placesHold = !problems.some((one) => one.field === "places");
   for (const one of problems) {
     if (one.field === "places") say("places", placesWords(one, zone));
-    else if (one.field === "minimum") say("minimum", minimumWords(one, wholeOf(fields.places)));
+    else if (one.field === "max_each") say("each", eachWords(one, around, placesHold));
     else if (one.field === "warranty_months") say("warranty", tp("plans.errors.warranty"));
     else if (one.field === "tiers" && one.row !== null) {
       const index = one.row - 1;

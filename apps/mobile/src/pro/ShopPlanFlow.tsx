@@ -35,7 +35,7 @@ import { sharePlan } from "../plans/share.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
-import { changePlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
+import { fillPlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
 import { NEW_PLAN, type PlanFields } from "./planForm.ts";
 import { OFFERS, PLAN_FROM_OFFERS, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
 import { staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
@@ -351,7 +351,12 @@ function OnePlan({ planId }: { planId: string }) {
           // One already begun for this product stays as it was typed.
           const { fields, sent } = planDraft(branchId, plan.registration);
           if (!unread && !sent && isSame(fields, NEW_PLAN))
-            changePlan(cacheTag, branchId, plan.registration, fieldsOfPlan(plan));
+            fillPlan(cacheTag, branchId, plan.registration, {
+              patch: fieldsOfPlan(plan),
+              // Its first price held from a minimum, which a new plan hasn't.
+              said: { filled: [], left: [], minimum: plan.minimum > 1, seen: [] },
+              gone: [],
+            });
           router.push({ pathname: PLAN_FROM_OFFERS, params: { produit: plan.registration } });
         },
       }}

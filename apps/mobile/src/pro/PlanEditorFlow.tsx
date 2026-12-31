@@ -65,6 +65,7 @@ import {
 import { editionView, heldView, publishedView, sum } from "./planEdition.ts";
 import {
   depositWords,
+  eachOf,
   endDays,
   errorsOf,
   firstDays,
@@ -291,7 +292,13 @@ function useEditor(page: PlanPage, over = false) {
   const all = errorsOf(
     // What's only missing is said once the page was left once.
     problems.filter((one) => pageOf(one) === page && (tried || (page === "publish" && one.problem !== "missing"))),
-    { fields, zone: active?.branch.zone.name ?? "", deposit: answer?.deposit ?? null, now },
+    {
+      fields,
+      zone: active?.branch.zone.name ?? "",
+      deposit: answer?.deposit ?? null,
+      maxEach: limits?.maxEach ?? null,
+      now,
+    },
   );
   const due = `${revoir ?? ""} ${String(refused)}`;
   const [seen, setSeen] = useState(" 0");
@@ -438,7 +445,7 @@ export function PlanPiecesFlow() {
   const full = usePlansFull(editor.branchId, editor.produit);
   const { next, ...sending } = useNext(editor, "pieces", "prices");
   const [open, setOpen] = useState(false);
-  const { answer, fields, branchId, produit, cacheTag, client } = editor;
+  const { answer, fields, limits, branchId, produit, cacheTag, client } = editor;
   // Its terms in the shop's own words (docs/plans/stage-6-app-guided-terms.md): they fill the three pages, which it checks.
   const [words, setWords] = useState("");
   const guide = usePlanGuide({
@@ -447,7 +454,7 @@ export function PlanPiecesFlow() {
     inFront: useInFront(editor.focused),
     onHeard: (session, said) => {
       const fill = fillOf(session, planDraft(branchId, produit).fields, said);
-      if (fill.said.filled.length + fill.said.left.length === 0) return false;
+      if (fill.said.filled.length + fill.said.left.length === 0 && !fill.said.minimum) return false;
       fillPlan(cacheTag, branchId, produit, fill);
       setWords("");
       return true;
@@ -459,7 +466,7 @@ export function PlanPiecesFlow() {
   useAndroidBack(describing ? guide.close : null);
   const instead = editor.instead();
   if (instead) return instead;
-  if (!answer) return null;
+  if (!answer || !limits) return null;
   const card = cardOf(answer.card);
   // Back from the words is back to the page: no swipe off it on an iPhone.
   const gesture = <Stack.Screen options={{ gestureEnabled: !describing }} />;
@@ -496,6 +503,7 @@ export function PlanPiecesFlow() {
         card={card}
         condition={conditionWord(answer.condition)}
         free={tp(answer.free < 2 ? "plans.freeOne" : "plans.free", { count: grouped(answer.free) })}
+        each={eachOf(fields, limits)}
         warranties={warrantyChoices(false, fields.warranty)}
         open={open}
         onOpen={setOpen}

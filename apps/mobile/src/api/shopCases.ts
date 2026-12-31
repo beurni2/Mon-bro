@@ -13,6 +13,7 @@ import type { Send } from "./session.ts";
 import {
   isBranchCase,
   isBranchCasePage,
+  piecesOf,
   SHOP_PROBLEMS,
   type BranchCaseBody,
   type BranchCasePageBody,
@@ -53,7 +54,8 @@ export type ShopCaseSummary = {
   /** The simulated partner's money: said wherever it shows (T44). */
   simulated: boolean;
   problem: ShopCaseProblem;
-  sale: { reference: string; title: string } | null;
+  /** `quantity`: how many pieces, which every amount is for. */
+  sale: { reference: string; title: string; quantity: number } | null;
   payout: { reference: string; amount: number } | null;
   /** What the case blocks now of the shop's money. */
   held: number | null;
@@ -87,7 +89,9 @@ const summaryOf = (body: BranchCaseSummaryBody): ShopCaseSummary => ({
   state: body.state,
   simulated: body.simulated,
   problem: known(SHOP_PROBLEMS, body.problem),
-  sale: body.sale ? { reference: body.sale.reference, title: body.sale.product_title } : null,
+  sale: body.sale
+    ? { reference: body.sale.reference, title: body.sale.product_title, quantity: piecesOf(body.sale) }
+    : null,
   payout: body.payout ? { reference: body.payout.reference, amount: body.payout.amount_xof } : null,
   held: body.held_xof ?? null,
   debt: body.debt

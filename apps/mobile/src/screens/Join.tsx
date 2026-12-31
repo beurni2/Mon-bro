@@ -1,5 +1,6 @@
 // B17 · « Confirmer ma participation » (ux §11; spec §11), as the founder's mockup of 29 December 2026 draws it (ADR-086;
-// docs/plans/stage-6-app-redesign.md): the product, what is paid now, alone and large; the highest price of a plan that
+// docs/plans/stage-6-app-redesign.md): the product, how many of it where a plan lets each buyer take several (their
+// drawing of 30 December 2026; ADR-098), what is paid now, alone and large; the highest price of a plan that
 // succeeds and the most that's left to pay; what becomes of the money; where and when to collect.
 // Then what the mockup leaves out and the rules ask for: how to pay, until when to leave, and the one box, which names the
 // maximum (T33), with « les conditions du plan » as a target of its own that doesn't tick it. « Payer » is held until
@@ -16,6 +17,7 @@ import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { Stepper } from "../ui/Stepper.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Stopped, type DayStopped } from "./Daily.tsx";
@@ -55,6 +57,9 @@ export type JoinProps = {
   stopped: DayStopped | null;
   /** Nobody can join now, in a sentence; the plan's page says more. */
   ended: string | null;
+  onPieces: (count: number) => void;
+  /** The amounts for the number shown are being asked for: there's nothing to accept yet. */
+  counting: boolean;
   network: string | null;
   onNetwork: (id: string) => void;
   collects: boolean;
@@ -123,6 +128,19 @@ export function Join(props: JoinProps) {
             <StatusCard icon="info" title={view.changed.title} testID="join-changed">
               <Txt>{props.accepted ? view.changed.accepted : view.changed.body}</Txt>
             </StatusCard>
+          ) : null}
+          {view.pieces ? (
+            <Stepper
+              label={tb("join.pieces.title")}
+              note={view.pieces.note}
+              value={view.pieces.value}
+              most={view.pieces.most}
+              onChange={props.onPieces}
+              less={tb("join.pieces.less")}
+              more={tb("join.pieces.more")}
+              disabled={props.locked}
+              testID="join-pieces"
+            />
           ) : null}
           <Panel>
             <View
@@ -215,7 +233,7 @@ export function Join(props: JoinProps) {
               spoken={view.accept.spoken}
               checked={props.accepted}
               onPress={props.onAccept}
-              disabled={props.locked}
+              disabled={props.locked || props.counting}
               testID="join-accept"
             >
               <Txt variant="strong">

@@ -100,14 +100,14 @@ describe("its words", () => {
       "Remboursement en cours · 500 F CFA",
       "À payer au retrait · 0 F CFA",
     ]);
-    expect(outcome(labPlans.won)?.buyers).toBe("30 acheteurs");
-    expect(outcome({ ...labPlans.won, confirmed: 1 })?.buyers).toBe("1 acheteur");
+    expect(outcome(labPlans.won)?.reserved).toBe("30 pièces réservées");
+    expect(outcome({ ...labPlans.won, confirmed: 1 })?.reserved).toBe("1 pièce réservée");
     expect(plain(outcome(labPlans.won)?.pickup?.said.text)).toMatch(/^Retrait du 5 décembre au 11 décembre à 18 h$/u);
   });
 
   test("too few buyers, or cancelled: what comes back, and nothing to collect (F10, F11)", () => {
     for (const plan of [labPlans.lost, labPlans.stopped])
-      expect([outcome(plan)?.pickup, outcome(plan)?.buyers]).toEqual([null, null]);
+      expect([outcome(plan)?.pickup, outcome(plan)?.reserved]).toEqual([null, null]);
     // Were the server to send one with a place that ended, nothing asks for money (T39).
     expect(said(labPlans.lost, { balance: 8_000, pickupId: "res_x" })).toEqual([
       "Remboursement en cours · 2 000 F CFA",
@@ -237,7 +237,7 @@ describe("its page", () => {
     const fan = decided({}, {});
     await open(page(fan));
     expect(screen.getByLabelText(/^Prix\sfinal, 10\s?000 francs CFA$/u)).toBeTruthy();
-    expect(screen.getByTestId("plan-buyers")).toHaveTextContent("30 acheteurs");
+    expect(screen.getByTestId("plan-reserved")).toHaveTextContent("30 pièces réservées");
     // What, where, when, and that no real money is in it (T4, T44, T64).
     expect(screen.getByTestId("simulated")).toBeTruthy();
     expect(screen.getByText("Ventilateur sur pied 16 pouces")).toBeTruthy();
@@ -279,7 +279,7 @@ describe("its page", () => {
     await open(page(fan));
     expect(screen.getByTestId("plan-status")).toHaveTextContent(new RegExp(tb("plan.unsuccessful.title"), "u"));
     expect(screen.getByRole("header", { name: new RegExp(tb("plan.unsuccessful.title"), "u") })).toBeTruthy();
-    expect(screen.getByText(/^7 acheteurs sur les 10 nécessaires/u)).toBeTruthy();
+    expect(screen.getByText(/^7 pièces réservées sur les 10 nécessaires/u)).toBeTruthy();
     expect(screen.getByText("Boutique A · Gounghin")).toBeTruthy();
     expect(screen.getByTestId("simulated")).toBeTruthy();
     expect(screen.queryByTestId("plan-price")).toBeNull();

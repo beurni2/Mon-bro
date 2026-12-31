@@ -11,7 +11,7 @@ import type { PlanReadiness } from "../api/branchPlans.ts";
 import { tp } from "../copy/index.ts";
 import type { EditionView, HeldView, PublishedView } from "../pro/planEdition.ts";
 import {
-  firstRowWords,
+  severalEach,
   type DayChoice,
   type PlanErrors,
   type PlanFields,
@@ -27,6 +27,7 @@ import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
+import { Stepper } from "../ui/Stepper.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
@@ -173,6 +174,8 @@ export type PlanPiecesProps = Page & {
   condition: string;
   /** « 38 libres en stock ». */
   free: string;
+  /** « Maximum par acheteur », and how far it goes. */
+  each: { value: number; most: number };
   warranties: readonly { value: string; label: string }[];
   open: boolean;
   onOpen: (open: boolean) => void;
@@ -185,8 +188,8 @@ export type PlanPiecesProps = Page & {
 
 /** F12 · Produit et stock. */
 export function PlanPieces(props: PlanPiecesProps) {
-  const { card, condition, free, warranties, fields, errors, attempt, onChange } = props;
-  const first = (["warranty", "places", "minimum"] as const).find((field) => errors[field] !== undefined);
+  const { card, condition, free, each, warranties, fields, errors, attempt, onChange } = props;
+  const first = (["warranty", "places", "each"] as const).find((field) => errors[field] !== undefined);
   // The words' answer, said as the page comes back.
   useAnnounce(props.said, props.said ?? undefined, props.focused);
   return (
@@ -238,21 +241,21 @@ export function PlanPieces(props: PlanPiecesProps) {
         focusOnError={first === "places"}
         testID="plan-places"
       />
-      <TextField
-        label={tp("plans.minimum")}
-        value={fields.minimum}
-        onChange={(typed) => {
-          onChange({ minimum: digits(typed, 5) });
+      <Stepper
+        label={tp("plans.each")}
+        note={tp(each.value === 1 ? "plans.eachOne" : "plans.eachNote", { count: String(each.value) })}
+        value={each.value}
+        most={each.most}
+        onChange={(value) => {
+          onChange({ each: String(value) });
         }}
-        keyboardType="number-pad"
-        hint={tp("plans.minimumHint")}
-        hintWithError
-        error={errors.minimum}
+        less={tp("plans.eachLess")}
+        more={tp("plans.eachMore")}
+        error={errors.each}
         attempt={attempt}
-        focusOnError={first === "minimum"}
-        testID="plan-minimum"
+        focusOnError={first === "each"}
+        testID="plan-each"
       />
-      <Txt>{tp("plans.one")}</Txt>
       <Problems stopped={props.stopped} refusal={props.refusal} id="plan" />
       <Offline offline={props.offline} />
     </Screen>
@@ -281,7 +284,6 @@ function firstOf({ rows, table, starting, upfront, deposit }: PlanErrors): strin
 function PriceRow({
   row,
   index,
-  minimum,
   errors,
   first,
   attempt,
@@ -289,8 +291,6 @@ function PriceRow({
 }: {
   row: PlanRow;
   index: number;
-  /** The plan's fewest buyers, as typed: the first price is from there. */
-  minimum: string;
   errors: { from?: string | undefined; price?: string | undefined };
   first: string | null;
   attempt: number;
@@ -299,20 +299,19 @@ function PriceRow({
   const stacked = useStacked();
   const number = String(index + 1);
   const half = stacked ? undefined : styles.half;
-  const lead = firstRowWords(minimum);
   return (
     <View style={stacked ? styles.stack : styles.columns} testID={`plan-row-${number}`}>
       <View style={half}>
         {index === 0 ? (
           <>
-            {stacked ? <Txt variant="strong">{tp("plans.prices.buyers")}</Txt> : null}
+            {stacked ? <Txt variant="strong">{tp("plans.prices.pieces")}</Txt> : null}
             <View style={styles.first}>
-              <Txt testID="plan-from-1">{lead.text}</Txt>
+              <Txt testID="plan-from-1">{tp("plans.prices.first")}</Txt>
             </View>
           </>
         ) : (
           <TextField
-            label={tp("plans.prices.buyers")}
+            label={tp("plans.prices.pieces")}
             labelHeard={!stacked}
             spoken={tp("plans.prices.fromSpoken", { number })}
             prefix={tp("plans.prices.from")}
@@ -332,7 +331,7 @@ function PriceRow({
         <TextField
           label={tp("plans.prices.price")}
           labelHeard={!stacked}
-          spoken={index === 0 ? lead.spoken : tp("plans.prices.priceSpoken", { number })}
+          spoken={index === 0 ? tp("plans.prices.firstSpoken") : tp("plans.prices.priceSpoken", { number })}
           suffix={CURRENCY}
           value={row.price}
           onChange={(typed) => {
@@ -367,7 +366,7 @@ export function PlanPrices(props: PlanPricesProps) {
         {stacked ? null : (
           <View style={styles.columns}>
             <Txt variant="sub" style={styles.half}>
-              {tp("plans.prices.buyers")}
+              {tp("plans.prices.pieces")}
             </Txt>
             <Txt variant="sub" style={styles.half}>
               {tp("plans.prices.price")}
@@ -379,7 +378,6 @@ export function PlanPrices(props: PlanPricesProps) {
             key={index}
             row={row}
             index={index}
-            minimum={fields.minimum}
             errors={errors.rows[index] ?? {}}
             first={first}
             attempt={attempt}
@@ -460,7 +458,7 @@ export function PlanPrices(props: PlanPricesProps) {
       </View>
       {upfront === "deposit" ? (
         <TextField
-          label={tp("plans.prices.amount")}
+          label={tp(severalEach(fields) ? "plans.prices.amountEach" : "plans.prices.amount")}
           value={fields.deposit}
           onChange={(typed) => {
             onChange({ deposit: francs(typed) });
@@ -718,6 +716,7 @@ function Held({ view }: { view: HeldView }) {
       {view.title ? <Txt variant="strong">{view.title}</Txt> : null}
       {view.range ? <Txt accessibilityLabel={view.range.spoken}>{view.range.text}</Txt> : null}
       <Txt>{view.places}</Txt>
+      {view.minimum ? <Txt>{view.minimum}</Txt> : null}
       {view.end ? <Sum label={view.end.label} amount={view.end.when} testID="plan-held-end" /> : null}
     </View>
   );
@@ -740,6 +739,7 @@ function Edition({ view }: { view: EditionView }) {
       <Sum label={view.upfront.label} amount={view.upfront.amount} testID="plan-upfront" />
       {view.fees ? <Sum label={view.fees.label} amount={view.fees.amount} testID="plan-fees" /> : null}
       <Txt>{view.count}</Txt>
+      <Txt testID="plan-at-once">{view.atOnce}</Txt>
       <Txt>{view.cancel}</Txt>
       <Heard said={view.yields} testID="plan-yield" />
     </View>

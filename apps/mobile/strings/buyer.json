@@ -175,7 +175,7 @@
   },
   "plans": {
     "title": "Les bons plans",
-    "lead": "Plus on est nombreux, moins on paie.",
+    "lead": "Plus on réserve, moins on paie.",
     "offers": "Plans d’offre",
     "buying": "Plans d’achat",
     "noOffers": "Aucun Plan d’offre dans tes zones",
@@ -189,13 +189,23 @@
   },
   "join": {
     "title": "Confirmer ma participation",
+    "pieces": {
+      "title": "Combien en veux-tu ?",
+      "most": "{count} au maximum",
+      "left": "Il n’en reste que {count}.",
+      "leftOne": "Il n’en reste qu’une.",
+      "check": "Vérifie les montants, puis coche de nouveau la case.",
+      "less": "Une pièce de moins",
+      "more": "Une pièce de plus"
+    },
     "now": "À payer maintenant",
     "left": "À payer au retrait",
     "leftMost": "Reste à payer au maximum",
+    "mostFor": "Prix maximum pour {count}",
     "price": {
       "final": {
         "rest": "Le reste dépend du prix final.",
-        "deposit": "Ton acompte est déduit du prix final, ou te revient si le plan n’atteint pas {count} acheteurs.",
+        "deposit": "Ton acompte est déduit du prix final, ou te revient si le plan n’atteint pas {count} pièces réservées.",
         "depositAlways": "Ton acompte est déduit du prix final."
       }
     },
@@ -207,8 +217,8 @@
     "network": "Moyen de paiement",
     "cancel": "Tu peux annuler jusqu’au {when}.",
     "noCancel": "On ne peut plus annuler depuis le {when}.",
-    "minimum": "Moins de {count} acheteurs à la fin : ton argent te revient.",
-    "minimumFees": "Moins de {count} acheteurs à la fin : ce que tu as payé pour le produit te revient.",
+    "minimum": "Moins de {count} pièces réservées à la fin : ton argent te revient.",
+    "minimumFees": "Moins de {count} pièces réservées à la fin : ce que tu as payé pour le produit te revient.",
     "accept": "J’accepte de payer {amount} au maximum, et",
     "feesKept": "Une fois ta place confirmée, les frais ne reviennent pas.",
     "acceptFees": "J’accepte de payer {amount} au maximum, {fees} de frais, et",
@@ -238,6 +248,8 @@
     "notStarted": "Le paiement n’a pas commencé. Réessaie.",
     "full": "Toutes les places sont prises pour le moment",
     "closed": "Tu ne peux pas participer à ce plan maintenant.",
+    "already": "Tu as déjà commencé à payer {count} pièces de ce plan.",
+    "alreadyOne": "Tu as déjà commencé à payer 1 pièce de ce plan.",
     "back": "Revenir au plan"
   },
   "plan": {
@@ -261,28 +273,35 @@
         "full": "Ton paiement est confirmé. Tu participes !",
         "short": "Tu participes"
       },
+      "several": "Tu as réservé {count} pièces.",
+      "had": "Tu avais réservé {count} pièces.",
       "paying": "Si tu as déjà payé, ne recommence pas. Sinon, ouvre ton paiement.",
       "depositPaid": "Acompte payé",
       "fullPaid": "Déjà payé",
+      "reserved": "{count} pièces réservées",
+      "reservedOne": "1 pièce réservée",
       "payment": "Voir mon paiement",
       "refund": "Suivre mon remboursement",
       "pickup": "Voir mon retrait",
       "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
       "collected": "Produit retiré."
     },
-    "condition": "{condition} · {warranty}",
+    "upTo": "jusqu’à {count} par personne",
+    "each": "{amount} par pièce",
     "price": {
       "provisional": "Prix provisoire",
+      "provisionalEach": "Prix provisoire par pièce",
       "final": "Prix final",
-      "short": "prix provisoire"
+      "short": "prix provisoire",
+      "shortEach": "prix provisoire par pièce"
     },
     "start": "Prix de départ :",
     "startSpoken": "Prix de départ, {amount}",
     "most": "Prix maximum",
     "mostShort": "maximum",
-    "from": "dès {count} acheteurs",
-    "fromSpoken": "Prix dès {count} acheteurs",
-    "mostFrom": "Prix maximum, dès {count} acheteurs",
+    "from": "dès {count} pièces réservées",
+    "fromSpoken": "Prix dès {count} pièces réservées",
+    "mostFrom": "Prix maximum, dès {count} pièces réservées",
     "lower": "Peut encore baisser à",
     "lowerFees": ", frais à part",
     "maximum": "Maximum : {amount}",
@@ -294,20 +313,20 @@
       "best": "Meilleur prix"
     },
     "count": "{count} sur {places}",
-    "countWhat": "acheteurs confirmés",
-    "countSpoken": "{count} acheteurs confirmés sur {places}",
-    "countOneSpoken": "{count} acheteur confirmé sur {places}",
-    "next": "Encore {count} acheteurs pour passer à {amount}.",
-    "nextOne": "Encore {count} acheteur pour passer à {amount}.",
-    "unlock": "Encore {count} acheteurs pour débloquer le plan.",
-    "unlockOne": "Encore {count} acheteur pour débloquer le plan.",
+    "countWhat": "pièces réservées",
+    "countSpoken": "{count} pièces réservées sur {places}",
+    "countOneSpoken": "{count} pièce réservée sur {places}",
+    "next": "Encore {count} pièces pour passer à {amount}.",
+    "nextOne": "Encore {count} pièce pour passer à {amount}.",
+    "unlock": "Encore {count} pièces pour débloquer le plan.",
+    "unlockOne": "Encore {count} pièce pour débloquer le plan.",
     "best": "Le meilleur prix est atteint.",
     "reached": "Minimum atteint",
-    "tiersTitle": "Plus on est nombreux, moins on paie",
+    "tiersTitle": "Plus on en réserve, moins on paie",
     "tierRange": "{from} à {to}",
-    "tierBuyers": "{range} acheteurs",
-    "tierSpoken": "De {from} à {to} acheteurs",
-    "tierOne": "1 acheteur",
+    "tierPieces": "{range} pièces",
+    "tierSpoken": "De {from} à {to} pièces",
+    "tierOne": "1 pièce",
     "ends": "Fin le {when}",
     "dayTime": "{day} à {time}",
     "opens": "Ouvre le {when}",
@@ -315,9 +334,9 @@
     "pickup": "Retrait du {from} au {until}",
     "pickupDay": "Retrait le {day}",
     "back": {
-      "deposit": "Moins de {count} acheteurs à la fin : ton acompte te revient.",
-      "full": "Moins de {count} acheteurs à la fin : ton argent te revient.",
-      "fees": "Moins de {count} acheteurs à la fin : ce que tu as payé pour le produit te revient."
+      "deposit": "Moins de {count} pièces réservées à la fin : ton acompte te revient.",
+      "full": "Moins de {count} pièces réservées à la fin : ton argent te revient.",
+      "fees": "Moins de {count} pièces réservées à la fin : ce que tu as payé pour le produit te revient."
     },
     "difference": "Tu paies le maximum ; si le prix est plus bas à la fin, la différence te revient.",
     "full": {
@@ -351,8 +370,9 @@
     },
     "unsuccessful": {
       "title": "Minimum non atteint",
-      "body": "{count} acheteurs sur les {minimum} nécessaires. Le plan est terminé.",
-      "bodyOne": "{count} acheteur sur les {minimum} nécessaires. Le plan est terminé."
+      "body": "{count} pièces réservées sur les {minimum} nécessaires. Le plan est terminé.",
+      "bodyOne": "{count} pièce réservée sur les {minimum} nécessaires. Le plan est terminé.",
+      "nobody": "Aucun paiement confirmé à la fin."
     },
     "cancelled": "Ce Plan d’offre a été annulé",
     "termsTitle": "Les conditions du plan",
@@ -366,18 +386,21 @@
       "maximum": {
         "title": "Le maximum",
         "body": "{amount} pour ce produit.",
-        "bodyFees": "{amount} pour ce produit, frais à part."
+        "bodyFees": "{amount} pour ce produit, frais à part.",
+        "each": "{amount}.",
+        "eachFees": "{amount}, frais à part."
       },
       "price": {
         "title": "Le prix",
         "provisional": "Le prix provisoire",
-        "from": "{amount}, dès {count} acheteurs.",
+        "from": "{amount}, dès {count} pièces réservées.",
         "body": "{amount}, avec {count}.",
         "falls": "Il baisse quand d’autres paient.",
         "rises": "Il peut remonter si quelqu’un annule."
       },
       "deposit": "Pour participer, tu paies {amount}. Au retrait, tu paies le reste.",
       "full": "Pour participer, tu paies le maximum, {amount}. Si le prix est plus bas à la fin, la différence te revient.",
+      "feesOnce": "Les frais, {amount}, se paient une seule fois.",
       "balance": {
         "title": "Au retrait",
         "body": "Il te reste {now} à payer au prix provisoire, {most} au maximum.",
@@ -397,7 +420,7 @@
       },
       "back": {
         "title": "Si le plan s’arrête",
-        "body": "Il s’arrête s’il a moins de {count} acheteurs à la fin, ou si la boutique ou Mon Bro l’annule.",
+        "body": "Il s’arrête s’il a moins de {count} pièces réservées à la fin, ou si la boutique ou Mon Bro l’annule.",
         "none": "Il s’arrête si la boutique ou Mon Bro l’annule."
       },
       "paidBack": "Ce que tu as payé te revient en entier.",
@@ -1835,6 +1858,12 @@
     },
     "paid": "{kind} · {amount}",
     "paidOn": "{kind} · {amount} · {day}",
+    "pieces": {
+      "count": "{count} pièces",
+      "price": {
+        "final": "Prix final pour {count} pièces"
+      }
+    },
     "states": {
       "checking": "Paiement en vérification",
       "failed": "Le paiement a échoué",
@@ -1883,9 +1912,6 @@
     "notIn": "Ta participation n’est pas confirmée.",
     "fees": "Frais",
     "taken": "Montant débité",
-    "price": {
-      "final": "Prix final"
-    },
     "pickup": "À payer au retrait",
     "means": "Moyen de paiement",
     "reference": "Référence",

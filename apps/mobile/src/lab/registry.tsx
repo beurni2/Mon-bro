@@ -131,7 +131,7 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
-import { joinViewOf } from "../plans/joinWords.ts";
+import { joinViewOf, leftSaid, type Wanted } from "../plans/joinWords.ts";
 import { myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -413,6 +413,7 @@ import { editionView, heldView, publishedView, sum } from "../pro/planEdition.ts
 import { shopPlanLineOf, shopPlanViewOf } from "../pro/shopPlanWords.ts";
 import {
   depositWords,
+  eachOf,
   endDays,
   errorsOf,
   firstDays,
@@ -626,7 +627,13 @@ const planPage = (fields: PlanFields, problems: readonly PlanProblem[] = [], dep
   header: ownerHeader,
   fields,
   onChange: noop,
-  errors: errorsOf(problems, { fields, zone: fixtures.pro.branch, deposit, now: labEditor.now }),
+  errors: errorsOf(problems, {
+    fields,
+    zone: fixtures.pro.branch,
+    deposit,
+    maxEach: labEditor.limits.maxEach,
+    now: labEditor.now,
+  }),
   attempt: 0,
   busy: false,
   stopped: null,
@@ -664,6 +671,7 @@ const planPieces = (
       onSay={noop}
       focused
       onNext={noop}
+      each={eachOf(fields, labEditor.limits)}
       {...more}
     />,
   );
@@ -2886,16 +2894,30 @@ const paymentPage = (one: TheirPayment | null, more: Partial<PaymentPageProps> =
 const paymentsStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPayments.now), onRetry: noop };
 /** B15 and B16 (Stage 6, slice 2), Wednesday 2 December at 9 h. */
 const plansStale = { reason: "offline" as const, refreshedAt: refreshedOf(labPlans.now), onRetry: noop };
-/** B17, `before`: the quote its buyer had read. */
+/** B17, `before`: the quote its buyer had read. `wanted`: how many they ask for, and what's left. */
 const join = (
   plan: TheirPlan | null,
   quote: PlaceQuote | null,
   more: Partial<JoinProps> = {},
   before: PlaceQuote | null = quote,
+  wanted: Partial<Wanted> = {},
 ) => (
   <Join
     onBack={noop}
-    view={plan && quote && before && joinViewOf({ quote, plan }, { quote: before, plan }, Date.parse(quote.serverTime))}
+    view={
+      plan &&
+      quote &&
+      before &&
+      joinViewOf({ quote, plan }, { quote: before, plan }, Date.parse(quote.serverTime), {
+        quantity: quote.quantity,
+        most: plan.maxEach,
+        left: false,
+        counting: (wanted.quantity ?? quote.quantity) !== quote.quantity,
+        ...wanted,
+      })
+    }
+    onPieces={noop}
+    counting={false}
     stopped={null}
     ended={null}
     network="net_a"
@@ -3924,6 +3946,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B23-hors-connexion": () => reservationPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
   "B23-retrait-d-un-plan": () => reservationPage(labPlanPickup.deposit, labPlanPickup.readAt),
   "B23-retrait-d-un-plan-bas": () => atEnd(reservationPage(labPlanPickup.deposit, labPlanPickup.readAt)),
+  "B23-retrait-de-deux-pieces": () => reservationPage(labPlanPickup.two, labPlanPickup.readAt),
   "B23-rien-a-payer": () => reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true }),
   "B23-rien-a-payer-bas": () => atEnd(reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true })),
   "B23-plan-delai-passe": () => reservationPage(labPlanPickup.late, labPlanPickup.lateAt),
@@ -4139,6 +4162,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-minimum-atteint": () => plan(labPlans.teleReached, {}, labPlans.tele.serverTime),
   "B16-prix-qui-baisse": () => plan(labPlans.teleLower, {}, labPlans.tele.serverTime),
   "B16-meilleur-prix": () => plan(labPlans.teleBest, {}, labPlans.tele.serverTime),
+  "B16-plusieurs-par-personne": () => plan(labPlans.several, {}, labPlans.tele.serverTime),
+  "B16-aucune-piece-reservee": () => plan(labPlans.severalNone, {}, labPlans.tele.serverTime),
+  "B16-termine-sans-paiement": () => plan(labPlans.nobody, {}, labPlans.nobody.serverTime),
   "B16-complet": () => plan(labPlans.full),
   "B16-suspendu": () => plan(labPlans.suspended),
   "B16-a-venir": () => plan(labPlans.scheduled),
@@ -4150,6 +4176,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-minimum-non-atteint": () => plan(labPlans.unsuccessful, {}, labPlans.decided),
   "B16-annule": () => plan(labPlans.cancelled),
   "B21-prix-final-acompte": () => plan(labPlans.won, {}, labPlans.decided),
+  "B21-deux-pieces": () => plan(labPlans.twoWon, {}, labPlans.twoWon.serverTime),
   "B21-prix-final-remboursement-en-cours": () => plan(labPlans.wonPaidUp, {}, labPlans.wonPaidUp.serverTime),
   "B21-prix-final-remboursement-confirme": () =>
     plan(
@@ -4178,8 +4205,22 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B16-lecture-impossible": () => plan(null, { stopped: { kind: "failed", onRetry: noop } }),
   "B16-hors-connexion": () => plan(labPlans.fan, { stale: plansStale, join: { onPress: noop, offline: true } }),
   "B16-conditions": () => planTerms(labPlans.fan),
+  "B16-conditions-plusieurs": () => planTerms(labPlans.several),
   "B16-conditions-paiement-integral": () => planTerms(labPlans.rice),
   "B17-acompte-consentement-a-donner": () => join(labPlans.tele, labQuotes.tele, { waits: tb("join.wait.box") }),
+  "B17-plusieurs-pieces": () => join(labPlans.several, labQuotes.teleTwo, { accepted: true }),
+  "B17-montants-demandes": () =>
+    join(labPlans.several, labQuotes.teleTwo, { counting: true, waits: tb("join.loading") }, labQuotes.teleTwo, {
+      quantity: 3,
+    }),
+  "B17-moins-de-pieces": () =>
+    join(
+      labPlans.several,
+      labQuotes.teleTwo,
+      { waits: `${leftSaid(2)} ${tb("join.pieces.check")}` },
+      labQuotes.teleTwo,
+      { most: 2, left: true },
+    ),
   "B17-acompte-consentement-accepte": () => join(labPlans.tele, labQuotes.tele, { accepted: true }),
   "B17-paiement-integral": () =>
     join(labPlans.rice, { ...labQuotes.rice, outside: false }, { waits: tb("join.wait.box") }),
@@ -4208,6 +4249,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B20-paiement-en-verification": () => plan(labPlans.paying),
   "B20-acompte-confirme": () => plan(labPlans.joined),
   "B20-paiement-integral-confirme": () => plan(labPlans.paidUp),
+  "B20-deux-pieces": () => plan(labPlans.two, {}, labPlans.tele.serverTime),
   "B20-paiement-echoue": () => plan(labPlans.notPaid),
   "B20-acompte-confirme-bas": () => atEnd(plan(labPlans.joined)),
   "B20-annuler-ma-participation": () =>
@@ -4735,6 +4777,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B28-mes-paiements": () => payments(labPayments.items),
   "B28-en-attente": () => paymentPage(labPayments.checking),
   "B28-confirme": () => paymentPage(labPayments.deposit),
+  "B28-deux-pieces": () => paymentPage(labPayments.two),
   "B28-remboursement-partiel": () => paymentPage(labPayments.partial),
   "B28-remboursement-confirme": () => paymentPage(labPayments.returned),
   "B28-contre-passe-ou-en-retard": () => paymentPage(labPayments.late),
@@ -4950,6 +4993,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-produit-et-stock-aide-indisponible": () =>
     planPieces(NEW_PLAN, [], labEditor.free, { said: tp("plans.say.unavailable") }),
   "M13-pieces-insuffisantes": () => planPieces(labEditor.fields, labEditor.short, "22"),
+  "M13-maximum-a-corriger": () => planPieces(labEditor.tooMany, labEditor.tooManyEach),
   "M13-paliers-et-paiement": () => planPrices(labEditor.fields, [], labEditor.deposit),
   "M13-paliers-invalides": () => planPrices(labEditor.wrong, labEditor.problems, labEditor.wrongDeposit),
   "M13-conditions-et-apercu": () => planPublish(),
@@ -4976,6 +5020,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M14-en-cours": () => shopPlan(labShopPlans.running),
+  "M14-plusieurs-par-acheteur": () => shopPlan(labShopPlans.several),
+  "M14-aucune-reservation": () => shopPlan(labShopPlans.severalNone),
   "M14-complet": () => shopPlan(labShopPlans.full),
   "M14-rouvert": () => shopPlan(labShopPlans.reopened),
   "M14-sous-le-minimum": () => shopPlan(labShopPlans.early),
@@ -4995,6 +5041,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M14-introuvable": () => shopPlan(null, { gone: { onOffers: noop } }),
   "M15-verification-en-cours": () => shopPlan(labShopPlans.verifying),
   "M15-reussi": () => shopPlan(labShopPlans.sold),
+  "M15-reussi-plusieurs": () => shopPlan(labShopPlans.severalSold),
+  "M15-termine-sans-paiement": () => shopPlan(labShopPlans.nobody),
   "M15-exceptions": () => shopPlan(labShopPlans.exceptions),
   "M15-a-remettre": () =>
     offersTab(
@@ -5173,6 +5221,13 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M17-retrait-montant-modifie": () =>
     handover({ code: "", acked: false, ready: false, notice: tp("counter.handover.balanceChanged") }),
   "M17-retrait-acompte": () => planSale(labPlanSales.deposit),
+  "M17-retrait-deux-pieces": () =>
+    planSale({
+      ...labPlanSales.deposit,
+      quantity: 2,
+      amountDue: 14_000,
+      plan: { ...labPlanSales.deposit.plan, finalPrice: 20_000, paidOnline: 6_000 },
+    }),
   "M17-retrait-prepaye": () => planSale(labPlanSales.inFull, { receipt: "" }),
   "M17-retrait-dernier-jour-passe": () => planSale(labPlanSales.late, { code: "", acked: false, ready: false }),
   "M17-retrait-remis-plan": () => {

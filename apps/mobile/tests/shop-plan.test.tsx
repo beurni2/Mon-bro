@@ -172,7 +172,7 @@ describe("Offres", () => {
     // Its price never goes without its maximum (T28), and both are the simulated partner's (T44).
     expect(says("12 000 F")).toBe(1);
     expect(says("24/30")).toBe(1);
-    expect(screen.getAllByText("paiements confirmés", { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("pièces réservées", { exact: false }).length).toBeGreaterThan(0);
     expect(screen.getAllByTestId("simulated")).toHaveLength(1);
     await press("shop-plans-older");
     expect(order()).toContain("pl_quatre");
@@ -345,8 +345,8 @@ describe("the plan's page", () => {
       `Maximum : ${plain(formatAmountShort(Number(example("running").maximum_xof)))}`,
       "Acompte · 3 000 F CFA",
       "24/30",
-      "paiements confirmés",
-      "3 paiements en cours · 3 places libres",
+      "pièces réservées",
+      "3 pièces en cours de paiement · 3 pièces libres",
       "Encore 6 pour passer à 10 000 F",
       "Jusqu’au vendredi 4 décembre à 18 h",
     ])
@@ -842,7 +842,6 @@ describe("after « Publier »", () => {
       changePlan("tag-ben", BRANCH, REGISTRATION, {
         warranty: "6",
         places: "30",
-        minimum: "10",
         rows: [
           { from: "", price: "15000" },
           { from: "30", price: "10000" },
@@ -876,9 +875,12 @@ describe("another plan", () => {
     await press("shop-plan-again");
     expect(screen).toHavePathname("/pro/offres/creer/pieces");
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
+    // The plan it's taken from needed 10 pieces; this one goes ahead from its first (ADR-098).
+    expect(example("cancelled").minimum).toBe(10);
+    expect(says(tp("plans.said.noMinimum"))).toBe(1);
     await press("plan-next");
     expect(screen).toHavePathname("/pro/offres/creer/prix");
-    // The price from its minimum of buyers.
+    // The price from the fewest pieces it needed: the new plan's first one.
     const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
     const first = tiers.filter((one) => one.from <= minimum).at(-1);
     expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(String(first?.unit_xof));
