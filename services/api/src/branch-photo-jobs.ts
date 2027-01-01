@@ -29,7 +29,8 @@
 // A number is taken before its copy is put, so a removal knows every place a copy may be, and a URL never
 // serves two pictures (ADR-046's versioned paths). A put that reaches Storage after a removal made its
 // list (a claim stalled past its lease, or a request that outlived its answer) is caught twice: the claim
-// that put it queues the withdrawal again if the photo isn't shown, and the hourly look removes once more,
+// that put it queues the withdrawal again if the photo isn't shown (or its next try does, when it failed in between: a
+// removal isn't recorded while a derive is open), and the hourly look removes once more,
 // an hour after the last number was taken, a photo not shown whose last removal's list was made sooner.
 // Each step is safe to run again after a crash; Storage is called with no transaction open (T24); the
 // clock is read after the locks (T1). Each job locks the copy's row, then job rows: its own, and the one
@@ -318,7 +319,9 @@ export async function withdrawBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Pr
     await deps.storage.remove(PUBLIC_BUCKET.id, paths.slice(start, start + REMOVE_BATCH));
   }
 
-  // 3. Done: when its list was made, recorded for the hourly look's second removal.
+  // 3. Done: when its list was made, recorded for the hourly look's second removal. Not while a derive of the photo is
+  // open: it may yet put the files of the numbers it took, and fail before its own look; its next try, or the hourly
+  // look, then finds a copy that may still be public, and has it removed.
   return deps.sql.begin(async (tx) => {
     await lockCopy(tx, job.subjectId);
     const now = await deps.clock.sample(tx);
@@ -326,7 +329,10 @@ export async function withdrawBranchPhoto(deps: WorkerDeps, job: ClaimedJob): Pr
     await tx`
       UPDATE app.branch_photo_copy
       SET removed_at = GREATEST(removed_at, ${pgInstant(listed.at.epochMicroseconds)}::timestamptz)
-      WHERE photo_id = ${job.subjectId}
+      WHERE photo_id = ${job.subjectId} AND NOT EXISTS (
+        SELECT 1 FROM app.job j
+        WHERE j.kind = 'branch_photo.derive' AND j.subject_id = ${job.subjectId} AND j.state IN ('queued', 'running')
+      )
     `;
     return "withdrawn";
   });

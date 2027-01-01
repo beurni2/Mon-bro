@@ -150,7 +150,7 @@ export const CampaignTermsField = named(
 
 export const CampaignTermsProblem = named(
   "CampaignTermsProblem",
-  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+  "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. above_day_price, on the first price: it's more than the branch sells the product for today in Le Prix du Jour, which `most` gives (FQ175). On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now; already_planned, another of the branch's plans sells it and hasn't closed yet, one at a time (FQ175).",
   Type.Object({
     field: CampaignTermsField,
     row: opt(atLeast(1, "With `tiers`: which price, 1 for the first. Absent when it's about how many there are.")),
@@ -168,9 +168,11 @@ export const CampaignTermsProblem = named(
       "shop_closed",
       "no_photo",
       "not_sold",
+      "already_planned",
+      "above_day_price",
     ]),
     least: opt(atLeast(0, "With `too_low`: pieces, prices, months or F CFA, as its field counts.")),
-    most: opt(atLeast(0, "With `too_high` and `not_enough_stock`, the same.")),
+    most: opt(atLeast(0, "With `too_high`, `not_enough_stock` and `above_day_price`, the same.")),
     earliest: opt(instant("With `too_early`. For a day, when it starts.")),
     latest: opt(instant("With `too_late`. For a day, when it starts.")),
   }),
@@ -334,7 +336,7 @@ export const CampaignResult = named(
     buyers: atLeast(1, "« 24 acheteurs »."),
     pieces: atLeast(1, "« 30 pièces »: what they bought together, the plan's `confirmed` (ADR-095)."),
     online_xof: totalXof(
-      "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price.",
+      "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. Nor is what went back after the handover: given back by a case, or taken back by the partner, unless Mon Bro bears it.",
     ),
     counter_xof: totalXof(
       "The rest of the final price for the same purchases: what the counter has collected and still has to.",

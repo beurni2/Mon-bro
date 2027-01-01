@@ -19,12 +19,12 @@ Migration 0080: the table `app.campaign`, `campaign.published` in the outbox, an
 1. The policy, before anything is locked (T6, T54). A draft that can't be read, or a registration that never was this branch's, is INVALID_REQUEST.
 2. The locks, in ADR-079's order: the zones and the switches, shared; the product, which holds its version; its registration; its stock line; its photo; the shop's file; its address. Then the policy again, at the clock read after them (T1). One lock comes later than its place: the reservations of step 5, taken under the line's lock, which every command that ends one takes first.
 3. `mayPublish` (`services/api/src/authz/campaigns.ts`): the function M13 asks. A shop that lacks something, or an address not checked yet, is STATE_CONFLICT.
-4. A product merged while this waited: PREVIEW_STALE, since the shop read another one (T64).
+4. A product merged while this waited: PREVIEW_STALE, since the shop read another one (T64). So is one that another of the branch's plans sells and that hasn't closed: one at a time (FQ175, `docs/plans/stage-6-one-plan.md`).
 5. The units of reservations past their deadline go back to free stock (T1, A05). Fewer free units than places: STOCK_CONFLICT with how many there are (A09).
 6. The draft is judged again by the same functions as its check. A problem, a hash that moved, or a photo taken down meanwhile, is PREVIEW_STALE: what's published is what the shop read, word for word.
 7. In the same transaction: the plan, its units from free to pooled, `campaign.published`, the receipt.
 
-Two presses under one key make one plan. Two plans for the last units: one is published.
+Two presses under one key make one plan. Two plans of one product at once: one is published.
 
 ## 3. What a plan keeps
 
@@ -38,7 +38,7 @@ An archive stops new activity and refuses every movement of the shop's on that p
 
 ## 5. Tests
 
-- `tests/src/pro/campaigns.test.ts`, over the routes: what's written and answered; each refusal, in its order; the races (two plans for the last units, two presses; and, while the publication waits: a shop suspended, a switch turned off, an address moved, whoever presses leaving the shop, a product paused, archived, merged or without its photo, an hour that passes); each reason a plan takes nobody new; the pages, by their close; the plan as its days pass.
+- `tests/src/pro/campaigns.test.ts`, over the routes: what's written and answered; each refusal, in its order; the races (two plans of one product, two presses; and, while the publication waits: a shop suspended, a switch turned off, an address moved, whoever presses leaving the shop, a product paused, archived, merged or without its photo, an hour that passes); each reason a plan takes nobody new; the pages, by their close; the plan as its days pass.
 - `tests/src/db/campaigns.test.ts`: what the database refuses by itself, rule by rule.
 - `tests/src/stock/pools.test.ts`: the product archived meanwhile.
 - `tests/src/counter/price-reservations.test.ts`: A09's own numbers, a plan beside ordinary reservations.

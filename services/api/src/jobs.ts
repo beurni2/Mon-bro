@@ -120,14 +120,25 @@ const PAYERS: readonly JobKind[] = ["payment.follow", "partner.message", "campai
  */
 const ASKERS: readonly JobKind[] = ["refund.follow", "payout.follow", "payout_account.check", "statements.fetch"];
 
-/** Which jobs a claim takes: any, only payers' jobs, only the partner's other ones, or only the others. */
-export type Claimable = "any" | "payers" | "askers" | "others";
+/**
+ * What opens a file somebody sent: its check, and the public copies made from it. Apart from the others, so many files, or
+ * heavy ones, hold up neither a purchase, a code nor a picture to take down; and together, since the Machine's memory holds
+ * one picture at a time (infra/api/fly.toml).
+ */
+const FILES: readonly JobKind[] = ["upload.check", "catalog_image.derive", "branch_photo.derive"];
+/** What asks a model, which may take its thirty seconds for each answer (./ai/embedding.ts). */
+const MODELS: readonly JobKind[] = ["catalog.embed", "ai.evaluate"];
+
+/** Which jobs a claim takes: any, or only those of one of the worker's places (./worker-loop.ts). */
+export type Claimable = "any" | "payers" | "askers" | "files" | "models" | "others";
 /** The kinds a claim takes, or none of. */
 const CLAIMED: Record<Claimable, { readonly kinds: readonly JobKind[]; readonly taken: boolean }> = {
   any: { kinds: [], taken: false },
   payers: { kinds: PAYERS, taken: true },
   askers: { kinds: ASKERS, taken: true },
-  others: { kinds: [...PAYERS, ...ASKERS], taken: false },
+  files: { kinds: FILES, taken: true },
+  models: { kinds: MODELS, taken: true },
+  others: { kinds: [...PAYERS, ...ASKERS, ...FILES, ...MODELS], taken: false },
 };
 
 /** Claims the next due job among those `which` names, or nothing when none is due. */

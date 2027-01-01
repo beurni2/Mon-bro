@@ -547,7 +547,7 @@ describe("claims, leases and backoff (T1, T55)", () => {
     for (const ticket of tickets) expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
   });
 
-  it("takes what concerns someone who's paying, and what else asks the partner, apart from the others, each by its hour (T35, F15)", async () => {
+  it("takes apart what concerns someone who's paying, what else asks the partner, what opens a file and what asks a model, each by its hour (T35, F15)", async () => {
     await settleOthers();
     const now = Number(kit.clock.peek().epochMicroseconds / 1000n);
     const due = [
@@ -559,6 +559,11 @@ describe("claims, leases and backoff (T1, T55)", () => {
       ["partner.message", 1],
       ["campaign.place", 3],
       ["campaign.close", 2],
+      ["upload.check", 9],
+      ["branch_photo.derive", 10],
+      ["branch_photo.withdraw", 11],
+      ["catalog.embed", 8],
+      ["ai.evaluate", 12],
     ] as const;
     for (const [kind, minutes] of due) {
       const at = new Date(now - minutes * 60_000).toISOString();
@@ -566,7 +571,7 @@ describe("claims, leases and backoff (T1, T55)", () => {
         INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
         VALUES (${`job_${randomUUID().replaceAll("-", "")}`}, ${kind}, 'nobody', 'queued', 0, 0, 0, ${at}, ${at}, ${at})`;
     }
-    const taken = async (which?: "payers" | "askers" | "others") => {
+    const taken = async (which?: "payers" | "askers" | "files" | "models" | "others") => {
       const kinds: string[] = [];
       for (let job = await claimJob(deps, which); job; job = await claimJob(deps, which)) kinds.push(job.kind);
       await kit.sql`UPDATE app.job SET state = 'queued', lease_until = NULL WHERE subject_id = 'nobody'`;
@@ -575,8 +580,12 @@ describe("claims, leases and backoff (T1, T55)", () => {
     expect(await taken("payers")).toEqual(["campaign.close", "partner.message", "payment.follow"]);
     const askers = ["statements.fetch", "payout.follow", "refund.follow", "payout_account.check"];
     expect(await taken("askers")).toEqual(askers);
-    expect(await taken("others")).toEqual(["campaign.place"]);
+    expect(await taken("files")).toEqual(["branch_photo.derive", "upload.check"]);
+    expect(await taken("models")).toEqual(["ai.evaluate", "catalog.embed"]);
+    // A picture taken down waits behind no file.
+    expect(await taken("others")).toEqual(["branch_photo.withdraw", "campaign.place"]);
     expect(await taken()).toEqual([
+      ...["ai.evaluate", "branch_photo.withdraw", "branch_photo.derive", "upload.check", "catalog.embed"],
       ...askers,
       ...["campaign.place", "campaign.close", "partner.message", "payment.follow"],
     ]);
@@ -687,6 +696,34 @@ describe("claims, leases and backoff (T1, T55)", () => {
     expect(await upload(ticket.upload_id)).toMatchObject({ status: "pending" });
     const dead = logs.map((line) => JSON.parse(line) as Json).find((line) => line["state"] === "dead");
     expect(dead).toMatchObject({ level: 50, msg: "failed", kind: "upload.check", failure: "storage_read_refused" });
+  });
+
+  it("goes on with the rest while it reads a file, and has a place for each kind of work", async () => {
+    await settleOthers();
+    const ticket = await arrived(await plantedPng(), "image/png");
+    const at = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
+    const kinds = ["payment.follow", "refund.follow", "catalog.embed", "reservation.lapse"] as const;
+    const waiting = new Map<string, string>(kinds.map((kind) => [`job_${randomUUID().replaceAll("-", "")}`, kind]));
+    for (const [id, kind] of waiting)
+      await kit.sql`
+        INSERT INTO app.job (id, kind, subject_id, state, claims, attempts, crashes, run_at, created_at, updated_at)
+        VALUES (${id}, ${kind}, 'nobody', 'queued', 0, 0, 0, ${at}, ${at}, ${at})`;
+    // Storage answers once all the others have been done, whatever became of them.
+    const others = Promise.withResolvers<undefined>();
+    kit.storage.beforeCall = () => others.promise;
+    const write = (line: string) => {
+      log.write(line);
+      waiting.delete(String((JSON.parse(line) as Json)["job"]));
+      if (waiting.size === 0) others.resolve(undefined);
+    };
+    const stop = new AbortController();
+    const working = runWorker(deps, stop.signal, { log: { write }, idleMs: 10 });
+    await others.promise;
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "pending" });
+    stop.abort();
+    await working;
+    expect(await upload(ticket.upload_id)).toMatchObject({ status: "ready" });
+    await kit.sql`DELETE FROM app.job WHERE subject_id = 'nobody'`;
   });
 
   it("finishes the job in hand when told to stop, then stops", async () => {

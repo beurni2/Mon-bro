@@ -212,6 +212,8 @@ const others = ({ notCounted }: PlanClose): Fact | null =>
       };
 /** A count worth a line only when there's one. */
 const some = (label: string, n: number): Fact | null => (n === 0 ? null : fact(label, n));
+/** The pieces given up at the last moment, once the price had fallen with them (T28). */
+const leftLate = (plan: Plan): Fact | null => some(t("plans.page.leftLate"), plan.leftLate);
 /** The buyers its end hasn't reached yet; once that's late, they're said with what's wrong. */
 const settling = (plan: Plan): Fact | null =>
   settlesLate(plan) ? null : some(t("plans.page.unsettled"), plan.unsettled);
@@ -309,6 +311,7 @@ function Standing({ plan, when }: PartProps) {
             close === null ? null : fact(t("plans.page.listed"), close.listed),
             fact(t("plans.page.paid"), plan.confirmed),
             close === null ? null : others(close),
+            leftLate(plan),
             back(plan),
             settling(plan),
           ]}
@@ -326,6 +329,7 @@ function Standing({ plan, when }: PartProps) {
           fact(t("plans.page.beingPaid"), plan.beingPaid),
           fact(t("plans.page.free"), plan.free),
           fact(t("plans.page.places"), plan.places),
+          leftLate(plan),
         ]}
       />
     </Part>
@@ -353,6 +357,7 @@ function End({ plan, close, when }: PartProps & { readonly close: PlanClose }) {
           fact(t(decidedAt === null ? "plans.page.confirmed" : "plans.page.counted"), confirmed),
           some(t("plans.page.toCheck"), toCheck),
           others(close),
+          leftLate(plan),
           back(plan),
           settling(plan),
         ]}

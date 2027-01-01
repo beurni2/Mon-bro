@@ -22,6 +22,7 @@ export { simulatedAdapter, SIGNATURE_LIFE_US } from "./money/simulated-adapter.t
 export { OUTCOME_NAMES, type OutcomeName } from "./money/simulated-outcomes.ts";
 export { devPartner } from "./money/dev-partner.ts";
 export { financesOf } from "./branch-money.ts";
+export { shareKept } from "./campaign-result.ts";
 export { routeOf, runSender } from "./money/simulated-sender.ts";
 export {
   SIGNATURE_HEADER,
@@ -211,7 +212,7 @@ export { openUnsupplied } from "./purchase-cases.ts";
 export { lockLine, lockVariants, type Line } from "./stock-ledger.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
-export { URL_LIFE_US } from "./uploads.ts";
+export { UPLOADS_IN_TEN_MINUTES, UPLOADS_WAITING, URL_LIFE_US } from "./uploads.ts";
 export { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "./catalog-text.ts";
 export { failedChecks, runChecks, sameFamilyName, sameVariant } from "./catalog-checks.ts";
 export { contentOf, versionOf, type VersionJson } from "./catalog-entries.ts";

@@ -184,7 +184,7 @@ export const Payment = named(
     problems: Type.Array(PaymentProblem, {
       uniqueItems: true,
       description:
-        "What a case may be opened for now (`createSupportCase`), the likeliest first. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130).",
+        "What a case may be opened for now (`createSupportCase`), the likeliest first. Before the pickup days of its plan, neither `defective` nor `different`: nobody has seen the product yet. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130).",
     }),
     case_id: opt(
       id(

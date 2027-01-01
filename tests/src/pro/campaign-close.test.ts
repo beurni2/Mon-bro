@@ -287,7 +287,14 @@ it("a plan below its minimum gives everything back, once, and its pieces with it
     return rows.map(({ who }) => who).sort();
   };
   expect(await quotes()).toEqual([awa().id, moussa().id].sort());
-  const before = await planning.units(at);
+  /** The shop's line of each plan's product: each sells its own (FQ175). */
+  const units = async () => {
+    const lines = await kit.sql<{ on_hand: number; free: number; pooled: number }[]>`
+      SELECT s.on_hand, s.free, s.pooled FROM app.campaign c JOIN app.branch_stock s USING (branch_id, variant_id, condition)
+      WHERE c.id IN ${kit.sql([planId, inFull])} ORDER BY c.id`;
+    return lines.map((line) => [line.on_hand, line.free, line.pooled]);
+  };
+  const before = await units();
   until(await lastMinutes(planId));
   expect([await close(planId), await close(inFull)]).toEqual(["unsuccessful", "unsuccessful"]);
   // Everyone reads it from the decision, before the worker has done the rest.
@@ -305,9 +312,9 @@ it("a plan below its minimum gives everything back, once, and its pieces with it
     ...{ ended_because: "minimum_not_met", refund_owed_xof: 0, refunded_xof: 3_000 },
   });
   expect((await taking.events(hers)).at(-1)).toBe("participation.ended");
-  const [hand, free, pooled] = before as [number, number, number];
-  // Three pieces of each plan.
-  expect(await planning.units(at)).toEqual([hand, free + 6, pooled - 6]);
+  // Three pieces of each plan, on its own product's line.
+  expect(before).toHaveLength(2);
+  expect(await units()).toEqual(before.map(([hand = 0, free = 0, pooled = 0]) => [hand, free + 3, pooled - 3]));
   expect(await quotes()).toEqual([awa().id]);
   expect(await says(planId)).toEqual(["unsuccessful", 1, null]);
 });

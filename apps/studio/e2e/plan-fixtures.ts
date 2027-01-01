@@ -156,10 +156,10 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       close: { listed: 0, to_check: 0, decided_at: "2026-12-02T18:00:05Z", not_counted: [] },
     },
   },
-  // A piece broke after the close, with five still to collect.
+  // A piece broke after the close, with five still to collect; and two had been given up in the last hour for it.
   "web-plan-short": {
     ...read,
-    body: { ...collecting, stock: { ...(collecting["stock"] as Body), short: 1 } },
+    body: { ...collecting, left_late: 2, stock: { ...(collecting["stock"] as Body), short: 1 } },
   },
   // Whoever reads works at its shop, or has a place in it (FQ150); then one that ended.
   "web-plan-of-your-shop": { ...read, body: { ...running, your_part: "shop" } },

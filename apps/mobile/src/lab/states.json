@@ -265,6 +265,12 @@
     "id": "B05-envoi-trop-d-essais"
   },
   {
+    "id": "B05-envoi-dix-par-jour"
+  },
+  {
+    "id": "B05-envoi-dix-ouvertes"
+  },
+  {
     "id": "B05-resultats",
     "reference": "design/reference/screens/B05-resultats.png"
   },
@@ -595,6 +601,9 @@
   {
     "id": "B08-aucune-boutique-maintenant",
     "reference": "design/reference/screens/B08-aucune-boutique-maintenant.png"
+  },
+  {
+    "id": "B08-dix-ouvertes"
   },
   {
     "id": "B08-modifier",
@@ -1821,6 +1830,15 @@
     "id": "B17-ferme"
   },
   {
+    "id": "B17-acheteur-non-eligible"
+  },
+  {
+    "id": "B17-trois-essais"
+  },
+  {
+    "id": "B17-deux-a-payer"
+  },
+  {
     "id": "B17-chargement"
   },
   {
@@ -2738,6 +2756,9 @@
     "id": "M13-plus-en-vente"
   },
   {
+    "id": "M13-deja-un-plan"
+  },
+  {
     "id": "M13-adresse-en-verification"
   },
   {
@@ -2780,6 +2801,9 @@
   },
   {
     "id": "M13-maximum-a-corriger"
+  },
+  {
+    "id": "M13-au-dessus-du-prix-du-jour"
   },
   {
     "id": "M13-paliers-invalides"

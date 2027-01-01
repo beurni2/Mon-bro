@@ -241,6 +241,55 @@ describe("the shop's money, once it's handed over (T42; FQ125)", () => {
   });
 });
 
+describe("what the plan brought its shop, once money went back after the pickup (M15; T34, T40)", () => {
+  const moved = async (its: Bought) => {
+    const { at_partner_xof: atPartner, paid_out_xof: paidOut } = await reads(
+      `/v1/branches/${at.branchId}/finances`,
+      at.owner,
+    );
+    return [await result(its), [atPartner, paidOut ?? 0]];
+  };
+  /** Awa's collected, Moussa's to collect: `online` paid on the two, whatever the counter took. */
+  const brought = (online: number, counterXof: number, left: number) => ({
+    ...{ final_xof: 12_000, buyers: 2, pieces: 2, online_xof: online, counter_xof: counterXof },
+    ...{ left_to_collect_xof: left, to_hand_over: 1, handed_over: 1, late: 0, on_hold: 0, ended: 0 },
+  });
+
+  it.each([
+    ["a deposit", THREE, 9_000, 3_000, 18_000],
+    ["all of it", FULL, 0, 12_000, 0],
+  ] as const)(
+    "no longer says %s is paid online when a case gave it back: the product was still handed over",
+    async (_, terms, due, each, counterXof) => {
+      const its = await bought(terms);
+      made(
+        await hands(its, {
+          expected_balance_xof: due,
+          ...(due === 0 ? { counter_receipt_reference: undefined } : {}),
+        }),
+      );
+      expect(await moved(its)).toEqual([brought(2 * each, counterXof, due), [2 * each, 0]]);
+      made(await (await taking.deciding(at, its.hers, "given_back", "returned"))());
+      const after = [brought(each, counterXof, due), [each, 0]];
+      expect(await moved(its)).toEqual(after);
+      // Nor once the refund is done.
+      await paying.heard();
+      kit.clock.advance(MINUTE);
+      await paying.heard();
+      expect(await moved(its)).toEqual(after);
+    },
+  );
+
+  // Once two people say who bears it, ../support/case-corrections.test.ts follows what the shop keeps.
+  it("nor what the partner took back, from its word on (F10)", async () => {
+    const its = await bought();
+    made(await hands(its));
+    await taking.takesBack(its.hers);
+    await paying.hearsFirst();
+    expect((await moved(its))[0]).toEqual(brought(3_000, 18_000, 9_000));
+  });
+});
+
 describe("a purchase its buyer's money left, or that a case holds (F10, F14; T25)", () => {
   it("isn't handed over once the partner took the payment back, before its unit is given back or after", async () => {
     const its = await bought();

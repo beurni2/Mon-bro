@@ -747,6 +747,19 @@ test("too many tries: the server's wait said, with nothing to press", async () =
   expect(screen.queryByTestId("manage-retry")).toBeNull();
 });
 
+test("an expired request has no room to open again: said, nothing to press (FQ173)", async () => {
+  signIn();
+  published({ state: "expired" });
+  await open("/recherches/int_1");
+  reply("POST /v1/intents/int_1/renewal", json(409, { code: "INTENT_LIMIT", message: "x", request_id: "r" }));
+  await fireEvent.press(await screen.findByTestId("manage-reopen"));
+  await settle();
+  const said = await screen.findByTestId("manage-openLimit");
+  expect(within(said).getByText(tb("manage.openLimitBody"))).toBeTruthy();
+  expect(screen.getByText(tb("publish.openLimitTitle"))).toBeTruthy();
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+});
+
 test("adding zones: offline nothing goes; a second press sends once; the detail shows the new count", async () => {
   signIn();
   published();

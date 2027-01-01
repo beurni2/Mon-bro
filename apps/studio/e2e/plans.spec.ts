@@ -397,6 +397,9 @@ test("S06 / Retraits: what became of the purchases, and the pieces that are shor
   await expect(part(page, "Il manque des pièces en boutique")).toContainText(
     "un acheteur pourrait ne pas recevoir ce qu’il a réservé.",
   );
+  expect(await facts(page, "Fin du plan")).toContain(
+    "Pièces annulées par des acheteurs dans l’heure avant la limite: 2",
+  );
 });
 
 test("S06 / Minimum non atteint and Annulé: no final price, and what goes back to the buyers", async ({

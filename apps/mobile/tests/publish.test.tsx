@@ -410,6 +410,32 @@ test("a try with no answer keeps its key with the draft: after a restart the sam
   expect(await kept()).toBeNull();
 });
 
+test("as many requests as one sends in a day, or keeps open: said, the draft kept, and the way to close one (FQ173)", async () => {
+  signIn();
+  await openWith();
+  await onResults();
+  reply("POST /v1/intents", refusal(409, "INTENT_LIMIT", { retry_after_seconds: 4 * 3600 + 1 }));
+  await press("listed-send");
+  expect(await screen.findByTestId("publish-dayLimit")).toBeTruthy();
+  expect(screen.getByText(tb("publish.dayLimitTitle"))).toBeTruthy();
+  expect(screen.getByText(tb("publish.dayLimitBody", { time: "5 h" }))).toBeTruthy();
+  reply("POST /v1/intents", refusal(409, "INTENT_LIMIT", { retry_after_seconds: 90 }));
+  await press("listed-send");
+  expect(await screen.findByText(tb("publish.dayLimitBody", { time: tb("publish.underAnHour") }))).toBeTruthy();
+  reply("POST /v1/intents", refusal(409, "INTENT_LIMIT"));
+  await press("listed-send");
+  expect(await screen.findByTestId("publish-openLimit")).toBeTruthy();
+  expect(screen.queryByTestId("publish-dayLimit")).toBeNull();
+  // Each press was a new command, and nothing of it is held: the server judged each one.
+  const keyed = sent("POST", "/v1/intents").map((one) => one.key);
+  expect(new Set(keyed).size).toBe(3);
+  expect((await kept())?.draft.pending).toBeUndefined();
+  await press("publish-to-searches");
+  await settle();
+  expect(screen).toHavePathname("/recherches");
+  expect(await kept()).not.toBeNull();
+});
+
 test("too many tries judge nothing: the server's wait said; after a try with no answer the key stays, a first try's goes", async () => {
   signIn();
   await openWith();

@@ -49,7 +49,7 @@ Written on 10 December 2026 by the api thread, after slice 5b (PR #61, `86d8b84`
 ## 4. Not in this slice
 
 - Verification, branch photos, Studio's S03 and public derivatives: 5v (section 5).
-- A limit on how many uploads a merchant or a person may hold pending: none in the contract, so it needs a contract change; a follow-up.
+- A limit on how many uploads a merchant or a person may hold pending: none in the contract, so it needs a contract change; a follow-up, done on 1 January 2027 (stage-6-upload-turns.md).
 - A heartbeat that shows the worker alive between deploys: `ops deploy` checks its Machine is started; the incident dashboard (spec §33) comes later.
 - `dev`'s clock runs 696 seconds ahead of real time (SP3). Arrival windows and sweeps are counted in the database's clock against `url_expires_at`, also in that clock, so the offset cancels; Storage's own end is in real time, and the 2-minute margin plus the 10-minute grace cover the clocks between.
 - ADR-038's check that a read URL signed with a deleted key stops working: it deletes a key, so it waits for the founder's yes (the journal, Next).

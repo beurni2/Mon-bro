@@ -1416,7 +1416,10 @@
       "photoTitle": "Ce produit attend sa photo",
       "photo": "Mon Bro doit d’abord ajouter la photo de ce produit. Vous pourrez ensuite créer le plan.",
       "soldTitle": "Ce produit n’est plus en vente ici",
-      "sold": "Remettez-le en vente à {zone}, ou choisissez un autre produit."
+      "sold": "Remettez-le en vente à {zone}, ou choisissez un autre produit.",
+      "plannedTitle": "Ce produit a déjà un Plan d’offre",
+      "planned": "Un seul plan à la fois pour un produit à {zone}. Vous pourrez en créer un autre quand celui-ci sera terminé ou annulé.",
+      "plans": "Voir les Plans d’offre"
     },
     "say": {
       "open": "Dire mes conditions avec mes mots",
@@ -1551,6 +1554,7 @@
       "price": "Indiquez le prix.",
       "notRising": "Il en faut plus que {count}.",
       "notFalling": "Il doit être plus bas que {amount}.",
+      "aboveDay": "Il ne peut pas dépasser votre prix en boutique : {amount}.",
       "table": "Vérifiez les prix.",
       "upfront": "Choisissez ce que l’acheteur paie maintenant.",
       "fullOnly": "À un prix aussi bas, l’acompte n’est pas possible. Choisissez « Tout le prix ».",

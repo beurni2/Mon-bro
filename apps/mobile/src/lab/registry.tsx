@@ -142,7 +142,7 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
-import { joinViewOf, leftSaid, type Wanted } from "../plans/joinWords.ts";
+import { joinViewOf, leftSaid, unpaidSaid, type Wanted } from "../plans/joinWords.ts";
 import { homePlanOf, myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -704,6 +704,7 @@ const planWaits = (why: PlanWaitsProps["why"]) =>
       zone={fixtures.pro.branch}
       onAccount={noop}
       onProducts={why === "sold" ? noop : null}
+      onPlans={why === "planned" ? noop : null}
     />,
   );
 const planPieces = (
@@ -2077,7 +2078,7 @@ const listedAsking = ({
       needs,
       counting: count?.kind === "loading",
       notice: stopped ? (
-        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} />
+        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} onSearches={noop} />
       ) : count && count.kind !== "loading" ? (
         <CountStop count={count} onRetry={noop} onZones={noop} />
       ) : null,
@@ -2154,7 +2155,7 @@ const listedSent = (stopped: PublishStopped | null) => (
       line: sentLine(preciseTerms.condition, 1),
       description: labCompose.terms.description,
     }}
-    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} />}
+    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} onSearches={noop} />}
     waiting={stopped?.kind === "rateLimited"}
     busy={stopped === null}
     onAgain={noop}
@@ -3728,6 +3729,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-envoi-non-confirme": () => listedSent({ kind: "lost" }),
   "B05-nouvel-envoi": () => listedSent(null),
   "B05-envoi-trop-d-essais": () => listedAsking({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
+  // As many requests as one sends in a day, or keeps open (FQ173).
+  "B05-envoi-dix-par-jour": () => listedAsking({ stopped: { kind: "dayLimit", wait: 5 * 3600 } }),
+  "B05-envoi-dix-ouvertes": () => listedAsking({ stopped: { kind: "openLimit" } }),
   // Guided by the buyer's words (Stage 2A): the products to choose from, a family's models, and nothing found.
   "B05-resultats": () => findResults({}),
   "B05-resultats-bas": () => atEnd(findResults({})),
@@ -3961,6 +3965,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-aucune-boutique-maintenant": () =>
     request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
       notice: { kind: "noneNow" },
+    }),
+  "B08-dix-ouvertes": () =>
+    request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
+      notice: { kind: "openLimit" },
     }),
   "B08-modifier": () => (
     <WithTabs active="recherches">
@@ -4444,6 +4452,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-hors-connexion": () => join(labPlans.fan, labQuotes.fan, { accepted: true, waits: tb("join.wait.offline") }),
   "B17-complet": () => join(null, null, { ended: tb("join.full") }),
   "B17-ferme": () => join(null, null, { ended: tb("join.closed") }),
+  "B17-acheteur-non-eligible": () => join(null, null, { ended: tb("join.ownShop") }),
+  // Places taken without paying (FQ174).
+  "B17-trois-essais": () => join(null, null, { ended: unpaidSaid(42 * 60) }),
+  "B17-deux-a-payer": () => join(null, null, { ended: unpaidSaid(null) }),
   "B17-chargement": () => join(null, null, { stopped: { kind: "loading" } }),
   "B17-lecture-impossible": () => join(null, null, { stopped: { kind: "failed", onRetry: noop } }),
   "B17-envoi": () => join(labPlans.fan, labQuotes.fan, { accepted: true, locked: true, busy: true }),
@@ -5249,6 +5261,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-pas-encore": () => planWaits("checks"),
   "M13-photo-attendue": () => planWaits("photo"),
   "M13-plus-en-vente": () => planWaits("sold"),
+  "M13-deja-un-plan": () => planWaits("planned"),
   "M13-adresse-en-verification": () => planWaits("address"),
   "M13-suspendu": () => planWaits("suspended"),
   "M13-chargement": () => shelf(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
@@ -5268,6 +5281,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-maximum-a-corriger": () => planPieces(labEditor.tooMany, labEditor.tooManyEach),
   "M13-produit-et-stock-bas": () =>
     atEnd(planPieces(labEditor.fields, [], labEditor.free, { depositHint: depositWords(labEditor.deposit) })),
+  "M13-au-dessus-du-prix-du-jour": () => planPieces(labEditor.fields, labEditor.aboveDay),
   "M13-paliers-invalides": () =>
     atEnd(
       planPieces(labEditor.wrong, labEditor.problems, labEditor.free, {

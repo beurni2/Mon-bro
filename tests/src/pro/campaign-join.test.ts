@@ -4,9 +4,10 @@
 // ../privacy/matrix.ts's.
 import { randomUUID } from "node:crypto";
 import { fakeEmbedding, lockSwitches, type PartnerAdapter, workOnce } from "@monbro/api/testing";
+import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Counter, idOf, items, keyed, type Person } from "../counter/counter.ts";
+import { Counter, idOf, items, keyed, made, type Person } from "../counter/counter.ts";
 import { call, Places, uid } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
@@ -321,15 +322,16 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
 
     // The order keeps what they accepted (T59, T72), and its payment is the partner's to be asked for.
     const [order] = await kit.sql<Json[]>`
-      SELECT o.source, o.state, o.user_id, o.branch_id, o.variant_id, o.payment_model, o.maximum_xof::int, o.due_now_xof::int,
+      SELECT o.source, o.state, o.user_id, o.branch_id, o.variant_id = c.variant_id AS its_product, o.payment_model, o.maximum_xof::int, o.due_now_xof::int,
              o.buyer_fees_xof::int, r.quote_id, r.network
-      FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id WHERE r.id = ${idOf(own)}`;
+      FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id JOIN app.campaign c ON c.id = r.campaign_id
+      WHERE r.id = ${idOf(own)}`;
     expect(order).toEqual({
       source: "campaign",
       state: "open",
       user_id: awa().id,
       branch_id: at.branchId,
-      variant_id: idOf(planning.fan),
+      its_product: true,
       payment_model: "deposit",
       maximum_xof: 13_000,
       due_now_xof: 3_000,
@@ -399,9 +401,14 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
 
   it("gives the last place to one buyer, and never says that to whoever has one (F02, T37)", async () => {
     const planId = await joining.plan(at, PAIR);
-    await joining.joins(planId, binta());
+    await joining.confirmed(idOf(place(await joining.joins(planId, binta()))));
     // Two hundred times (F02); what each of them then reads, the first ten.
     for (let round = 0; round < 200; round += 1) {
+      // An account takes so many turns in ten minutes (./read-limits.ts), and a session lasts fifteen.
+      if (round % 20 === 19) {
+        kit.clock.advance(15 * MINUTE);
+        await signed();
+      }
       const [one, two] = await Promise.all([joining.quoted(planId, awa()), joining.quoted(planId, moussa())]);
       const answers = await Promise.all([
         joining.pay(planId, awa(), joining.accepts(one)),
@@ -412,15 +419,16 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
       const [has, hasNot] = first.statusCode === 202 ? [first, second] : [second, first];
       expect(said(hasNot)).toEqual([409, "CAMPAIGN_FULL"]);
       if (round < 10) {
-        expect(await numbers(planId)).toEqual([0, 2, 0]);
+        expect(await numbers(planId)).toEqual([1, 1, 0]);
         expect(await page(planId)).toMatchObject({ full_for_now: true });
         const [winner, loser] = has === first ? [awa(), moussa()] : [moussa(), awa()];
         expect(said(await joining.quote(planId, loser))).toEqual([409, "CAMPAIGN_FULL"]);
         expect(said(await joining.quote(planId, winner))).toEqual([409, "STATE_CONFLICT"]);
       }
-      await joining.ended(idOf(place(joined(has))), "payment_failed");
+      // As when their money came too late and went back: it isn't a try (FQ174).
+      await joining.ended(idOf(place(joined(has))), "no_place");
     }
-    expect(await numbers(planId)).toEqual([0, 1, 1]);
+    expect(await numbers(planId)).toEqual([1, 0, 1]);
     expect(await written(planId)).toEqual([201, 201, 201]);
     // And with the two there at once for certain, whichever comes first.
     for (const [first, second] of [
@@ -630,6 +638,166 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
     expect(joined(await joining.pay(planId, awa(), joining.accepts(one)))["resumed"]).toBe(false);
     kit.clock.advance(1);
     expect(said(await joining.pay(planId, moussa(), joining.accepts(two)))).toEqual([409, "STATE_CONFLICT"]);
+  });
+});
+
+/** What « Payer » or a quote is refused with, and how long to wait when it says. */
+const refusedWith = (answer: LightMyRequestResponse): unknown[] => {
+  const { code, retry_after_seconds: wait } = answer.json<Json>();
+  return wait === undefined ? [answer.statusCode, code] : [answer.statusCode, code, wait];
+};
+
+describe("places taken and not paid (FQ174)", () => {
+  const tries = async (planId: string, who: () => Person, because: "payment_failed" | "buyer_cancelled") =>
+    joining.ended(idOf(place(await joining.joins(planId, who()))), because);
+
+  it("are three in a plan, then none for an hour, which the answer counts", async () => {
+    const [planId, other] = [await joining.plan(at, PAIR), await joining.plan(at, PAIR)];
+    const spare = await joining.quoted(planId, awa());
+    await tries(planId, awa, "payment_failed");
+    await tries(planId, awa, "buyer_cancelled");
+    kit.clock.advance(4 * MINUTE);
+    await tries(planId, awa, "payment_failed");
+    // The same for a quote and for « Payer », and nothing was written.
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([409, "PLACE_LIMIT", 3_600]);
+    expect(refusedWith(await joining.pay(planId, awa(), joining.accepts(spare)))).toEqual([409, "PLACE_LIMIT", 3_600]);
+    expect(await written(planId)).toEqual([3, 3, 3]);
+    // Theirs alone, and this plan's alone.
+    await joining.joins(planId, moussa());
+    await joining.joins(other, awa());
+    kit.clock.advance(50 * MINUTE);
+    await signed();
+    kit.clock.advance(10 * MINUTE - 1);
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([409, "PLACE_LIMIT", 1]);
+    kit.clock.advance(1);
+    // From then on, three more.
+    for (let count = 0; count < 3; count += 1) await tries(planId, awa, "payment_failed");
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([409, "PLACE_LIMIT", 3_600]);
+  });
+
+  it("aren't those an hour apart, those that were paid, nor those whose money came too late", async () => {
+    const planId = await joining.plan(at);
+    for (let count = 0; count < 4; count += 1) {
+      await tries(planId, awa, "payment_failed");
+      kit.clock.advance(60 * MINUTE);
+      await signed();
+    }
+    await joining.quoted(planId, awa());
+    for (let count = 0; count < 4; count += 1)
+      await joining.ended(idOf(place(await joining.joins(planId, moussa()))), "no_place");
+    for (let count = 0; count < 4; count += 1) {
+      const placeId = idOf(place(await joining.joins(planId, binta())));
+      await joining.confirmed(placeId);
+      made(
+        await call(kit, "POST", `/v1/participations/${placeId}/cancellation`, binta().access, {
+          headers: keyed(randomUUID()),
+        }),
+      );
+    }
+    await joining.joins(planId, moussa());
+    await joining.joins(planId, binta());
+  });
+
+  it("are two at once, whatever their plans: one paid, given back or past its five minutes makes room", async () => {
+    const plans = [
+      await joining.plan(at),
+      await joining.plan(at),
+      await joining.plan(at),
+      await joining.plan(at),
+      await joining.plan(at),
+      await joining.plan(at),
+    ] as const;
+    const [one, two, three, four, five, six] = plans;
+    const first = idOf(place(await joining.joins(one, awa())));
+    const second = idOf(place(await joining.joins(two, awa())));
+    expect(refusedWith(await joining.quote(three, awa()))).toEqual([409, "PLACE_LIMIT"]);
+    // Their own are read back as ever (F01).
+    expect(await joining.joins(three, moussa())).toMatchObject({ resumed: false });
+    expect(refusedWith(await joining.quote(one, awa()))).toEqual([409, "STATE_CONFLICT"]);
+    await joining.confirmed(first);
+    await joining.joins(three, awa());
+    expect(refusedWith(await joining.quote(four, awa()))).toEqual([409, "PLACE_LIMIT"]);
+    await joining.ended(second, "buyer_cancelled");
+    await joining.joins(four, awa());
+    expect(refusedWith(await joining.quote(five, awa()))).toEqual([409, "PLACE_LIMIT"]);
+    kit.clock.advance(5 * MINUTE);
+    // Still looked into, and holding nobody up any more (T35).
+    await joining.joins(five, awa());
+    await joining.joins(six, awa());
+  });
+
+  it("aren't those of a plan that has ended since, which nobody pays for any more", async () => {
+    const [one, two, three] = [await joining.plan(at), await joining.plan(at), await joining.plan(at)];
+    await joining.joins(one, awa());
+    await joining.joins(two, awa());
+    expect(refusedWith(await joining.quote(three, awa()))).toEqual([409, "PLACE_LIMIT"]);
+    made(
+      await call(kit, "POST", `/v1/branches/${at.branchId}/campaigns/${two}/cancellation`, at.owner.access, {
+        headers: keyed(randomUUID()),
+      }),
+    );
+    await joining.joins(three, awa());
+  });
+
+  it("are counted one after the other, from two phones at once (T24)", async () => {
+    const plans = [await joining.plan(at), await joining.plan(at), await joining.plan(at)] as const;
+    await joining.joins(plans[0], awa());
+    const quotes = [await joining.quoted(plans[1], awa()), await joining.quoted(plans[2], awa())] as const;
+    const answers = await counter.inTurn(
+      (tx) => tx`SELECT 1 FROM app.app_user WHERE id = ${awa().id} FOR NO KEY UPDATE`,
+      () => joining.pay(plans[1], awa(), joining.accepts(quotes[0])),
+      () => joining.pay(plans[2], awa(), joining.accepts(quotes[1])),
+    );
+    // Whichever the database lets go first.
+    const [won, lost] = answers.sort((one, other) => one.statusCode - other.statusCode);
+    expect([won.statusCode, refusedWith(lost)]).toEqual([202, [409, "PLACE_LIMIT"]]);
+  });
+
+  it("nor asked about without end: sixty turns in ten minutes, and an answer already given takes none", async () => {
+    const planId = await joining.plan(at);
+    const key = randomUUID();
+    const first = made(await joining.quote(planId, awa(), key));
+    const paid = joining.accepts(first);
+    for (let count = 1; count < 59; count += 1) await joining.quoted(planId, awa());
+    const pressed = randomUUID();
+    const own = joined(await joining.pay(planId, awa(), paid, pressed));
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([429, "RATE_LIMITED", 600]);
+    expect(refusedWith(await joining.pay(planId, awa(), paid))).toEqual([429, "RATE_LIMITED", 600]);
+    expect(made(await joining.quote(planId, awa(), key))).toEqual(first);
+    expect(joined(await joining.pay(planId, awa(), paid, pressed))).toEqual(own);
+    await joining.quoted(planId, moussa());
+    kit.clock.advance(10 * MINUTE);
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([409, "STATE_CONFLICT"]);
+  }, 30_000);
+});
+
+describe("the shop's own people (FQ174)", () => {
+  it("take no place in its plan, whatever their work there, and may in any other shop's", async () => {
+    const other = await planning.ready(50);
+    const [planId, theirs] = [await joining.plan(at), await joining.plan(other)];
+    const before = await joining.quoted(planId, awa());
+    const grant = async (ends: string | null) => {
+      const now = planning.now();
+      await kit.sql`
+        INSERT INTO app.staff_grant ${kit.sql({
+          ...{ id: uid("stg"), merchant_id: at.merchantId, branch_id: at.branchId, user_id: awa().id, role: "cashier" },
+          ...{ starts_at: now, ends_at: ends, created_at: now, updated_at: now },
+        })}`;
+    };
+    await grant(planning.now(4 * MINUTE));
+    for (const who of [at.owner, awa()])
+      expect(refusedWith(await joining.quote(planId, who))).toEqual([403, "FORBIDDEN"]);
+    expect(refusedWith(await joining.pay(planId, awa(), joining.accepts(before)))).toEqual([403, "FORBIDDEN"]);
+    expect(await written(planId)).toEqual([0, 0, 0]);
+    await joining.joins(theirs, at.owner);
+    await joining.joins(theirs, awa());
+    // Once they've left it, they're a buyer like any other; and whoever has a place keeps it if they're hired since.
+    kit.clock.advance(4 * MINUTE);
+    const own = place(await joining.joins(planId, awa()));
+    await grant(null);
+    expect((await joining.mine(planId, awa()))["participation"]).toEqual(own);
+    expect(joined(await joining.pay(planId, awa(), LOST))).toMatchObject({ resumed: true });
+    expect(refusedWith(await joining.quote(planId, awa()))).toEqual([409, "STATE_CONFLICT"]);
   });
 });
 
@@ -843,7 +1011,9 @@ describe("the plans they're in (listMyParticipations; B04)", () => {
       await joining.plan(at, ahead(planning, 3)),
       await joining.plan(at, ahead(planning, 3)),
     ].sort();
-    for (const planId of [far, near, twin]) await joining.joins(String(planId), who);
+    // Two at once that aren't paid, at most (FQ174).
+    await joining.confirmed(idOf(place(await joining.joins(far, who))));
+    for (const planId of [near, twin]) await joining.joins(String(planId), who);
     const ids = (answer: Awaited<ReturnType<Joining["running"]>>) =>
       items(answer).map((line) => idOf(line["campaign"] as Json));
     expect(ids(await joining.running(who))).toEqual([near, twin, far]);
