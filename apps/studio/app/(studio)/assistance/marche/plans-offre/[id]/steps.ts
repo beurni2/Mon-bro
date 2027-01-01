@@ -2,9 +2,12 @@
 // server action (./actions.ts) for the page of each (./act.tsx): stopping new places, opening them again, cancelling
 // the plan (decideStudioCampaign), each with its reason, until the plan's result is fixed. Never a price, a date or a
 // place.
-// - One Idempotency-Key while the plan, the act and the reason are the same (src/command.ts keyFor): a double press, or
+// - One Idempotency-Key while the plan, the act, the reason and those figures are the same (src/command.ts keyFor): a double press, or
 //   a retry after a lost answer, gets the first receipt, never a second decision. With no answer the page says that it
 //   may be made, and stays in doubt until that key is answered (`unanswered`).
+// - A cancellation says what the page said it gives back (`seen`). PREVIEW_STALE: it would give back more now, and
+//   nothing was cancelled, by this send or by an earlier one without an answer, since a cancelled plan says
+//   STATE_CONFLICT: the doubt ends there. The page is read again, and says so with the reason kept (`reread`).
 // - STATE_CONFLICT: the plan closed, was decided, or someone else did the same meanwhile. Nothing more is sent from
 //   the page, which leads back to the plan. NOT_FOUND and FORBIDDEN take the plan off the page (T6, T7); 401 ends the
 //   session.
@@ -25,7 +28,7 @@ import {
   unansweredAfter,
   unansweredOf,
 } from "../../../../../../src/command.ts";
-import { moreGoesBack, pickPlan, PLAN_ACTS, type PlanAct, type Stop } from "../../../../../../src/plans.ts";
+import { moreGoesBack, pickPlan, PLAN_ACTS, type PlanAct, type Seen, type Stop } from "../../../../../../src/plans.ts";
 import { idOf } from "../../../../../../src/reading.ts";
 import type { StudioRole } from "../../../../../../src/roles.ts";
 import { viewerRoles } from "../../../../../../src/viewer.ts";
@@ -47,6 +50,8 @@ export type Ending =
   | { readonly kind: "textRefused" }
   /** No answer, or not in words Studio reads: it may have been recorded. */
   | { readonly kind: "unreachable" }
+  /** More would go back than the page said: nothing was cancelled. */
+  | { readonly kind: "more" }
   /** The plan no longer takes this act; `mine`: maybe by one of the operator's sends that got no answer. */
   | { readonly kind: "state"; readonly mine: boolean }
   | { readonly kind: "gone" }
@@ -66,7 +71,19 @@ export interface ActState {
 }
 export const UNSENT: ActState = {};
 
-export type Outcome = { readonly ended: true } | { readonly ended: false; readonly state: ActState };
+export type Outcome =
+  | { readonly ended: true }
+  /** `reread`: what the page says of the plan is no longer true. */
+  | { readonly ended: false; readonly state: ActState; readonly reread?: true };
+
+/** What the page said a cancellation gives back, as its form sent it back; null when it didn't. */
+export function seenOf(form: FormData): Seen | null {
+  const numbers = [form.get("buyers"), form.get("pieces"), form.get("back")].map((value) =>
+    typeof value === "string" && /^\d{1,15}$/u.test(value) ? Number(value) : null,
+  );
+  const [buyers = null, pieces = null, backXof = null] = numbers;
+  return buyers === null || pieces === null || backXof === null ? null : { buyers, pieces, backXof };
+}
 
 /** The state a form was sent from, as the browser sent it back, checked before it's used: for this act on this plan,
  * its key and what's in doubt; anything else is the state before any send. */
@@ -82,7 +99,18 @@ export function stateOf(value: unknown, planId: string, act: PlanAct): ActState 
 /** Records one act on a plan, once. */
 export async function decide(
   from: ActState,
-  { planId, act, typed }: { readonly planId: string; readonly act: PlanAct; readonly typed: string },
+  {
+    planId,
+    act,
+    typed,
+    seen = null,
+  }: {
+    readonly planId: string;
+    readonly act: PlanAct;
+    readonly typed: string;
+    /** With a cancellation: what its page said it gives back. */
+    readonly seen?: Seen | null;
+  },
   {
     token,
     mock,
@@ -91,12 +119,17 @@ export async function decide(
 ): Promise<Outcome> {
   const end = (state: ActState, ending: Ending): Outcome => ({
     ended: false,
+    ...(ending.kind === "more" ? { reread: true } : {}),
     // Kept a little longer than the contract takes, so that one too long is refused as such rather than cut.
     state: { ...state, last: { reason: clip(typed, PLAN_REASON_MAX + 100), ending } },
   });
   const reason = cleanReason(typed, PLAN_REASON_MAX);
   if (reason === null) return end(from, { kind: "missing" });
-  const body = { decision: act, reason };
+  const body = {
+    decision: act,
+    reason,
+    ...(seen === null ? {} : { seen: { buyers: seen.buyers, pieces: seen.pieces, back_xof: seen.backXof } }),
+  };
   const command = await keyFor(from.command, await digestOf({ planId, body }), press);
   const result = await call<PlanBody>("decideStudioCampaign", {
     method: "post",
@@ -109,7 +142,8 @@ export async function decide(
   const receipt = result.ok ? pickPlan(result.data) : null;
   // A receipt that isn't this plan settles nothing.
   const settled = result.ok ? receipt?.id === planId : answerOf(result);
-  const unanswered = unansweredAfter(from.unanswered, command.key, settled, press);
+  const standing = !result.ok && result.kind === "error" && result.error.code === "PREVIEW_STALE";
+  const unanswered = standing ? undefined : unansweredAfter(from.unanswered, command.key, settled, press);
   // Not expected (keyFor changes the key with what's sent), but a new key is the way out of a key conflict.
   const conflict = !result.ok && result.kind === "error" && result.error.code === "IDEMPOTENCY_MISMATCH";
   const state: ActState = {
@@ -137,6 +171,8 @@ export async function decide(
       return end(state, { kind: "forbidden", roles: await viewerRoles(), reference });
     case "NOT_FOUND":
       return end(state, { kind: "gone" });
+    case "PREVIEW_STALE":
+      return end(state, { kind: "more" });
     case "STATE_CONFLICT":
       return end(state, { kind: "state", mine: unanswered !== undefined });
     default:

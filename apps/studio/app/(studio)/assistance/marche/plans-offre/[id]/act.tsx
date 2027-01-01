@@ -59,7 +59,18 @@ export async function ActPage({ act, params, searchParams }: ActPageProps & { re
   if (read.plan === null) {
     // The same place as below: an act just recorded is still said when the plan's new read gets no answer. Once the
     // plan is gone, or the role, the page says that alone (above; T6, T7).
-    return <ActFlow key={id} act={act} planId={id} product={null} back={back} effects={null} instead={read.view} />;
+    return (
+      <ActFlow
+        key={id}
+        act={act}
+        planId={id}
+        product={null}
+        back={back}
+        seen={null}
+        effects={null}
+        instead={read.view}
+      />
+    );
   }
   const { plan } = read;
   const product = (
@@ -81,6 +92,7 @@ export async function ActPage({ act, params, searchParams }: ActPageProps & { re
       planId={plan.id}
       product={product}
       back={back}
+      seen={act === "cancel" ? plan.ifCancelled : null}
       effects={possible && yours === null ? <Effects act={act} plan={plan} /> : null}
       instead={
         possible && yours === null ? null : (

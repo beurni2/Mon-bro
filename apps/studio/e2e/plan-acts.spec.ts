@@ -236,7 +236,9 @@ test("S06 / Annulation: how many buyers get their money back and how much, then 
   await expect(page.locator("main .facts > div")).toHaveText([/^Argent qui revient aux acheteurs\s*51\s000\sF\sCFA$/u]);
   // Only the partner says that money has gone back (T34).
   await expect(page.locator("main")).not.toContainText(/rembours/iu);
-  expect((await sent()).map(({ body }) => body)).toEqual([{ decision: "cancel", reason: WHY }]);
+  // With what the page said goes back: the API cancels nothing that gives back more (T54).
+  const seen = { buyers: 24, pieces: 24, back_xof: 72_000 };
+  expect((await sent()).map(({ body }) => body)).toEqual([{ decision: "cancel", reason: WHY, seen }]);
   await accessible(page);
   await shoot(page, "S06-annulation-enregistree", ["390", "1280"]);
 
@@ -312,6 +314,68 @@ test("S06 / Annulation: how many buyers get their money back and how much, then 
     "Aucun paiement n’est confirmé pour le moment.",
     "Les pièces gardées pour ce plan reviennent dans le stock de la boutique.",
   ]);
+});
+
+test("S06 / Annulation: buyers who paid since the page was read, and nothing cancelled until it says so (T54)", async ({
+  page,
+  context,
+}) => {
+  const stale = { decideStudioCampaign: "code=409, example=PREVIEW_STALE" };
+  const nothing = { getStudioCampaign: "example=web-plan-grown" };
+  await signedIn(context, { ...nothing, ...stale });
+  await page.goto(`${PLAN}/annuler`);
+  const what = part(page, "Ce qui se passe");
+  await expect(what.locator(".facts")).toHaveCount(0);
+  await reason(page).fill(WHY);
+  await press(page, CANCEL);
+  const changed = alert(page, "Ce plan a changé entre-temps");
+  await expect(changed.getByRole("heading")).toBeFocused();
+  await expect(changed).toContainText(/Rien n’a été annulé\s: au moins un acheteur a payé depuis votre lecture\./u);
+  await expect(what.locator(".facts > div")).toHaveText([
+    /^Acheteurs à rembourser\s*24$/u,
+    /^Argent qui revient aux acheteurs\s*72\s000\sF\sCFA$/u,
+  ]);
+  await expect(reason(page)).toHaveValue(WHY);
+  await accessible(page);
+  await shoot(page, "S06-annulation-plus-d-acheteurs", ["390", "1280", "320", "390-200"]);
+
+  // Pressed again: the new figures, under a key of their own.
+  await mock(context, { decideStudioCampaign: "example=cancelled" });
+  await press(page, CANCEL);
+  await expect(title(page)).toHaveText("Plan annulé");
+  const [first, second] = await sent();
+  expect(first?.body).toMatchObject({ seen: { buyers: 0, pieces: 0, back_xof: 0 } });
+  expect(second?.body).toEqual({
+    ...{ decision: "cancel", reason: WHY },
+    seen: { buyers: 24, pieces: 24, back_xof: 72_000 },
+  });
+  expect(second?.idempotencyKey).not.toBe(first?.idempotencyKey);
+
+  // Cancelled by someone else before the page was read again: said, and focused (T51).
+  await mock(context, { getStudioCampaign: "example=web-plan-cancelled-meanwhile", ...stale });
+  await page.goto(`${PLAN}/annuler`);
+  await reason(page).fill(WHY);
+  await press(page, CANCEL);
+  await expect(page.getByText("Ce plan est déjà annulé.", { exact: true })).toBeVisible();
+  await expect(alert(page, "Votre envoi n’a rien changé.")).toContainText(WHY);
+  await expect(page.getByText("Votre envoi n’a rien changé.", { exact: true })).toBeFocused();
+  await expect(page.locator("main form")).toHaveCount(0);
+  await accessible(page);
+
+  // The same before the page's scripts run: the page that comes back says both, and sends the new figures.
+  await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/u, (route) => route.abort());
+  await resetSeen();
+  await mock(context, { ...nothing, ...stale });
+  await page.goto(`${PLAN}/annuler`);
+  await expect(what.locator(".facts")).toHaveCount(0);
+  await reason(page).fill(WHY);
+  await press(page, CANCEL);
+  await expect(changed).toBeVisible();
+  await expect(what.locator(".facts > div").first()).toHaveText(/^Acheteurs à rembourser\s*24$/u);
+  await expect(reason(page)).toHaveValue(WHY);
+  await press(page, CANCEL);
+  await expect(changed).toBeVisible();
+  expect((await sent()).map(({ body }) => (body?.["seen"] as { buyers: number }).buyers)).toEqual([0, 24]);
 });
 
 test("S06: a plan that changed before the act, or while it was typed, and one that takes no act", async ({

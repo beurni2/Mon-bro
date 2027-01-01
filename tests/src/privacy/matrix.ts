@@ -648,7 +648,9 @@ const planDecided =
   (decision: "stop" | "resume" | "cancel", keyless = false) =>
   ({ role }: CellContext): Promise<Prepared> => {
     const why = { ...nameSentinel(`why ${role} would ${decision} a plan`, []), alsoTo: ONE_PLAN_IN_S06 };
-    return Promise.resolve({ body: { decision, reason: why.name }, ...keyed(keyless), sentinels: [why] });
+    // What the page said a cancellation gives back: more than this plan's few places hold (T54).
+    const read = decision === "cancel" ? { seen: { buyers: 100, pieces: 100, back_xof: 100_000_000 } } : {};
+    return Promise.resolve({ body: { decision, reason: why.name, ...read }, ...keyed(keyless), sentinels: [why] });
   };
 
 /** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */

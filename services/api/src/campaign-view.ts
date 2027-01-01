@@ -317,11 +317,24 @@ export function branchCardOf(row: CampaignRow, deps: Pick<Deps, "storage">): Rec
   };
 }
 
-/** What a plan gives back: what cancelling it now would, while it runs; what goes back, once it brought nothing (T39). */
+/** What cancelling a plan gives back (the contract's CampaignIfCancelled). */
+export interface GivenBack {
+  readonly buyers: number;
+  readonly pieces: number;
+  readonly back_xof: number;
+}
+
+/** What cancelling a plan that runs would give back now; what its end gave back, once it brought nothing (T39). */
+export const givenBackOf = ({ gives_back: pieces, gives_back_to: buyers, upfront_xof }: CampaignRow): GivenBack => ({
+  buyers,
+  pieces,
+  back_xof: pieces * upfront_xof,
+});
+
+/** The same on the plan's page: what cancelling it now would give back, while it runs; what goes back, after. */
 export function backOf(row: CampaignRow): Record<string, unknown> {
   if (row.state === "successful") return {};
-  const { gives_back: pieces, gives_back_to: buyers } = row;
-  const back_xof = pieces * row.upfront_xof;
+  const { buyers, pieces, back_xof } = givenBackOf(row);
   return RUNNING.includes(row.state)
     ? { if_cancelled: { buyers, pieces, back_xof } }
     : { back_xof, back_buyers: buyers };

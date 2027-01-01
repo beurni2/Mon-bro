@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { SENTINEL, STORAGE } from "./fixtures.ts";
-import { accessible, serveSquares, served, shoot, standing } from "./helpers.ts";
+import { accessible, narrowest, serveSquares, served, shoot, standing } from "./helpers.ts";
 import { PLANS } from "./plan-fixtures.ts";
 
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
@@ -254,6 +254,14 @@ test("W01: a photograph stands whole in its card with air around it, whatever it
   await expect(main(page)).not.toContainText(/exacte|représentative/u);
   await accessible(page);
   await shoot(page, "W01-photo");
+});
+
+test("W01: a shop's name in one long word breaks, rather than widen the page (T51)", async ({ page }) => {
+  await open(page, "long_word");
+  const shop = main(page).getByRole("link", { name: /^ÉtablissementsOuédraogoEtFrères/u });
+  expect((await shop.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  await shoot(page, "W01-nom-long");
+  expect(await narrowest(page)).toBe(320);
 });
 
 test("W01 and W03: a browser that can't measure a card still draws its photograph within the page", async ({

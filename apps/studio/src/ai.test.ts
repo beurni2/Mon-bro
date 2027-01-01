@@ -125,7 +125,7 @@ describe("the models and prompt versions", () => {
     expect(view.prompts.map((row) => modeWords(row.mode))).toEqual([
       "Trouve-moi ça",
       "Le Prix du Jour",
-      "Recherche dans Mes produits",
+      "Recherche dans Produits (Espace Pro)",
       "Offre privée",
       "Conditions d’un Plan d’offre",
     ]);

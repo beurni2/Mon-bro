@@ -74414,7 +74414,7 @@
       "post": {
         "operationId": "decideStudioCampaign",
         "summary": "Stop, resume or cancel a plan",
-        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
+        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. Cancelling one that would give back more than what was read (`seen`), PREVIEW_STALE: read the plan again. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -74955,7 +74955,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PREVIEW_STALE",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -74972,6 +74972,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -137368,11 +137371,12 @@
         ]
       },
       "StudioCampaignCancel": {
-        "description": "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before).",
+        "description": "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before, and `seen` says that again).",
         "type": "object",
         "required": [
           "decision",
-          "reason"
+          "reason",
+          "seen"
         ],
         "properties": {
           "decision": {
@@ -137385,6 +137389,34 @@
             "maxLength": 300,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "Why, in plain words: the shop reads it (M14). Buyers read that the plan was cancelled and that their money comes back, never why. Kept in the audit trail (spec §19)."
+          },
+          "seen": {
+            "type": "object",
+            "required": [
+              "buyers",
+              "pieces",
+              "back_xof"
+            ],
+            "properties": {
+              "buyers": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "« Acheteurs à rembourser »."
+              },
+              "pieces": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many pieces they paid for."
+              },
+              "back_xof": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "« Argent qui revient aux acheteurs ». In whole F CFA."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What the administrator was told that cancelling would do: the plan's `if_cancelled`, as they read it (T54). More of any of the three now, PREVIEW_STALE, and nothing is cancelled; less, and it goes ahead."
           }
         },
         "additionalProperties": false

@@ -15,7 +15,7 @@ const EDIT = `${TV}/modifier`;
 const TV_API = "/v1/studio/shop-types/sht_electronique_tv";
 const REASON = "Présenter les téléviseurs 32 pouces aux boutiques Électronique.";
 const ABOUT =
-  "Un type choisit ce qu’une boutique voit d’abord dans Mes produits. Il n’ajoute aucun produit et n’ouvre aucune demande.";
+  "Un type choisit ce qu’une boutique voit d’abord dans Produits, dans Espace Pro. Il n’ajoute aucun produit et n’ouvre aucune demande.";
 /** "Dernière actualisation · 9 décembre à 01:25": the mock's Date header is the real clock. */
 const REFRESHED = /^Dernière actualisation · .+ à (?:\d\d:\d\d|\d{1,2}\s+h)$/u;
 

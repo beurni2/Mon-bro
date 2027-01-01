@@ -373,6 +373,8 @@ export const FIXTURES: Readonly<Record<string, StorefrontFixture>> = {
     ),
     reviews: TWO_OF_24,
   },
+  // A name in one long word.
+  sf_long_mot: { storefront: storefront("sf_long_mot", { name: "ÉtablissementsOuédraogoEtFrères" }, allOf([RIZ])) },
   // More products than the page shows at first: an exact and a representative photograph, one at an
   // address the page leaves out with a pack its title doesn't state, a price in its last second, and a product without one.
   sf_prix_nombreux: {

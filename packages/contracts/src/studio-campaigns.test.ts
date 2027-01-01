@@ -278,19 +278,34 @@ describe("a plan's figures (T22, T31, T36, T37)", () => {
 });
 
 describe("a decision on a plan (FQ143)", () => {
+  const takes = (body: unknown) => Schema.Compile(StudioCampaignDecision).Check(body);
+  const seen = { buyers: 2, pieces: 3, back_xof: 9_000 };
+
   it("answers the plan as each of the three leaves it", () => {
     const answers = values("decideStudioCampaign").map(({ value }) => (value.decisions as JsonObject[])[0]?.act);
     expect(answers.sort()).toEqual(enumOf("StudioCampaignAct").sort());
   });
 
   it("always says why, and takes nothing else: no price, date or place (T36)", () => {
-    const takes = (body: unknown) => Schema.Compile(StudioCampaignDecision).Check(body);
     for (const decision of enumOf("StudioCampaignAct")) {
-      expect(takes({ decision, reason: "Nous vérifions la garantie." }), decision).toBe(true);
-      expect(takes({ decision }), decision).toBe(false);
-      expect(takes({ decision, reason: " " }), decision).toBe(false);
-      expect(takes({ decision, reason: "Nous vérifions.", places: 20 }), decision).toBe(false);
+      const its = decision === "cancel" ? { decision, seen } : { decision };
+      expect(takes({ ...its, reason: "Nous vérifions la garantie." }), decision).toBe(true);
+      expect(takes(its), decision).toBe(false);
+      expect(takes({ ...its, reason: " " }), decision).toBe(false);
+      expect(takes({ ...its, reason: "Nous vérifions.", places: 20 }), decision).toBe(false);
     }
     expect(takes({ decision: "close", reason: "Trop long." })).toBe(false);
+  });
+
+  it("says what was read that a cancellation would give back, and that of no other act (T54)", () => {
+    const why = { reason: "Nous vérifions la garantie." };
+    expect(takes({ decision: "cancel", ...why })).toBe(false);
+    for (const [field] of Object.entries(seen)) {
+      expect(takes({ decision: "cancel", ...why, seen: { ...seen, [field]: undefined } }), field).toBe(false);
+      for (const wrong of [-1, 1.5, "3", null])
+        expect(takes({ decision: "cancel", ...why, seen: { ...seen, [field]: wrong } }), field).toBe(false);
+    }
+    expect(takes({ decision: "cancel", ...why, seen: { ...seen, xof: 1 } })).toBe(false);
+    for (const decision of ["stop", "resume"]) expect(takes({ decision, ...why, seen }), decision).toBe(false);
   });
 });

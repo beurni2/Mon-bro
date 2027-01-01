@@ -13,6 +13,9 @@ const config: NextConfig = {
   // the smoke tests. Traced from the repository's root, where pnpm keeps its store.
   output: "standalone",
   outputFileTracingRoot: join(import.meta.dirname, "../.."),
+  // No picture goes through Next's own resizing, which would keep a copy and serve it on its own: a public picture is
+  // asked afresh each time (T16), and no page uses it (next/image isn't used).
+  images: { unoptimized: true },
   // The workspace's packages are TypeScript sources (packages/design-tokens, packages/domain).
   transpilePackages: ["@monbro/design-tokens", "@monbro/domain"],
   redirects: () => Promise.resolve(OLD_ADDRESSES.map((old) => ({ ...old, permanent: false }))),
