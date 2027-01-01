@@ -502,7 +502,8 @@ export interface PlantedWorld extends World {
       | "intent_reports"
       | "guidance_sessions"
       | "price_inquiries"
-      | "details_reports",
+      | "details_reports"
+      | "campaign_places",
   ): Promise<void>;
   /**
    * Room for the role's account to open a request (FQ173): every request it keeps open expires, until `reopened`. The

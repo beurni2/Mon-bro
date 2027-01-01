@@ -465,7 +465,9 @@ ux §25, §11, §12 · app lane · Stage 6. The spec's variants: Deposit, full p
 | B17 / Lecture impossible | `B17-lecture-impossible` | Error |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
 | B17 / Envoi | `B17-envoi` | « Payer » on its way: nothing can change |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
 | B17 / Sans réponse | `B17-sans-reponse` | Its answer lost: the same goes again (T54) |  |  | built from components | Built by `app/st6-pay` (`docs/plans/stage-6-app-pay.md`) |
-| B17 / Acheteur non éligible | `B17-acheteur-non-eligible` | Ineligible buyer |  | | spec only |  |
+| B17 / Acheteur non éligible | `B17-acheteur-non-eligible` | Ineligible buyer: someone who works at the plan's shop |  |  | built from components | Built by `claude/plan-places-17987953288897` (`docs/plans/stage-6-places-in-time.md`, FQ174): why, and the way back to the plan |
+| B17 / Trois essais | `B17-trois-essais` | Three places taken in this plan and not paid |  |  | built from components | New state. Built by `claude/plan-places-17987953288897` (`docs/plans/stage-6-places-in-time.md`, FQ174): how long until the next |
+| B17 / Deux à payer | `B17-deux-a-payer` | Two places of other plans wait for their money |  |  | built from components | New state. Built by `claude/plan-places-17987953288897` (`docs/plans/stage-6-places-in-time.md`, FQ174) |
 
 ### B18 · Provider authorization (Autorisation)
 

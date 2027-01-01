@@ -255,6 +255,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T32. One payment model, one place for a buyer.**
     - Each Plan d'offre uses one payment model, deposit or full prepayment, for every participant.
     - Each buyer has at most one active place per campaign, for one piece or several, up to what its shop allowed (ADR-095, FQ160). It's one quote, one payment and one code for all of them: they're taken, left, refunded and handed over together. How many never changes: a buyer who wants another number leaves, and joins again while the plan is open.
+    - One account takes three places in a plan without paying, then waits an hour, and holds two unpaid at once over all plans. Nobody joins a plan of the shop they work at (FQ174).
 
     (spec §10.1, §27, §40; F01)
 - **T33. Checkout is a fresh quote and one attempt.**
@@ -268,12 +269,13 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
 - **T35. A hold expires but proves nothing.**
     - The hold lasts five minutes in tests by default.
     - A timed-out hold releases its capacity, but never proves that a debit failed: the payment stays visible until reconciliation settles it.
+    - A success whose message reached us within the place's five minutes, and before the close, keeps the place however late it's read; until then its pieces are nobody else's (ADR-109).
     - A success that arrives after its place has gone is given a free eligible place while the campaign is open with all of its pieces free, the terms match and the buyer has no other place. Otherwise it becomes a full-return obligation.
 
     (spec §11; F05)
 - **T36. The close is serialized and immutable.**
     - One close per campaign, under the campaign's lock, from database time:
-        1. a durable cutoff roster of confirmed places and still-owned holds, then frozen;
+        1. a durable cutoff roster of confirmed places and still-owned holds, each by when its payment was proven to us (ADR-109), then frozen;
         2. a bounded verification window, ten minutes in the test fixture;
         3. one transaction that stores the eligible ids, N, the pieces they hold (ADR-095), the rules version, the outcome, the final price and a unique close id.
     - Success sets the price to the tier of the greatest threshold at or below N. Below the minimum, the campaign fails and confirmed upfront principal is returned.

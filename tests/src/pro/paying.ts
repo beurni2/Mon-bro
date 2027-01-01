@@ -90,8 +90,8 @@ export class Paying {
       SELECT subject_id AS id FROM app.job WHERE kind = 'partner.message' AND state = 'queued' ORDER BY run_at, id`;
     for (const { id } of waiting) await this.works("partner.message", id);
   }
-  /** The messages the partner has to send now reach our route: how many. */
-  private async said(): Promise<number> {
+  /** The messages the partner has to send now reach our route, and nobody hears them yet: how many. */
+  async said(): Promise<number> {
     let sent = 0;
     await this.theirs.sendDue(async ({ headers, body }) => {
       const answer = await this.kit.app.inject({

@@ -29048,7 +29048,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. Someone of the shop's, FORBIDDEN, and too many places not paid, PLACE_LIMIT, as for a quote (FQ174). The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE, PLACE_LIMIT and CAMPAIGN_FULL say that nothing was taken. It takes one of the account's turns, as a quote does.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29153,6 +29153,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29174,7 +29194,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29194,6 +29214,9 @@
                   },
                   "QUOTE_STALE": {
                     "$ref": "#/components/examples/QUOTE_STALE"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -29255,7 +29278,7 @@
       "post": {
         "operationId": "createCampaignQuote",
         "summary": "Quote a place in a Plan d'offre",
-        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
+        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; for someone who works at the plan's shop, FORBIDDEN (FQ174). With three places taken in this plan and not paid, each within an hour of the last, or two places of other plans held now and not paid, PLACE_LIMIT, with `retry_after_seconds` for the first (FQ174); with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled. Each quote and each « Payer » takes one of the account's 60 turns in 10 minutes, all plans together (RATE_LIMITED, nothing kept); a retry under a key already answered takes none.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29732,6 +29755,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29753,7 +29796,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29770,6 +29813,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -124556,7 +124602,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 86400,
-            "description": "With RATE_LIMITED, and INTENT_LIMIT for a day's requests: the seconds to wait."
+            "description": "With RATE_LIMITED, INTENT_LIMIT for a day's requests and PLACE_LIMIT for the tries in one plan: the seconds to wait."
           },
           "available": {
             "type": "integer",
@@ -124609,6 +124655,7 @@
           "NOT_FOLLOWED",
           "QUOTE_STALE",
           "CAMPAIGN_FULL",
+          "PLACE_LIMIT",
           "PICKUP_CODE_REFUSED",
           "BALANCE_CHANGED",
           "PURCHASE_ON_HOLD",
@@ -146638,6 +146685,14 @@
         "value": {
           "code": "CAMPAIGN_FULL",
           "message": "Toutes les places sont prises pour le moment. Rien n’a été débité.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "PLACE_LIMIT": {
+        "summary": "The account takes places in Plans d'offre without paying for them as often as one may (FQ174): nothing was held or charged. With `retry_after_seconds`, it took three in this plan and may take another then. Without it, two places of other plans wait for its payment now: paid, given back or past their five minutes, they make room.",
+        "value": {
+          "code": "PLACE_LIMIT",
+          "message": "Trop de participations commencées sans paiement. Attendre un peu avant de continuer. Aucun nouveau paiement n’a commencé.",
           "request_id": "req_mock_0001"
         }
       },
