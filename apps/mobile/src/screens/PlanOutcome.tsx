@@ -15,7 +15,7 @@ import { Link } from "../ui/Link.tsx";
 import { hairline } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { Simulated } from "./Payments.tsx";
-import { Fact, MoneyRow, PagePrice, ProductRow, RowAmount, StateHead } from "./PlanParts.tsx";
+import { Fact, MoneyRow, Moved, PagePrice, ProductRow, RowAmount, StateHead } from "./PlanParts.tsx";
 
 export type OutcomeActions = { onPickup: (reservationId: string) => void; onPayment: (paymentId: string) => void };
 
@@ -101,6 +101,7 @@ export function Outcome({ view, outcome, onPayment }: Omit<Props, "onPickup">) {
           ) : null}
         </View>
       ) : null}
+      {view.moved ? <Moved moved={view.moved} /> : null}
       {pickup && payment ? (
         <Link
           label={payment.label}

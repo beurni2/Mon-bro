@@ -341,6 +341,9 @@ export type PlantedPlan =
   | "sold"
   | "leaving"
   | "again"
+  | "moved"
+  | "movedTwice"
+  | "resettled"
   | "joined"
   | "joining"
   | "several"
@@ -728,8 +731,9 @@ export interface PlantedWorld extends World {
    *
    * The shop that's paid is public, and so are its plans: `shown`, whose id and amounts everyone may read in the public
    * reads; and `ended`, cancelled. It has pieces enough for each cell that publishes, its registration of the product,
-   * and two plans its owner cancels: `leaving`, and `again` twice. Buyers have places in two more (0084): `joined`, where
-   * the owning buyer's is paid and the other buyer's is being paid (`places`), each read by them alone; and `joining`,
+   * and two plans its owner cancels: `leaving`, and `again` twice. Two more were published at the address it had before:
+   * `moved`, and `movedTwice`, whose new address its owner confirms twice; `resettled` has had it confirmed (0117).
+   * Buyers have places in two more (0084): `joined`, where the owning buyer's is paid and the other buyer's is being paid (`places`), each read by them alone; and `joining`,
    * with a place for everyone whose cell joins it. Mon Bro stopped `stopped` and cancelled `withdrawn`, where the owning
    * buyer had paid (0097; FQ143), each for a reason planted for that shop and for Studio; and it decides of `deciding`.
    */
@@ -5676,9 +5680,17 @@ export async function plantWorld(
     const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
     const sold = await plain(owner, 4, { ...hour, ...two });
     const [stopped, withdrawn, deciding] = [await plain(owner), await plain(owner), await plain(owner)];
+    const before = { pickup_address: "Rue 10" };
+    const [moved, movedTwice] = [await plain(owner, 2, before), await plain(owner, 2, before)];
     await sql.begin((tx) => plantDecision(tx, stopped, "stop", at));
+    // Its new buyers collect where the branch is now.
+    const resettled = await plain(owner, 200, before);
+    await sql`
+      INSERT INTO app.campaign_address (campaign_id, number, address, landmark, confirmed_by, confirmed_at)
+      SELECT ${resettled}, 1, address, landmark, ${owner.user}, ${at} FROM app.branch WHERE id = ${owner.branch}`;
     return {
-      ...{ ...ids, over, ended, sold, leaving, again, joined, joining, several, stopped, withdrawn, deciding },
+      ...{ ...ids, over, ended, sold, leaving, again, moved, movedTwice, resettled, joined, joining, several },
+      ...{ stopped, withdrawn, deciding },
       open: { branch: paid.branch, registration },
     };
   }

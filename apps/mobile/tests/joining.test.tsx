@@ -543,6 +543,13 @@ test("a shop outside the zones shows where it is, with its landmark (T18)", asyn
   expect(screen.getByText(/En face de la pharmacie/u)).toBeTruthy();
 });
 
+test("a shop that has moved since its plan began: its new address, even in the buyer's zones (FQ176)", async () => {
+  await open(offered({ movedTo: { address: "Avenue de la Liberté", landmark: "À côté de la station-service" } }));
+  expect(screen.getByText(tb("reserve.addressNow", { address: "Avenue de la Liberté" }))).toBeTruthy();
+  expect(screen.getByText(/À côté de la station-service/u)).toBeTruthy();
+  expect(screen.queryByText(/Rue du marché|En face de la pharmacie/u)).toBeNull();
+});
+
 test("a plan's last moment to leave, passed, is said as passed (T1)", async () => {
   await open(offered({ cancelBefore: "2026-12-09T07:30:00.000Z" }));
   expect(screen.getByText(/^On ne peut plus annuler depuis le 9 décembre/u)).toBeTruthy();

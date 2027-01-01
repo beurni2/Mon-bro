@@ -102,7 +102,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}",
     summary: "Change a branch's details",
     description:
-      "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+      "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A new address sent without a landmark takes away the one before, which was the old address's. A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
     versioned: true,
     body: p.BranchChange,
     ok: { status: 200, json: p.Branch },

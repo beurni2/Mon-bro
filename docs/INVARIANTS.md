@@ -250,7 +250,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - every fee is a separate, disclosed component;
     - start < close, opening ≤ cancellation cutoff ≤ close, and the pickup period follows the close.
 
-    Terms are published as a version. Once a hold or a payment exists, a material change goes through the cancellation and refund workflow. (spec §10.1, §10.2)
+    Terms are published as a version. Once a hold or a payment exists, a material change goes through the cancellation and refund workflow. When the shop's address changes while a plan runs, nobody new joins until the shop confirms where they collect; the address published stays in the plan, and whoever joined keeps the one they agreed to and reads both (FQ176). (spec §10.1, §10.2)
 - **T32. One payment model, one place for a buyer.**
     - Each Plan d'offre uses one payment model, deposit or full prepayment, for every participant.
     - Each buyer has at most one active place per campaign, for one piece or several, up to what its shop allowed (ADR-095, FQ160). It's one quote, one payment and one code for all of them: they're taken, left, refunded and handed over together. How many never changes: a buyer who wants another number leaves, and joins again while the plan is open.

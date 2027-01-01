@@ -409,7 +409,15 @@ describe("a published plan (getBranchCampaign; M14)", () => {
     await kit.sql`UPDATE app.branch SET address = 'Rue 14', hours = ${kit.sql.json([])}, version = version + 1
                   WHERE id = ${at.branchId}`;
     await planning.daily.change(at, idOf(own), "pause");
-    expect(answered(await page(at, idOf(plan)))).toEqual({ ...plan, server_time: now() });
+    // Its shop's address since stands beside the published one, and is to confirm (FQ176).
+    const pickup = plan["pickup"] as { place: Json };
+    const { landmark } = pickup.place;
+    expect(answered(await page(at, idOf(plan)))).toEqual({
+      ...plan,
+      pickup: { ...pickup, place: { ...pickup.place, moved_to: { address: "Rue 14", landmark } } },
+      stops: ["address_changed"],
+      server_time: now(),
+    });
   });
 
   it("shows its photo no more once Mon Bro has taken it down (T71)", async () => {

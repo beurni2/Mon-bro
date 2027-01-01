@@ -288,6 +288,7 @@
       "pickupSoon": "Le détail de ton retrait arrive dans un instant.",
       "collected": "Produit retiré."
     },
+    "moved": "La boutique a changé d’adresse",
     "upTo": "jusqu’à {count} par personne",
     "each": "{amount} par pièce",
     "price": {
@@ -1409,6 +1410,8 @@
     "paySpoken": "À payer au retrait : {amount}. Rien à payer maintenant.",
     "warranty": "Garantie",
     "landmark": "Repère · {landmark}",
+    "addressNow": "Nouvelle adresse : {address}",
+    "addressBefore": "Ancienne adresse : {address}",
     "deadline": "À retirer avant le {date}",
     "kept": "La boutique te garde l’article jusque-là.",
     "changedTitle": "Le prix a changé",

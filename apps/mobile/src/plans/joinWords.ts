@@ -19,6 +19,7 @@ import type { TheirPlan } from "../api/plans.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Said } from "../requests/matchWords.ts";
+import { landmarkOf, newSpot } from "../requests/reservationWords.ts";
 import { entryLine } from "../requests/termWords.ts";
 import { pickupDays } from "./planWords.ts";
 
@@ -48,7 +49,7 @@ export type JoinView = {
   /** What becomes of what is paid now, whether the plan succeeds or not. */
   assured: string[];
   shop: string;
-  /** Its address, when it's outside the buyer's zones (T18). */
+  /** Its address, when it's outside the buyer's zones (T18), or a new one (FQ176). */
   address: string[];
   /** « Retrait du 2 au 5 janvier · Gounghin », then « Dernier retrait le 5 janvier 2027 à 18 h. » (T4). */
   pickup: Said;
@@ -77,6 +78,13 @@ const awaited = (): Said => ({ text: "…", spoken: tb("join.loading") });
 /** What the page says from the plan, as one text: with others, the terms aren't the ones quoted. */
 export const factsOf = ({ entry, minimum, maxEach }: TheirPlan) =>
   JSON.stringify([entry.title, entryLine(entry), minimum, maxEach]);
+
+/** Where to collect: said of a shop outside the buyer's zones, and of one that has moved since its plan began. */
+function addressOf({ address, landmark, moved, outside }: PlaceQuote): string[] {
+  if (!moved && !outside) return [];
+  const where = moved ? newSpot({ address, landmark }) : { address, landmark: landmarkOf({ address, landmark }) };
+  return [where.address, where.landmark].filter((line) => line !== null);
+}
 
 /** Whether whoever pays may still leave the plan, at a time of the server's. */
 export const leavesAt = ({ cancelBefore }: Pick<PlaceQuote, "cancelBefore">, at: number) =>
@@ -197,9 +205,7 @@ export function joinViewOf(review: Review, before: Review, now: number, wanted: 
     rest: deposit ? tb("join.price.final.rest") : null,
     assured: assuredOf(quote, plan.minimum),
     shop: tb("daily.place", { shop: quote.shop.name, zone: quote.shop.zone }),
-    address: quote.outside
-      ? [quote.address, ...(quote.landmark === null ? [] : [tb("reserve.landmark", { landmark: quote.landmark })])]
-      : [],
+    address: addressOf(quote),
     pickup: {
       text: tb("join.pickup", { days: pickup.text, zone }),
       spoken: tb("join.pickup", { days: pickup.spoken, zone }),

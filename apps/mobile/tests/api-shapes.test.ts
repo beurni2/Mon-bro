@@ -2806,6 +2806,18 @@ test("every example of a Plan d'offre passes its guard, and one whose money does
   expect(JSON.stringify(reads)).not.toContain("SENTINEL");
 });
 
+test("a shop's new address is a place to go to, or the answer is none (FQ176)", () => {
+  const plan = (examples("getCampaign") as { pickup: { place: Record<string, unknown> } }[]).find(
+    ({ pickup }) => pickup.place.moved_to !== undefined,
+  );
+  if (!plan) throw new Error("no plan whose shop moved");
+  const at = (moved_to: unknown) =>
+    isCampaign({ ...plan, pickup: { ...plan.pickup, place: { ...plan.pickup.place, moved_to } } });
+  expect([at(plan.pickup.place.moved_to), at({ address: "Rue 40" }), at(undefined)]).toEqual([true, true, true]);
+  for (const bad of ["Rue 40", {}, { address: 7 }, { address: "Rue 40", landmark: 7 }, null])
+    expect([bad, at(bad)]).toEqual([bad, false]);
+});
+
 test("a place is a participant's only with its money confirmed; what isn't known is still being checked (T34, T35)", async () => {
   type Body = Record<string, unknown>;
   const own = examples("getMyCampaign") as Body[];

@@ -44,6 +44,8 @@ export type PickupView = {
   title: string;
   address: string;
   landmark: string | null;
+  /** « Ancienne adresse : Rue du marché », once the shop has moved (FQ176). */
+  before?: string | null;
   hours: readonly string[];
   /** « Cette boutique n’est pas dans tes zones habituelles. » (T18), at a price of the day. */
   note?: string | null;
@@ -181,7 +183,13 @@ function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => vo
         </Txt>
         {onShop ? <Icon name="forward" color={color.ink} /> : null}
       </View>
-      <Whereabouts address={pickup.address} landmark={pickup.landmark} hours={pickup.hours} id="reserve" />
+      <Whereabouts
+        address={pickup.address}
+        landmark={pickup.landmark}
+        before={pickup.before}
+        hours={pickup.hours}
+        id="reserve"
+      />
       {pickup.note ? <Txt testID="reserve-outside">{pickup.note}</Txt> : null}
     </Card>
   );
@@ -189,7 +197,11 @@ function PickupCard({ pickup, onShop }: { pickup: PickupView; onShop?: (() => vo
     <Pressable
       onPress={onShop}
       accessibilityRole="link"
-      accessibilityLabel={[tb("shop.open"), pickup.title, pickup.address, pickup.landmark, ...pickup.hours, pickup.note]
+      accessibilityLabel={[
+        tb("shop.open"),
+        ...[pickup.title, pickup.address, pickup.landmark, pickup.before],
+        ...[...pickup.hours, pickup.note],
+      ]
         .filter(Boolean)
         .join(". ")}
       style={({ pressed }) => (pressed ? styles.pressed : null)}

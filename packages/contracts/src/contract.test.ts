@@ -128,7 +128,7 @@ describe("the document", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const routes = OPERATIONS.map((op) => `${op.method} ${op.path}`);
     expect(new Set(routes).size).toBe(routes.length);
-    expect(OPERATIONS.length).toBe(337);
+    expect(OPERATIONS.length).toBe(338);
   });
 
   it("names every schema it lists from some operation, so none is left over", () => {
@@ -463,8 +463,14 @@ describe("the errors", () => {
     };
     // These have both: a case about a shop's money and a correction are decided once, payouts are sent
     // once, and each exactly as shown (FQ124, FQ127, FQ128). A plan is published exactly as its shop read it, by a
-    // shop that lacks nothing.
-    const both = ["decideStudioCase", "sendStudioPayouts", "decideStudioCorrection", "publishBranchCampaign"];
+    // shop that lacks nothing, and it moves only to the address its shop read (FQ176).
+    const both = [
+      "decideStudioCase",
+      "sendStudioPayouts",
+      "decideStudioCorrection",
+      "publishBranchCampaign",
+      "confirmCampaignAddress",
+    ];
     for (const id of both) expect(codes(id), id).toEqual(expect.arrayContaining(["PREVIEW_STALE", "STATE_CONFLICT"]));
     for (const [id, expected] of Object.entries(previews)) {
       expect(codes(id), id).toEqual(expect.arrayContaining(expected));

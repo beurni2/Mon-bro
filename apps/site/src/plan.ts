@@ -83,6 +83,8 @@ export interface Plan {
   readonly pickup: {
     readonly address: string | null;
     readonly landmark: string | null;
+    /** The shop's address now, when it isn't the published one any more (FQ176). */
+    readonly movedTo: { readonly address: string; readonly landmark: string | null } | null;
     readonly from: string;
     readonly until: string;
   };
@@ -251,6 +253,12 @@ function shopOf(value: unknown): Plan["shop"] | null {
   return publicId === null || name === null || zone === null ? null : { publicId, name, zone };
 }
 
+function movedToOf(place: Readonly<Record<string, unknown>>): Plan["pickup"]["movedTo"] {
+  const now = record(field(place, "moved_to" satisfies keyof PickupBody["place"]));
+  const address = now === null ? null : words(field(now, "address"));
+  return now === null || address === null ? null : { address, landmark: words(field(now, "landmark")) };
+}
+
 function pickupOf(value: unknown): Plan["pickup"] | null {
   const pickup = record(value);
   if (pickup === null) return null;
@@ -259,7 +267,7 @@ function pickupOf(value: unknown): Plan["pickup"] | null {
   const until = field(pickup, "until" satisfies keyof PickupBody);
   if (place === null || !isInstant(from) || !isInstant(until)) return null;
   const read = (key: Extract<keyof PickupBody["place"], string>) => words(field(place, key));
-  return { address: read("address"), landmark: read("landmark"), from, until };
+  return { address: read("address"), landmark: read("landmark"), movedTo: movedToOf(place), from, until };
 }
 
 /** The page's model from `getCampaign`'s answer, or null when the answer breaks the contract where the page

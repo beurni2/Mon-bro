@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { commandHeaders } from "./commands.ts";
 import { backOf, type PaymentLine } from "./payments.ts";
+import { movedTo, type Spot } from "./pickup.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -115,6 +116,9 @@ export type TheirPlan = PlanCard & {
   /** When it was; null until then. */
   decidedAt: string | null;
   pickup: { from: string; until: string };
+  /** Its shop has moved since it was published (FQ176): where it is now, and the address the plan keeps. Null, or nothing
+   * in an older copy, while it hasn't. */
+  moved?: { to: Spot; from: string } | null;
   /** Its shop is outside the zones the buyer's account shops in (T18); null for a guest, whose zones the phone
    * knows. */
   outside: boolean | null;
@@ -217,6 +221,11 @@ const place = (body: ParticipationBody): MyPlace => {
   };
 };
 
+const movedFrom = (place: CampaignBody["pickup"]["place"]): NonNullable<TheirPlan["moved"]> | null => {
+  const to = movedTo(place);
+  return to ? { to, from: place.address } : null;
+};
+
 const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   ...card(body),
   entry: withPhotos(buyerVariant(body.product.variant), body.images),
@@ -228,6 +237,7 @@ const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   resultAt: body.result_expected_at,
   decidedAt: body.decided_at ?? null,
   pickup: { from: body.pickup.from, until: body.pickup.until },
+  moved: movedFrom(body.pickup.place),
   outside: mine?.outside_my_zones ?? null,
   place: mine?.participation ? place(mine.participation) : null,
   serverTime: body.server_time,

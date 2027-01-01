@@ -81,6 +81,14 @@ export const fan: Terms = {
   result: at(4, "18:10"),
   pickup: [at(5, "08:00"), at(11, "18:00")],
 };
+/** The same plan once its shop has moved: the address it was published with, and the new one (FQ176). */
+export const fanMoved: Terms = {
+  ...fan,
+  place: {
+    ...fan.place,
+    moved_to: { address: "Avenue de la Liberté", landmark: "À côté de la station-service" },
+  },
+};
 /** The same fan in another plan of the shop's, paid in full: five buyers are enough, at 15 000 until the tenth. */
 export const fanInFull: Terms = {
   ...without(fan, "deposit", "starting"),
@@ -419,6 +427,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       summary: "Up to three pieces each, and no minimum: 5 of 30, fifteen more pieces for 12 000 (ADR-095)",
       value: plan(fanSeveral, { confirmed: 5 }).page,
     },
+    new_address: {
+      summary: "Its shop has moved since: where it said, and where it is now (FQ176)",
+      value: plan(fanMoved, { confirmed: 17 }).page,
+    },
     full_payment: {
       summary: "The rice, paid in full: 62 of 75",
       value: riceOpen.page,
@@ -478,6 +490,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     confirmed: {
       summary: "« Tu participes ! »: 18 of 30",
       value: mine(open18.page, confirmed),
+    },
+    new_address: {
+      summary: "Its shop has moved since she joined: she reads both addresses (FQ176)",
+      value: mine(plan(fanMoved, { confirmed: 18, readAt: at(3, "14:00") }).page, confirmed),
     },
     two_pieces: {
       summary: "Two pieces in one place: 6 000 paid, and all of it comes back if she leaves (ADR-095)",
@@ -693,6 +709,10 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     with_fees: {
       summary: "Were the partner to charge the buyer: 100 beside the 3 000, never in the price",
       value: quote(plan({ ...fan, fees: 100 }, { confirmed: 17 })),
+    },
+    new_address: {
+      summary: "Its shop has moved, and says that new buyers collect there (FQ176)",
+      value: quote(plan(fanMoved, { confirmed: 17 })),
     },
     outside_zones: {
       summary: "The same fan, for a buyer who doesn't shop there",

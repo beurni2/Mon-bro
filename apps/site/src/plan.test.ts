@@ -55,6 +55,7 @@ describe("pickedPlan", () => {
       pickup: {
         address: "Rue du marché",
         landmark: "En face de la pharmacie",
+        movedTo: null,
         from: "2026-12-05T08:00:00Z",
         until: "2026-12-11T18:00:00Z",
       },
@@ -74,6 +75,7 @@ describe("pickedPlan", () => {
       ...[
         "deposit",
         "several_each",
+        "new_address",
         "full_payment",
         "leave_earlier",
         "first_buyers",
@@ -83,6 +85,14 @@ describe("pickedPlan", () => {
       ],
       ...["scheduled", "verifying", "successful", "unsuccessful", "cancelled"],
     ]);
+  });
+
+  it("gives its shop's new address beside the one it was published with, and only then (FQ176)", () => {
+    const address = "Rue du marché";
+    const movedTo = { address: "Avenue de la Liberté", landmark: "À côté de la station-service" };
+    expect(plan("new_address").pickup).toMatchObject({ address, movedTo });
+    for (const [name, { value }] of Object.entries(EXAMPLES))
+      expect((pick(value)?.pickup.movedTo ?? null) !== null, name).toBe(name === "new_address");
   });
 
   it("says how many pieces one buyer may take only where it's more than one (ADR-095)", () => {
@@ -276,7 +286,7 @@ describe("pickedPlan", () => {
 
   it("invites only while the plan takes people, and says a stop before a full plan", () => {
     const taking = Object.keys(EXAMPLES).filter((name) => takesPeople(plan(name)));
-    expect(taking).toEqual(["deposit", "several_each", "full_payment", "leave_earlier", "first_buyers"]);
+    expect(taking).toEqual(["deposit", "several_each", "new_address", "full_payment", "leave_earlier", "first_buyers"]);
     expect(plan("deposit", { full_for_now: true, suspended: true }).closedToNew).toBe("stopped");
     expect(
       ["scheduled", "open", "verifying", "successful", "unsuccessful", "cancelled"].filter((s) =>

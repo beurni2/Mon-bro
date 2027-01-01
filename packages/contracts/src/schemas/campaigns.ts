@@ -149,7 +149,7 @@ export const CampaignBalance = named(
 
 export const CampaignPickup = named(
   "CampaignPickup",
-  "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing.",
+  "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing. When its address has changed since, `place.moved_to` is the new one; the plan takes nobody new until the shop has said that they collect there (FQ176). A quote, and the plan as its buyer reads it once they have a place, give the address the shop had said by then.",
   Type.Object({
     place: PickupPlace,
     from: instant("The first moment to collect."),
@@ -333,6 +333,12 @@ export const CampaignQuote = named(
     balance: CampaignBalance,
     networks: Type.Array(PaymentNetwork, { minItems: 1, maxItems: 10 }),
     pickup: CampaignPickup,
+    address_changed: opt(
+      Type.Boolean({
+        description:
+          "Present, and true, when the shop has said, since it published, that they collect at another address (FQ176): « Payer » then shows the address, whatever their zones.",
+      }),
+    ),
     outside_my_zones: Type.Boolean({
       description:
         "Joining then needs `accepts_pickup_outside_my_zones`, for this plan alone, once its address was shown (T18).",

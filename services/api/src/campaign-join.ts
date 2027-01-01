@@ -17,6 +17,7 @@ import { campaignSeenBy } from "./authz/campaigns.ts";
 import { lockCampaign } from "./campaign-end.ts";
 import {
   balanceOf,
+  asAgreed,
   campaignRows,
   maximumOf,
   pickupTermsOf,
@@ -206,6 +207,7 @@ export async function createCampaignQuote(
         made_at: at,
         expires_at: pgInstant(expires),
       })}`;
+    const agreed = await asAgreed(tx, plan);
     const value = {
       id,
       campaign_id: campaignId,
@@ -222,7 +224,8 @@ export async function createCampaignQuote(
       maximum_xof: maximumXof,
       balance: { now_xof: left * quantity, most_xof: most * quantity },
       networks: partner.collectionNetworks.map(({ id: network, name }) => ({ id: network, name })),
-      pickup: pickupTermsOf(plan),
+      pickup: pickupTermsOf(agreed),
+      ...(agreed.moves === 0 ? {} : { address_changed: true }),
       outside_my_zones: outside,
       cancel_before: contractInstant(BigInt(plan.cancel_before_us)),
       expires_at: contractInstant(expires),
@@ -243,8 +246,8 @@ interface Join {
 
 /**
  * Whether what's accepted is what this buyer was quoted for this plan, and still holds: a quote that isn't theirs, that
- * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones or of the
- * partner's networks made untrue. Then the highest price, the network and the pickup outside their zones, each as the
+ * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones, of the
+ * partner's networks or of where the shop says to collect (FQ176) made untrue. Then the highest price, the network and the pickup outside their zones, each as the
  * quote said it, or INVALID_REQUEST naming it (T18, T33; A11). With how many pieces they accepted, and what they pay for
  * them now and at most, which are their order's.
  */
@@ -270,7 +273,8 @@ async function consentOf(
     FROM app.campaign_quote q
     WHERE q.id = ${body.quote_id} AND q.campaign_id = ${plan.id} AND q.user_id = ${userId}
       AND q.terms_hash = ${body.terms_hash} AND q.terms_hash = ${plan.terms_hash}
-      AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)`;
+      AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)
+      AND NOT EXISTS (SELECT 1 FROM app.campaign_address a WHERE a.campaign_id = q.campaign_id AND a.confirmed_at >= q.made_at)`;
   if (quote === undefined || now.epochMicroseconds >= (fromMicros(quote.expires_us) ?? 0n)) return STALE;
   if (!quote.outside_zones && (await outsideZones(tx, userId, plan.zone_id))) return STALE;
   const { quantity, maximum_xof: maximumXof, due_now_xof: dueNowXof } = quote;

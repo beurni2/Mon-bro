@@ -56,7 +56,13 @@ export type ReservationView = {
   /** With one a plan made (Stage 6): « Prix final », and « Acompte payé » when that isn't all of it (T39). The
    * phone's copy holds none (T14). */
   parts: readonly { label: string; amount: Said; testID: string }[];
-  pickup: { title: string; address: string; landmark: string | null; hours: readonly string[] } | null;
+  pickup: {
+    title: string;
+    address: string;
+    landmark: string | null;
+    before: string | null;
+    hours: readonly string[];
+  } | null;
   /** None while a case holds it: the deadline waits for the case's decision (spec §14, §17). */
   deadline: Said | null;
   /** The branch was suspended since, and it can still be collected (FQ46): what to know then. */

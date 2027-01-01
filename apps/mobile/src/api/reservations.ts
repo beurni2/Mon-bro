@@ -31,6 +31,7 @@
 import type { Period } from "./pro.ts";
 import { commandHeaders } from "./commands.ts";
 import { isSimulated } from "./payments.ts";
+import { movedTo, type Spot } from "./pickup.ts";
 import { soldCard, type OwnAttribute, type OwnImage } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, type BuyerEntry } from "./requests.ts";
@@ -74,7 +75,11 @@ export type ReserveTerms = {
 export const MOST_AT_A_PRICE = 5;
 
 /** Where and when to collect, from the branch's own details (spec §14). */
-export type PickupPlace = { address: string; landmark: string | null; hours: Period[] };
+export type PickupPlace = Spot & {
+  hours: Period[];
+  /** Its shop's new address, when it has moved since (FQ176); null, or nothing in an older copy, while it hasn't. */
+  movedTo?: Spot | null;
+};
 
 export type ReservedProduct = { variant: BuyerEntry; condition: "new" | "used"; alternative: boolean };
 
@@ -162,6 +167,7 @@ const pickupOf = (pickup: ReservationBody["pickup"]): PickupPlace => ({
   address: pickup.address,
   landmark: pickup.landmark ?? null,
   hours: pickup.hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
+  movedTo: movedTo(pickup),
 });
 
 const previewed = (body: ReservationPreviewBody): ReservationPreviewed => ({

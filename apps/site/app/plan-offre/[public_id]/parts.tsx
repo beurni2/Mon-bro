@@ -289,11 +289,30 @@ const Amount = ({ words, xof }: { readonly words: (amount: string) => string; re
   <Said shown={words(formatAmount(xof))} spoken={words(spokenAmount(xof))} />
 );
 
+/** Where the plan is collected: the address it was published with, or its shop's new one first when that changed (FQ176). */
+function Address({ pickup, className }: { readonly pickup: Plan["pickup"]; readonly className?: string }) {
+  const { address, landmark, movedTo } = pickup;
+  const lines =
+    movedTo === null
+      ? [address, landmark]
+      : [
+          t("plan.address.now", { address: movedTo.address }),
+          movedTo.landmark,
+          address === null ? null : t("plan.address.before", { address }),
+        ];
+  return lines.map((line, index) =>
+    line === null ? null : (
+      <p key={index} className={className}>
+        {line}
+      </p>
+    ),
+  );
+}
+
 /** « Les conditions du plan », whole, with their full dates and amounts: the browser's own disclosure, so that they
  * open without a script. Once nobody can join, nothing speaks of paying or of leaving (T35). */
 export function Terms({ plan }: { readonly plan: Plan }) {
   const { kind, nowXof, feesXof, totalXof, leftAtMostXof } = plan.payment;
-  const { address, landmark } = plan.pickup;
   const over = plan.state === "verifying";
   const moves = plan.maximumXof > plan.lowestXof;
   // How the price can still move from where it is, one way or both: up only while a buyer can leave.
@@ -362,8 +381,7 @@ export function Terms({ plan }: { readonly plan: Plan }) {
         </Term>
         <Term title={t("plan.terms.balance.title")}>
           <p>{pickupWords(plan, "plan.terms.balance.when", "plan.terms.balance.whenDay")}</p>
-          {address === null ? null : <p>{address}</p>}
-          {landmark === null ? null : <p>{landmark}</p>}
+          <Address pickup={plan.pickup} />
           {leftAtMostXof === null || kind === "full" ? null : (
             <p>
               <Amount
@@ -438,12 +456,10 @@ export function Outcome({ plan }: { readonly plan: Plan }) {
 
 /** When and where a plan that ended well is collected, in full: its conditions are no longer on the page. */
 function Place({ plan }: { readonly plan: Plan }) {
-  const { address, landmark } = plan.pickup;
   return (
     <div className="told">
       <p>{pickupWords(plan, "plan.pickup", "plan.pickupDayUntil")}</p>
-      {address === null ? null : <p className="sub">{address}</p>}
-      {landmark === null ? null : <p className="sub">{landmark}</p>}
+      <Address pickup={plan.pickup} className="sub" />
     </div>
   );
 }

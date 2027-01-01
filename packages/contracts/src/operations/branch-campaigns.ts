@@ -72,6 +72,18 @@ export const BRANCH_CAMPAIGN_OPERATIONS: Operation[] = [
     errors: ["FORBIDDEN"],
   },
   {
+    id: "confirmCampaignAddress",
+    method: "post",
+    path: "/v1/branches/{branch_id}/campaigns/{campaign_id}/address",
+    summary: "Say that new buyers collect at the branch's new address",
+    description:
+      "« Confirmer cette adresse » (M14; T18, T31; FQ176), for staff holding `publish_offers` there, on a plan that `address_changed` stops: new buyers collect at the branch's address as it is now, and can join again unless something else stops the plan. Nothing else of the plan changes, and whoever joined it reads both addresses already. Another address than the branch's now, PREVIEW_STALE: it changed since the page was read. A plan that takes no buyers any more, or that isn't stopped for that, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
+    idempotent: true,
+    body: c.CampaignAddress,
+    ok: { status: 201, json: c.BranchCampaign },
+    errors: ["FORBIDDEN", "STATE_CONFLICT", "PREVIEW_STALE"],
+  },
+  {
     id: "cancelBranchCampaign",
     method: "post",
     path: "/v1/branches/{branch_id}/campaigns/{campaign_id}/cancellation",

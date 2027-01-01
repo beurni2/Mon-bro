@@ -4107,6 +4107,8 @@ export type FakePlan = {
   /** How many are left for one more buyer, when that isn't the places less those reserved. */
   left?: number;
   address?: string;
+  /** Its shop's address since, when it has moved (FQ176). */
+  movedTo?: { address: string; landmark?: string };
   /** From how many pieces, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
    * plan's places. */
   steps: [from: number, price: number][];
@@ -4246,7 +4248,12 @@ function planBody(plan: FakePlan) {
         }),
     cancel_before: plan.cancelBefore ?? plan.closesAt,
     pickup: {
-      place: { address: plan.address ?? "Rue du marché", landmark: "En face de la pharmacie", hours: [] },
+      place: {
+        address: plan.address ?? "Rue du marché",
+        landmark: "En face de la pharmacie",
+        hours: [],
+        ...(plan.movedTo ? { moved_to: { ...plan.movedTo, ...plantedInPlan } } : {}),
+      },
       from: "2026-12-12T08:00:00.000Z",
       until: "2026-12-18T18:00:00.000Z",
       ...plantedInPlan,
@@ -4303,7 +4310,9 @@ function placeQuote(id: string, body: unknown): Response {
       { id: "net_a", name: "Réseau A" },
       { id: "net_b", name: "Réseau B" },
     ].slice(0, world.networks),
-    pickup: said.pickup,
+    // Where the shop said since, and nothing else (FQ176).
+    pickup: { ...said.pickup, ...(plan.movedTo ? { place: { ...plan.movedTo, hours: [] } } : {}) },
+    ...(plan.movedTo ? { address_changed: true } : {}),
     outside_my_zones: !world.profile.zones.some((zone) => zone.id === plan.zone.id),
     cancel_before: said.cancel_before,
     expires_at: expiresAt,
@@ -7123,10 +7132,11 @@ const PLAN_CARD =
 const planCard = (plan: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(plan).filter(([key]) => PLAN_CARD.includes(key)));
 
-/** The branch's plans, one of them, and its cancellation (M14, M15): read by whoever may publish or see the money. */
-function ownPlansAnswer(method: string, path: string): Response | null {
+/** The branch's plans, one of them, its cancellation and its new address (M14, M15; FQ176): read by whoever may publish or
+ * see the money. */
+function ownPlansAnswer(method: string, path: string, body: unknown): Response | null {
   const [, branchId = "", planId = "", act = ""] =
-    /^\/v1\/branches\/([^/]+)\/campaigns(?:\/([^/]+)(\/cancellation)?)?$/u.exec(path) ?? [];
+    /^\/v1\/branches\/([^/]+)\/campaigns(?:\/([^/]+)(\/cancellation|\/address)?)?$/u.exec(path) ?? [];
   if (!branchId || (method === "POST" && !act)) return null;
   const access = accessAt(branchId);
   if (!access) return refusal(404, "NOT_FOUND");
@@ -7140,6 +7150,14 @@ function ownPlansAnswer(method: string, path: string): Response | null {
   const plan = own.find(({ id }) => id === planId);
   if (!plan) return refusal(404, "NOT_FOUND");
   if (!act) return json(200, { ...plan, ...now });
+  if (act === "/address") {
+    const { place } = plan.pickup as { place: { address: string; moved_to?: { address: string } } };
+    if (!(plan.stops as string[]).includes("address_changed")) return refusal(409, "STATE_CONFLICT");
+    if ((body as { address: string }).address !== (place.moved_to ?? place).address)
+      return refusal(409, "PREVIEW_STALE");
+    plan.stops = (plan.stops as string[]).filter((stop) => stop !== "address_changed");
+    return json(201, { ...plan, ...now });
+  }
   const back = plan.if_cancelled as { back_xof: number; buyers: number } | undefined;
   if (!back) return refusal(409, "STATE_CONFLICT");
   Object.assign(plan, {
@@ -7157,7 +7175,7 @@ function ownPlansAnswer(method: string, path: string): Response | null {
 }
 
 function shopPlansAnswer(method: string, path: string, body: unknown): Response | null {
-  const own = ownPlansAnswer(method, path);
+  const own = ownPlansAnswer(method, path, body);
   if (own) return own;
   const [, branchId = "", rest = ""] =
     /^\/v1\/branches\/([^/]+)\/(campaign-readiness|campaigns|campaign-previews)$/u.exec(path) ?? [];

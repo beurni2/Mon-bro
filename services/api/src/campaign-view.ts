@@ -19,7 +19,7 @@ import { imagesField, variantCard, versionNumbered, type VersionJson } from "./c
 import type { Deps } from "./deps.ts";
 import { lapsedUnits } from "./reservation-holds.ts";
 import type { Period } from "./reservation-making.ts";
-import { pickupOf, us } from "./reservations.ts";
+import { agreedPickup, us } from "./reservations.ts";
 import type { Condition } from "./stock-ledger.ts";
 import type { Clock, ServerNow } from "./time/clock.ts";
 import { contractInstant, pgInstant } from "./time/instants.ts";
@@ -59,6 +59,9 @@ export interface CampaignRow {
   readonly pickup_address: string;
   readonly pickup_landmark: string | null;
   readonly pickup_hours: readonly Period[];
+  /** Its branch's own, as they are at the read. */
+  readonly address_now: string;
+  readonly landmark_now: string | null;
   readonly state: CampaignState;
   /** When it ended; null while it runs. */
   readonly ended_us: string | null;
@@ -114,6 +117,7 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
            ${us(tx, tx`c.published_at`)} AS published_us, ${us(tx, tx`c.opens_at`)} AS opens_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
            ${us(tx, tx`c.cancel_before`)} AS cancel_before_us, ${us(tx, tx`c.pickup_from`)} AS pickup_from_us,
            ${us(tx, tx`c.pickup_until`)} AS pickup_until_us, c.pickup_address, c.pickup_landmark, c.pickup_hours,
+           shop.address AS address_now, shop.landmark AS landmark_now,
            CASE WHEN e.outcome IS NOT NULL THEN e.outcome
                 WHEN ${at}::timestamptz < c.opens_at THEN 'scheduled'
                 WHEN ${at}::timestamptz < c.closes_at THEN 'open' ELSE 'verifying' END AS state,
@@ -231,9 +235,30 @@ export const shopOf = (row: CampaignRow) => ({
   zone: { id: row.zone_id, name: row.zone_name },
 });
 
-/** Where and when to collect, as published (the contract's CampaignPickup; FQ133). */
+/**
+ * The plan as whoever joins it agrees to it, or as the buyer of the place `placeId` did when they took it: collected where
+ * its shop had said by then (FQ176; db/migrations/0117), with how many times it had said so, none when that's the
+ * published address. Everyone else reads the plan as it was published.
+ */
+export async function asAgreed(
+  tx: Tx,
+  row: CampaignRow,
+  placeId?: string,
+): Promise<CampaignRow & { readonly moves: number }> {
+  const before =
+    placeId === undefined
+      ? tx`'infinity'::timestamptz`
+      : tx`(SELECT r.taken_at FROM app.participation r WHERE r.id = ${placeId})`;
+  const [told] = await tx<{ moves: number; pickup_address: string; pickup_landmark: string | null }[]>`
+    SELECT number AS moves, address AS pickup_address, landmark AS pickup_landmark
+    FROM app.campaign_collects_at(${row.id}, ${before})`;
+  if (told === undefined) throw new Error("campaign-view: a plan collected nowhere");
+  return { ...row, ...told };
+}
+
+/** Where and when to collect, as agreed, and its shop's new address if it has one (CampaignPickup; FQ133, FQ176). */
 export const pickupTermsOf = (row: CampaignRow) => ({
-  place: pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
+  place: agreedPickup(row),
   from: instant(row.pickup_from_us),
   until: instant(row.pickup_until_us),
 });

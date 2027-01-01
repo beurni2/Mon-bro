@@ -8,6 +8,7 @@
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
 import type { OwnReservation, PickupPlace, ReservationState, TheirReservation } from "../api/reservations.ts";
+import type { Spot } from "../api/pickup.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { hoursLines } from "../pro/hours.ts";
@@ -24,10 +25,21 @@ export const deadlineOf = (deadline: string, now: number): Said => ({
   spoken: tb("reserve.deadline", { date: formatFullDateTime(deadline) }),
 });
 
-/** The branch's card: the address, its landmark, then the week (« Lundi–samedi · 8 h–18 h »). */
+export const landmarkOf = ({ landmark }: Spot) => (landmark ? tb("reserve.landmark", { landmark }) : null);
+
+/** A shop's new address, said as one, and its landmark (FQ176). */
+export const newSpot = (to: Spot) => ({
+  address: tb("reserve.addressNow", { address: to.address }),
+  landmark: landmarkOf(to),
+});
+/** Under it, the one that was agreed. */
+export const oldAddress = (address: string) => tb("reserve.addressBefore", { address });
+
+/** The branch's card: the address, its landmark, then the week (« Lundi–samedi · 8 h–18 h »). When the shop has moved
+ * since, its new address first, then the one the reservation keeps (FQ176; T72). */
 export const pickupLines = (pickup: PickupPlace) => ({
-  address: pickup.address,
-  landmark: pickup.landmark ? tb("reserve.landmark", { landmark: pickup.landmark }) : null,
+  ...(pickup.movedTo ? newSpot(pickup.movedTo) : { address: pickup.address, landmark: landmarkOf(pickup) }),
+  before: pickup.movedTo ? oldAddress(pickup.address) : null,
   hours: hoursLines(pickup.hours),
 });
 

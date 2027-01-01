@@ -64,6 +64,21 @@ test("the branch's card: the address, the landmark when there is one, then the w
   expect(pickupLines({ address: "Rue 12", landmark: null, hours: [] }).hours).toEqual([]);
 });
 
+test("a shop that has moved since: its new address first, then the one agreed (FQ176; T72)", () => {
+  const before = { address: "Rue 12", landmark: "Face au marché", hours: [] };
+  expect(pickupLines({ ...before, movedTo: { address: "Rue 40", landmark: "Près de la station" } })).toEqual({
+    address: "Nouvelle adresse\u00a0: Rue 40",
+    landmark: tb("reserve.landmark", { landmark: "Près de la station" }),
+    before: "Ancienne adresse\u00a0: Rue 12",
+    hours: [],
+  });
+  // The landmark of the old address is never said of the new one.
+  expect(pickupLines({ ...before, movedTo: { address: "Rue 40", landmark: null } }).landmark).toBeNull();
+  // An older copy on the phone has no word of it.
+  for (const same of [before, { ...before, movedTo: null }])
+    expect(pickupLines(same)).toMatchObject({ address: "Rue 12", before: null });
+});
+
 test("the reference is shown kept whole and said sign by sign (FQ48)", () => {
   expect(referenceLine("K7QM-4TXD").text).toBe(tb("reserve.referenceLine", { reference: shownReference("K7QM-4TXD") }));
   expect(referenceLine("K7QM-4TXD").spoken).not.toContain("K7QM");

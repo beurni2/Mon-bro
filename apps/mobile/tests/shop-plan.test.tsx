@@ -816,6 +816,105 @@ describe("« Annuler le plan »", () => {
   });
 });
 
+describe("« Confirmer cette adresse » (FQ176)", () => {
+  const CONFIRM = `${PLAN}/address`;
+  const NEW = "Avenue de la Liberté";
+  const button = () => screen.queryByTestId("shop-plan-address-confirm");
+  const moved = () => {
+    boutique();
+    has(example("address_changed"));
+    return open(PAGE);
+  };
+
+  test("the address to confirm is there; the one read is sent, once, and new buyers can join again (T18, T54)", async () => {
+    await moved();
+    expect(says(tp("plans.own.stops.address_changed"))).toBe(1);
+    expect(screen.getByTestId("shop-plan-address")).toHaveTextContent(`${NEW}À côté de la station-service`);
+    const lists = reads(PLANS);
+    const wait = held();
+    reply(`POST ${CONFIRM}`, wait.reply);
+    await press("shop-plan-address-confirm");
+    await press("shop-plan-address-confirm");
+    expect(sent("POST", CONFIRM).map(({ body }) => body)).toEqual([{ address: NEW }]);
+    await wait.release();
+    await settle();
+    expect(button()).toBeNull();
+    expect(says(tp("plans.own.stopped"))).toBe(0);
+    expect(says(NEW)).toBe(0);
+    expect(reads(PLANS)).toBe(lists);
+  });
+
+  test("Produits says which plan waits for it", async () => {
+    boutique();
+    has(example("address_changed"));
+    await open("/pro/produits?vue=plans");
+    expect(says(tp("plans.own.move.waits"))).toBeGreaterThan(0);
+  });
+
+  test("whoever only reads the plans is told who does it (T20)", async () => {
+    boutique();
+    role("finance", ["view_settlements"]);
+    has(example("address_changed"));
+    await open(PAGE);
+    expect(says(NEW)).toBe(1);
+    expect(says(tp("plans.own.move.someoneElse"))).toBe(1);
+    expect(button()).toBeNull();
+  });
+
+  test("an answer that never came: said, and the next press sends the same key (T54)", async () => {
+    await moved();
+    reply(`POST ${CONFIRM}`, noAnswer);
+    await press("shop-plan-address-confirm");
+    expect(says(tp("plans.own.move.unknown"))).toBe(1);
+    await press("shop-plan-address-confirm");
+    const tries = sent("POST", CONFIRM);
+    expect(tries).toHaveLength(2);
+    expect(tries[1]?.key).toBe(tries[0]?.key);
+    expect(button()).toBeNull();
+  });
+
+  test("the shop moved again meanwhile: nothing is confirmed, and the newest address is the one asked for (T18)", async () => {
+    await moved();
+    const place = (world.planDesk.published[0]?.pickup as { place: Body }).place;
+    place.moved_to = { address: "Rue 30" };
+    await press("shop-plan-address-confirm");
+    expect(says(tp("plans.own.move.changed"))).toBe(1);
+    expect(screen.getByTestId("shop-plan-address")).toHaveTextContent("Rue 30");
+    await press("shop-plan-address-confirm");
+    const tries = sent("POST", CONFIRM);
+    expect(tries.map(({ body }) => body)).toEqual([{ address: NEW }, { address: "Rue 30" }]);
+    expect(tries[1]?.key).not.toBe(tries[0]?.key);
+    expect(button()).toBeNull();
+  });
+
+  test.each([
+    ["conflict", refusal(409, "STATE_CONFLICT")],
+    ["refused", refusal(422, "INVALID_REQUEST")],
+  ] as const)("refused, it says so (%s)", async (words, answer) => {
+    await moved();
+    reply(`POST ${CONFIRM}`, answer);
+    await press("shop-plan-address-confirm");
+    expect(says(tp(`plans.own.move.${words}`))).toBe(1);
+  });
+
+  test("too many tries: how long to wait is said", async () => {
+    await moved();
+    reply(`POST ${CONFIRM}`, refusal(429, "RATE_LIMITED", { retry_after: 60 }));
+    await press("shop-plan-address-confirm");
+    expect(screen.getByTestId("shop-plan-address-notice")).toBeTruthy();
+  });
+
+  test("offline, it waits with its reason (T52)", async () => {
+    await moved();
+    await act(() => {
+      onlineManager.setOnline(false);
+    });
+    await settle();
+    expect(button()).toBeDisabled();
+    expect(says(tp("plans.own.move.offline"))).toBeGreaterThan(0);
+  });
+});
+
 describe("after « Publier »", () => {
   test("« Voir le plan » opens it over Offres, once", async () => {
     boutique();

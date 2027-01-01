@@ -1047,6 +1047,7 @@ const noCancel = {
   onConfirm: noop,
   onKeep: noop,
 };
+const noMove = { busy: false, notice: null, onConfirm: noop };
 /** M14 and M15: a plan's page for its shop, as the server says it at its own time. */
 const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) =>
   shelf(
@@ -1063,12 +1064,13 @@ const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) 
       onShare={noop}
       again={{ resume: false, full: false, onAgain: noop }}
       cancel={noCancel}
+      move={noMove}
       {...more}
     />,
   );
 /** Offres: the branch's Plans d'offre. */
-const offersWithPlans = () => {
-  const { running, soon, missed } = labShopPlans;
+const offersWithPlans = (running: ShopPlan = labShopPlans.running) => {
+  const { soon, missed } = labShopPlans;
   const { card } = running;
   const now = running.serverTime;
   const other = (plan: ShopPlan, id: string, title: string) =>
@@ -4117,6 +4119,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B23-conteste": () => reservationPage(labPickup.held, labPickup.heldAt),
   "B23-hors-connexion": () => reservationPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
   "B23-retrait-d-un-plan": () => reservationPage(labPlanPickup.deposit, labPlanPickup.readAt),
+  "B23-retrait-nouvelle-adresse": () => reservationPage(labPlanPickup.moved, labPlanPickup.readAt),
   "B23-retrait-d-un-plan-bas": () => atEnd(reservationPage(labPlanPickup.deposit, labPlanPickup.readAt)),
   "B23-retrait-de-deux-pieces": () => reservationPage(labPlanPickup.two, labPlanPickup.readAt),
   "B23-rien-a-payer": () => reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true }),
@@ -4422,6 +4425,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-acompte-consentement-accepte": () => join(labPlans.tele, labQuotes.tele, { accepted: true }),
   "B17-paiement-integral": () =>
     join(labPlans.rice, { ...labQuotes.rice, outside: false }, { waits: tb("join.wait.box") }),
+  "B17-nouvelle-adresse": () => join(labPlans.fan, labQuotes.fanMoved, { waits: tb("join.wait.box") }),
   "B17-avec-frais": () => join(labPlans.fees, labQuotes.fees, { waits: tb("join.wait.box") }),
   "B17-retrait-hors-zone": () => join(labPlans.rice, labQuotes.rice, { waits: tb("join.wait.boxes") }),
   "B17-offre-modifiee": () => join(labPlans.fees, labQuotes.feesMoved, { waits: tb("join.wait.box") }, labQuotes.fees),
@@ -4446,6 +4450,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B19-echoue": () => paymentPage(labPayments.failed, { onPlan: noop }),
   "B20-paiement-en-verification": () => plan(labPlans.paying),
   "B20-acompte-confirme": () => plan(labPlans.joined),
+  "B20-nouvelle-adresse": () => plan(labPlans.movedTo),
   "B20-paiement-integral-confirme": () => plan(labPlans.paidUp),
   "B20-deux-pieces": () => plan(labPlans.two, {}, labPlans.tele.serverTime),
   "B20-paiement-echoue": () => plan(labPlans.notPaid),
@@ -4626,6 +4631,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
 
   "M06-plans-d-offre": () => offersWithPlans(),
+  "M06-plans-adresse-a-confirmer": () => offersWithPlans(labShopPlans.moved),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
@@ -5287,6 +5293,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M14-sous-le-minimum": () => shopPlan(labShopPlans.early),
   "M14-pas-encore-ouvert": () => shopPlan(labShopPlans.soon),
   "M14-pieces-manquantes": () => shopPlan(labShopPlans.short),
+  "M14-adresse-a-confirmer": () => shopPlan(labShopPlans.moved),
+  "M14-adresse-un-responsable": () =>
+    shopPlan(labShopPlans.moved, {
+      view: shopPlanViewOf(labShopPlans.moved, Date.parse(labShopPlans.moved.serverTime), {
+        may: false,
+        counts: false,
+      }),
+    }),
+  "M14-adresse-non-confirmee": () =>
+    shopPlan(labShopPlans.moved, { move: { ...noMove, notice: tp("plans.own.move.unknown") } }),
   "M14-arrete": () => shopPlan(labShopPlans.halted),
   "M14-annuler": () => shopPlan(labShopPlans.running, { cancel: { ...noCancel, asking: true } }),
   "M14-annulation-incertaine": () =>
@@ -5722,6 +5738,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onTeam: undefined,
     }),
   "M20-fiche": () => shop(fiche()),
+  "M20-fiche-nouvelle-adresse": () =>
+    shop(fiche({ address: { value: labShopPlans.moved.spot.address, onChange: noop }, plansWait: true })),
   "M20-fiche-a-verifier": () => shop(fiche({ unsure: true })),
   "M20-fiche-remplie": () => shop(fiche({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) })),
   "M20-fiche-remplie-bas": () =>

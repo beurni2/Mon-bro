@@ -31,7 +31,7 @@ import { t } from "./page-strings.ts";
 export const PLAN_STATES = ["scheduled", "open", "verifying", "successful", "unsuccessful", "cancelled"] as const;
 export type PlanState = (typeof PLAN_STATES)[number];
 /** Why a plan takes nobody new (the contract's CampaignStop). */
-export const STOPS = ["units_missing", "stopped", "shop_restricted", "not_open"] as const;
+export const STOPS = ["units_missing", "stopped", "address_changed", "shop_restricted", "not_open"] as const;
 export type Stop = (typeof STOPS)[number];
 /** Why a place on the last list didn't count (ParticipationEnd). */
 export const PLACE_ENDS = [

@@ -27,6 +27,7 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { finalFor, refundLineOf } from "../payments/paymentWords.ts";
 import { conditionWord, place, type Said } from "../requests/matchWords.ts";
+import { newSpot, oldAddress } from "../requests/reservationWords.ts";
 import { countText } from "../requests/terms.ts";
 import { entryLine } from "../requests/termWords.ts";
 import type { SharedPlan } from "./share.ts";
@@ -651,6 +652,9 @@ export type PlanView = {
   place: PlaceView | null;
   /** Their place is gone, and its money with it, or on its way back: that has a page of its own. */
   over: OverView | null;
+  /** « La boutique a changé d’adresse », with the new one and the one they joined at, for whoever still collects it
+   * (FQ176); null otherwise. */
+  moved: MovedView | null;
   /** What the decision means for this buyer's money and their pickup (B21); null while there's none, or for someone it
    * changes nothing for. */
   outcome: OutcomeView | null;
@@ -659,6 +663,8 @@ export type PlanView = {
   /** « Partager », and what it sends (src/plans/share.ts); null once nobody can join any more. */
   share: ShareView | null;
 };
+
+export type MovedView = { title: string; lines: readonly string[] };
 
 /** `first`: the page's own button, for a buyer who takes part; a quiet line for anyone else. */
 export type ShareView = { label: string; first: boolean; plan: SharedPlan };
@@ -793,6 +799,18 @@ function offerOf(plan: TheirPlan, stage: PlanStage): PlanOffer {
   };
 }
 
+/** Its product is in the buyer's hands: what's left to pay is there until then, and the phone's copy never has it. */
+const isCollected = ({ finalPrice, place }: TheirPlan) =>
+  finalPrice !== null && place?.state === "counted" && place.paymentId !== null && place.balance === null;
+
+/** Both addresses, to whoever has a place and still collects: the new one first (FQ176). */
+function movedOf(plan: TheirPlan): MovedView | null {
+  const { moved, place } = plan;
+  if (!moved || !place || place.state === "ended" || isCollected(plan)) return null;
+  const { address, landmark } = newSpot(moved.to);
+  return { title: tb("plan.moved"), lines: [address, ...(landmark ? [landmark] : []), oldAddress(moved.from)] };
+}
+
 /** The money of a decided plan, each sum the server's (T38, T39), and a refund by its own state's words (T41). A payment
  * still being checked is said as such, and nothing else (T35). */
 function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
@@ -803,8 +821,7 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
   const { paid, paymentId, refund, settled, withFees } = place;
   const balance = counted ? place.balance : null;
   const taken = takenOf(plan);
-  // It's there until the product is handed over; the phone's copy never has it.
-  const collected = counted && paymentId !== null && balance === null;
+  const collected = counted && isCollected(plan);
   return {
     reserved: counted
       ? plan.confirmed === 1
@@ -925,6 +942,7 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     offer: live ? offerOf(plan, stage) : null,
     place: place && over ? { ...place, spoken: over.spoken } : place,
     over,
+    moved: movedOf(plan),
     outcome: outcomeOf(plan, now),
     join: canJoin(plan, now) ? joinSaid(plan) : null,
     share: shareOf(plan, stage, facts),
