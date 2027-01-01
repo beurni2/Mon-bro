@@ -110,7 +110,7 @@ It has three forms. Until the decision, the one above, « Ouvre le… » taking 
 
 **What can be done,** each on a page of its own, with what it does said before, a reason, one button and « Annuler », one command per press (T54):
 - **« Arrêter les nouvelles participations »,** and « Reprendre les participations ». Those who paid keep their place, the close goes on, and buyers read that the plan takes nobody new, not why (A14).
-- **« Annuler le plan »** (FQ143's default). The page says first how many buyers get their money back, and how much in all; beside its button, « Garder le plan ».
+- **« Annuler le plan »** (FQ143's default). The page says first how many buyers get their money back, and how much in all; beside its button, « Garder le plan ». It sends those figures, and when more would go back by then, nothing is cancelled and the page says the new ones (`docs/plans/stage-6-studio-site.md`).
 
 **Who:** administrators act; support and finance read, since a caller's question starts at support and the money's at finance.
 

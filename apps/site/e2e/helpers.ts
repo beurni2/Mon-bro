@@ -95,6 +95,17 @@ export async function standing(photo: Locator) {
   };
 }
 
+/** How wide the page is at 320 points with text at 200 % (T51): 320, unless something widens it. */
+export async function narrowest(page: Page): Promise<number> {
+  await page.setViewportSize({ width: 320, height: 720 });
+  return page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    const wide = document.documentElement.scrollWidth;
+    document.documentElement.style.fontSize = "";
+    return wide;
+  });
+}
+
 const WIDTHS = [
   { suffix: "390", width: 390, height: 844, text: 1 },
   { suffix: "320", width: 320, height: 720, text: 1 },

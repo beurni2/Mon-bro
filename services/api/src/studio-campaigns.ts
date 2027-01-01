@@ -15,7 +15,15 @@ import { endCampaign, lockCampaign, type LockedCampaign } from "./campaign-end.t
 import { campaignPage } from "./campaign-list.ts";
 import { purchasesOf, type Pickups } from "./campaign-result.ts";
 import { VERIFICATION_US } from "./campaign-terms.ts";
-import { backOf, branchCardOf, campaignRows, termsOf, type CampaignRow } from "./campaign-view.ts";
+import {
+  backOf,
+  branchCardOf,
+  campaignRows,
+  givenBackOf,
+  termsOf,
+  type CampaignRow,
+  type GivenBack,
+} from "./campaign-view.ts";
 import {
   audit,
   idempotencyKey,
@@ -257,12 +265,11 @@ interface Deciding {
 
 /**
  * Writes the decision at `now`, or says it can't be made: a plan is cancelled until it's decided, and stopped and resumed
- * in turn until its close (T3). The caller holds the plan's lock and read `now` after it (T1).
+ * in turn until its close (T3). The caller holds the lock of a plan that hasn't ended, and read `now` after it (T1).
  */
 async function decided(tx: Tx, plan: LockedCampaign, its: Deciding, now: ServerNow): Promise<boolean> {
   const { campaignId, act, operatorId, requestId } = its;
   const before = await decisionsOf(tx, campaignId);
-  if (plan.ended) return false;
   const stopped = stopIn(before) !== undefined;
   if (act !== "cancel" && (now.epochMicroseconds >= plan.closes || (act === "stop") === stopped)) return false;
   const decisionId = newId("cdn");
@@ -296,10 +303,22 @@ async function decided(tx: Tx, plan: LockedCampaign, its: Deciding, now: ServerN
 }
 
 /**
+ * Whether cancelling the plan would give back more at `now` than `seen`, what the administrator read before deciding: more
+ * buyers, more pieces or more money (T54). The caller holds the plan's lock, so nobody joins or pays meanwhile.
+ */
+async function moreThanSeen(tx: Tx, campaignId: string, seen: GivenBack, now: ServerNow): Promise<boolean> {
+  const [row] = await campaignRows(tx, tx`c.id = ${campaignId}`, now);
+  if (row === undefined) throw new Error("studio-campaigns: a plan went missing under its own lock");
+  const { buyers, pieces, back_xof } = givenBackOf(row);
+  return buyers > seen.buyers || pieces > seen.pieces || back_xof > seen.back_xof;
+}
+
+/**
  * « Arrêter les nouvelles participations », « Reprendre les participations » and « Annuler le plan »
  * (decideStudioCampaign; S06; FQ143), under its key (T54): the policy, the plan's lock, the policy again at the clock
- * after it (T1). Another person's step than whoever works at its shop or has a place there (FQ150). One that can't be decided so any more, or is
- * already, STATE_CONFLICT. The answer is the plan as it leaves it.
+ * after it (T1). Another person's step than whoever works at its shop or has a place there (FQ150). One that can't be
+ * decided so any more, or is already, STATE_CONFLICT; a cancellation that would give back more than what was read before
+ * it, PREVIEW_STALE. The answer is the plan as it leaves it.
  */
 export async function decideStudioCampaign(
   deps: Deps,
@@ -307,7 +326,7 @@ export async function decideStudioCampaign(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { campaign_id: campaignId } = request.params as { campaign_id: string };
-  const { decision: act, reason } = request.body as { decision: Act; reason: string };
+  const { decision: act, reason, seen } = request.body as { decision: Act; reason: string; seen?: GivenBack };
   const operationId = "decideStudioCampaign";
   const refusal = async (tx: Tx): Promise<Refusing> => {
     const actor = studioActor(request, operationId, await deps.clock.sample(tx));
@@ -340,7 +359,9 @@ export async function decideStudioCampaign(
     const own = await ownMoney(tx, viewer.actor, await moneyOfPlan(tx, campaignId, viewer.userId), "campaign_id", now);
     if (own !== undefined) return own;
     const its = { campaignId, act, reason, operatorId: operator.userId, requestId: request.id };
-    if (plan === undefined || !(await decided(tx, plan, its, now))) return { refusal: "STATE_CONFLICT" };
+    if (plan === undefined || plan.ended) return { refusal: "STATE_CONFLICT" };
+    if (seen !== undefined && (await moreThanSeen(tx, campaignId, seen, now))) return { refusal: "PREVIEW_STALE" };
+    if (!(await decided(tx, plan, its, now))) return { refusal: "STATE_CONFLICT" };
     await record(tx, request, operator.userId, { act, campaignId, reason }, now);
     const value = await pageOf(tx, deps, campaignId, viewer, now);
     return { ok: { status: 201, audience: "studio", schema: "StudioCampaign", value, now } };

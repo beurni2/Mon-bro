@@ -51,6 +51,14 @@ const paidInFull = (body: Body): Body => {
     if_cancelled: { ...back, back_xof: Number(back["pieces"]) * most },
   };
 };
+/** The same with someone paying, and nobody who has. */
+const nobodyYet: Body = {
+  confirmed: 0,
+  being_paid: 1,
+  free: 29,
+  tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
+  if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
+};
 const collecting = plan("collecting");
 const cancelled = plan("cancelled_by_shop");
 
@@ -192,15 +200,12 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-plan-first-paying": {
     ...read,
-    body: {
-      ...running,
-      confirmed: 0,
-      being_paid: 1,
-      free: 29,
-      tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
-      if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
-    },
+    body: { ...running, ...nobodyYet },
   },
+  // Nobody had paid when it was read; 24 have at the next read.
+  "web-plan-grown": { ...read, body: running, inTurn: [{ ...running, ...nobodyYet }, running] },
+  // Someone else cancels it between two reads.
+  "web-plan-cancelled-meanwhile": { ...read, body: cancelled, inTurn: [running, cancelled] },
   "web-plan-reason-refused": {
     ...decide,
     status: 422,

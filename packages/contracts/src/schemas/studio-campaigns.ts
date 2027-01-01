@@ -168,10 +168,22 @@ export const StudioCampaignResume = named(
 
 export const StudioCampaignCancel = named(
   "StudioCampaignCancel",
-  "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before).",
+  "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before, and `seen` says that again).",
   input({
     decision: Type.Literal("cancel"),
     reason: forShop("Buyers read that the plan was cancelled and that their money comes back, never why."),
+    seen: Type.Object(
+      {
+        buyers: count("« Acheteurs à rembourser »."),
+        pieces: count("How many pieces they paid for."),
+        back_xof: totalXof("« Argent qui revient aux acheteurs »."),
+      },
+      {
+        additionalProperties: false,
+        description:
+          "What the administrator was told that cancelling would do: the plan's `if_cancelled`, as they read it (T54). More of any of the three now, PREVIEW_STALE, and nothing is cancelled; less, and it goes ahead.",
+      },
+    ),
   }),
 );
 

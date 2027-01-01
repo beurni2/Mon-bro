@@ -310,7 +310,7 @@ test("a proposal waiting for the shop's answer, sent used and without asking to 
   const product = page.getByRole("region", { name: "Ventilateur sur pied 16 pouces" });
   await expect(product).toContainText(/État vendu\s*D’occasion/u);
   await expect(product).toContainText(
-    /Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Mes produits\./u,
+    /Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Produits, dans Espace Pro\./u,
   );
   // What the shop left out isn't a fact.
   await expect(product).not.toContainText("Référence fabricant");
@@ -356,7 +356,7 @@ test("a decided proposal shows its decision, whether Studio found it as describe
   await expect(decision(page)).toContainText(/Déjà au catalogue/u);
   await expect(decision(page)).toContainText(/Même identité et même état\s*Non/u);
   await expect(decision(page)).toContainText(
-    /Non\s: le produit choisi n’est pas exactement celui décrit\. La boutique choisira dans Mes produits\./u,
+    /Non\s: le produit choisi n’est pas exactement celui décrit\. La boutique choisira dans Produits, dans Espace Pro\./u,
   );
   await accessible(page);
   await shoot(page, "S02-proposition-non-inscrite", ["1280", "390"]);

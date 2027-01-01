@@ -380,6 +380,15 @@ test("a prefetch header doesn't get past the sign-in or the headers", async ({ r
   }
 });
 
+test("no picture goes through Next's own resizing, signed in or not (T16)", async ({ context }) => {
+  const resized = "/_next/image?url=%2FMon_Bro_Wordmark_Forest.svg&w=1200&q=75";
+  expect((await context.request.get(resized, { maxRedirects: 0 })).status()).toBe(303);
+  await plant(context, "__Host-mb_session", studioSession());
+  const response = await context.request.get(resized);
+  expect(response.status()).toBe(404);
+  expect(response.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+});
+
 test("an access token about to expire is refreshed before the page asks the API", async ({ page, context }) => {
   await plant(context, "__Host-mb_installation", "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f");
   await plant(context, "__Host-mb_session", studioSession(30));

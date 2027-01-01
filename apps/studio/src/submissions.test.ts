@@ -145,6 +145,6 @@ describe("a shop's proposal", () => {
     const reasons = ["no_consent", "not_as_described", "condition_not_allowed", "not_authorized"] as const;
     const words = reasons.map((reason) => registrationWords({ outcome: "not_registered", reason }));
     expect(new Set(words).size).toBe(reasons.length);
-    for (const text of words) expect(text).toContain("Mes produits");
+    for (const text of words) expect(text).toContain("Produits");
   });
 });

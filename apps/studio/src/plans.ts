@@ -123,6 +123,13 @@ export interface PlanDecision {
   readonly at: string;
 }
 
+/** What cancelling a plan gives back, as its page says it before, and as the cancellation repeats it (T54). */
+export interface Seen {
+  readonly buyers: number;
+  readonly pieces: number;
+  readonly backXof: number;
+}
+
 export interface Plan extends PlanLine {
   /** The shop's id, for the way to its page alone. */
   readonly merchantId: string;
@@ -156,7 +163,7 @@ export interface Plan extends PlanLine {
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
   /** What cancelling it now would give back, to how many buyers, for how many pieces: fewer than `confirmed` when the partner gave a payment
    * back after the close. Null once its result is fixed or it's cancelled. */
-  readonly ifCancelled: { readonly buyers: number; readonly pieces: number; readonly backXof: number } | null;
+  readonly ifCancelled: Seen | null;
   readonly decisions: readonly PlanDecision[];
   /** Whoever reads works at its shop or has a place in it: another person decides (FQ150). */
   readonly yourPart: YourPart | null;
@@ -307,7 +314,7 @@ function pickPickups(value: unknown, pieces: number, maxEach: number): PlanPicku
   return read;
 }
 
-function pickIfCancelled(value: unknown): NonNullable<Plan["ifCancelled"]> {
+function pickIfCancelled(value: unknown): Seen {
   const back = record(value);
   const buyers = must(back["buyers"], count);
   return { buyers, pieces: may(back["pieces"], count) ?? buyers, backXof: must(back["back_xof"], amount) };
