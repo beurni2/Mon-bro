@@ -69,7 +69,8 @@ function signIn() {
 }
 
 /** « À retirer avant le … », by the reservation's own deadline. */
-const dueBy = (made: { deadline: string } | undefined) => deadlineOf(made?.deadline ?? "", Date.now()).text;
+const dueBy = (made: { deadline: string } | undefined) =>
+  deadlineOf(made?.deadline ?? "", Date.parse(SERVER_TIME)).text;
 
 const settle = (ms = 400) =>
   act(async () => {
@@ -578,7 +579,7 @@ test("a hold to the end of the next opening gives that hour as its deadline (FQ4
   const { intent, offer } = offered();
   world.holdUntil = "2026-12-10T18:00:00.000Z";
   await open(reviewUrl(intent.id, offer.id));
-  expect(screen.getByText(deadlineOf("2026-12-10T18:00:00.000Z", Date.now()).text)).toBeTruthy();
+  expect(screen.getByText(deadlineOf("2026-12-10T18:00:00.000Z", Date.parse(SERVER_TIME)).text)).toBeTruthy();
 });
 
 test("cancel: asked first, then sent once with the version read; the request may resume (T54)", async () => {
