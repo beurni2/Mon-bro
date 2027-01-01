@@ -269,7 +269,11 @@ test("another amount since the comparison: the old total beside the new, nothing
   expect(shown("reserve-old-total")).toBe("14 500 F CFA");
   expect(shown("reserve-new-total")).toBe("15 000 F CFA");
   expect(disabled("reserve-confirm")).toBe(true);
+  // What the button waits for is said over it, and with it (ux §04).
+  expect(shown("reserve-waits")).toBe(tb("reserve.tickFirst"));
+  expect(screen.getByTestId("reserve-confirm").props.accessibilityHint).toBe(tb("reserve.tickFirst"));
   await press("reserve-tick");
+  expect(screen.queryByTestId("reserve-waits")).toBeNull();
   expect(disabled("reserve-confirm")).toBe(false);
   // The total ticked is that one: for two, it's another.
   await type("2");
@@ -286,6 +290,25 @@ test("another amount since the comparison: the old total beside the new, nothing
     accepted_total_xof: 30_000,
   });
   expect(screen).toHavePathname("/reservations/res_1");
+});
+
+test("another amount, at a shop outside the buyer's zones: both boxes are asked for, then the one left", async () => {
+  const price = awa({ zone: patteDoie });
+  const pack = follow(RIZ, [price]);
+  signIn();
+  await open(page);
+  await press("day-widen");
+  await press(`publish-zone-${patteDoie.id}`);
+  await press("zones-done");
+  const id = dayPriceId(pack, { shop: "Maison Awa" });
+  Object.assign(price, { amount: 15_000, version: 2 });
+  await press(`day-reserve-${id}`);
+  expect(shown("reserve-waits")).toBe(tb("reserve.tickBoth"));
+  await press("reserve-tick");
+  expect(shown("reserve-waits")).toBe(tb("reserve.tickFirst"));
+  await press("reserve-accept");
+  expect(screen.queryByTestId("reserve-waits")).toBeNull();
+  expect(disabled("reserve-confirm")).toBe(false);
 });
 
 test("« Refuser ce changement » goes back to the prices and reserves nothing", async () => {
@@ -498,6 +521,11 @@ test("a shop in a zone added for this comparison is said, and accepted for this 
   expect(disabled("reserve-confirm")).toBe(true);
   await press("reserve-confirm");
   expect(sent("POST", RESERVE)).toEqual([]);
+  expect(shown("reserve-waits")).toBe(tb("reserve.tickFirst"));
+  // A quantity nobody can take is what it waits for first, said at its field.
+  await type("9");
+  expect(screen.queryByTestId("reserve-waits")).toBeNull();
+  await type("1");
   await press("reserve-accept");
   // Another quantity asks nothing more of it; unticked, it's held again.
   await type("2");

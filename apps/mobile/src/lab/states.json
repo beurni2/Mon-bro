@@ -178,6 +178,9 @@
     "id": "B05-un-produit-pour-deux"
   },
   {
+    "id": "B05-un-produit-cinq-au-plus"
+  },
+  {
     "id": "B05-un-produit-hors-ligne"
   },
   {
@@ -573,6 +576,9 @@
   {
     "id": "B08-ajouter-des-zones",
     "reference": "design/reference/screens/B08-ajouter-des-zones.png"
+  },
+  {
+    "id": "B08-ajouter-des-zones-rayon"
   },
   {
     "id": "B08-zones-ajoutees",
@@ -2089,6 +2095,9 @@
     "id": "M04-aucune-demande"
   },
   {
+    "id": "M04-offre-expiree"
+  },
+  {
     "id": "M04-demandes-indisponibles"
   },
   {
@@ -2541,6 +2550,12 @@
   },
   {
     "id": "M08-prix-coches"
+  },
+  {
+    "id": "M08-prix-anciens"
+  },
+  {
+    "id": "M08-prix-tous-anciens"
   },
   {
     "id": "M08-modifier-un-prix",

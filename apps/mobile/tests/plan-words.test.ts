@@ -6,6 +6,7 @@ import { formatAmountShort } from "@monbro/domain/format";
 
 import { labPlans } from "../fixtures/lab.ts";
 import type { TheirPlan } from "../src/api/plans.ts";
+import { tb } from "../src/copy/index.ts";
 import {
   homePlanOf,
   endsOfPlan,
@@ -134,7 +135,7 @@ test("a card: one price and how low it goes, who has paid, its last day, and not
     0,
   ]);
   expect(card?.held).toBeNull();
-  expect(plain(card?.when)).toBe("Fin le 1er janv.");
+  expect(plain(card?.when.text)).toBe("Fin le 1er janv.");
   // By ear, everything in full, the day with its year and its hour (T4).
   expect(plain(card?.spoken)).toBe(
     "Smart TV 43 pouces. Debby Shop · Gounghin. Prix dès 3 pièces réservées, 14000 francs CFA. Peut encore baisser à 12500 francs CFA. 0 pièce réservée sur 10. Fin le vendredi 1er janvier 2027 à 20 h",
@@ -143,7 +144,7 @@ test("a card: one price and how low it goes, who has paid, its last day, and not
   expect(plain(line(labPlans.full)?.held)).toBe("Complet pour le moment");
   expect(plain(line(labPlans.full)?.spoken)).toContain("Complet pour le moment. Fin le");
   expect(plain(line(labPlans.suspended)?.held)).toBe("Ce plan ne prend pas de nouveaux acheteurs pour le moment");
-  expect(plain(line(labPlans.scheduled)?.when)).toBe("Ouvre le jeudi 3 décembre à 8 h");
+  expect(plain(line(labPlans.scheduled)?.when.text)).toBe("Ouvre le jeudi 3 décembre à 8 h");
 });
 
 test("a price that has gone down is said to be provisional, over its first one crossed out, with how low it can still go (T28; ADR-106)", () => {
@@ -309,7 +310,7 @@ test("a plan of one price has no steps, and no best price to reach", () => {
 
 test("on a card, a plan that ends at midnight ends on its last day; its page says the hour", () => {
   const midnight = { ...tele, closesAt: "2027-01-02T00:00:00Z" };
-  expect(plain(line(midnight, TELE)?.when)).toBe("Fin le 1er janv.");
+  expect(plain(line(midnight, TELE)?.when.text)).toBe("Fin le 1er janv.");
   expect(plain(planViewOf(midnight, TELE).offer?.ends.text)).toBe("Fin le 2 janv. à 0 h");
 });
 
@@ -438,6 +439,18 @@ test("a place that's gone has its own page: what became of it and of its money, 
   if (!place) throw new Error("the Lab's cancelled place");
   const kept = over({ ...labPlans.left, place: { ...place, refund: null, paymentId: null } });
   expect([kept?.title, kept?.line, kept?.refund, kept?.follow]).toEqual(["Participation annulée", null, null, null]);
+});
+
+test("collected, and its payment taken back since: nothing is said to be paid, and the payment's own words say it (T34)", () => {
+  const { place } = labPlans.won;
+  if (!place) throw new Error("no place");
+  const now = Date.parse(labPlans.decided);
+  const outcome = (more: Partial<typeof place>) =>
+    planViewOf({ ...labPlans.won, place: { ...place, ...more } }, now).outcome;
+  expect(every(outcome({}))).toContain("3\u202f000");
+  const back = outcome({ paid: 0, balance: null, settled: "reversed" });
+  expect(every(back)).not.toMatch(/(^|[^\d\u202f])0\sF/u);
+  expect(every(back)).toContain(tb("payments.states.reversed"));
 });
 
 test("the partner's fees are said apart, and only when there are any (T38)", () => {
@@ -681,6 +694,10 @@ test("the conditions: seven answers from the plan's own terms (ai §10.3; T73)",
   for (const plan of [teleReached, teleLower])
     expect(left(plan)).toContain("Il te reste 11 500 F CFA à payer, ou moins si le prix est plus bas à la fin. Du");
   expect(left({ ...teleReached, lowest: 14_000 })).toContain("Il te reste 11 500 F CFA à payer. Du");
+  // Fallen as low as it goes: the sum is still the first price's, so less is what it will be (T28, T38).
+  const best = { ...teleLower, price: teleLower.lowest, next: null };
+  expect(best.price).toBeLessThan(teleLower.maximum);
+  expect(left(best)).toContain("Il te reste 11 500 F CFA à payer, ou moins si le prix est plus bas à la fin. Du");
   // Before enough have paid there's no price « provisoire » yet: the one from the fewest buyers is said.
   expect(says(tele, TELE)[1]).toEqual([
     "Le prix",

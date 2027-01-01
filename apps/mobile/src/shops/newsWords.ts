@@ -33,6 +33,10 @@ export type NewsView = {
   /** What tells the exact product and its title doesn't say (T64). */
   exact: string;
   price: string | null;
+  /** What a plan's price is, beside it: « prix de départ », « prix provisoire », « dès 3 pièces réservées » (T28). */
+  beside: string | null;
+  /** « Frais à part », of a plan that has fees (T38). */
+  apart: string | null;
   /** The price before, crossed out; only beside a price that still counts. */
   before: string | null;
   /** « Confirmé aujourd'hui à 09:20 », « Peut encore baisser à 6 000 F », « Ce plan est terminé », « Prix à voir en boutique ». */
@@ -51,7 +55,7 @@ const WHAT = {
 } as const;
 
 /** What its card says of the thing itself. */
-type Now = Pick<NewsView, "price" | "before" | "line" | "opens"> & { spoken: (string | null)[] };
+type Now = Pick<NewsView, "price" | "beside" | "apart" | "before" | "line" | "opens"> & { spoken: (string | null)[] };
 
 function planNow(plan: Extract<ShopNews, { kind: "new_plan" }>["plan"], now: number, readAt: string): Now {
   const opens = { kind: "plan" as const, id: plan.id };
@@ -62,14 +66,17 @@ function planNow(plan: Extract<ShopNews, { kind: "new_plan" }>["plan"], now: num
     return {
       opens,
       price: price.amount.text,
+      beside: price.beside,
+      apart: price.apart,
       before: null,
       // Why nobody new can join now comes before how low it may go.
-      line: held ?? lower ?? when,
+      line: held ?? lower ?? when.text,
       spoken: [
         price.label,
         price.amount.spoken,
         held ?? (price.lower && `${tb("plan.lower")} ${price.lower.spoken}`),
-        when,
+        price.apart,
+        when.spoken,
       ],
     };
   }
@@ -82,6 +89,8 @@ function planNow(plan: Extract<ShopNews, { kind: "new_plan" }>["plan"], now: num
   return {
     opens,
     price: final === null ? null : formatAmountShort(final),
+    beside: null,
+    apart: null,
     before: null,
     line,
     spoken: [final === null ? null : spokenAmount(final), line],
@@ -116,6 +125,8 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string, shopPhoto
           amount: price.amount,
         },
         price: formatAmountShort(price.amount),
+        beside: null,
+        apart: null,
         before: before === null ? null : formatAmountShort(before),
         line: confirmed,
         spoken: [
@@ -132,6 +143,8 @@ export function newsViewOf(one: ShopNews, now: number, readAt: string, shopPhoto
         ? { kind: "shop", publicId: one.shop.id }
         : { kind: "prices", publicId: one.shop.id, variantId: entry.id, zone: one.shop.zone },
       price: null,
+      beside: null,
+      apart: null,
       before: null,
       line,
       spoken: [line],

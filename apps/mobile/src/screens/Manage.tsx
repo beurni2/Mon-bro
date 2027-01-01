@@ -98,17 +98,26 @@ export function commandWaits(manage: RequestManage | undefined, offline: boolean
 /** The button that opens a question, for the reader's focus to come back to when it closes. */
 export type OpenerRef = RefObject<ComponentRef<typeof Pressable> | null>;
 
-/** A notice's words: its title and what follows, as shown and as a screen reader is told them. */
-export function noticeWords(notice: ManageNotice): { title: string; body: string } {
+/** Who receives a request, in a sentence of it: the shops that registered a matching product (T65), or those of the
+ * category the buyer sent it to, when nobody had the product (ADR-094). */
+const reaches = (
+  sentence: "reopenBody" | "reopenedExpiredBody" | "extendedBody" | "zonesAddedBody" | "noneNowBody" | "zonesNote",
+  category: string | null,
+) => (category === null ? tb(`manage.${sentence}`) : tb(`manage.category.${sentence}`, { category }));
+
+/** A notice's words: its title and what follows, as shown and as a screen reader is told them. `category`: the one whose
+ * shops the request was sent to, if it was. */
+export function noticeWords(notice: ManageNotice, category: string | null): { title: string; body: string } {
   switch (notice.kind) {
     case "extended":
-      return { title: tb("manage.extendedTitle"), body: tb("manage.extendedBody") };
+      return { title: tb("manage.extendedTitle"), body: reaches("extendedBody", category) };
     case "reopened":
-      return { title: tb("manage.reopenedExpiredTitle"), body: tb("manage.reopenedExpiredBody") };
+      return { title: tb("manage.reopenedExpiredTitle"), body: reaches("reopenedExpiredBody", category) };
     case "zonesAdded":
-      return { title: tb("manage.zonesAddedTitle"), body: tb("manage.zonesAddedBody") };
-    case "changed":
+      return { title: tb("manage.zonesAddedTitle"), body: reaches("zonesAddedBody", category) };
     case "noneNow":
+      return { title: tb("manage.noneNowTitle"), body: reaches("noneNowBody", category) };
+    case "changed":
     case "lost":
     case "offline":
     case "failed":
@@ -137,15 +146,17 @@ export function noticeWords(notice: ManageNotice): { title: string; body: string
  * information, not errors (F18, F19); a try with no answer keeps its clock in the circle (F20). */
 export function ManageNoticePanel({
   notice,
+  category,
   onRetry,
   retryHeld = false,
 }: {
   notice: ManageNotice;
+  category: string | null;
   onRetry?: (() => void) | undefined;
   /** Offline, « Réessayer » waits: nothing would go (as part 3's notices, 8.3b and 8.3c). */
   retryHeld?: boolean | undefined;
 }) {
-  const words = noticeWords(notice);
+  const words = noticeWords(notice, category);
   switch (notice.kind) {
     case "extended":
     case "reopened":
@@ -279,6 +290,7 @@ export type AskProduct = AskedProduct;
 export function ManageAsk({
   ask,
   product,
+  category,
   onBack,
   onConfirm,
   busy,
@@ -288,6 +300,8 @@ export function ManageAsk({
   ask: "close" | "reopen";
   /** The request's product, so the question shows what it's about. */
   product: AskProduct;
+  /** The category whose shops the request was sent to, if it was. */
+  category: string | null;
   onBack: () => void;
   onConfirm: () => void;
   busy: boolean;
@@ -324,12 +338,12 @@ export function ManageAsk({
       <Txt variant="title" accessibilityRole="header">
         {closing ? tb("manage.closeTitle") : tb("manage.reopenTitle")}
       </Txt>
-      {notice ? <ManageNoticePanel notice={notice} onRetry={onRetry} /> : null}
+      {notice ? <ManageNoticePanel notice={notice} category={category} onRetry={onRetry} /> : null}
       <Card testID="manage-ask-product">
         <ProductHead product={product} />
       </Card>
       <Notice icon={closing ? "warning" : "info"} testID="manage-ask-body">
-        {closing ? tb("manage.closeBody") : tb("manage.reopenBody")}
+        {closing ? tb("manage.closeBody") : reaches("reopenBody", category)}
       </Notice>
       {/* F12: closing can't be undone, in bold; F13: the offers' new confirmation. */}
       <Txt variant={closing ? "strong" : "body"} testID="manage-ask-note">
@@ -342,6 +356,8 @@ export function ManageAsk({
 export type AddZonesProps = {
   onBack: () => void;
   title: string;
+  /** The category whose shops the request was sent to, if it was. */
+  category: string | null;
   /** The request's zones now, fixed. */
   zones: readonly Zone[];
   /** The zones ticked to add. */
@@ -379,7 +395,7 @@ export function AddZones(props: AddZonesProps) {
         <Txt variant="title" accessibilityRole="header">
           {props.title}
         </Txt>
-        <ManageNoticePanel notice={{ kind: "zonesAdded" }} />
+        <ManageNoticePanel notice={{ kind: "zonesAdded" }} category={props.category} />
         <ZonesLine names={props.done.zones} testID="manage-zones-now" />
       </Screen>
     );
@@ -406,7 +422,9 @@ export function AddZones(props: AddZonesProps) {
         {tb("manage.zonesTitle")}
       </Txt>
       <Txt variant="sub">{props.title}</Txt>
-      {props.notice ? <ManageNoticePanel notice={props.notice} onRetry={props.onRetry} /> : null}
+      {props.notice ? (
+        <ManageNoticePanel notice={props.notice} category={props.category} onRetry={props.onRetry} />
+      ) : null}
       <ZoneChoice
         defaultsTitle={tb("manage.zonesNow")}
         defaults={props.zones}
@@ -417,7 +435,7 @@ export function AddZones(props: AddZonesProps) {
         search={props.search}
         onSearch={props.onSearch}
       />
-      <Txt variant="sub">{tb("manage.zonesNote")}</Txt>
+      <Txt variant="sub">{reaches("zonesNote", props.category)}</Txt>
     </Screen>
   );
 }

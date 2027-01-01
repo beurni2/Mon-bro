@@ -1,7 +1,7 @@
 // Text in Source Sans 3 with tabular figures (ux §02; brand p3), at the token sizes. Every size
 // grows with the phone's text setting (T51): nothing here caps font scaling.
 import type { ComponentRef, ReactNode, Ref } from "react";
-import { StyleSheet, Text, type TextProps, type TextStyle } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, type TextProps, type TextStyle } from "react-native";
 
 import { saying } from "./aloud.ts";
 import { color, font, type } from "./theme.ts";
@@ -19,6 +19,10 @@ const variants: Record<Variant, TextStyle> = {
   fine: { ...type.secondary, fontFamily: font.semibold, color: color.secondary },
   tab: { ...type.tab, fontFamily: font.regular },
 };
+
+/** From this text size on, the letters of an amount or a title keep their own spacing: Android enlarges what draws them
+ * together more than the letters, and « 15 000 F CFA » lost the space between its thousands (T48, T51). */
+const LARGE = 1.3;
 
 type Props = TextProps & {
   /** For a screen reader's focus (React 19 passes it as a prop, to the Text). */
@@ -60,13 +64,20 @@ export const Room = () => <Text style={styles.room}>{ROOM}</Text>;
 export const ROOM_MARGIN = -0.72;
 
 export function Txt({ variant = "body", tone, style, children, ...rest }: Props) {
+  const large = useWindowDimensions().fontScale >= LARGE;
   const heading = variant === "title" || variant === "section" || variant === "amount" || variant === "price";
   return (
     <Text
       accessibilityRole={heading ? "header" : undefined}
       {...(typeof children === "string" ? saying(children) : {})}
       {...rest}
-      style={[styles.base, variants[variant], tone ? { color: tones[tone] } : null, style]}
+      style={[
+        styles.base,
+        variants[variant],
+        large ? styles.spaced : null,
+        tone ? { color: tones[tone] } : null,
+        style,
+      ]}
     >
       {children}
     </Text>
@@ -75,5 +86,6 @@ export function Txt({ variant = "body", tone, style, children, ...rest }: Props)
 
 const styles = StyleSheet.create({
   base: { color: color.ink, fontVariant: ["tabular-nums"] },
+  spaced: { letterSpacing: 0 },
   room: { fontSize: 6 },
 });

@@ -614,7 +614,7 @@ export function ComposeForm(props: ComposeFormProps) {
         <View style={styles.private}>
           <Icon name="lock" color={color.ink} size={18} />
           <Txt variant="sub" style={styles.grow}>
-            {tb(edit ? "compose.budgetPrivate" : "listed.private")}
+            {tb("listed.private")}
           </Txt>
         </View>
       </View>

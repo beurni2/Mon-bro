@@ -303,6 +303,7 @@ export function MineDetailScreen() {
             brand: found.product.brand,
             image: found.product.image ? buyerImage(found.product.image) : undefined,
           }}
+          category={found.category?.name ?? null}
           onBack={dismiss}
           onConfirm={manage.confirm}
           busy={manage.busy !== null}

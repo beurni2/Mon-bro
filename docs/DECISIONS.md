@@ -1563,6 +1563,7 @@ Decision:
 - **The shop's money is a line of Boutique,** with the right to it (T20).
 - **An offer goes from the page it's written on:** « Vous confirmez que ce produit est dans votre boutique. » stands above the button, which says the price. No page to check it again, no box to tick.
 - **The prices to confirm arrive ticked,** each with « Modifier »; one press confirms them for 24 hours (T2).
+    - Since 1 January 2027, on the founder's word, one confirmed more than seven days ago doesn't (FQ172).
 - **The shop's page is one page; a Plan d'offre two.** Its terms still can't change once published, and the page says so above the button (T31).
 - **What protects a handover stays whole:** the client's code, the shop's receipt number, the tick (T13, T25).
 - It's built in five merges (`docs/plans/stage-6-app-pro-sales.md`); until each is on `main`, the pages it names are as before.

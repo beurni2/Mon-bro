@@ -701,6 +701,8 @@ export type ReconfirmView = {
   kept: { title: string; card: CardView; rows: Row[] };
   /** "Reconfirmer sans modification" only when the revision kept the quantity. */
   sameQuantity: boolean;
+  /** What to do with it, over the buttons; null once the request no longer takes it. */
+  adjust: string | null;
 };
 
 export type OfferPageView = {
@@ -820,7 +822,7 @@ export function OfferPage(props: OfferPageProps) {
             </Txt>
             <CardHead card={reconfirm.kept.card} />
             <Rows bare rows={reconfirm.kept.rows} />
-            <Txt variant="sub">{tp("offers.page.adjust")}</Txt>
+            {reconfirm.adjust ? <Txt variant="sub">{reconfirm.adjust}</Txt> : null}
           </Card>
           {/* F26 draws it held when the request's quantity changed: the same terms can't answer it. */}
           <Button

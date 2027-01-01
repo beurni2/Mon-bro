@@ -993,3 +993,7 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** checkout keeps « Prix maximum », « Reste à payer au maximum » and « J'accepte de payer … au maximum », and the page of someone who takes part « Reste à payer au maximum »; nothing else says it.
     - The other reading: « prix de départ » there too, « J'accepte de payer … ou moins ».
     - Needed by: the pilot.
+- **FQ172. How old a price may be and still arrive ticked on « Toujours le bon prix ? ».**
+    - Decided by the founder on 1 January 2027 (« Repair everything, these rules », on a card): **seven days.** A price confirmed more than seven days ago isn't ticked for the shop (ADR-108); it says since which day it has expired, and comes after the ticked ones. The shop checks it and ticks it, or changes it, and it's confirmed like any other (T2). When none is ticked, the page says « Cochez les prix toujours bons. ».
+    - The phone reads it from the price's end, 24 hours after its confirmation, by the server's clock (`apps/mobile/src/pro/priceWords.ts` `preselected`).
+    - Needed by: nothing; decided.

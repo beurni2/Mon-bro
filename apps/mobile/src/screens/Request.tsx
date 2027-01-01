@@ -217,6 +217,7 @@ export function Request({
   const offline = stopped?.kind === "offline";
   const held = commandWaits(manage, offline);
   const notice = manage?.notice ?? null;
+  const category = intent.category?.name ?? null;
   // « Aucune boutique ne peut répondre maintenant » reads under the status (F18); every other
   // result or stop of a command above the title (F14, F15, F19, F20).
   const noticeAbove = notice !== null && notice.kind !== "noneNow";
@@ -255,7 +256,9 @@ export function Request({
           {tb("mine.failedBody")}
         </FailurePanel>
       ) : null}
-      {noticeAbove ? <ManageNoticePanel notice={notice} onRetry={manage?.onRetry} retryHeld={offline} /> : null}
+      {noticeAbove ? (
+        <ManageNoticePanel notice={notice} category={category} onRetry={manage?.onRetry} retryHeld={offline} />
+      ) : null}
       {/* Offline, the panel above already says when the request was read. */}
       {noticeAbove && triesUnknown(notice) && !offline ? (
         <DateLine
@@ -272,16 +275,18 @@ export function Request({
           {line}
         </Txt>
         {/* None of its zones had the product: whose shops the buyer sent it to (ADR-094). */}
-        {intent.category ? (
+        {category !== null ? (
           <Txt variant="sub" testID="request-category">
-            {tb("mine.toCategory", { category: intent.category.name })}
+            {tb("mine.toCategory", { category })}
           </Txt>
         ) : null}
       </View>
       <View>
         <Badge label={tb(`mine.states.${state}`)} testID="request-state" />
       </View>
-      {notice !== null && !noticeAbove ? <ManageNoticePanel notice={notice} onRetry={manage?.onRetry} /> : null}
+      {notice !== null && !noticeAbove ? (
+        <ManageNoticePanel notice={notice} category={category} onRetry={manage?.onRetry} />
+      ) : null}
       {state === "closed" ? (
         <DateLine {...dated("closedBy", intent.updated_at, now)} testID="request-closed-at" />
       ) : null}
