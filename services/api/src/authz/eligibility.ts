@@ -199,25 +199,63 @@ export async function admittedIntents(
   return rows.map((row) => ({ intentId: row.id, routing: row.routing, revision: row.revision, version: row.version }));
 }
 
+/** A piece of a statement. */
+type Term = postgres.PendingQuery<postgres.Row[]>;
+
+/**
+ * The branches in `zones` that have something a demand for `entry` or `category` (either may be null) could take, as SQL
+ * to read from: `branch_id`, each once. A registration in use of the product named, of what it became, of one of its
+ * family, or under the category. Only what the predicate is asked of, never its answer: it may say no to any of them, and
+ * whatever `app.matching_registrations` comes to admit has to be in here too, or its shop would be passed over in silence
+ * (tests/src/authz/eligibility.test.ts asks both ways each time). Asked of every shop of the zones, the predicate took
+ * seconds over thousands of them. For the planner: the last step is materialized, or the predicate is asked first.
+ */
+const couldAnswer = (
+  tx: postgres.TransactionSql,
+  entry: Term,
+  category: Term,
+  zones: readonly string[],
+): postgres.PendingQuery<postgres.Row[]> => tx`
+  (WITH RECURSIVE became (id) AS (
+     SELECT v.id::text FROM app.variant v WHERE v.id = ${entry}
+     UNION
+     SELECT v.merged_into::text FROM app.variant v JOIN became b ON v.id = b.id WHERE v.merged_into IS NOT NULL
+   ),
+   under (id) AS (
+     SELECT c.id::text FROM app.category c WHERE c.id = ${category}
+     UNION
+     SELECT c.id::text FROM app.category c JOIN under u ON c.parent_id = u.id
+   ),
+   answering AS MATERIALIZED (
+     SELECT b.id FROM became b
+     UNION
+     SELECT e.id::text FROM app.catalog_entry e WHERE e.family_id = ${entry}
+     UNION
+     SELECT e.id::text FROM app.catalog_entry e WHERE e.category_id IN (SELECT u.id FROM under u)
+   ),
+   listing AS MATERIALIZED (
+     SELECT DISTINCT r.branch_id
+     FROM answering a
+     JOIN app.branch_product r ON r.variant_id = a.id AND r.state = 'active' AND r.availability <> 'unavailable'
+     JOIN app.branch b ON b.id = r.branch_id AND b.zone_id = ANY (${[...zones]}::text[])
+   )
+   SELECT branch_id FROM listing)`;
+
 /**
  * Every branch eligible for the demand now, in code-point order of their ids (T24's order, for a command
- * that locks them next). Only branches in its zones can be, so only they are asked.
+ * that locks them next): of the branches that could answer (`couldAnswer`), those the predicate admits (T65).
  */
 export async function eligibleBranches(tx: postgres.TransactionSql, demand: Demand): Promise<string[]> {
   const zones = [...demand.zoneIds];
+  const category = demand.categoryId ?? null;
   const rows = await tx<{ id: string }[]>`
-    SELECT b.id
-    FROM app.branch b
-    WHERE b.zone_id = ANY (${zones}::text[])
-      AND app.eligible(b.id, ${demand.entryId}, ${tx.json(requirementsOf(demand))}, ${demand.condition},
-                       ${zones}::text[], ${demand.open}, ${demand.feature ?? "requests"},
-                       ${demand.categoryId ?? null}) IS TRUE
-    ORDER BY b.id COLLATE "C"`;
+    SELECT c.branch_id AS id
+    FROM ${couldAnswer(tx, tx`${demand.entryId}::text`, tx`${category}::text`, zones)} c
+    WHERE app.eligible(c.branch_id, ${demand.entryId}, ${tx.json(requirementsOf(demand))}, ${demand.condition},
+                       ${zones}::text[], ${demand.open}, ${demand.feature ?? "requests"}, ${category}) IS TRUE
+    ORDER BY c.branch_id COLLATE "C"`;
   return rows.map((row) => row.id);
 }
-
-/** A piece of a statement. */
-type Term = postgres.PendingQuery<postgres.Row[]>;
 
 /** What every buyer asking for a pack's price asks for alike (B12; FQ108: new goods alone). */
 const PRICE_TERMS = { feature: "daily_prices", requirements: [], condition: "new" } as const;
@@ -327,9 +365,8 @@ export async function registrationCounts(
                     AND EXISTS (SELECT 1 FROM app.catalog_version cv
                                 WHERE cv.entry_id = e.id AND cv.state = 'published'))
                 THEN (SELECT pg_catalog.count(*)::int
-                      FROM app.branch b
-                      WHERE b.zone_id = ANY (${zones}::text[])
-                        AND app.eligible(b.id, asked.id, '[]'::jsonb, 'either', ${zones}::text[], true) IS TRUE)
+                      FROM ${couldAnswer(tx, tx`asked.id`, tx`NULL::text`, zones)} c
+                      WHERE app.eligible(c.branch_id, asked.id, '[]'::jsonb, 'either', ${zones}::text[], true) IS TRUE)
                 ELSE 0
            END AS registrations
     FROM pg_catalog.unnest(${[...entryIds]}::text[]) WITH ORDINALITY AS asked (id, place)

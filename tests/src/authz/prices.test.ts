@@ -314,13 +314,16 @@ describe("several branches and packs asked at once", () => {
     const now = new Date(Number(kit.clock.peek().epochMicroseconds / 1000n)).toISOString();
     const branches = [at.branchId, other.branchId, at.branchId, hidden.branchId];
     const twice = [...packs, flour];
-    const [row] = await kit.sql<{ counted: unknown[]; whole: unknown[]; lines: unknown[] }[]>`
+    const [row] = await kit.sql<{ counted: unknown[]; whole: unknown[]; lines: unknown[]; every: unknown[] }[]>`
       SELECT (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(branch_id, variant_id, amount_xof) ORDER BY amount_xof)
               FROM app.prices_counted(${branches}::text[]::app.id[], ${twice}::text[]::app.id[], ${now})) AS counted,
              (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(branch_id, variant_id, amount_xof) ORDER BY amount_xof)
               FROM app.prices_counted(${branches}::text[]::app.id[], NULL, ${now})) AS whole,
              (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(branch_id, variant_id, standing))
-              FROM app.price_lines(${branches}::text[]::app.id[], ${twice}::text[]::app.id[], ${now})) AS lines`;
+              FROM app.price_lines(${branches}::text[]::app.id[], ${twice}::text[]::app.id[], ${now})) AS lines,
+             (SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(branch_id, variant_id, standing))
+              FROM app.price_lines(${branches}::text[]::app.id[], NULL, ${now})
+              WHERE variant_id = ANY (${twice}::text[])) AS every`;
     const counted = [
       [at.branchId, flour, 500],
       [other.branchId, sugar, 650],
@@ -335,8 +338,11 @@ describe("several branches and packs asked at once", () => {
       [other.branchId, sugar, "current"],
       [hidden.branchId, flour, "current"],
     ];
-    expect(row?.lines).toHaveLength(lines.length);
-    expect(row?.lines).toEqual(expect.arrayContaining(lines));
+    // The shops' lists read by pack, and whole (each has the counter's own product too): the same lines, each once.
+    for (const read of [row?.lines, row?.every]) {
+      expect(read).toHaveLength(lines.length);
+      expect(read).toEqual(expect.arrayContaining(lines));
+    }
   });
 });
 
