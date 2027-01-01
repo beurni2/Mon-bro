@@ -74,8 +74,13 @@ export interface Facts {
   readonly hours: readonly OpeningPeriod[];
   /** The branch's free units of the product. */
   readonly free: number;
-  /** Whether the branch sells the product now, and Studio approved a photo of it (T65, T71; FQ67). */
-  readonly product: "ready" | "no_photo" | "not_sold";
+  /**
+   * Whether the branch sells the product now, and Studio approved a photo of it (T65, T71; FQ67); and whether another of
+   * its plans sells it already, one at a time (FQ175).
+   */
+  readonly product: "ready" | "no_photo" | "not_sold" | "already_planned";
+  /** What the branch sells the product for today, in Le Prix du Jour; null while it says none (T2; FQ175). */
+  readonly dayPriceXof: number | null;
   /** The most the partner pays a shop at once, in francs; null while it names none (FQ21). */
   readonly mostAtOnceXof: number | null;
 }
@@ -99,10 +104,18 @@ export type Field =
 export type Problem = { readonly field: Field; readonly row?: number } & (
   | {
       readonly problem:
-        "missing" | "not_rising" | "not_falling" | "wrong_step" | "full_only" | "shop_closed" | "no_photo" | "not_sold";
+        | "missing"
+        | "not_rising"
+        | "not_falling"
+        | "wrong_step"
+        | "full_only"
+        | "shop_closed"
+        | "no_photo"
+        | "not_sold"
+        | "already_planned";
     }
   | { readonly problem: "too_low"; readonly least: number }
-  | { readonly problem: "too_high" | "not_enough_stock"; readonly most: number }
+  | { readonly problem: "too_high" | "not_enough_stock" | "above_day_price"; readonly most: number }
   | { readonly problem: "too_early"; readonly earliest: bigint }
   | { readonly problem: "too_late"; readonly latest: bigint }
 );
@@ -309,6 +322,9 @@ export function judged(draft: Draft, facts: Facts): Judged {
         else if (row > 1 && from < leastAfter) add({ field: "tiers", row, problem: "too_low", least: leastAfter });
       }
       if (price > 0 && price >= last.price) add({ field: "tiers", row, problem: "not_falling" });
+      // The first price is the highest, the one shown crossed out: never more than the shop asks today (FQ175).
+      if (row === 1 && facts.dayPriceXof !== null && price > facts.dayPriceXof)
+        add({ field: "tiers", row, problem: "above_day_price", most: facts.dayPriceXof });
       last = { from: row === 1 ? 1 : from > 0 ? from : last.from, price: price > 0 ? price : last.price };
       typed.push({ from, unit_xof: price });
     });

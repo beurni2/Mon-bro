@@ -365,7 +365,7 @@ describe("a word that reached us in time, and waits for the worker (ADR-109; spe
     await counter.switched("paid_joins", "locality", counter.cityId(), false);
     await paying.heard();
     await counter.switched("paid_joins", "locality", counter.cityId(), true);
-    expect(await theirPlace(its)).toMatchObject({ state: "confirmed" });
+    expect(await theirPlace({ ...its, who: await counter.again(its.who) })).toMatchObject({ state: "confirmed" });
   });
 
   it("counts at the close, however late the worker wakes", async () => {

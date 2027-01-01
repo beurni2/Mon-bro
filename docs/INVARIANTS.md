@@ -249,6 +249,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - the most pieces one buyer may take lies between one and the capacity (FQ160); what one buyer could owe stays within the largest amount, and several pieces never come online to more than the partner pays a shop at once;
     - a deposit is positive and no more than the lowest tier's price; full prepayment collects the maximum product price, which is the price in force at the minimum (ADR-085), so a new plan's first;
     - every fee is a separate, disclosed component;
+    - a product has one plan at a time at an address, until it closes or is cancelled, and a new plan's first price is no more than what that address sells the product for that day, when it says a price (FQ175);
     - start < close, opening ≤ cancellation cutoff ≤ close, and the pickup period follows the close.
 
     Terms are published as a version. Once a hold or a payment exists, a material change goes through the cancellation and refund workflow. (spec §10.1, §10.2)

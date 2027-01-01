@@ -496,8 +496,7 @@ const planCancelled =
  * A plan's draft for the shop that's paid, with nothing wrong: ten pieces, open five days, collected from the first
  * Monday after it closes, the one day that shop opens, to the next.
  */
-function rightDraft(world: World) {
-  const { registration } = planted(world).campaigns.open;
+function rightDraft(registration: string) {
   const closes = new Date(Date.now() + 5 * 86_400_000);
   const until = (8 - closes.getUTCDay()) % 7 || 7;
   const day = (ahead: number) => new Date(closes.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
@@ -524,7 +523,8 @@ function campaignPublication(
   sells?: (w: ReturnType<typeof planted>) => string,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
-    const draft = { ...rightDraft(world), ...(sells === undefined ? {} : { registration_id: sells(planted(world)) }) };
+    const registration = sells === undefined ? await planted(world).unplanned() : sells(planted(world));
+    const draft = rightDraft(registration);
     const { branch } = planted(world).campaigns.open;
     const { headers } = keyed(kind === "keyless");
     const authorization = { authorization: `Bearer ${credentials?.access ?? ""}` };
@@ -17204,7 +17204,14 @@ export const MATRIX: readonly Row[] = [
         name: "the shop that's paid, with nothing wrong: what the plan will say",
         database: "answers",
         params: branchCasesAt("paid"),
-        request: ({ world }) => Promise.resolve({ body: rightDraft(world) }),
+        request: async ({ world }) => ({ body: rightDraft(await planted(world).unplanned()) }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: ({ world }) => Promise.resolve({ body: rightDraft(planted(world).campaigns.open.registration) }),
         cells: paidCells(ofBranch(200)),
       },
       {
@@ -17275,6 +17282,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: branchCasesAt("paid"),
         request: campaignPublication("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        // Who is told what. That the rule itself refuses it is ../pro/campaigns.test.ts's: no hash is read for it here.
+        request: campaignPublication("fresh", (w) => w.campaigns.open.registration),
         cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
       },
       {

@@ -695,6 +695,7 @@ const planWaits = (why: PlanWaitsProps["why"]) =>
       zone={fixtures.pro.branch}
       onAccount={noop}
       onProducts={why === "sold" ? noop : null}
+      onPlans={why === "planned" ? noop : null}
     />,
   );
 const planPieces = (
@@ -5242,6 +5243,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-pas-encore": () => planWaits("checks"),
   "M13-photo-attendue": () => planWaits("photo"),
   "M13-plus-en-vente": () => planWaits("sold"),
+  "M13-deja-un-plan": () => planWaits("planned"),
   "M13-adresse-en-verification": () => planWaits("address"),
   "M13-suspendu": () => planWaits("suspended"),
   "M13-chargement": () => shelf(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
@@ -5261,6 +5263,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-maximum-a-corriger": () => planPieces(labEditor.tooMany, labEditor.tooManyEach),
   "M13-produit-et-stock-bas": () =>
     atEnd(planPieces(labEditor.fields, [], labEditor.free, { depositHint: depositWords(labEditor.deposit) })),
+  "M13-au-dessus-du-prix-du-jour": () => planPieces(labEditor.fields, labEditor.aboveDay),
   "M13-paliers-invalides": () =>
     atEnd(
       planPieces(labEditor.wrong, labEditor.problems, labEditor.free, {
