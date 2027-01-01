@@ -15,7 +15,9 @@
 //
 // On a command (createIntent, and updateIntent when it asks the predicate again, take intent_preview's
 // turn: ./intents.ts, predicateTurn; createPriceInquiry takes price_inquiries': ./price-inquiries.ts,
-// askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn; sendThreadMessage takes thread_messages', reportThreadMessage thread_reports' and
+// askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn;
+// createCampaignQuote and joinCampaign take campaign_places': ./campaign-join.ts, joiningTurn;
+// sendThreadMessage takes thread_messages', reportThreadMessage thread_reports' and
 // reportShopDetails (./shop-details.ts) details_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
 // pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
 // account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
@@ -93,6 +95,11 @@ export const READ_LIMITS = {
    * units a shop has left when too few are free; the contract says so.
    */
   price_reservations: { reads: 60, window: 10 * MINUTE },
+  /**
+   * createCampaignQuote and joinCampaign (B17; FQ174): an account's quotes and its « Payer », all plans together; the
+   * contract says so. How many places it may hold without paying is ./campaign-join.ts's (`placeLimit`).
+   */
+  campaign_places: { reads: 60, window: 10 * MINUTE },
   /**
    * The searches that found nothing counted for Studio (./ai/unmet.ts; FQ94), so one account can neither fill
    * the table nor weigh on its numbers. Nobody is refused anything: past it, a search is only not counted.

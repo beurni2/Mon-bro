@@ -23,6 +23,7 @@
     "NOT_FOLLOWED": "Ce produit n’est plus suivi dans Le Prix du Jour.",
     "QUOTE_STALE": "Ces conditions ne sont plus à jour. Les relire avant de continuer. Rien n’a été débité.",
     "CAMPAIGN_FULL": "Toutes les places sont prises pour le moment. Rien n’a été débité.",
+    "PLACE_LIMIT": "Trop de participations commencées sans paiement. Attendre un peu avant de continuer. Aucun nouveau paiement n’a commencé.",
     "PICKUP_CODE_REFUSED": "Ce code de retrait n’est pas accepté. Rien n’a été enregistré.",
     "BALANCE_CHANGED": "Le montant à encaisser a changé. Recharger le retrait avant de confirmer.",
     "PURCHASE_ON_HOLD": "Ce retrait est suspendu le temps de régler un problème signalé.",

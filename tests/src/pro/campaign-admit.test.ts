@@ -317,6 +317,192 @@ describe("money that comes late", () => {
   }, 60_000);
 });
 
+describe("a word that reached us in time, and waits for the worker (ADR-109; spec §12; T35, T36)", () => {
+  /** What the partner has to say reaches our route, 20 seconds after its buyer paid, and no worker hears it. */
+  const toldInTime = async (planId: string, who: Person | undefined): Promise<Taken> => {
+    const its = await takes(planId, who);
+    await paying.answers(its.paymentId, its.who);
+    kit.clock.advance(20 * SECOND);
+    await told(its);
+    return its;
+  };
+  /** The partner says what it has to say, this payment's word among it: it's kept, and waits. */
+  const told = async ({ reference }: Taken) => {
+    await paying.said();
+    const waiting = await kit.sql`
+      SELECT FROM app.partner_message WHERE about_reference = ${reference} AND handled_at IS NULL`;
+    expect(waiting).toHaveLength(1);
+  };
+  const numbersOf = async (planId: string) => (await numbers(planId)).slice(0, 3);
+
+  it("keeps its pieces for its buyer past their five minutes, and gives them their place whenever it's heard", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await taking.joinsAndPays(planId, buyer(moussa));
+    const its = await toldInTime(planId, awa);
+    kit.clock.advance(12 * MINUTE);
+    expect(await numbersOf(planId)).toEqual([1, 1, 0]);
+    expect(said(await joining.quote(planId, buyer(binta)))).toEqual([409, "CAMPAIGN_FULL"]);
+    expect(await theirPlace(its)).toMatchObject({ state: "checking" });
+    await paying.heard();
+    expect(await theirPlace(its)).toMatchObject({ state: "confirmed", paid_xof: 3_000 });
+    expect(await numbersOf(planId)).toEqual([2, 0, 0]);
+  });
+
+  it("is a place no more to be paid: it leaves room for two others that are (FQ174)", async () => {
+    const plans = [];
+    for (let count = 0; count < 4; count += 1) plans.push(await joining.plan(at, PAIR));
+    const [told = "", one = "", two = "", third = ""] = plans;
+    await toldInTime(told, awa);
+    await takes(one, awa);
+    await takes(two, awa);
+    expect(said(await joining.quote(third, buyer(awa)))).toEqual([409, "PLACE_LIMIT"]);
+  });
+
+  it("though the plan takes nobody new by then (FQ143)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    const its = await toldInTime(planId, awa);
+    kit.clock.advance(12 * MINUTE);
+    await counter.switched("paid_joins", "locality", counter.cityId(), false);
+    await paying.heard();
+    await counter.switched("paid_joins", "locality", counter.cityId(), true);
+    expect(await theirPlace(its)).toMatchObject({ state: "confirmed" });
+  });
+
+  it("counts at the close, however late the worker wakes", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await closing(planId, 9 * MINUTE);
+    const all = [await toldInTime(planId, awa), await toldInTime(planId, moussa)];
+    kit.clock.advance(60 * MINUTE);
+    at = { ...at, owner: await counter.again(at.owner) };
+    // Nobody has heard it yet: the two are on its list, and being checked.
+    expect(await numbersOf(planId)).toEqual([0, 2, 0]);
+    // The close comes first, and waits for them.
+    expect(await paying.works("campaign.close", planId)).toBe("checking");
+    await paying.heard();
+    const ended = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+    expect(ended).toMatchObject({ state: "successful", confirmed: 2, final_xof: 12_000 });
+    for (const its of all) expect((await booked(its))[2]).toEqual([]);
+  });
+
+  it("counts the same whichever is heard first, when the partner takes the money back after the close (spec §12; F10)", async () => {
+    for (const first of ["the message", "the taking back"] as const) {
+      const planId = await joining.plan(at, PAIR);
+      await closing(planId, 12 * MINUTE);
+      await pays(await takes(planId, moussa));
+      const its = await toldInTime(planId, awa);
+      kit.clock.advance(20 * MINUTE);
+      at = { ...at, owner: await counter.again(at.owner) };
+      const [waiting] = await kit.sql<{ id: string }[]>`
+        SELECT id FROM app.partner_message WHERE about_reference = ${its.reference} AND handled_at IS NULL`;
+      if (first === "the message") await paying.works("partner.message", waiting?.id ?? "");
+      await taking.takesBack(its);
+      if (first === "the taking back") await paying.worked(its.paymentId);
+      await paying.heard();
+      kit.clock.advance(11 * MINUTE);
+      await paying.heard();
+      const ended = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+      expect(ended, first).toMatchObject({ state: "successful", confirmed: 2, final_xof: 12_000 });
+      await another();
+    }
+  });
+
+  it("holds the decision past the ten minutes, until it's applied", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await closing(planId, 12 * MINUTE);
+    await pays(await takes(planId, moussa));
+    await toldInTime(planId, awa);
+    kit.clock.advance(13 * MINUTE);
+    expect(await paying.works("campaign.close", planId)).toBe("checking");
+    kit.clock.advance(11 * MINUTE);
+    expect(await paying.works("campaign.close", planId)).toBe("checking");
+    await paying.heard();
+    const ended = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+    expect(ended).toMatchObject({ state: "successful", confirmed: 2, final_xof: 12_000 });
+  });
+
+  it("holds it twenty minutes more at most: the others have their answer, and its money goes back", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await closing(planId, 12 * MINUTE);
+    await pays(await takes(planId, moussa));
+    const its = await toldInTime(planId, awa);
+    kit.clock.advance(13 * MINUTE);
+    expect(await paying.works("campaign.close", planId)).toBe("checking");
+    kit.clock.advance(30 * MINUTE - 1);
+    expect(await paying.works("campaign.close", planId)).toBe("checking");
+    kit.clock.advance(1);
+    expect(await paying.works("campaign.close", planId)).toBe("successful");
+    await paying.heard();
+    at = { ...at, owner: await counter.again(at.owner) };
+    awa = await counter.again(buyer(awa));
+    const ended = answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+    expect(ended).toMatchObject({ state: "successful", confirmed: 1, final_xof: 15_000 });
+    expect(await theirPlace({ ...its, who: buyer(awa) })).toMatchObject({
+      ...{ state: "ended", ended_because: "not_confirmed", refund_owed_xof: 3_000 },
+    });
+  });
+
+  it("is heard for what it says: another sum gives no place, and holds it no longer", async () => {
+    const planId = await joining.plan(at, PAIR);
+    const its = await takes(planId, awa);
+    const other = <T extends { readonly amount: number }>(movement: T): T => ({ ...movement, amount: 9_000 });
+    const recorded = paying.adapter.lookupCollection.bind(paying.adapter);
+    partner.lookupCollection = async (reference) => {
+      const heard = await recorded(reference);
+      return reference === its.reference ? { ...heard, movements: heard.movements.map(other) } : heard;
+    };
+    partner.readEvent = (delivery, now) => {
+      const event = paying.adapter.readEvent(delivery, now);
+      return typeof event === "string" || event.movement === null
+        ? event
+        : { ...event, movement: other(event.movement) };
+    };
+    await paying.answers(its.paymentId, its.who);
+    kit.clock.advance(20 * SECOND);
+    await told(its);
+    kit.clock.advance(6 * MINUTE);
+    expect(await numbersOf(planId)).toEqual([0, 1, 1]);
+    await paying.heard();
+    expect(await theirPlace(its)).toMatchObject({ state: "checking", paid_xof: 0 });
+    expect(await numbersOf(planId)).toEqual([0, 0, 2]);
+  });
+
+  it("gives nothing when somebody took the last pieces before it was written, its five minutes just over (F05)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await taking.joinsAndPays(planId, buyer(moussa));
+    const its = await takes(planId, awa);
+    await paying.answers(its.paymentId, its.who);
+    kit.clock.advance(5 * MINUTE);
+    const last = await taking.takes(planId, buyer(binta));
+    // Our route read the clock a second before the place was over, and wrote it after.
+    kit.clock.advance(-SECOND);
+    await told(its);
+    kit.clock.advance(2 * SECOND);
+    // Who has them pays, and is confirmed once the first word is read, whichever the worker takes first.
+    await paying.answers(last.paymentId, last.who);
+    kit.clock.advance(20 * SECOND);
+    await paying.said();
+    await paying.worked(last.paymentId).catch(() => null);
+    await paying.heard();
+    kit.clock.advance(MINUTE);
+    await paying.heard();
+    expect(await theirPlace(its)).toMatchObject({ state: "ended", ended_because: "no_place" });
+    expect(await theirPlace(last)).toMatchObject({ state: "confirmed" });
+    expect(await numbersOf(planId)).toEqual([2, 0, 0]);
+  });
+
+  it("gives nothing when it reached us after them, and somebody else has the last pieces (F05)", async () => {
+    const planId = await joining.plan(at, PAIR);
+    await taking.joinsAndPays(planId, buyer(moussa));
+    const its = await takes(planId, awa);
+    await paying.answers(its.paymentId, its.who);
+    kit.clock.advance(5 * MINUTE);
+    await told(its);
+    await taking.takes(planId, buyer(binta));
+    await paying.heard();
+    expect(await theirPlace(its)).toMatchObject({ state: "ended", ended_because: "no_place" });
+  });
+});
+
 describe("around the close", () => {
   it("a place whose five minutes run past it is confirmed after it by money taken before, and only by that (F15; T3)", async () => {
     const planId = await joining.plan(at, PAIR);

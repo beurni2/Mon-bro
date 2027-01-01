@@ -142,7 +142,7 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
-import { joinViewOf, leftSaid, type Wanted } from "../plans/joinWords.ts";
+import { joinViewOf, leftSaid, unpaidSaid, type Wanted } from "../plans/joinWords.ts";
 import { homePlanOf, myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -4429,6 +4429,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-hors-connexion": () => join(labPlans.fan, labQuotes.fan, { accepted: true, waits: tb("join.wait.offline") }),
   "B17-complet": () => join(null, null, { ended: tb("join.full") }),
   "B17-ferme": () => join(null, null, { ended: tb("join.closed") }),
+  "B17-acheteur-non-eligible": () => join(null, null, { ended: tb("join.ownShop") }),
+  // Places taken without paying (FQ174).
+  "B17-trois-essais": () => join(null, null, { ended: unpaidSaid(42 * 60) }),
+  "B17-deux-a-payer": () => join(null, null, { ended: unpaidSaid(null) }),
   "B17-chargement": () => join(null, null, { stopped: { kind: "loading" } }),
   "B17-lecture-impossible": () => join(null, null, { stopped: { kind: "failed", onRetry: noop } }),
   "B17-envoi": () => join(labPlans.fan, labQuotes.fan, { accepted: true, locked: true, busy: true }),

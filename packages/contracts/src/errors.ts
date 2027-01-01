@@ -97,6 +97,10 @@ export const ERRORS = {
     409,
     "Every place of the plan is paid or being paid now (T37): nothing was held or charged. One may come back before the close.",
   ],
+  PLACE_LIMIT: [
+    409,
+    "The account takes places in Plans d'offre without paying for them as often as one may (FQ174): nothing was held or charged. With `retry_after_seconds`, it took three in this plan and may take another then. Without it, two places of other plans wait for its payment now: paid, given back or past their five minutes, they make room.",
+  ],
   PICKUP_CODE_REFUSED: [
     422,
     "The pickup code isn't accepted: wrong, or replaced by a reissue (T25). The same answer for each, saying nothing about any buyer or purchase; nothing was handed over, and only the attempt was kept, for the limits (RATE_LIMITED).",
@@ -214,7 +218,11 @@ export const ApiError = named(
     ),
     attempts_left: opt(count("With CODE_INVALID and TOTP_INVALID: the tries left.")),
     retry_after_seconds: opt(
-      Type.Integer({ minimum: 1, maximum: 86_400, description: "With RATE_LIMITED: the seconds to wait." }),
+      Type.Integer({
+        minimum: 1,
+        maximum: 86_400,
+        description: "With RATE_LIMITED, and PLACE_LIMIT for the tries in one plan: the seconds to wait.",
+      }),
     ),
     available: opt(
       count(

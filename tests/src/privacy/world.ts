@@ -502,7 +502,8 @@ export interface PlantedWorld extends World {
       | "intent_reports"
       | "guidance_sessions"
       | "price_inquiries"
-      | "details_reports",
+      | "details_reports"
+      | "campaign_places",
   ): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it

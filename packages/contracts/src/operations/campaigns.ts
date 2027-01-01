@@ -63,12 +63,12 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/campaigns/{campaign_id}/quotes",
     summary: "Quote a place in a Plan d'offre",
     description:
-      "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
+      "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; for someone who works at the plan's shop, FORBIDDEN (FQ174). With three places taken in this plan and not paid, each within an hour of the last, or two places of other plans held now and not paid, PLACE_LIMIT, with `retry_after_seconds` for the first (FQ174); with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled. Each quote and each « Payer » takes one of the account's 60 turns in 10 minutes, all plans together (RATE_LIMITED, nothing kept); a retry under a key already answered takes none.",
     idempotent: true,
     body: c.CampaignQuoteCreate,
     optionalBody: true,
     ok: { status: 201, json: c.CampaignQuote },
-    errors: ["STATE_CONFLICT", "CAMPAIGN_FULL", "STOCK_CONFLICT"],
+    errors: ["FORBIDDEN", "STATE_CONFLICT", "PLACE_LIMIT", "CAMPAIGN_FULL", "STOCK_CONFLICT"],
   },
   {
     id: "joinCampaign",
@@ -76,11 +76,11 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     path: "/v1/campaigns/{campaign_id}/participations",
     summary: "Join a Plan d'offre and start its payment",
     description:
-      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
+      "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. Someone of the shop's, FORBIDDEN, and too many places not paid, PLACE_LIMIT, as for a quote (FQ174). The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE, PLACE_LIMIT and CAMPAIGN_FULL say that nothing was taken. It takes one of the account's turns, as a quote does.",
     idempotent: true,
     body: c.CampaignJoin,
     ok: { status: 202, json: c.CampaignJoined },
-    errors: ["STATE_CONFLICT", "QUOTE_STALE", "CAMPAIGN_FULL", "STOCK_CONFLICT"],
+    errors: ["FORBIDDEN", "STATE_CONFLICT", "QUOTE_STALE", "PLACE_LIMIT", "CAMPAIGN_FULL", "STOCK_CONFLICT"],
   },
   {
     id: "cancelParticipation",
