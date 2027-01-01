@@ -459,7 +459,7 @@ function BranchResend(props: ResendFlowProps & { business: ReturnType<typeof use
       stale={props.stale}
       onFile={props.onFile}
       onSupport={props.onSupport}
-      {...(answeredAt === undefined ? { resend: fields } : { answeredAt, ...props.ways })}
+      {...(answeredAt === undefined ? { resend: fields, onLeave: props.ways.onLeave } : { answeredAt, ...props.ways })}
     />
   );
 }

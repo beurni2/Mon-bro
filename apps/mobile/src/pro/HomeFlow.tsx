@@ -46,7 +46,7 @@ import { hasCapability, mayConfirmPrices } from "./words.ts";
  * in Ventes. */
 const NEXT = 3;
 
-type HomeProps = { context: ProContextState; active: BranchAccess; onBack: () => void };
+type HomeProps = { context: ProContextState; active: BranchAccess };
 
 export function ProHome() {
   const context = useProContext();
@@ -66,12 +66,12 @@ export function ProHome() {
         onBack={onBack}
       />
     );
-  const props = { context, active, onBack };
+  const props = { context, active };
   return homeViewOf(active.capabilities) === "counter" ? <CounterHome {...props} /> : <BranchHome {...props} />;
 }
 
 /** M04 / Tableau de bord and M04 / Rien à traiter. */
-function BranchHome({ context, active, onBack }: HomeProps) {
+function BranchHome({ context, active }: HomeProps) {
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
@@ -175,7 +175,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
     },
     stock: () => {
       readAgain("stock");
-      router.navigate("/pro/boutique/stock", { withAnchor: true });
+      router.navigate("/pro/produits/stock", { withAnchor: true });
     },
     offers: () => {
       readAgain("offers");
@@ -183,7 +183,7 @@ function BranchHome({ context, active, onBack }: HomeProps) {
     },
     prices: () => {
       readAgain("prices");
-      router.navigate("/pro/boutique/prix", { withAnchor: true });
+      router.navigate("/pro/produits/prix", { withAnchor: true });
     },
   };
   return (
@@ -236,13 +236,12 @@ function BranchHome({ context, active, onBack }: HomeProps) {
                 : null,
             }
       }
-      onBack={onBack}
     />
   );
 }
 
 /** M04 / Caissier: its reservations are the list Ventes keeps, placed as of the server's time (T1). */
-function CounterHome({ context, onBack }: HomeProps) {
+function CounterHome({ context }: HomeProps) {
   const header = useProHeader(context);
   const router = useRouter();
   const online = useOnline();
@@ -271,7 +270,6 @@ function CounterHome({ context, onBack }: HomeProps) {
             }
           : undefined
       }
-      onBack={onBack}
     />
   );
 }

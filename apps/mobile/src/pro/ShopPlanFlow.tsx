@@ -1,9 +1,9 @@
-// M14, M15 and Offres' « Plans d'offre » (Stage 6, slice 8; spec §10, §12, §18; ux §16, §17; T1, T7, T9, T20, T34, T37,
+// M14, M15 and Produits' « Plans d'offre » (Stage 6, slice 8; spec §10, §12, §18; ux §16, §17; T1, T7, T9, T20, T34, T37,
 // T43, T54; docs/plans/stage-6-app-shop-plan.md; src/screens/ShopPlan.tsx draws them, src/pro/shopPlanWords.ts words
 // them):
 // - A plan is read for whoever holds `publish_offers` or `view_settlements` at the branch (the server's own rule); it's
 //   cancelled, or another begun from its prices, for `publish_offers` alone (T20). A plan opened for a branch is that
-//   branch's: once another is active, Offres takes its place.
+//   branch's: once another is active, Produits takes its place.
 // - Others pay meanwhile: in front, it's read again every half-minute, at each of its instants and on coming back to
 //   it, and an older copy says its time until then; what it becomes is said by ear. It's never kept on the phone.
 // - « Annuler le plan »: asked in a sheet with what goes back, read again before it can be confirmed, then sent under
@@ -37,7 +37,7 @@ import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
 import { fillPlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
 import { NEW_PLAN, type PlanFields } from "./planForm.ts";
-import { OFFERS, PLAN_FROM_OFFERS, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
+import { OFFERS, PLAN_PIECES, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
 import { staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import {
   fieldsOfPlan,
@@ -72,10 +72,10 @@ export function usePlanRights() {
 
 const NO_LIST = new FailureError({ kind: "missing", param: null });
 
-/** How many of those over Offres shows before « Voir les plans plus anciens ». */
+/** How many of those over Produits shows before « Voir les plans plus anciens ». */
 const LAST = 3;
 
-/** Offres' own plans, for whoever may read them. */
+/** Produits' own plans, for whoever may read them. */
 export function useShopPlans(): {
   /** Null until they're read, to whoever may not read them, and when there are none. */
   plans: ShopPlansProps | null;
@@ -316,7 +316,7 @@ function OnePlan({ planId }: { planId: string }) {
       onStock={() => {
         if (!plan) return;
         router.push(
-          { pathname: "/pro/boutique/article", params: { variant: plan.card.id, condition: plan.condition } },
+          { pathname: "/pro/produits/article", params: { variant: plan.card.id, condition: plan.condition } },
           { withAnchor: true },
         );
       }}
@@ -357,7 +357,7 @@ function OnePlan({ planId }: { planId: string }) {
               said: { filled: [], left: [], minimum: plan.minimum > 1, seen: [] },
               gone: [],
             });
-          router.push({ pathname: PLAN_FROM_OFFERS, params: { produit: plan.registration } });
+          router.push({ pathname: PLAN_PIECES, params: { produit: plan.registration } });
         },
       }}
       cancel={{

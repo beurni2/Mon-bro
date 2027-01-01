@@ -1,4 +1,4 @@
-// M14 and M15 · A shop's own Plan d'offre, and its line in Offres (Stage 6, slice 8; ux §16, §17; spec §10, §12, §18;
+// M14 and M15 · A shop's own Plan d'offre, and its line in Produits (Stage 6, slice 8; ux §16, §17; spec §10, §12, §18;
 // docs/plans/stage-6-app-shop-plan.md), as handoff 8's F15 and F16 draw them, their differences in
 // docs/design/handoff-8/check.md:
 // - While it runs: the price now under its first one, on the pale green ground, as the buyer's page has it (the founder's
@@ -16,7 +16,7 @@ import { tp } from "../copy/index.ts";
 import type { ShopPlanLine, ShopPlanView } from "../pro/shopPlanWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
+import { Card, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { News } from "../ui/News.tsx";
@@ -287,7 +287,8 @@ export function ShopPlanPage(props: ShopPlanPageProps) {
   );
 }
 
-/** One of Offres' plans: its photo, its price, how many have paid, until when; the whole card opens it. */
+/** One of the shop's plans: its photo, where it stands and until when, its price, how many have paid; the whole card opens
+ * it. */
 function PlanLine({ plan, onOpen }: { plan: ShopPlanLine; onOpen: () => void }) {
   const stacked = useStacked();
   return (
@@ -299,37 +300,45 @@ function PlanLine({ plan, onOpen }: { plan: ShopPlanLine; onOpen: () => void }) 
       testID={`shop-plans-open-${plan.id}`}
     >
       <Card testID={`shop-plans-item-${plan.id}`}>
-        <View style={styles.badges}>
-          <Badge label={plan.state} testID={`shop-plans-state-${plan.id}`} />
-        </View>
         <View style={styles.inline}>
           {stacked ? null : <QuietPhoto photo={plan.card.photo} />}
-          <View style={styles.grow}>
+          <View style={[styles.grow, styles.lines]}>
             <Txt variant="strong">
               {plan.card.title}
               <Room />
             </Txt>
-            {plan.card.line ? <Txt variant="sub">{plan.card.line}</Txt> : null}
+            <Txt variant="sub" testID={`shop-plans-state-${plan.id}`}>
+              {plan.state}
+              <Room />
+            </Txt>
+            {plan.when ? (
+              <Txt variant="sub">
+                {plan.when.text}
+                <Room />
+              </Txt>
+            ) : null}
+            {plan.price ? (
+              <>
+                <Txt variant="sub">
+                  {plan.price.label}
+                  <Room />
+                </Txt>
+                <Txt variant="section" accessibilityRole="text">
+                  {plan.price.amount.text}
+                  <Room />
+                </Txt>
+              </>
+            ) : null}
           </View>
           <Icon name="forward" color={color.ink} />
         </View>
-        {plan.price ? (
-          <View>
-            <Txt variant="sub">{plan.price.label}</Txt>
-            <Txt variant="amount" accessibilityRole="text">
-              {plan.price.amount.text}
-              <Room />
-            </Txt>
-          </View>
-        ) : null}
         {plan.progress ? <Progress progress={plan.progress} inCard /> : null}
-        {plan.when ? <Fact icon="clock" said={plan.when} /> : null}
       </Card>
     </Pressable>
   );
 }
 
-/** Offres' « Plans d'offre »: those that still run, then the last ones over; the older ones on demand. */
+/** Produits' « Plans d'offre »: those that still run, then the last ones over; the older ones on demand. */
 export type ShopPlansProps = {
   items: readonly ShopPlanLine[];
   simulated: boolean;
@@ -340,9 +349,6 @@ export type ShopPlansProps = {
 export function ShopPlans({ items, simulated, onOlder, onOpen }: ShopPlansProps) {
   return (
     <>
-      <Txt variant="section" accessibilityRole="header">
-        {tp("plans.own.section")}
-      </Txt>
       {simulated ? <Simulated /> : null}
       {items.map((plan) => (
         <PlanLine

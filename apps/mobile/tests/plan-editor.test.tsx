@@ -102,7 +102,7 @@ async function open(url: string) {
   await renderRouter(app, { initialUrl: url });
   await settle();
 }
-const from = (page: string) => `/pro/offres/creer/${page}?produit=${PRODUCT}`;
+const from = (page: string) => `/pro/produits/creer/${page}?produit=${PRODUCT}`;
 
 async function pieces() {
   await press("plan-warranty");
@@ -163,11 +163,11 @@ const draft = () => note()?.drafts[`${BRANCH} ${PRODUCT}`];
 
 test("from Offres: the product, three pages, and the plan is published as it was read (T31, T54)", async () => {
   boutique();
-  await open("/pro/offres");
+  await open("/pro/produits?vue=plans");
   await press("offers-new-plan");
-  expect(screen).toHavePathname("/pro/offres/creer");
+  expect(screen).toHavePathname("/pro/produits/creer");
   await press(`plan-product-${PRODUCT}`);
-  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(says("38 libres en stock")).toBe(1);
   // One each, unless the shop says more; and no minimum is asked for any more (ADR-098).
   expect(spoken("plan-each")).toBe("Maximum par acheteur, 1. Chaque acheteur peut en prendre 1.");
@@ -175,9 +175,9 @@ test("from Offres: the product, three pages, and the plan is published as it was
   // No price yet: nothing is said of made-up money.
   expect(screen.queryByTestId("simulated")).toBeNull();
   await pieces();
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
   await prices();
-  expect(screen).toHavePathname("/pro/offres/creer/publier");
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
   expect(screen.queryByTestId("plan-edition")).toBeNull();
   await days();
   // What buyers will read, in the server's figures.
@@ -209,7 +209,7 @@ test("from Offres: the product, three pages, and the plan is published as it was
   // Back from there doesn't go through the pages again.
   await pressBack();
   await settle();
-  expect(screen).toHavePathname("/pro/offres");
+  expect(screen).toHavePathname("/pro/produits");
 });
 
 test("the first price is the starting one: no other is asked for or sent (ADR-106)", async () => {
@@ -232,24 +232,27 @@ test("the first price is the starting one: no other is asked for or sent (ADR-10
 test("from Mes produits, the product is known, and its tab keeps the way through", async () => {
   boutique();
   world.entries.push(FAN);
-  await open("/pro/boutique/produits");
+  await open("/pro/produits");
   await press(`products-item-${PRODUCT}`);
   await press("products-plan");
-  expect(screen).toHavePathname("/pro/boutique/produits/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   await pieces();
-  expect(screen).toHavePathname("/pro/boutique/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
   await prices();
   await days();
   await press("plan-send");
-  // Published, its page is in Offres, with Offres beneath it; Boutique is back on Mes produits.
+  // Published, its page has Produits beneath it, on the plans; a tab's press leaves nothing of the editor behind.
   await press("plan-see");
-  expect(screen).toHavePathname("/pro/offres/plan");
+  expect(screen).toHavePathname("/pro/produits/plan");
   expect(await pressBack()).toBe(true);
   await settle();
-  expect(screen).toHavePathname("/pro/offres");
+  expect(screen).toHavePathname("/pro/produits");
   await fireEvent.press(screen.getByTestId("tab-boutique"));
   await settle();
-  expect(screen).toHavePathname("/pro/boutique/produits");
+  expect(screen).toHavePathname("/pro/boutique");
+  await fireEvent.press(screen.getByTestId("tab-produits"));
+  await settle();
+  expect(screen).toHavePathname("/pro/produits");
 });
 
 test("a check never carries a key, and every call names its branch (T20)", async () => {
@@ -294,7 +297,7 @@ test("a page says what's wrong on it once left, on each field, and doesn't let g
   // Nothing is said of an untouched page.
   expect(says(tp("plans.errors.places"))).toBe(0);
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   for (const one of ["warranty", "places"] as const) expect(says(tp(`plans.errors.${one}`))).toBe(1);
   await type("plan-places", "60");
   // What was said of a field goes as it changes, before the server says more.
@@ -306,7 +309,7 @@ test("a page says what's wrong on it once left, on each field, and doesn't let g
   await type("plan-places", "38");
   // At once, without waiting for the typing to rest.
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
 });
 
 test("prices: two to four, each lower and for more pieces, and the deposit's own sums (T31; FQ131, FQ132)", async () => {
@@ -328,7 +331,7 @@ test("prices: two to four, each lower and for more pieces, and the deposit's own
   await press("plan-deposit-choice");
   await type("plan-deposit", "2700");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
   expect(says(tp("plans.errors.notFalling", { amount: formatAmount(15_000) }))).toBe(1);
   expect(says(tp("plans.errors.notRising", { count: "20" }))).toBe(1);
   const range = tp("plans.depositRange", {
@@ -343,7 +346,7 @@ test("prices: two to four, each lower and for more pieces, and the deposit's own
   await type("plan-price-2", "13500");
   await type("plan-from-3", "30");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/publier");
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
   expect(sent("POST", CHECKS).at(-1)?.body).not.toHaveProperty("terms.deposit_xof");
   await days();
   expect(spoken("plan-upfront")).toBe("À payer maintenant, 15000 francs CFA");
@@ -453,7 +456,7 @@ describe("what moved between the check and « Publier »", () => {
     expect(screen.getByTestId("stock-allocation-refused")).toBeTruthy();
     expect(world.planDesk.published).toHaveLength(0);
     await press("stock-allocation-change");
-    expect(screen).toHavePathname("/pro/offres/creer/pieces");
+    expect(screen).toHavePathname("/pro/produits/creer/pieces");
     expect(says(tp("plans.errors.stock", { count: "22", zone: "Gounghin" }))).toBe(1);
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
   });
@@ -466,14 +469,14 @@ describe("what moved between the check and « Publier »", () => {
     await press("plan-send");
     await fireEvent.press(screen.getByText(tp("stock.allocSee")));
     await settle();
-    expect(screen).toHavePathname("/pro/boutique/article");
+    expect(screen).toHavePathname("/pro/produits/article");
     expect(screen.getByTestId("stock-counts")).toBeTruthy();
   });
 
   test("a plan written from the product's page: its stock counted from there, the plan is still beneath, as it was left (ADR-096)", async () => {
     boutique();
     world.variants.push({ ...TV, id: FAN.id, label: FAN.title });
-    await written(`/pro/boutique/produits/creer/pieces?produit=${PRODUCT}`);
+    await written(`/pro/produits/creer/pieces?produit=${PRODUCT}`);
     const [line] = world.stock.get(BRANCH) ?? [];
     if (line) line.counts = { on_hand: 38, free: 22, reserved: 16, pooled: 0 };
     await press("plan-send");
@@ -481,16 +484,16 @@ describe("what moved between the check and « Publier »", () => {
     await settle();
     await press("stock-count");
     await settle();
-    expect(screen).toHavePathname("/pro/boutique/comptage");
+    expect(screen).toHavePathname("/pro/produits/comptage");
     await fireEvent.changeText(screen.getByTestId("stock-counted"), "60");
     await press("stock-count-save");
     await settle();
-    expect(screen).toHavePathname("/pro/boutique/article");
+    expect(screen).toHavePathname("/pro/produits/article");
     await act(() => {
       void testRouter.back();
     });
     await settle();
-    expect(screen).toHavePathname("/pro/boutique/produits/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     expect(draft()?.fields.places).toBe("30");
   });
 
@@ -498,7 +501,7 @@ describe("what moved between the check and « Publier »", () => {
     boutique();
     const READY = `/v1/branches/${BRANCH}/campaign-readiness`;
     reply(`GET ${READY}`, ...Array.from({ length: 3 }, () => refusal(404, "NOT_FOUND")));
-    await open("/pro/offres/creer");
+    await open("/pro/produits/creer");
     await settle(8_000);
     expect(says(tp("stopped.unavailableTitle"))).toBeGreaterThan(0);
     expect(queryClient.getQueryData(keys.branch(BRANCH, "products"))).toBeDefined();
@@ -550,7 +553,7 @@ describe("a publication nobody answered (T54)", () => {
     forgetPlans();
     queryClient.clear();
     await open(from("pieces"));
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     expect(screen.getByTestId("plan-held")).toBeTruthy();
     await press("plan-send");
     const calls = sent("POST", PLANS);
@@ -569,7 +572,7 @@ describe("a publication nobody answered (T54)", () => {
       void testRouter.back();
     });
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     expect(draft()?.sent).toBeTruthy();
   });
 
@@ -627,13 +630,13 @@ describe("a publication nobody answered (T54)", () => {
     expect(screen.queryByTestId("plan-held")).toBeNull();
     expect(screen.getByTestId("plan-edition")).toBeTruthy();
     expect(await pressBack()).toBe(true);
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     await wait.release();
     await settle();
     expect(screen.getByTestId("plan-published")).toBeTruthy();
     expect(await pressBack()).toBe(true);
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
   });
 
   test("the answer comes once the page is left: the plan stays as sent, and the same key says it's published", async () => {
@@ -644,16 +647,16 @@ describe("a publication nobody answered (T54)", () => {
     await fireEvent.press(screen.getByTestId("plan-send"));
     await settle(0);
     await act(() => {
-      void testRouter.navigate("/pro/offres/creer");
+      void testRouter.navigate("/pro/produits/creer");
     });
     await settle();
     await wait.release();
     await settle();
-    expect(screen).toHavePathname("/pro/offres/creer");
+    expect(screen).toHavePathname("/pro/produits/creer");
     expect(says(tp("plans.pick.sent"))).toBe(1);
     await press(`plan-product-${PRODUCT}`);
     await settle();
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     await press("plan-send");
     const [first, second] = sent("POST", PLANS);
     expect(second?.key).toBe(first?.key);
@@ -707,7 +710,7 @@ describe("a publication nobody answered (T54)", () => {
     // It's no draft to give up: nothing is asked.
     expect(screen.queryByTestId("switch-drop-draft")).toBeNull();
     await act(() => {
-      void testRouter.push("/pro/offres/creer");
+      void testRouter.push("/pro/produits/creer");
     });
     await settle();
     expect(says(tp("plans.pick.sent"))).toBe(0);
@@ -725,7 +728,7 @@ describe("a publication nobody answered (T54)", () => {
     await press("pro-switch");
     await press("switch-branch-brn_mer_1_2");
     await press("switch-open");
-    await fireEvent.press(screen.getByRole("tab", { name: tp("tabs.offers") }));
+    await fireEvent.press(screen.getByRole("tab", { name: tp("tabs.products") }));
     await settle();
     expect(screen.queryByTestId("plan-published")).toBeNull();
   });
@@ -749,7 +752,7 @@ describe("a publication nobody answered (T54)", () => {
     expect(SecureStore.__items.get(NOTE)).toBe(kept);
     SecureStore.getItemAsync.mockImplementation(read);
     await press("pro-retry");
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     expect(screen.getByTestId("plan-held")).toBeTruthy();
   });
 
@@ -772,10 +775,10 @@ describe("who may, and why not yet (T20; spec §18)", () => {
       own.roles = ["sales_clerk"];
       own.capabilities = ["answer_requests", "confirm_prices"];
     }
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(screen.queryByTestId("offers-new-plan")).toBeNull();
     await act(() => {
-      void testRouter.push("/pro/boutique/produits");
+      void testRouter.push("/pro/produits");
     });
     await settle();
     expect(screen.queryByTestId(`products-plan-${PRODUCT}`)).toBeNull();
@@ -790,7 +793,7 @@ describe("who may, and why not yet (T20; spec §18)", () => {
   test("what the shop lacks, and the way to its payout account", async () => {
     boutique();
     Object.assign(world.planDesk, { status: "pending", missing: ["settlement_identity", "operational_readiness"] });
-    await open("/pro/offres/creer");
+    await open("/pro/produits/creer");
     expect(screen.getByTestId("plan-waits-checks")).toBeTruthy();
     expect(says(tp("plans.waits.check.settlement_identity"))).toBe(1);
     expect(says(tp("plans.waits.check.operational_readiness"))).toBe(1);
@@ -821,7 +824,7 @@ describe("who may, and why not yet (T20; spec §18)", () => {
     await open(from("pieces"));
     expect(screen.getByTestId("plan-waits-sold")).toBeTruthy();
     await press("plan-to-products");
-    expect(screen).toHavePathname("/pro/boutique/produits");
+    expect(screen).toHavePathname("/pro/produits");
   });
 
   test("a refusal of another field never says the product is gone: it's tried again", async () => {
@@ -834,10 +837,10 @@ describe("who may, and why not yet (T20; spec §18)", () => {
 
   test("a branch with no product says where to add one", async () => {
     addMerchant("Boutique A", [gounghin], "approved");
-    await open("/pro/offres/creer");
+    await open("/pro/produits/creer");
     expect(says(tp("plans.pick.none"))).toBe(1);
     await press("plan-to-products");
-    expect(screen).toHavePathname("/pro/boutique/produits");
+    expect(screen).toHavePathname("/pro/produits");
   });
 });
 
@@ -852,7 +855,7 @@ describe("the draft", () => {
     await screen.unmount();
     forgetPlans();
     queryClient.clear();
-    await open("/pro/offres/creer");
+    await open("/pro/produits/creer");
     expect(says(tp("plans.pick.written"))).toBe(1);
     await press(`plan-product-${PRODUCT}`);
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
@@ -903,7 +906,7 @@ describe("the draft", () => {
     reply(`POST ${PLANS}`, new Error("offline"));
     await press("plan-send");
     await keptWithMinimum("10");
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     expect(screen.getByTestId("plan-held-one")).toHaveTextContent(/Moins de 10 pièces réservées à la fin/u);
     reply(`POST ${PLANS}`, new Error("offline"));
     await press("plan-send");
@@ -933,7 +936,7 @@ describe("the draft", () => {
     expect(screen.getByText(new RegExp(tp("branches.drafts.plan"), "u"))).toBeTruthy();
     await press("switch-keep-draft");
     await act(() => {
-      void testRouter.push("/pro/offres/creer");
+      void testRouter.push("/pro/produits/creer");
     });
     await settle();
     expect(screen.queryByTestId(`plan-product-${PRODUCT}`)).toBeNull();
@@ -981,11 +984,11 @@ test("no answer to « Continuer »: the page stays as typed, says so, and « Ré
   reply(`POST ${CHECKS}`, new Error("offline"), new Error("offline"), new Error("offline"), new Error("offline"));
   await fireEvent.press(screen.getByTestId("plan-next"));
   await settle(20_000);
-  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(screen.getByTestId("plan-places").props.value).toBe("30");
   world.replies.delete(`POST ${CHECKS}`);
   await press("plan-retry");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
 });
 
 test("the server refuses a check for now: how long to wait is said", async () => {
@@ -994,7 +997,7 @@ test("the server refuses a check for now: how long to wait is said", async () =>
   await type("plan-places", "30");
   reply(`POST ${CHECKS}`, refusal(429, "RATE_LIMITED"), refusal(429, "RATE_LIMITED"));
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(screen.getByTestId("plan-refusal")).toBeTruthy();
 });
 
@@ -1014,13 +1017,13 @@ test("an answer that failed goes as the page changes, and « Réessayer » sends
   await type("plan-places", "32");
   expect(screen.queryByTestId("plan-retry")).toBeNull();
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
   expect(sent("POST", CHECKS).at(-1)?.body).toMatchObject({ terms: { places: 32 } });
 });
 
 test("« Continuer » left behind takes nobody anywhere", async () => {
   boutique();
-  await open("/pro/offres/creer");
+  await open("/pro/produits/creer");
   await press(`plan-product-${PRODUCT}`);
   await press("plan-warranty");
   await press("plan-warranty-12");
@@ -1033,10 +1036,10 @@ test("« Continuer » left behind takes nobody anywhere", async () => {
     void testRouter.back();
   });
   await settle();
-  expect(screen).toHavePathname("/pro/offres/creer");
+  expect(screen).toHavePathname("/pro/produits/creer");
   await wait.release();
   await settle();
-  expect(screen).toHavePathname("/pro/offres/creer");
+  expect(screen).toHavePathname("/pro/produits/creer");
 });
 
 test("a fourth draft says that it takes the oldest's place", async () => {
@@ -1115,13 +1118,13 @@ test("a second price is for more than one piece: its row says so, and takes the 
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
   expect(says(tp("plans.errors.notRising", { count: "1" }))).toBe(1);
   expect(focus).toHaveBeenCalledTimes(1);
   await type("plan-from-2", "2");
   expect(says(tp("plans.errors.notRising", { count: "1" }))).toBe(0);
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/publier");
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
 });
 
 test("the deposits a lowest price allows are offered for the prices typed, not for those before", async () => {
@@ -1190,7 +1193,7 @@ test("fewer pieces than a buyer may take: said on that number, which stays as ch
   for (let presses = 0; presses < 4; presses += 1) await press("plan-each-more");
   await type("plan-places", "3");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/pieces");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(plain(screen.getByTestId("plan-each-error").props.children)).toBe("3 au plus : c’est le nombre de pièces.");
   expect(screen.getByTestId("plan-each").props.accessibilityHint).toBeTruthy();
   expect(screen.getByTestId("plan-each-value")).toHaveTextContent("5");
@@ -1200,5 +1203,5 @@ test("fewer pieces than a buyer may take: said on that number, which stays as ch
   await press("plan-each-less");
   expect(screen.queryByTestId("plan-each-error")).toBeNull();
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/offres/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/prix");
 });

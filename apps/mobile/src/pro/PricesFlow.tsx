@@ -397,7 +397,7 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       }}
       onWay={(id, way) => {
         if (way === "products") {
-          router.push(PRODUCTS);
+          router.dismissTo(PRODUCTS);
           return;
         }
         const one = prices.find((line) => line.variant.id === id);
@@ -413,7 +413,7 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
         });
       }}
       onProducts={() => {
-        router.push(PRODUCTS);
+        router.dismissTo(PRODUCTS);
       }}
       hidden={list.hidden ? hiddenTitle(list.hidden) : null}
       confirm={{

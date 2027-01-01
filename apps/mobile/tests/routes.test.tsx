@@ -202,6 +202,7 @@ test("from Moi into Espace Pro and back to Moi", async () => {
   const router = await renderRouter(app, { initialUrl: "/moi" });
   await fireEvent.press(await screen.findByTestId("me-pro"));
   expect(router.getPathname()).toBe("/pro/accueil");
+  await fireEvent.press(await screen.findByTestId("tab-boutique"));
   await fireEvent.press(await screen.findByTestId("pro-back"));
   expect(router.getPathname()).toBe("/moi");
 });

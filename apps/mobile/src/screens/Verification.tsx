@@ -42,7 +42,7 @@ import {
 import { Dock, InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { CityPicker, type Place } from "./Places.tsx";
 import { Categories, Offline, Problems, zoneWords, type CategoriesProps, type Stopped } from "./Register.tsx";
-import { WaysOn, type Ways } from "./ShopMenu.tsx";
+import { Leave, WaysOn, type Ways } from "./ShopMenu.tsx";
 
 type Field = { value: string; onChange: (text: string) => void; error?: string | undefined };
 
@@ -486,6 +486,7 @@ export function Verification({
       )}
       <WaysOn {...ways} />
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
+      <Leave onLeave={ways.onLeave} />
     </Screen>
   );
 }

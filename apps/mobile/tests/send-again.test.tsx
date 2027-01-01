@@ -194,7 +194,7 @@ test("the name, the number and the categories: changed on the business at its ve
     category_ids: ["cat_electronique", "cat_alimentation"],
   });
   // Espace Pro's header reads the new name.
-  expect((await screen.findAllByText("Maison Awa Électronique")).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/^Maison Awa Électronique/u)).length).toBeGreaterThan(0);
 });
 
 test("what the shop finds right as it is goes again unchanged: no write but the file's", async () => {

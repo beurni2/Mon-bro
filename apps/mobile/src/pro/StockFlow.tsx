@@ -241,10 +241,10 @@ export function StockListFlow() {
       lines={lines}
       stale={staleOf(read.at, online, [stock], retry)}
       onLine={(id, condition) => {
-        router.push({ pathname: "/pro/boutique/article", params: { variant: id, condition } });
+        router.push({ pathname: "/pro/produits/article", params: { variant: id, condition } });
       }}
       onProducts={() => {
-        router.replace(PRODUCTS);
+        router.dismissTo(PRODUCTS);
       }}
     />
   );
@@ -256,7 +256,7 @@ export function HistoryFlow() {
 
 /** M11's history of a line opened from M12 / Libérée (« Consulter le mouvement de stock », slice 7c),
  * inside Ventes so Back returns to the reservation: to read, its count and discrepancy left to
- * Boutique, where the line lives. */
+ * Produits, where the line lives. */
 export function ReleasedMovementFlow() {
   return <History readOnly />;
 }
@@ -315,14 +315,14 @@ function History({ readOnly }: { readOnly: boolean }) {
           ? undefined
           : () => {
               if (retour !== undefined && router.canGoBack()) router.back();
-              else router.push({ pathname: "/pro/boutique/comptage", params: { variant: variantId, condition } });
+              else router.push({ pathname: "/pro/produits/comptage", params: { variant: variantId, condition } });
             }
       }
       onGap={
         line.counts.on_hand > 0 && !readOnly
           ? () => {
               router.push({
-                pathname: "/pro/boutique/ecart",
+                pathname: "/pro/produits/ecart",
                 params: { variant: variantId, condition, ...(retour && { retour }) },
               });
             }
@@ -522,7 +522,7 @@ function useMove(
       // Back to the line's history: the history beneath, given this line's params, else in this
       // screen's place.
       router.dismissTo({
-        pathname: "/pro/boutique/article",
+        pathname: "/pro/produits/article",
         params: { variant: variantId, condition: body.condition, ...(retour === "produit" && { retour }) },
       });
     } catch (error) {
@@ -584,7 +584,7 @@ function useMove(
                 // Mes produits, then the reference it became: the merged one's history isn't left beneath.
                 router.dismissTo(PRODUCTS);
                 router.push({
-                  pathname: "/pro/boutique/article",
+                  pathname: "/pro/produits/article",
                   params: { variant: next.id, condition: body.condition },
                 });
               },

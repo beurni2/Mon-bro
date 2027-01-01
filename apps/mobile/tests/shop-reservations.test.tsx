@@ -44,7 +44,7 @@ import {
   type FakeReservation,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
-import { proBranch, proMode } from "./header.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -141,7 +141,6 @@ test("a cashier reads what's to hand over, then what's over, in the server's ord
   expect(await screen.findByTestId("sales")).toBeTruthy();
   expect(sent("GET", LIST)[0]?.query).toBe("?limit=100");
   expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("counter.title")]);
-  expect(proMode()).toBe("Espace Pro · Caisse");
   expect(viewName("ready")).toBe("À remettre · 2");
   expect(screen.getByTestId("sales-view-ready").props.accessibilityState).toMatchObject({ selected: true });
   expect(cardOrder()).toEqual(ids(sooner, later));

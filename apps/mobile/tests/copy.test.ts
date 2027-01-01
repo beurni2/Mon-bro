@@ -36,7 +36,7 @@ test.each([
 
 test("the lookups read the files", () => {
   expect(tb("tabs.home")).toBe(buyer.tabs.home);
-  expect(tp("header.mode")).toBe(pro.header.mode);
+  expect(tp("header.back")).toBe(pro.header.back);
   expect(ts("brand")).toBe(shared.brand);
   expect(tl("lab.title")).toBe(lab.lab.title);
 });

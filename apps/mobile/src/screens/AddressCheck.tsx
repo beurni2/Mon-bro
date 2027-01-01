@@ -19,7 +19,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { Txt } from "../ui/Txt.tsx";
 import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } from "./Pro.tsx";
 import { Problems } from "./Register.tsx";
-import { WaysOn, type Ways } from "./ShopMenu.tsx";
+import { Leave, WaysOn, type Ways } from "./ShopMenu.tsx";
 import { Answers, SendDock, when, type ResendProps } from "./Verification.tsx";
 
 /** Approved, the address is the business's like the others: Boutique shows M02 for the business. */
@@ -99,6 +99,7 @@ export function AddressCheck(props: AddressCheckProps) {
         <Link label={tp("verification.support")} onPress={onSupport} testID="address-check-support" />
       )}
       <InvitationCards invitations={invitations} onOpen={onInvitation} />
+      <Leave onLeave={ways.onLeave} />
     </Screen>
   );
 }

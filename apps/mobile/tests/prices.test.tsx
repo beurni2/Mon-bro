@@ -31,6 +31,7 @@ import {
   POLO_S,
   priceAt,
   refusal,
+  registered,
   removeFakeApi,
   reply,
   sent,
@@ -59,7 +60,7 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const PRICES = `/v1/branches/${BRANCH}/prices`;
-const URL = "/pro/boutique/prix";
+const URL = "/pro/produits/prix";
 
 const pack = (id: string, title: string): Entry => ({ ...TCL, id, title, brand: "Marque", attributes: [] });
 const RIZ = pack("var_riz", "Riz parfumé · sac de 25 kg");
@@ -545,10 +546,11 @@ test("without the right to confirm prices: refused in words, nothing read, and B
   expect(screen.queryByTestId(/-prices$/u)).toBeNull();
 });
 
-test("Boutique lists « Confirmer mes prix » for whoever may, and Accueil's « 2 prix à confirmer » opens it", async () => {
+test("Produits leads to « Confirmer mes prix » for whoever may, and Accueil's « 2 prix à confirmer » opens it", async () => {
   morning();
-  await open("/pro/boutique");
-  await press("shop-way-prices");
+  registered(BRANCH, TCL);
+  await open("/pro/produits");
+  await press("products-prices");
   expect(screen.getByTestId("prices")).toBeTruthy();
   await act(() => {
     navigation.navigate("/pro/accueil");

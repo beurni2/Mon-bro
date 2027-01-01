@@ -1,4 +1,4 @@
-// M07 · Mes produits as a shop uses it, in the Boutique tab (ADR-089; docs/plans/stage-6-app-listing.md; cat §5; T20, T52,
+// M07 · Mes produits as a shop uses it, in the Produits tab (ADR-089; docs/plans/stage-6-app-listing.md; cat §5; T20, T52,
 // T54, T65), in three pages, the third in src/pro/ProductPageFlow.tsx:
 // - `ProductsHome`: the active branch's products (`listBranchProducts`, every page, kept for reading offline), each with
 //   its price while buyers see it, by the server's time (T2), and how many are left; a long list is looked through by
@@ -62,18 +62,20 @@ import { shopPlace } from "./place.ts";
 import { cardLine, conditionWord } from "./productWords.ts";
 import { pendingOf } from "./proposalWords.ts";
 import { foundLine, shelfLine } from "./shelfWords.ts";
-import { CATALOG_TASKS, hasCapability } from "./words.ts";
+import { CATALOG_TASKS, hasCapability, mayConfirmPrices } from "./words.ts";
 
 /** How long the typing rests before the search is sent. */
 const SETTLE_MS = 350;
 
-export const HOME = "/pro/boutique/produits";
+export const HOME = "/pro/produits";
 /** The catalog's search, and a product's own page (src/pro/ProductPageFlow.tsx). */
-export const FIND = "/pro/boutique/produits/recherche";
-export const PRODUCT = "/pro/boutique/produits/produit";
+export const FIND = "/pro/produits/recherche";
+export const PRODUCT = "/pro/produits/produit";
+/** M08 · Confirmer mes prix (src/pro/PricesFlow.tsx). */
+export const PRICES = "/pro/produits/prix";
 /** F12, and a proposal's screens (src/pro/ProposalsFlow.tsx). */
-export const PROPOSE = "/pro/boutique/produits/proposer";
-export const PROPOSAL = "/pro/boutique/produits/proposition";
+export const PROPOSE = "/pro/produits/proposer";
+export const PROPOSAL = "/pro/produits/proposition";
 
 export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -167,12 +169,12 @@ export function cardOf(card: OwnCard): CardView {
 
 /** The active branch's registrations, read for anyone at the branch (and kept for offline); M11's stock
  * reads them too. */
-export function useProducts(branchId: string) {
+export function useProducts(branchId: string, enabled = true) {
   const send = useApi();
   return useQuery({
     queryKey: keys.branch(branchId, "products"),
     queryFn: productsQuery(send, branchId),
-    enabled: branchId !== "",
+    enabled: enabled && branchId !== "",
   });
 }
 
@@ -272,8 +274,9 @@ export function useLost(error: unknown) {
   }, [lost, client]);
 }
 
-/** Mes produits (F02, F03 of handoff 3's part 2, redrawn). */
-export function ProductsHome() {
+/** Produits' « En boutique » (F02, F03 of handoff 3's part 2, redrawn). `views`: the way to its Plans d'offre
+ * (src/pro/ShelfFlow.tsx). */
+export function ProductsHome({ views }: { views: ReactNode }) {
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
@@ -281,7 +284,11 @@ export function ProductsHome() {
   const online = useOnline();
   const branchId = context.active?.branch.id ?? "";
   const merchantId = context.active?.branch.merchant_id ?? "";
-  const products = useProducts(branchId);
+  // Under a page a link opened, it waits to be seen before it reads.
+  const focused = useIsFocused();
+  const [seen, setSeen] = useState(focused);
+  if (focused && !seen) setSeen(true);
+  const products = useProducts(branchId, seen);
   useLost(products.error);
   // Prices and counts change from other pages too, and a price ends by itself: read at every visit.
   useReadOnReturn(branchId, "products", true, true);
@@ -289,7 +296,7 @@ export function ProductsHome() {
   const proposals = useQuery({
     queryKey: keys.branch(branchId, "proposals"),
     queryFn: branchProposalsQuery(send, merchantId, branchId),
-    enabled: branchId !== "" && merchantId !== "",
+    enabled: seen && branchId !== "" && merchantId !== "",
   });
   const read = products.data;
   // Those it took away are gone from the shop: the server keeps them, Mes produits doesn't show them.
@@ -327,6 +334,14 @@ export function ProductsHome() {
   return (
     <MyProducts
       header={header}
+      views={views}
+      onPrices={
+        mayConfirmPrices(context.active)
+          ? () => {
+              router.push(PRICES);
+            }
+          : null
+      }
       items={(long ? all.filter((one) => matches(one.variant.title, words)) : all).map((one) =>
         // With no time of the server's, nothing says a price still counts.
         shelfLine(one, now, read.data.hidden !== undefined || now === 0, counts),
@@ -349,7 +364,8 @@ export function ProductsHome() {
         editable
           ? () => {
               say(null);
-              router.push(FIND);
+              // Pressed twice, it opens once.
+              router.navigate(FIND);
             }
           : null
       }

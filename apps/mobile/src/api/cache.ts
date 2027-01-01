@@ -213,7 +213,7 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // getBranchCampaignReadiness, previewBranchCampaign).
   ["plan-readiness", "publish_offers"],
   ["plan-check", "publish_offers"],
-  // Slice 8: the branch's plans, and one of them (Offres, M14, M15; the contract's listBranchCampaigns,
+  // Slice 8: the branch's plans, and one of them (Produits, M14, M15; the contract's listBranchCampaigns,
   // getBranchCampaign).
   ["plans", ["publish_offers", "view_settlements"]],
   ["plan", ["publish_offers", "view_settlements"]],

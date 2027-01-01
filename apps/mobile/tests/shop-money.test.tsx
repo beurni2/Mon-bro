@@ -110,6 +110,13 @@ const words = () => {
 };
 const asked = () => world.calls.filter(({ path }) => /finances|payouts|blocked-sales/u.test(path));
 
+/** The buttons of the page itself, without the header's own two: its branch, and its arrow back. */
+const pageButtons = () =>
+  screen
+    .queryAllByRole("button")
+    .map((one) => String(one.props.testID))
+    .filter((id) => !["pro-switch", "pro-header-back"].includes(id));
+
 test("the owner opens it from Boutique: both totals as sent, and only what the partner says it paid under « Montant réglé » (F08, T34)", async () => {
   awa();
   await open("/pro/boutique");
@@ -168,7 +175,7 @@ test("« Bloqué » opens each sale and why, and offers no way into a case yet (
   expect(within(screen.getByTestId("blocked-ord_2")).getByText(`${FAN} · 2 pièces`)).toBeTruthy();
   expect(within(screen.getByTestId("blocked-ord_1")).getByText(FAN)).toBeTruthy();
   expect(screen.getByTestId("simulated")).toBeTruthy();
-  expect(screen.queryAllByRole("button").filter((one) => one.props.testID !== "pro-switch")).toEqual([]);
+  expect(pageButtons()).toEqual([]);
   await act(() => {
     void testRouter.back();
   });
@@ -317,7 +324,7 @@ test("what the shop has to give back comes first, with the reference to give; an
     .replace(/\u2060/gu, "");
   expect(said).toMatch(/À rendre au prestataire 10 000 F CFA .*Référence à donner : R6YB-2KVN .*Fonds confirmés/u);
   // Neither a way to pay it here nor a way into the case, which a finance role can't open.
-  expect(screen.queryAllByRole("button").filter((one) => one.props.testID !== "pro-switch")).toEqual([]);
+  expect(pageButtons()).toEqual([]);
 });
 
 test("what blocks every sale is said on both pages", async () => {

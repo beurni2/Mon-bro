@@ -1668,7 +1668,7 @@ export const isBranchOffer = (value: unknown): value is BranchOfferBody =>
   isOptional(value.thread_id, isText) &&
   isInstant(value.server_time);
 
-/** One of the branch's offers as Offres lists it (slice 6a): its product, total, validity and state,
+/** One of the branch's offers as Produits lists it (slice 6a): its product, total, validity and state,
  * never whether the buyer sees it (T8). */
 const isBranchOfferSummary = (value: unknown) =>
   isObject(value) &&
@@ -1687,7 +1687,7 @@ const isBranchOfferSummary = (value: unknown) =>
   oneOf(...BRANCH_OFFER_STATES)(value.state) &&
   isInstant(value.sent_at);
 
-/** `GET /v1/branches/{id}/offers` (Offres): the branch's offers, newest sent first. */
+/** `GET /v1/branches/{id}/offers` (Produits): the branch's offers, newest sent first. */
 export const isBranchOfferPage = (value: unknown): value is BranchOfferPageBody =>
   isPageOf(value, isBranchOfferSummary) && isInstant((value as Fields).server_time);
 
@@ -3220,7 +3220,7 @@ export const isBranchCampaign = (value: unknown): value is BranchCampaignBody =>
   isInstant(value.closes_at) &&
   isInstant(value.server_time);
 
-/** One of a shop's own plans, on its line in Offres (slice 8; M14; T28, T37): its three figures are its places as long as
+/** One of a shop's own plans, on its line in Produits (slice 8; M14; T28, T37): its three figures are its places as long as
  * anyone may join, nobody joins after the end, and its price is provisional or final, never both. Why it takes nobody
  * new may be a later version's word: it still does. */
 const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
@@ -3254,7 +3254,7 @@ const isBranchPlanCard = (value: unknown): value is Record<string, unknown> => {
   );
 };
 
-/** `GET /v1/branches/{branch_id}/campaigns` (Offres). */
+/** `GET /v1/branches/{branch_id}/campaigns` (Produits). */
 export const isBranchPlanPage = (value: unknown): value is BranchCampaignPageBody =>
   isPageOf(value, isBranchPlanCard) && isObject(value) && isInstant(value.server_time);
 

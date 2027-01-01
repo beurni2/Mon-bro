@@ -149,7 +149,7 @@ const PAGES = {
     world.entries = world.entries.map((one) => (one.id === entry.id ? entry : one));
     addMerchant("Maison Awa", [gounghin], "approved");
     signIn();
-    await renderRouter(app, { initialUrl: `/pro/boutique/produits/produit?id=${entry.id}` });
+    await renderRouter(app, { initialUrl: `/pro/produits/produit?id=${entry.id}` });
     await settle();
     return { photos: `products-photo-${entry.id}`, framed: true, words: shop };
   },

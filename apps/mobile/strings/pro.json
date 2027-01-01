@@ -1,7 +1,6 @@
 {
   "header": {
-    "mode": "Espace Pro",
-    "modeRole": "Espace Pro · {role}",
+    "back": "Retour",
     "noBranch": "Aucune boutique active",
     "noBusiness": "Aucune entreprise",
     "firstBranch": "Première boutique",
@@ -10,7 +9,7 @@
   },
   "tabs": {
     "home": "Accueil",
-    "offers": "Offres",
+    "products": "Produits",
     "sales": "Ventes",
     "shop": "Boutique"
   },
@@ -559,8 +558,8 @@
     "editOf": "Modifier le prix, {title}",
     "add": "Ajouter un prix",
     "addOf": "Ajouter un prix, {title}",
-    "products": "Voir Mes produits",
-    "productsOf": "Voir Mes produits, {title}",
+    "products": "Voir mes produits",
+    "productsOf": "Voir mes produits, {title}",
     "field": "Votre prix",
     "fieldOf": "Votre prix, {title}",
     "availabilityOf": "Disponibilité, {title}",
@@ -834,8 +833,11 @@
     }
   },
   "products": {
-    "entry": "Mes produits",
-    "title": "Mes produits",
+    "title": "Produits",
+    "views": {
+      "shop": "En boutique",
+      "plans": "Plans d’offre"
+    },
     "state": {
       "paused": "En pause"
     },
@@ -1057,7 +1059,7 @@
       "condition": "État"
     },
     "consentGiven": "S’il est approuvé tel que décrit, il sera ajouté à cette boutique.",
-    "consentNone": "S’il est approuvé, vous pourrez l’ajouter depuis Mes produits.",
+    "consentNone": "S’il est approuvé, vous pourrez l’ajouter depuis Produits.",
     "sent": {
       "title": "Votre proposition est en revue",
       "status": "En revue",
@@ -1081,7 +1083,7 @@
       "withdraw": "Retirer ma proposition",
       "elsewhere": "Seule la boutique {place} peut répondre à cette proposition ou la retirer : choisissez-la dans Changer de boutique.",
       "role": "Votre rôle dans cette boutique ne permet pas de répondre à cette proposition ni de la retirer.",
-      "back": "Revenir à Mes produits",
+      "back": "Revenir à Produits",
       "decidedAt": "Réponse · {when}"
     },
     "withdraw": {
@@ -1095,8 +1097,8 @@
       "title": "Votre proposition est approuvée.",
       "matchedTitle": "Ce produit est déjà au catalogue.",
       "registered": "Ajouté à votre boutique",
-      "registeredBody": "Ajoutez votre prix et votre stock dans Mes produits.",
-      "see": "Voir dans Mes produits",
+      "registeredBody": "Ajoutez votre prix et votre stock dans Produits.",
+      "see": "Voir dans Produits",
       "notRegistered": "Pas encore dans votre boutique",
       "reasons": {
         "no_consent": "Ajoutez-le si vous le vendez.",
@@ -1235,9 +1237,9 @@
       "freeNone": "aucun disponible",
       "freeOne": "{count} disponible",
       "free": "{count} disponibles",
-      "notAvailable": "Avant d’envoyer votre offre, indiquez dans Mes produits que vous en avez.",
-      "stockNone": "Aucun stock n’est compté pour ce produit. Comptez-le dans Mes produits avant d’envoyer votre offre.",
-      "stockShort": "Pas assez d’articles disponibles pour cette demande. Si vous en avez, mettez à jour son stock dans Mes produits.",
+      "notAvailable": "Avant d’envoyer votre offre, indiquez dans Produits que vous en avez.",
+      "stockNone": "Aucun stock n’est compté pour ce produit. Comptez-le dans Produits avant d’envoyer votre offre.",
+      "stockShort": "Pas assez d’articles disponibles pour cette demande. Si vous en avez, mettez à jour son stock dans Produits.",
       "stockUnread": "Le stock de ce produit n’a pas pu être lu.",
       "confirm": "Ce produit est disponible dans cette boutique.",
       "confirmMany": "Ces {count} articles sont disponibles dans cette boutique.",
@@ -1374,7 +1376,6 @@
       "reconfirmBodyChanged": "La demande a changé depuis votre offre. Votre brouillon est conservé."
     },
     "list": {
-      "title": "Offres",
       "openOn": "Voir mon offre, {title}"
     },
     "answers": {
@@ -1386,7 +1387,7 @@
       "stale": "La demande a changé depuis votre lecture. Votre brouillon est conservé : relisez la demande avant d’envoyer.",
       "closed": "Cette demande n’accepte plus cette offre. Votre brouillon est conservé.",
       "stock": "Unités libres pour ce produit : {available}.",
-      "stockUnconfirmed": "La disponibilité de ce produit n’est pas confirmée. Mettez-la à jour dans Mes produits.",
+      "stockUnconfirmed": "La disponibilité de ce produit n’est pas confirmée. Mettez-la à jour dans Produits.",
       "photo": "Une photo est encore en cours de vérification. Réessayez dans un instant.",
       "field": "Vérifiez ce champ.",
       "validity": "Cette validité ne convient plus. Choisissez-en une autre.",
@@ -1582,8 +1583,6 @@
     "own": {
       "sales": "Voir les réservations à remettre",
       "share": "Partager le plan",
-      "section": "Plans d’offre",
-      "private": "Offres privées",
       "older": "Voir les plans plus anciens",
       "open": "Voir le plan",
       "gone": "Ce plan n’est pas dans votre boutique.",
@@ -2144,7 +2143,7 @@
     "cancelBack": "Annuler et revenir à la recherche",
     "transcriptTitle": "Vérifiez la transcription",
     "transcriptHint": "Vous pouvez corriger ce texte avant de continuer.",
-    "transcriptBack": "Revenir à Mes produits sans envoyer ce texte",
+    "transcriptBack": "Revenir à Produits sans envoyer ce texte",
     "go": "Continuer",
     "again": "Recommencer",
     "retry": "Réessayer",

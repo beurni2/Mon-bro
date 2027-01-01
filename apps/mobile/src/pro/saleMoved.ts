@@ -1,5 +1,5 @@
 // What a sale's end or handover moves in the branch's pages: Ventes' list (M12, M16), its plan's own list
-// and page (M15), Offres' plans and the stock (M11). Each is read again, at once where it's on screen, else when it's next
+// and page (M15), Produits' plans and the stock (M11). Each is read again, at once where it's on screen, else when it's next
 // opened, so a piece handed over is never still listed as one to hand over.
 import type { QueryClient } from "@tanstack/react-query";
 

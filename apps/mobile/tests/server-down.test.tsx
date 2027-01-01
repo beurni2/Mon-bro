@@ -107,19 +107,19 @@ const PAGES: [name: string, id: string, url: string, role: Role | null][] = [
   ["Accueil, a cashier's", "pro-home", "/pro/accueil", CASHIER],
   ["Mes réponses", "answers", "/pro/accueil/reponses", null],
   ["Prix demandés", "asked", `/pro/accueil/prix?id=${TCL.id}`, null],
-  ["Offres", "offers", "/pro/offres", null],
+  ["Offres", "offers", "/pro/produits?vue=plans", null],
   ["Ventes", "sales", "/pro/ventes", null],
   ["Argent de la boutique", "money", "/pro/boutique/argent", null],
-  ["Mes produits", "products", "/pro/boutique/produits", null],
-  ["Confirmer mes prix", "prices", "/pro/boutique/prix", null],
-  ["Stock à régler", "stock", "/pro/boutique/stock", null],
-  ["Un article", "stock-history", `/pro/boutique/article?variant=${TV.id}`, null],
+  ["Mes produits", "products", "/pro/produits", null],
+  ["Confirmer mes prix", "prices", "/pro/produits/prix", null],
+  ["Stock à régler", "stock", "/pro/produits/stock", null],
+  ["Un article", "stock-history", `/pro/produits/article?variant=${TV.id}`, null],
   ["Boutique", "shop-menu", "/pro/boutique", null],
   ["Boutique, a clerk's", "shop-menu", "/pro/boutique", CLERK],
   ["La fiche", "fiche", "/pro/boutique/fiche", null],
   ["Les horaires", "hours", "/pro/boutique/horaires", null],
   ["Mon dossier", "file", "/pro/boutique/dossier", null],
-  ["Une proposition", "proposal", "/pro/boutique/produits/proposition?id=cpr_tv", null],
+  ["Une proposition", "proposal", "/pro/produits/proposition?id=cpr_tv", null],
   ["L'équipe", "staff", "/pro/boutique/equipe", null],
   ["Une conversation", "thread", "/pro/accueil/conversation?demande=int_1_brn_mer_1_1", null],
   ["Aperçu de la boutique", "preview", "/pro/boutique/apercu", null],
@@ -174,7 +174,7 @@ test.each([
   ["Accueil, its prices asked for", "pro-home", "/pro/accueil", /price-inquiries/u],
   ["Accueil, its requests", "pro-home", "/pro/accueil", /\/leads/u],
   ["Accueil, its counts", "pro-home", "/pro/accueil", /\/dashboard/u],
-  ["Un article, its history", "stock-history", `/pro/boutique/article?variant=${TV.id}`, /\/stock-movements/u],
+  ["Un article, its history", "stock-history", `/pro/produits/article?variant=${TV.id}`, /\/stock-movements/u],
   ["Mon dossier, its branch", "file", "/pro/boutique/dossier", new RegExp(`/branches/${BRANCH}$`, "u")],
 ])("%s alone not answered: the page says so all the same (T52)", async (_, id, url, address) => {
   await open(url);
@@ -203,7 +203,7 @@ test("one read not answered and one that never left: the phone has no connection
 
 test("an article whose history never came: said once, with one « Réessayer », and never « Rien d’enregistré » (T53)", async () => {
   failing([/\/stock-movements/u, down]);
-  await open(`/pro/boutique/article?variant=${TV.id}`);
+  await open(`/pro/produits/article?variant=${TV.id}`);
   await settle(10_000);
   expect(screen.getByTestId("stock-counts")).toBeTruthy();
   expect(screen.queryByText(tp("stock.noMovements"))).toBeNull();

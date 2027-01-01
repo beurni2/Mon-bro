@@ -11,10 +11,10 @@
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
 //   F25 · Offre déclinée, F24 · Révision acceptée for one the buyer reserved, and, built from
 //   components, sent, withdrawn, expired and ended.
-// - « Mes réponses » (`AnswersList`): the branch's offers, newest sent first; Offres (`OffersList`): its Plans d'offre.
+// - « Mes réponses » (`AnswersList`): the branch's offers, newest sent first; Produits (`OffersList`): its Plans d'offre.
 // Handoff 4's part 6 draws the form refused (F13: each refused field on the critical edge with its
 // reason, the preview held until they're put right), the offer sent, withdrawn and expired (F14, F16,
-// F17: what the shop does next in the dock), its withdrawal asked in a sheet (F15) and Offres (F18:
+// F17: what the shop does next in the dock), its withdrawal asked in a sheet (F15) and Produits (F18:
 // each card whole, with when it was sent and its button in it).
 // No screen here ever says whether the buyer sees an offer (T8): an offer above the buyer's budget
 // reads exactly like any other. Every word and state comes from the flow (src/pro/OffersFlow.tsx) and
@@ -916,7 +916,6 @@ export type AnswersListProps = {
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
   onOpen: (id: string) => void;
-  onBack: () => void;
 };
 
 /** « Mes réponses »: the branch's private offers, the newest first (ADR-108), each card opening its own. */
@@ -972,15 +971,18 @@ export function AnswersList(props: AnswersListProps) {
           </Card>
         </Pressable>
       ))}
-      <Button kind="text" label={tp("backToHome")} onPress={props.onBack} testID="answers-back" />
     </Screen>
   );
 }
 
 export type OffersListProps = {
   header: ReactNode;
+  /** The way to the shop's products, beside them. */
+  views: ReactNode;
   /** The branch's Plans d'offre (Stage 6, slice 8); null when it has none to show. */
   plans?: ShopPlansProps | null;
+  /** It has none, as just read. */
+  none?: boolean;
   /** They're being read: said once, over what's read already. */
   pending?: boolean;
   stopped?: Stopped | null | undefined;
@@ -992,20 +994,34 @@ export type OffersListProps = {
   offline: boolean;
 };
 
-/** Offres: the branch's Plans d'offre. */
+/** Produits' « Plans d'offre »: the branch's. */
 export function OffersList(props: OffersListProps) {
   return (
-    <Screen testID="offers" tabbed header={props.header}>
+    <Screen
+      testID={props.none ? "offers-none" : "offers"}
+      tabbed
+      header={props.header}
+      dock={
+        props.onPlan ? (
+          <Dock>
+            <Button icon="plus" label={tp("plans.create")} onPress={props.onPlan} testID="offers-new-plan" />
+          </Dock>
+        ) : undefined
+      }
+    >
       <Txt variant="title" accessibilityRole="header">
-        {tp("offers.list.title")}
+        {tp("products.title")}
       </Txt>
-      {props.onPlan ? (
-        <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="offers-new-plan" />
-      ) : null}
+      {props.views}
       {props.stale ? <ProStalePanel stale={props.stale} id="offers" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offers" /> : null}
       <Refreshing since={props.refreshing} id="offers" />
       {props.pending ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.none ? (
+        <StatusCard icon="tag" title={tp("empty.offersTitle")} testID="offers-empty">
+          <Txt>{tp("empty.offersBody")}</Txt>
+        </StatusCard>
+      ) : null}
       {props.plans ? <ShopPlans {...props.plans} /> : null}
       <Offline offline={props.offline && !props.stale} />
     </Screen>
