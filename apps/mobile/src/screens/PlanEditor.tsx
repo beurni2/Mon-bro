@@ -1,33 +1,26 @@
 // M13 · A shop creates a Plan d'offre (Stage 6, slice 7; ux §16; spec §10; docs/plans/stage-6-app-editor.md), as
 // handoff 8's F12 to F14 draw it, with the differences of docs/design/handoff-8/check.md: the first price's « 1 » is
 // written, not typed (D11); the deposit, the end and the days to collect are fields (D12); a one-line name keeps no empty
-// room under it (D3). Three pages, each with one thing to do at its foot, and three around them: which product, why not
+// room under it (D3). Two pages since the founder's « Build it as drawn » (ADR-108;
+// docs/plans/stage-6-app-pro-shop-page.md), each with one thing to do at its foot, and three around them: which product, why not
 // yet, and the plan published. The flow is src/pro/PlanEditorFlow.tsx; every word that isn't a label comes from
 // src/pro/planForm.ts and src/pro/planEdition.ts.
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { PlanReadiness } from "../api/branchPlans.ts";
 import { tp } from "../copy/index.ts";
 import type { EditionView, HeldView, PublishedView } from "../pro/planEdition.ts";
-import {
-  severalEach,
-  type DayChoice,
-  type PlanErrors,
-  type PlanFields,
-  type PlanPage,
-  type PlanRow,
-} from "../pro/planForm.ts";
+import { severalEach, type DayChoice, type PlanErrors, type PlanFields, type PlanRow } from "../pro/planForm.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Notice, StatusCard, useStacked } from "../ui/Card.tsx";
-import { RadioRow } from "../ui/Choice.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
 import { RowLink } from "../ui/RowLink.tsx";
 import { Screen } from "../ui/Screen.tsx";
-import { Stepper } from "../ui/Stepper.tsx";
+import { Segment } from "../ui/Segment.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { touch } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
@@ -170,15 +163,19 @@ function Next({ page, onNext }: { page: Page; onNext: () => void }) {
 export type PlanPiecesProps = Page & {
   /** Three drafts already: writing this one ends the oldest. */
   full: boolean;
+  /** The plan's money isn't real: said beside the prices (T44). */
+  simulated: boolean;
   card: CardView;
   condition: string;
   /** « 38 libres en stock ». */
   free: string;
-  /** « Maximum par acheteur », and how far it goes. */
-  each: { value: number; most: number };
-  warranties: readonly { value: string; label: string }[];
-  open: boolean;
-  onOpen: (open: boolean) => void;
+  /** Another price may be added, or the last taken away. */
+  canAdd: boolean;
+  canRemove: boolean;
+  /** The first price, which « Tout le prix » takes now, once it's typed. */
+  highest: Said | null;
+  /** What a deposit may be, once the lowest price allows one (FQ132). */
+  depositHint: string | null;
   /** « Dire mes conditions avec mes mots ». */
   onSay: () => void;
   /** Whether the page is the one looked at: what the words did is said to nobody elsewhere. */
@@ -186,96 +183,9 @@ export type PlanPiecesProps = Page & {
   onNext: () => void;
 };
 
-/** F12 · Produit et stock. */
-export function PlanPieces(props: PlanPiecesProps) {
-  const { card, condition, free, each, warranties, fields, errors, attempt, onChange } = props;
-  const first = (["warranty", "places", "each"] as const).find((field) => errors[field] !== undefined);
-  // The words' answer, said as the page comes back.
-  useAnnounce(props.said, props.said ?? undefined, props.focused);
-  return (
-    <Screen testID="plan-pieces" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
-      <Txt variant="title">{tp("plans.create")}</Txt>
-      <CardHead card={{ ...card, line: [card.line, condition].filter(Boolean).join(" · ") }} />
-      {props.full ? (
-        <Notice icon="info" testID="plan-full">
-          {tp("plans.full")}
-        </Notice>
-      ) : null}
-      <Link
-        label={tp("plans.say.open")}
-        onPress={props.onSay}
-        disabled={props.offline || props.busy}
-        role="button"
-        chevron
-        testID="plan-say"
-      />
-      <FromWords said={props.said} />
-      <Picker
-        label={tp("plans.warranty")}
-        value={fields.warranty}
-        options={warranties}
-        open={props.open}
-        onOpen={() => {
-          props.onOpen(!props.open);
-        }}
-        onChoose={(warranty) => {
-          onChange({ warranty });
-          props.onOpen(false);
-        }}
-        placeholder={tp("plans.warrantyPick")}
-        error={errors.warranty}
-        attempt={attempt}
-        focusOnError={first === "warranty"}
-        id="plan-warranty"
-      />
-      <TextField
-        label={tp("plans.places")}
-        value={fields.places}
-        onChange={(typed) => {
-          onChange({ places: digits(typed, 5) });
-        }}
-        keyboardType="number-pad"
-        hint={free}
-        error={errors.places}
-        attempt={attempt}
-        focusOnError={first === "places"}
-        testID="plan-places"
-      />
-      <Stepper
-        label={tp("plans.each")}
-        note={tp(each.value === 1 ? "plans.eachOne" : "plans.eachNote", { count: String(each.value) })}
-        value={each.value}
-        most={each.most}
-        onChange={(value) => {
-          onChange({ each: String(value) });
-        }}
-        less={tp("plans.eachLess")}
-        more={tp("plans.eachMore")}
-        error={errors.each}
-        attempt={attempt}
-        focusOnError={first === "each"}
-        testID="plan-each"
-      />
-      <Problems stopped={props.stopped} refusal={props.refusal} id="plan" />
-      <Offline offline={props.offline} />
-    </Screen>
-  );
-}
-
-export type PlanPricesProps = Page & {
-  simulated: boolean;
-  /** Another price may be added, or the last taken away. */
-  canAdd: boolean;
-  canRemove: boolean;
-  /** The first price, beside « Tout le prix », once it's typed. */
-  highest: Said | null;
-  /** What a deposit may be, once the lowest price allows one (FQ132). */
-  depositHint: string | null;
-  onNext: () => void;
-};
-
 /** The first of a page's errors, in its order: it takes the focus. */
-function firstOf({ rows, table, upfront, deposit }: PlanErrors): string | null {
+function firstOf({ places, each, rows, table, upfront, deposit }: PlanErrors): string | null {
+  if (places ?? each) return places ? "places" : "each";
   const row = rows.findIndex((one) => one.from ?? one.price);
   if (row >= 0) return `${String(row)}.${rows[row]?.from ? "from" : "price"}`;
   return table ? "table" : upfront ? "upfront" : deposit ? "deposit" : null;
@@ -348,31 +258,68 @@ function PriceRow({
   );
 }
 
-/** F13 · Paliers et paiement. */
-export function PlanPrices(props: PlanPricesProps) {
-  const { fields, errors, attempt, onChange } = props;
+/** F12 and F13 on one page (ADR-108): the pieces, the prices, and what's paid now. */
+export function PlanPieces(props: PlanPiecesProps) {
+  const { card, condition, fields, errors, attempt, onChange, highest } = props;
   const stacked = useStacked();
   const first = firstOf(errors);
   const { rows, upfront } = fields;
+  const difference = severalEach(fields) ? "plans.prices.differenceEach" : "plans.prices.difference";
+  // The words' answer, said as the page comes back.
+  useAnnounce(props.said, props.said ?? undefined, props.focused);
   return (
-    <Screen testID="plan-prices" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
-      {props.simulated ? <Simulated /> : null}
-      <View>
-        <Txt variant="title">{tp("plans.prices.title")}</Txt>
-        <Txt>{tp("plans.prices.why")}</Txt>
-      </View>
+    <Screen testID="plan-pieces" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
+      <Txt variant="title">{tp("plans.step")}</Txt>
+      <CardHead card={{ ...card, line: [card.line, condition].filter(Boolean).join(" · ") }} />
+      {props.full ? (
+        <Notice icon="info" testID="plan-full">
+          {tp("plans.full")}
+        </Notice>
+      ) : null}
+      <Link
+        label={tp("plans.say.open")}
+        onPress={props.onSay}
+        disabled={props.offline || props.busy}
+        role="button"
+        chevron
+        testID="plan-say"
+      />
       <FromWords said={props.said} />
+      <View style={stacked ? styles.stack : styles.columns}>
+        <View style={stacked ? undefined : styles.half}>
+          <TextField
+            label={tp("plans.places")}
+            value={fields.places}
+            onChange={(typed) => {
+              onChange({ places: digits(typed, 5) });
+            }}
+            keyboardType="number-pad"
+            hint={props.free}
+            error={errors.places}
+            attempt={attempt}
+            focusOnError={first === "places"}
+            testID="plan-places"
+          />
+        </View>
+        <View style={stacked ? undefined : styles.half}>
+          <TextField
+            label={tp("plans.each")}
+            spoken={tp("plans.eachSpoken")}
+            value={fields.each}
+            onChange={(typed) => {
+              onChange({ each: digits(typed, 3).replace(/^0+/u, "") });
+            }}
+            keyboardType="number-pad"
+            error={errors.each}
+            attempt={attempt}
+            focusOnError={first === "each"}
+            testID="plan-each"
+          />
+        </View>
+      </View>
+      <Txt variant="section">{tp("plans.prices.title")}</Txt>
+      {props.simulated ? <Simulated /> : null}
       <View style={styles.stack}>
-        {stacked ? null : (
-          <View style={styles.columns}>
-            <Txt variant="sub" style={styles.half}>
-              {tp("plans.prices.pieces")}
-            </Txt>
-            <Txt variant="sub" style={styles.half}>
-              {tp("plans.prices.price")}
-            </Txt>
-          </View>
-        )}
         {rows.map((row, index) => (
           <PriceRow
             key={index}
@@ -416,31 +363,32 @@ export function PlanPrices(props: PlanPricesProps) {
         <GroupTitle error={errors.upfront} first={first === "upfront"} attempt={attempt}>
           {tp("plans.prices.upfront")}
         </GroupTitle>
-        <View accessibilityRole="radiogroup" accessibilityLabel={tp("plans.prices.upfront")}>
-          <RadioRow
-            label={tp("plans.prices.deposit")}
-            checked={upfront === "deposit"}
-            onPress={() => {
-              onChange({ upfront: "deposit" });
-            }}
-            testID="plan-deposit-choice"
-          />
-          <RadioRow
-            label={tp("plans.prices.full")}
-            amount={props.highest}
-            checked={upfront === "full"}
-            onPress={() => {
-              onChange({ upfront: "full" });
-            }}
-            testID="plan-full-choice"
-          />
-        </View>
+        <Segment
+          radio={tp("plans.prices.upfront")}
+          options={[
+            { of: "deposit", label: tp("plans.prices.deposit") },
+            { of: "full", label: tp("plans.prices.full") },
+          ]}
+          chosen={upfront === "" ? null : upfront}
+          onChoose={(chosen) => {
+            onChange({ upfront: chosen });
+          }}
+          testID="plan-upfront"
+        />
         {errors.upfront ? (
           <Txt variant="sub" tone="critical">
             {errors.upfront}
           </Txt>
         ) : null}
-        {upfront === "full" ? <Txt variant="sub">{tp("plans.prices.difference")}</Txt> : null}
+        {upfront === "full" ? (
+          <Txt
+            variant="sub"
+            {...(highest ? { accessibilityLabel: tp(difference, { amount: highest.spoken }) } : {})}
+            testID="plan-difference"
+          >
+            {highest ? tp(difference, { amount: highest.text }) : tp("plans.prices.differenceNone")}
+          </Txt>
+        ) : null}
       </View>
       {upfront === "deposit" ? (
         <TextField
@@ -504,24 +452,32 @@ function Refused({ words, first, attempt }: { words: string | undefined; first: 
   ) : null;
 }
 
-export type PlanDays = "end" | "from" | "until";
+export type PlanDays = "end" | "from" | "until" | "warranty";
 export type PlanPublishProps = Page & {
   /** « Boutique A · Gounghin », over the button that sets the pieces aside (ux §16; ADR-067). */
   place: string;
   simulated: boolean;
+  warranties: readonly { value: string; label: string }[];
   /** Which list of days is open. */
   open: PlanDays | null;
   onOpen: (which: PlanDays | null) => void;
   endDays: readonly DayChoice[];
   /** Null until the plan has its last day. */
-  collects: { from: string; until: string; firstDays: readonly DayChoice[]; lastDays: readonly DayChoice[] } | null;
+  collects: {
+    from: string;
+    until: string;
+    /** « Du 5 décembre au 11 décembre ». */
+    said: string;
+    firstDays: readonly DayChoice[];
+    lastDays: readonly DayChoice[];
+  } | null;
   /** What buyers will read, for the terms as they are now; null while something is missing, or being checked. */
   edition: EditionView | null;
   checking: boolean;
   /** The server has said what it thinks of the terms as they are now. */
   read: boolean;
-  /** An earlier page has something to correct. */
-  elsewhere: { page: Exclude<PlanPage, "publish">; onFix: () => void } | null;
+  /** To the first page, when something there is to correct. */
+  onFix: (() => void) | null;
   /** A publication whose fate isn't known: which plan, and the same one goes again (T54). */
   held: HeldView | null;
   onPublish: () => void;
@@ -529,11 +485,15 @@ export type PlanPublishProps = Page & {
 
 /** F14 · Conditions et aperçu. */
 export function PlanPublish(props: PlanPublishProps) {
-  const { fields, errors, attempt, onChange, open, collects, edition, held, elsewhere } = props;
-  const first = (["endDay", "endTime", "pickupFrom", "pickupUntil", "other"] as const).find(
+  const { fields, errors, attempt, onChange, open, collects, edition, held, onFix } = props;
+  const first = (["endDay", "endTime", "pickupFrom", "pickupUntil", "warranty", "other"] as const).find(
     (one) => errors[one] !== undefined,
   );
-  const toFix = elsewhere && tp(`plans.publish.elsewhere.${elsewhere.page}`);
+  // The days follow the end by themselves: their two lists show once the shop asks for them, or has one to correct.
+  const [collecting, setCollecting] = useState(false);
+  // Once open for a correction, they stay open as it's made.
+  if (collects && !collecting && (errors.pickupFrom ?? errors.pickupUntil)) setCollecting(true);
+  const toFix = onFix && tp("plans.publish.elsewhere");
   useAnnounce(toFix ?? (edition ? "ready" : null), toFix ?? tp("plans.publish.ready"), !held);
   const toggle = (which: PlanDays) => () => {
     props.onOpen(open === which ? null : which);
@@ -544,16 +504,16 @@ export function PlanPublish(props: PlanPublishProps) {
       tabbed
       header={props.header}
       dock={
-        <Dock place={props.place}>
-          <Txt variant="sub" style={styles.centred}>
-            {tp("plans.publish.locked")}
+        <Dock>
+          <Txt variant="sub" style={styles.centred} testID="plan-locked">
+            {tp("plans.publish.locked", { place: props.place })}
           </Txt>
           <Button
             label={tp(held ? "plans.publish.again" : "plans.publish.send")}
             onPress={props.onPublish}
             busy={props.busy}
             busyLabel={tp("plans.publish.sending")}
-            disabled={props.offline || (!held && (!props.read || elsewhere !== null))}
+            disabled={props.offline || (!held && (!props.read || onFix !== null))}
             testID="plan-send"
           />
         </Dock>
@@ -604,6 +564,22 @@ export function PlanPublish(props: PlanPublishProps) {
             testID="plan-end-time"
           />
           {collects ? (
+            <Picker
+              label={tp("plans.publish.collect")}
+              value=""
+              options={[]}
+              unlisted
+              placeholder={collects.said}
+              disabled={props.busy}
+              open={collecting}
+              onOpen={() => {
+                setCollecting(!collecting);
+              }}
+              onChoose={() => undefined}
+              id="plan-pickup"
+            />
+          ) : null}
+          {collects && collecting ? (
             <>
               <Picker
                 label={tp("plans.publish.from")}
@@ -639,13 +615,30 @@ export function PlanPublish(props: PlanPublishProps) {
               />
             </>
           ) : null}
+          <Picker
+            label={tp("plans.warranty")}
+            value={fields.warranty}
+            options={props.warranties}
+            disabled={props.busy}
+            open={open === "warranty"}
+            onOpen={toggle("warranty")}
+            onChoose={(warranty) => {
+              onChange({ warranty });
+              props.onOpen(null);
+            }}
+            placeholder={tp("plans.warrantyPick")}
+            error={errors.warranty}
+            attempt={attempt}
+            focusOnError={first === "warranty"}
+            id="plan-warranty"
+          />
         </>
       )}
       <Refused words={errors.other} first={first === "other"} attempt={attempt} />
-      {elsewhere && toFix && !held ? (
+      {onFix && toFix && !held ? (
         <View style={styles.stack} testID="plan-elsewhere">
           <Notice icon="warning">{toFix}</Notice>
-          <Link label={tp("plans.publish.fix")} onPress={elsewhere.onFix} chevron testID="plan-fix" />
+          <Link label={tp("plans.publish.fix")} onPress={onFix} chevron testID="plan-fix" />
         </View>
       ) : null}
       {props.checking && !held ? (
@@ -697,12 +690,10 @@ function Held({ view }: { view: HeldView }) {
   );
 }
 
-/** « Voici ce que l'acheteur verra. », then the least a piece brings. */
+/** « Ce que l'acheteur verra », then the least a piece brings. */
 function Edition({ view }: { view: EditionView }) {
   return (
     <View style={styles.edition} testID="plan-edition">
-      <Sum label={view.end.label} amount={view.end.when} testID="plan-end" />
-      <Txt>{view.pickup}</Txt>
       <Txt variant="section">{tp("plans.publish.preview")}</Txt>
       <View style={styles.named}>
         <Txt variant="strong">{view.title}</Txt>
@@ -712,9 +703,13 @@ function Edition({ view }: { view: EditionView }) {
       <Heard said={view.range} testID="plan-range" />
       <Sum label={view.upfront.label} amount={view.upfront.amount} testID="plan-upfront" />
       {view.fees ? <Sum label={view.fees.label} amount={view.fees.amount} testID="plan-fees" /> : null}
-      <Txt>{view.count}</Txt>
-      <Txt testID="plan-at-once">{view.atOnce}</Txt>
-      <Txt>{view.cancel}</Txt>
+      <Sum label={view.end.label} amount={view.end.when} testID="plan-end" />
+      <Txt>{view.pickup}</Txt>
+      <Txt variant="sub">{view.count}</Txt>
+      <Txt variant="sub" testID="plan-at-once">
+        {view.atOnce}
+      </Txt>
+      <Txt variant="sub">{view.cancel}</Txt>
       <Heard said={view.yields} testID="plan-yield" />
     </View>
   );

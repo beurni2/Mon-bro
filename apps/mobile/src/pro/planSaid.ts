@@ -25,15 +25,15 @@ export type PlanSaid = {
 
 /** The pages' own order, which the line follows. */
 const PAGE_OF: Record<SaidField, PlanPage> = {
-  warranty_months: "pieces",
   places: "pieces",
-  tiers: "prices",
-  upfront: "prices",
-  deposit_xof: "prices",
+  tiers: "pieces",
+  upfront: "pieces",
+  deposit_xof: "pieces",
   closes_on: "publish",
   closes_time: "publish",
   pickup_from: "publish",
   pickup_until: "publish",
+  warranty_months: "publish",
 };
 const FIELDS = Object.keys(PAGE_OF) as SaidField[];
 

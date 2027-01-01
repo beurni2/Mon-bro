@@ -2,11 +2,11 @@
 // both saved by the page's one button. From the pictures the founder approved on 29 December 2026.
 // - M07 · about its product (ADR-092; docs/plans/stage-6-app-product-details.md), under its price and its stock.
 // - M20 · about itself (docs/plans/stage-6-app-shop-presentation.md), under its photo.
-import { useRef, type ComponentRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounce, useFocusOnAttempt } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { useStacked } from "../ui/Card.tsx";
 import { FillBar } from "../ui/Gently.tsx";
@@ -70,13 +70,20 @@ export function OwnDetails({
   attempt,
   focusOnError,
   words,
+  quiet = false,
 }: OwnDetailsView & {
   busy: boolean;
   attempt: number;
   focusOnError: boolean;
   /** The note's label and hint, where it isn't about a product. */
   words?: { label: string; hint: string } | undefined;
+  /** The voice's box waits behind a link until it's asked for, or has something to show. */
+  quiet?: boolean;
 }) {
+  const [asked, setAsked] = useState(!quiet);
+  // The link that opened the box goes: the reader goes on from its button.
+  const record = useRef<ComponentRef<typeof Pressable>>(null);
+  useFocusOnAttempt(quiet && asked ? 1 : 0, true, record, null);
   const block = useRef<ComponentRef<typeof View>>(null);
   useBroughtUp(voice.stopped, block);
   // Again by each save it stops.
@@ -123,9 +130,22 @@ export function OwnDetails({
             />
           </View>
         </View>
+      ) : !asked && !voice.removed && !voice.trouble ? (
+        <Link
+          role="button"
+          chevron
+          expanded={false}
+          label={tp("products.page.details.add")}
+          onPress={() => {
+            setAsked(true);
+          }}
+          disabled={busy}
+          testID="products-voice-open"
+        />
       ) : (
         <View style={styles.offer}>
           <Button
+            ref={record}
             kind="secondary"
             icon="mic"
             label={tp("products.page.details.record")}

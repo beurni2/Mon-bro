@@ -1,7 +1,8 @@
 // M13 as a shop goes through it (Stage 6, slice 7; ux §16; spec §10, §18; T1, T20, T22, T23, T31, T44, T52, T54;
 // docs/plans/stage-6-app-editor.md):
-// - `PlanProductFlow`, which product, from Produits; `PlanPiecesFlow`, `PlanPricesFlow` and `PlanPublishFlow`, the three
-//   pages (`?produit=` a registration of the branch), from there or from the product in Mes produits. Each tab keeps its
+// - `PlanProductFlow`, which product, from Produits; `PlanPiecesFlow` (the pieces, the prices and what's paid now) and
+//   `PlanPublishFlow` (the end, the days to collect, the warranty, what the buyer will see), the two pages
+//   (`?produit=` a registration of the branch), from there or from the product in Mes produits. Each tab keeps its
 //   own way through them, and Back goes to the page before.
 // - The pages share one draft (src/pro/planDrafts.ts). While one is in front, the server checks the terms once the
 //   typing rests; « Continuer » and « Publier » wait for its answer about what is typed now. A page says what's wrong on
@@ -28,7 +29,6 @@ import { tp } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
 import {
   PlanPieces,
-  PlanPrices,
   PlanProducts,
   PlanPublish,
   PlanPublished,
@@ -65,7 +65,7 @@ import {
 import { editionView, heldView, publishedView, sum } from "./planEdition.ts";
 import {
   depositWords,
-  eachOf,
+  collectWords,
   endDays,
   errorsOf,
   firstDays,
@@ -80,7 +80,7 @@ import {
   type PlanPage,
 } from "./planForm.ts";
 import { usePlanGuide } from "./planGuide.ts";
-import { OFFERS, PLAN_PIECES, PLAN_PRICES, PLAN_PUBLISH, SHOP_PLAN } from "./planRoutes.ts";
+import { OFFERS, PLAN_PIECES, PLAN_PUBLISH, SHOP_PLAN } from "./planRoutes.ts";
 import { fillOf, saidOn } from "./planSaid.ts";
 import { conditionWord } from "./productWords.ts";
 import {
@@ -98,10 +98,6 @@ import {
 } from "./ProductsFlow.tsx";
 import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
-
-const ROUTES = { pieces: PLAN_PIECES, prices: PLAN_PRICES, publish: PLAN_PUBLISH } as const;
-
-type EarlierPage = Exclude<PlanPage, "publish">;
 
 /** How long the typing rests before the terms are checked. */
 const CHECK_MS = 600;
@@ -209,7 +205,7 @@ export function PlanProductFlow() {
   );
 }
 
-/** What the three pages share: the draft, its check, and what stands in their place. `over`: it's published. */
+/** What the two pages share: the draft, its check, and what stands in their place. `over`: it's published. */
 function useEditor(page: PlanPage, over = false) {
   const mine = useMayPublish();
   const { context, header, active, branchId, allowed, readiness } = mine;
@@ -358,8 +354,8 @@ function useEditor(page: PlanPage, over = false) {
 }
 type Editor = ReturnType<typeof useEditor>;
 
-/** « Continuer »: the next page once the server finds nothing wrong on this one. */
-function useNext(editor: Editor, page: EarlierPage, to: keyof typeof ROUTES) {
+/** « Continuer »: the last page once the server finds nothing wrong on the first. */
+function useNext(editor: Editor) {
   const router = useRouter();
   const inFront = useInFront(editor.focused);
   const flying = useRef(false);
@@ -374,10 +370,10 @@ function useNext(editor: Editor, page: EarlierPage, to: keyof typeof ROUTES) {
     editor.press();
     try {
       const { data } = await editor.ask();
-      if (data.problems.some((one) => pageOf(one) === page)) editor.refuse();
+      if (data.problems.some((one) => pageOf(one) === "pieces")) editor.refuse();
       else if (inFront()) {
-        pastSaid(editor.branchId, editor.produit, page);
-        router.push({ pathname: ROUTES[to], params: { produit: editor.produit } });
+        pastSaid(editor.branchId, editor.produit, "pieces");
+        router.push({ pathname: PLAN_PUBLISH, params: { produit: editor.produit } });
       }
     } catch (error) {
       const failure = failureOf(error);
@@ -414,14 +410,13 @@ function useInFront(focused: boolean): () => boolean {
   return useCallback(() => front.current, []);
 }
 
-/** M13 / Produit et stock. */
+/** M13 / Pièces et prix. */
 export function PlanPiecesFlow() {
   const editor = useEditor("pieces");
   const full = usePlansFull(editor.branchId, editor.produit);
-  const { next, ...sending } = useNext(editor, "pieces", "prices");
-  const [open, setOpen] = useState(false);
+  const { next, ...sending } = useNext(editor);
   const { answer, fields, limits, branchId, produit, cacheTag, client } = editor;
-  // Its terms in the shop's own words (docs/plans/stage-6-app-guided-terms.md): they fill the three pages, which it checks.
+  // Its terms in the shop's own words (docs/plans/stage-6-app-guided-terms.md): they fill the two pages, which it checks.
   const [words, setWords] = useState("");
   const guide = usePlanGuide({
     send: useApi(),
@@ -443,6 +438,9 @@ export function PlanPiecesFlow() {
   if (instead) return instead;
   if (!answer || !limits) return null;
   const card = cardOf(answer.card);
+  // The deposits a lowest price allows, while that's the lowest price typed.
+  const priced = JSON.stringify(answer.terms.tiers) === JSON.stringify(editor.terms.tiers);
+  const highest = francsOf(fields.rows[0]?.price ?? "");
   // Back from the words is back to the page: no swipe off it on an iPhone.
   const gesture = <Stack.Screen options={{ gestureEnabled: !describing }} />;
   if (describing)
@@ -478,10 +476,11 @@ export function PlanPiecesFlow() {
         card={card}
         condition={conditionWord(answer.condition)}
         free={tp(answer.free < 2 ? "plans.freeOne" : "plans.free", { count: grouped(answer.free) })}
-        each={eachOf(fields, limits)}
-        warranties={warrantyChoices(false, fields.warranty)}
-        open={open}
-        onOpen={setOpen}
+        simulated={answer.simulated}
+        canAdd={fields.rows.length < limits.tiersMax}
+        canRemove={fields.rows.length > limits.tiersMin}
+        highest={highest ? sum(highest) : null}
+        depositHint={priced && answer.deposit ? depositWords(answer.deposit) : null}
         onNext={() => {
           // Read, and the page is being filled by hand: it isn't said again.
           if (view.note) guide.close();
@@ -489,31 +488,6 @@ export function PlanPiecesFlow() {
         }}
       />
     </>
-  );
-}
-
-/** M13 / Paliers et paiement. */
-export function PlanPricesFlow() {
-  const editor = useEditor("prices");
-  const { next, ...sending } = useNext(editor, "prices", "publish");
-  const instead = editor.instead();
-  if (instead) return instead;
-  const { answer, fields, limits } = editor;
-  if (!answer || !limits) return null;
-  const highest = francsOf(fields.rows[0]?.price ?? "");
-  // The deposits a lowest price allows, while that's the lowest price typed.
-  const priced = JSON.stringify(answer.terms.tiers) === JSON.stringify(editor.terms.tiers);
-  return (
-    <PlanPrices
-      {...editor.page}
-      {...sending}
-      simulated={answer.simulated}
-      canAdd={fields.rows.length < limits.tiersMax}
-      canRemove={fields.rows.length > limits.tiersMin}
-      highest={highest ? sum(highest) : null}
-      depositHint={priced && answer.deposit ? depositWords(answer.deposit) : null}
-      onNext={next}
-    />
   );
 }
 
@@ -561,9 +535,9 @@ export function PlanPublishFlow() {
     if (read !== null) void dropPlan(branchId, produit, read).catch(() => undefined);
   }, [read, branchId, produit]);
 
-  const toPage = (page: EarlierPage) => {
+  const toPieces = () => {
     // Its own word each time, so the page reads it as a new visit; it says nothing and is kept nowhere.
-    router.dismissTo({ pathname: ROUTES[page], params: { produit, revoir: newCommand().key } });
+    router.dismissTo({ pathname: PLAN_PIECES, params: { produit, revoir: newCommand().key } });
   };
   const leave = () => {
     router.dismissTo(OFFERS);
@@ -590,7 +564,7 @@ export function PlanPublishFlow() {
             .catch(() => null)
         : null;
       if (line?.data) setShort({ asked, counts: line.data.counts, at: line.at ?? now });
-      else if (inFront()) toPage("pieces");
+      else if (inFront()) toPieces();
       return;
     }
     if (failure.kind === "stateConflict")
@@ -700,7 +674,7 @@ export function PlanPublishFlow() {
         now={short.at}
         onChange={() => {
           setShort(null);
-          toPage("pieces");
+          toPieces();
         }}
         onSee={() => {
           router.push(
@@ -714,7 +688,7 @@ export function PlanPublishFlow() {
       />
     );
   const held = sent !== null && (lost || !busy);
-  const wrong = held ? undefined : problems.map(pageOf).find((page): page is EarlierPage => page !== "publish");
+  const wrong = !held && problems.some((one) => pageOf(one) === "pieces");
   const { from, until } = pickup;
   const paid = account.data?.data.account;
   const { check } = editor;
@@ -728,6 +702,7 @@ export function PlanPublishFlow() {
         stopped={held || !check.error ? null : stopOf(check, () => void check.refetch(), true)}
         refusal={refusal}
         simulated={answer?.simulated ?? false}
+        warranties={warrantyChoices(false, fields.warranty)}
         open={open}
         onOpen={setOpen}
         endDays={limits ? endDays(limits, now, fields.endDay) : []}
@@ -736,6 +711,7 @@ export function PlanPublishFlow() {
             ? {
                 from,
                 until,
+                said: collectWords(from, until, now),
                 firstDays: firstDays(limits, fields.endDay, now, from),
                 lastDays: lastDays(limits, from, now, until, hours),
               }
@@ -758,16 +734,7 @@ export function PlanPublishFlow() {
         }
         checking={!held && current === null && !check.error}
         read={current !== null}
-        elsewhere={
-          wrong
-            ? {
-                page: wrong,
-                onFix: () => {
-                  toPage(wrong);
-                },
-              }
-            : null
-        }
+        onFix={wrong ? toPieces : null}
         held={held ? heldView(fields, title, now) : null}
         onPublish={() => void publish()}
       />

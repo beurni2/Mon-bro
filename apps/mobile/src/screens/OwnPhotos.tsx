@@ -137,7 +137,7 @@ export function OwnPhotos({
         <Button label={tp("attach.camera")} onPress={from(onCamera)} testID="products-own-camera" />
         <Button
           kind="secondary"
-          label={tp("storefront.presentation.choose")}
+          label={tp("storefront.choose")}
           onPress={from(onGallery)}
           testID="products-own-gallery"
         />

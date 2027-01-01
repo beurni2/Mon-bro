@@ -1,20 +1,19 @@
 // M20 · Fiche de la boutique, in Espace Pro's Boutique tab (ux §17: "Edit profile, hours, address and
 // branch details. Preview public display."; docs/plans/stage-1-app-pro-storefront.md), from handoff 1's
 // frames:
-// - F40 · Fiche: "Nom commercial", "Ville et zone" (kept: a branch keeps its zone), "Adresse physique",
-//   "Modifier les horaires", "Aperçu public", "Enregistrer la fiche". F40's "Téléphone de la boutique"
-//   is left out: the contract has no branch number, and the business number is never public.
+// - F40 · Fiche, drawn again for the founder's « Build it as drawn » (ADR-108): the photo, « Nom », « Adresse · Gounghin »
+//   (a branch keeps its zone), « Horaires », « Présentation · optionnel », a voice message behind its link, « Voir comme un
+//   acheteur », « Enregistrer ». F40's "Téléphone de la boutique" is left out: the contract has no branch number, and the
+//   business number is never public.
 // - F41 · Horaires: a card for each run of days with the same hours ("Lundi à samedi"), "Ouverture",
 //   "Fermeture", "Fermé", "Ajouter un créneau", F41's notice, "Enregistrer les horaires";
 //   "Régler chaque jour" splits a card (built from components, new copy).
 // - F42 · Aperçu public: the server's public projection only (T9), F42's badge while unpublished, the
 //   standing, the address and hours, the categories, "Aucun Plan d’offre actif", "Revenir à la fiche".
-// - Photo et présentation: the photo a shop is known by, what it says of itself, written and recorded
-//   (docs/plans/stage-6-app-shop-presentation.md), from the product's page the founder approved on 29 December 2026.
 // Handoff 4's part 6 (F47, F48) says why a save is held above it, and draws the ways to the hours, the preview and back as text buttons.
 // Offline, what was read shows with the time of its last answer and the saves are held (T52).
 import { useRef, type ComponentRef, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import type { Standing } from "../api/storefront.ts";
@@ -30,7 +29,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { ShopFace } from "../ui/ShopFace.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, radius, touch } from "../ui/theme.ts";
-import { Room, Txt } from "../ui/Txt.tsx";
+import { Txt } from "../ui/Txt.tsx";
 import { PhotoProblem, type AttachError } from "./Attachments.tsx";
 import { OwnDetails, type OwnDetailsView } from "./OwnDetails.tsx";
 import { Dock, ProStalePanel, type ProStale } from "./Pro.tsx";
@@ -50,102 +49,10 @@ type Saving = {
   offline?: boolean | undefined;
 };
 
+/** One of the fiche's fields as typed. */
+type Typed = { value: string; error?: string | undefined; onChange: (text: string) => void };
+
 export type FicheProps = Saving & {
-  name: string;
-  onName: (text: string) => void;
-  nameError?: string | undefined;
-  city: string;
-  zone: string;
-  address: string;
-  onAddress: (text: string) => void;
-  addressError?: string | undefined;
-  onHours: () => void;
-  onPresentation: () => void;
-  /** « Photo et présentation » was left before its save was known to be done. */
-  unsure?: boolean | undefined;
-  onPreview: () => void;
-  onSave: () => void;
-};
-
-/** F40 · Fiche. */
-export function StorefrontFiche(props: FicheProps) {
-  const unsure = tp("storefront.presentation.unsure");
-  useAnnounce(props.unsure ? unsure : null, unsure);
-  const held = Boolean(props.busy) || Boolean(props.offline);
-  return (
-    <Screen
-      testID="fiche"
-      tabbed
-      header={props.header}
-      dock={
-        <Dock>
-          <Offline offline={props.offline} />
-          <Button
-            label={tp("storefront.saveFiche")}
-            onPress={props.onSave}
-            busy={Boolean(props.busy)}
-            busyLabel={tp("storefront.savingFiche")}
-            disabled={held}
-            testID="fiche-save"
-          />
-        </Dock>
-      }
-    >
-      {props.stale ? <ProStalePanel stale={props.stale} id="fiche" /> : null}
-      <Txt variant="title">{tp("storefront.ficheTitle")}</Txt>
-      <TextField
-        label={tp("storefront.name")}
-        value={props.name}
-        onChange={props.onName}
-        error={props.nameError}
-        maxLength={80}
-        editable={!props.busy}
-        testID="fiche-name"
-      />
-      <View style={styles.stack}>
-        <Txt variant="strong">{tp("storefront.place")}</Txt>
-        <View
-          accessible
-          accessibilityLabel={tp("storefront.placeSpoken", { city: props.city, zone: props.zone })}
-          testID="fiche-place"
-          style={styles.field}
-        >
-          <Icon name="pin" color={color.forest} />
-          <Txt style={styles.grow}>{tp("storefront.placeValue", { city: props.city, zone: props.zone })}</Txt>
-        </View>
-      </View>
-      <TextField
-        label={tp("storefront.address")}
-        value={props.address}
-        onChange={props.onAddress}
-        error={props.addressError}
-        focusOnError={!props.nameError}
-        maxLength={200}
-        autoCapitalize="sentences"
-        editable={!props.busy}
-        testID="fiche-address"
-      />
-      <Button kind="text" label={tp("storefront.toHours")} onPress={props.onHours} testID="fiche-hours" />
-      <Button
-        kind="text"
-        label={tp("storefront.toPresentation")}
-        onPress={props.onPresentation}
-        testID="fiche-presentation"
-      />
-      {props.unsure ? (
-        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="fiche-unsure">
-          {unsure}
-        </Txt>
-      ) : null}
-      <Button kind="text" label={tp("storefront.toPreview")} onPress={props.onPreview} testID="fiche-preview" />
-      <Problems stopped={props.stopped} refusal={props.refusal} id="fiche" />
-    </Screen>
-  );
-}
-
-export type PresentationProps = Saving & {
-  /** The shop, for the letter in its photo's place. */
-  name: string;
   /** What buyers know it by: the photo chosen here, else the one it has. */
   photo: {
     /** Its address, once it's known. */
@@ -159,89 +66,149 @@ export type PresentationProps = Saving & {
     onCamera: () => void;
     onRemove: () => void;
   };
+  /** The shop's saved name, for the letter in its photo's place. */
+  known: string;
+  name: Typed;
+  address: Typed;
+  zone: string;
+  /** Its week, a line for each run of days. */
+  hours: readonly string[];
+  onHours: () => void;
   details: OwnDetailsView;
+  /** The last save was left before it was known to be done. */
+  unsure?: boolean | undefined;
+  onPreview: () => void;
   /** The count of the page's saves, said with what each one refuses. */
   attempt: number;
   onSave: () => void;
 };
 
-/** M20 / Photo et présentation: what makes a shop known at a glance, all optional, saved by one button
- * (docs/plans/stage-6-app-shop-presentation.md). */
-export function StorefrontPresentation(props: PresentationProps) {
-  const { photo } = props;
+/** M20 / Fiche: what buyers read of the shop, on one page, saved by one button (ADR-108). */
+export function StorefrontFiche(props: FicheProps) {
+  const { photo, name, address } = props;
+  const unsure = tp("storefront.unsure");
+  useAnnounce(props.unsure ? unsure : null, unsure);
   const stacked = useStacked();
   const busy = Boolean(props.busy);
   // While it records, nothing opens over the page: that would end the message.
   const held = busy || props.details.voice.recording !== null;
+  const about = tp("attach.actionOn", { action: tp("attach.remove"), what: tp("storefront.photo") });
+  const hours = props.hours.length > 0 ? props.hours : [tp("storefront.hoursNone")];
   return (
     <Screen
-      testID="presentation"
+      testID="fiche"
       tabbed
       header={props.header}
       dock={
         <Dock>
           <Offline offline={props.offline} />
           <Button
-            label={tp("storefront.presentation.save")}
+            label={tp("storefront.save")}
             onPress={props.onSave}
             busy={busy}
-            busyLabel={tp("storefront.presentation.saving")}
+            busyLabel={tp("storefront.saving")}
             disabled={held || Boolean(props.offline)}
-            testID="presentation-save"
+            testID="fiche-save"
           />
         </Dock>
       }
     >
-      {props.stale ? <ProStalePanel stale={props.stale} id="presentation" /> : null}
-      <Txt variant="title">{tp("storefront.presentation.title")}</Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="fiche" /> : null}
+      <Txt variant="title">{tp("storefront.link")}</Txt>
+      {props.unsure ? (
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="fiche-unsure">
+          {unsure}
+        </Txt>
+      ) : null}
       <View style={stacked ? styles.stack : styles.known}>
-        <ShopFace name={props.name} photo={photo.shown} size={88} own />
+        <ShopFace name={props.known} photo={photo.shown} size={88} own />
         <View style={stacked ? undefined : styles.grow}>
-          <Txt variant="strong">{tp("storefront.presentation.photo")}</Txt>
-          <Txt variant="sub">
-            {tp("storefront.presentation.photoHint")}
-            <Room />
-          </Txt>
-        </View>
-      </View>
-      <View style={styles.links}>
-        <Link
-          role="button"
-          label={tp(photo.had ? "storefront.presentation.change" : "storefront.presentation.choose")}
-          onPress={photo.onGallery}
-          disabled={held}
-          testID="presentation-photo-choose"
-        />
-        <Link
-          role="button"
-          label={tp("attach.camera")}
-          onPress={photo.onCamera}
-          disabled={held}
-          testID="presentation-photo-camera"
-        />
-        {photo.chosen ? (
           <Link
             role="button"
-            label={tp("attach.remove")}
-            accessibilityLabel={tp("attach.actionOn", {
-              action: tp("attach.remove"),
-              what: tp("storefront.presentation.photo"),
-            })}
-            onPress={photo.onRemove}
+            label={tp(photo.had ? "storefront.change" : "storefront.choose")}
+            onPress={photo.onGallery}
             disabled={held}
-            testID="presentation-photo-remove"
+            testID="fiche-photo-choose"
           />
-        ) : null}
+          <Link
+            role="button"
+            label={tp("attach.camera")}
+            onPress={photo.onCamera}
+            disabled={held}
+            testID="fiche-photo-camera"
+          />
+          {photo.chosen ? (
+            <Link
+              role="button"
+              label={tp("attach.remove")}
+              accessibilityLabel={about}
+              onPress={photo.onRemove}
+              disabled={held}
+              testID="fiche-photo-remove"
+            />
+          ) : null}
+        </View>
       </View>
       <PhotoStopped error={photo.error} stopped={photo.stopped} />
+      <TextField
+        label={tp("storefront.name")}
+        value={name.value}
+        onChange={name.onChange}
+        error={name.error}
+        attempt={props.attempt}
+        maxLength={80}
+        editable={!busy}
+        testID="fiche-name"
+      />
+      <TextField
+        label={tp("storefront.addressIn", { zone: props.zone })}
+        value={address.value}
+        onChange={address.onChange}
+        error={address.error}
+        attempt={props.attempt}
+        focusOnError={!name.error}
+        maxLength={200}
+        autoCapitalize="sentences"
+        editable={!busy}
+        testID="fiche-address"
+      />
+      <View style={styles.stack}>
+        <Txt variant="strong" importantForAccessibility="no" accessibilityElementsHidden>
+          {tp("storefront.hoursShort")}
+        </Txt>
+        <Pressable
+          onPress={props.onHours}
+          disabled={held}
+          accessibilityRole="link"
+          accessibilityLabel={`${tp("storefront.toHours")}. ${hours.join(". ")}`}
+          accessibilityState={{ disabled: held }}
+          style={({ pressed }) => [styles.field, pressed && styles.pressed]}
+          testID="fiche-hours"
+        >
+          <View style={styles.grow}>
+            {hours.map((line) => (
+              <Txt key={line}>{line}</Txt>
+            ))}
+          </View>
+          <Icon name="forward" color={color.forest} />
+        </Pressable>
+      </View>
       <OwnDetails
         {...props.details}
         busy={busy}
         attempt={props.attempt}
-        focusOnError
-        words={{ label: tp("storefront.presentation.label"), hint: tp("storefront.presentation.hint") }}
+        focusOnError={!name.error && !address.error}
+        words={{ label: tp("storefront.label"), hint: tp("storefront.hint") }}
+        quiet
       />
-      <Problems stopped={props.stopped} refusal={props.refusal} id="presentation" />
+      <Link
+        label={tp("storefront.toPreview")}
+        chevron
+        onPress={props.onPreview}
+        disabled={held}
+        testID="fiche-preview"
+      />
+      <Problems stopped={props.stopped} refusal={props.refusal} id="fiche" />
     </Screen>
   );
 }
@@ -253,7 +220,7 @@ function PhotoStopped({ error, stopped }: { error: AttachError | null; stopped: 
   if (!error) return null;
   return (
     <View ref={block} collapsable={false}>
-      <PhotoProblem error={error} attempt={stopped ?? 0} testID="presentation-photo" />
+      <PhotoProblem error={error} attempt={stopped ?? 0} testID="fiche-photo" />
     </View>
   );
 }
@@ -498,8 +465,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   place: { flexDirection: "row", alignItems: "center", gap: 8 },
   known: { flexDirection: "row", alignItems: "center", gap: 14 },
-  links: { flexDirection: "row", flexWrap: "wrap", columnGap: 24 },
-  // F40's "Ville et zone": a field's box, the pin before the words, read only.
+  // The hours, a field's box that leads to their page.
   field: {
     minHeight: touch,
     borderWidth: 1,
@@ -512,4 +478,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
+  pressed: { opacity: 0.7 },
 });

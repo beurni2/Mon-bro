@@ -1,4 +1,4 @@
-// A shop's Plan d'offre as its three pages hold it, and as the server reads it (Stage 6, slice 7; M13; ux §16; spec §10;
+// A shop's Plan d'offre as its two pages hold it, and as the server reads it (Stage 6, slice 7; M13; ux §16; spec §10;
 // T1, T31, T32, T48; docs/plans/stage-6-app-editor.md):
 // - `PlanFields`, what's typed, page by page, and `termsOf`, the same as the contract takes it: what's empty is left
 //   out, so the server says what is missing.
@@ -58,7 +58,7 @@ export const NEW_PLAN: PlanFields = {
 };
 
 /** The pages, in order. */
-export type PlanPage = "pieces" | "prices" | "publish";
+export type PlanPage = "pieces" | "publish";
 
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
@@ -79,6 +79,13 @@ const weekdayOf = (day: string) => WEEK[(new Date(startOf(day)).getUTCDay() + 6)
 /** « vendredi 4 décembre », the year only when it isn't this one's. */
 export const dayLabel = (day: string, now: string): string =>
   tp("plans.day", { weekday: tp(`days.${weekdayOf(day)}`), day: formatDay(startOf(day), { now }) });
+
+/** « Du 5 décembre au 11 décembre »: the days to collect, on one line. */
+export const collectWords = (from: string, until: string, now: string): string =>
+  tp("plans.publish.collectDays", {
+    from: formatDay(startOf(from), { now }),
+    until: formatDay(startOf(until), { now }),
+  });
 
 /** Whether the shop opens that day; hours not read, or never given, say nothing. */
 const opensOn = (day: string, hours: readonly Period[] | null) =>
@@ -133,11 +140,6 @@ const wholeOf = (text: string): number | null => {
 const given = <K extends string, V>(key: K, value: V | null | ""): Partial<Record<K, V>> =>
   value === null || value === "" ? {} : ({ [key]: value } as Record<K, V>);
 
-/** « Maximum par acheteur » as its buttons change it, up to the pieces of the plan and to the server's most. */
-export function eachOf({ each, places }: Pick<PlanFields, "each" | "places">, { maxEach }: PlanLimits) {
-  return { value: wholeOf(each) ?? 1, most: Math.max(1, Math.min(maxEach, wholeOf(places) ?? maxEach)) };
-}
-
 /** Whether a buyer may take several: what one pays is then said for each piece. */
 export const severalEach = ({ each }: Pick<PlanFields, "each">): boolean => (wholeOf(each) ?? 1) > 1;
 
@@ -169,10 +171,9 @@ const PAGES: Record<string, PlanPage> = {
   product: "pieces",
   places: "pieces",
   max_each: "pieces",
-  warranty_months: "pieces",
-  tiers: "prices",
-  upfront: "prices",
-  deposit_xof: "prices",
+  tiers: "pieces",
+  upfront: "pieces",
+  deposit_xof: "pieces",
 };
 /** The page a problem is corrected on. One about something no page asks is said on the last. */
 export const pageOf = (problem: PlanProblem): PlanPage => PAGES[problem.field] ?? "publish";

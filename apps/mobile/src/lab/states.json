@@ -2742,6 +2742,10 @@
     "reference": "design/reference/screens/M13-produit-et-stock.png"
   },
   {
+    "id": "M13-produit-et-stock-bas",
+    "reference": "design/reference/screens/M13-paliers-et-paiement.png"
+  },
+  {
     "id": "M13-dire-mes-conditions"
   },
   {
@@ -2761,10 +2765,6 @@
   },
   {
     "id": "M13-maximum-a-corriger"
-  },
-  {
-    "id": "M13-paliers-et-paiement",
-    "reference": "design/reference/screens/M13-paliers-et-paiement.png"
   },
   {
     "id": "M13-paliers-invalides"
@@ -3195,7 +3195,16 @@
     "reference": "design/reference/screens/M20-fiche.png"
   },
   {
-    "id": "M20-fiche-photo-a-verifier"
+    "id": "M20-fiche-a-verifier"
+  },
+  {
+    "id": "M20-fiche-remplie"
+  },
+  {
+    "id": "M20-fiche-remplie-bas"
+  },
+  {
+    "id": "M20-fiche-a-corriger"
   },
   {
     "id": "M20-fiche-hors-connexion",
@@ -3204,18 +3213,6 @@
   {
     "id": "M20-horaires",
     "reference": "design/reference/screens/M20-horaires.png"
-  },
-  {
-    "id": "M20-presentation"
-  },
-  {
-    "id": "M20-presentation-remplie"
-  },
-  {
-    "id": "M20-presentation-remplie-bas"
-  },
-  {
-    "id": "M20-presentation-a-corriger"
   },
   {
     "id": "M20-apercu-public",

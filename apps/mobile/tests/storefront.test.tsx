@@ -12,7 +12,8 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
 import { tp } from "../src/copy/index.ts";
-import { typedKey, typedWeekKey } from "../src/pro/StorefrontFlow.tsx";
+import { typedKey } from "../src/pro/FicheFlow.tsx";
+import { typedWeekKey } from "../src/pro/StorefrontFlow.tsx";
 import {
   addMerchant,
   app,
@@ -88,12 +89,10 @@ describe("the fiche (F40)", () => {
   test("opens from M02 for the owner; sends only what changed, at the version it started from, then goes back", async () => {
     await openAs("/pro/boutique");
     await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
-    expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
+    expect(await screen.findByText(tp("storefront.link"))).toBeTruthy();
     expect(screen.getByTestId("fiche-name").props.value).toBe("Maison Awa");
-    expect(screen.getByLabelText(tp("storefront.placeSpoken", { city: "Ouagadougou", zone: "Gounghin" }))).toBeTruthy();
-    // A link's words end in a hair space that hangs past the line, so a box a pixel short never breaks
-    // before "public" on Android (F40's link read "Aperçu" on the emulator; src/ui/Txt.tsx HANG).
-    expect(screen.getByText(tp("storefront.toPreview")).props.children).toBe(tp("storefront.toPreview") + "\u200A");
+    expect(screen.getByText(tp("storefront.addressIn", { zone: "Gounghin" }))).toBeTruthy();
+    expect(screen.getByText(tp("storefront.toPreview"))).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("fiche-address"), "  Rue 12.34, près du marché ");
     await fireEvent.press(screen.getByTestId("fiche-save"));
     expect(await screen.findByTestId("shop-way-fiche")).toBeTruthy();
@@ -348,7 +347,7 @@ describe("who sees it", () => {
     staff(["manage_branches", "adjust_stock"]);
     await renderRouter(app, { initialUrl: "/pro/boutique" });
     await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
-    expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
+    expect(await screen.findByText(tp("storefront.link"))).toBeTruthy();
     expect(screen.queryByTestId("pro-switch")).toBeNull();
   });
 });

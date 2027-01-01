@@ -1,5 +1,5 @@
-// What M13's third page says of a plan before it's published (Stage 6, slice 7; ux §16; spec §10.2; T28, T31, T38, T39,
-// T48; docs/plans/stage-6-app-editor.md): « Voici ce que l'acheteur verra. », then what a piece brings the shop at the
+// What M13's second page says of a plan before it's published (Stage 6, slice 7; ux §16; spec §10.2; T28, T31, T38, T39,
+// T48; docs/plans/stage-6-app-editor.md): « Ce que l'acheteur verra », then what a piece brings the shop at the
 // lowest price. Every sum and every date is the server's own reading of the terms, never the fields'.
 import { formatAmount, formatDateTime, formatDay, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
@@ -16,6 +16,8 @@ export type EditionView = {
   end: { label: string; when: Said };
   /** « Retrait du 5 décembre au 11 décembre à 18 h »: the hour is the shop's closing one that day (FQ133). */
   pickup: string;
+  /** It goes ahead from its first piece (ADR-098). */
+  atOnce: string;
   title: string;
   exact: string;
   condition: string;
@@ -23,8 +25,6 @@ export type EditionView = {
   upfront: { label: string; amount: Said };
   fees: { label: string; amount: Said } | null;
   count: string;
-  /** It goes ahead from its first piece (ADR-098). */
-  atOnce: string;
   cancel: string;
   yields: Said;
 };
@@ -59,6 +59,7 @@ export function editionView(
     account === null ? tp("plans.publish.toShop") : tp("plans.publish.toAccount", { account: account[way] });
   return {
     end: endOf(edition.closesAt, now),
+    atOnce: tp("plans.publish.atOnce"),
     pickup: tp("plans.publish.pickup", {
       from: formatDay(edition.pickup.from, { now }),
       until: formatDateTime(edition.pickup.until, { now }),
@@ -85,7 +86,6 @@ export function editionView(
       each: grouped(each),
       places: grouped(places),
     }),
-    atOnce: tp("plans.publish.atOnce"),
     cancel:
       edition.cancelBefore === edition.closesAt
         ? tp("plans.publish.cancel")

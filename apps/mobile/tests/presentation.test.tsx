@@ -1,7 +1,7 @@
 // What a shop shows and tells of itself (docs/plans/stage-6-app-shop-presentation.md), over Expo Router's testing library,
 // the fake API and the fake pickers, microphone and player (tests/setup.ts):
-// - « Photo et présentation » in Espace Pro (M20): all optional, nothing sent before « Enregistrer », then one change of
-//   the branch (T54); a phone number, a link and an address refused; someone else's change shown, what was typed kept;
+// - « Fiche de la boutique » in Espace Pro (M20; its name, address and hours in storefront.test.tsx): all optional,
+//   nothing sent before « Enregistrer », then one change of the branch (T54); a phone number, a link and an address refused; someone else's change shown, what was typed kept;
 // - on the shop's page (B31): its words in quotation marks, its voice asked for at the press alone (T14, T52), and the way
 //   to report them; nothing of either once the shop welcomes no buyer.
 import { router as navigation } from "expo-router";
@@ -74,7 +74,7 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const PATH = `/v1/branches/${BRANCH}`;
-const FICHE = "/pro/boutique/fiche";
+const SHOP = "/pro/boutique";
 const SAID: OwnDetailsHeld = {
   id: "det_awa",
   note: "Électroménager neuf, garanti un an.",
@@ -92,12 +92,13 @@ async function open(url: string) {
   await renderRouter(app, { initialUrl: url });
   await settle();
 }
-/** « Photo et présentation » of Maison Awa, approved, opened from its fiche. */
+/** The fiche of Maison Awa, approved, opened from Boutique. */
 async function openPage(more: { presentation?: OwnDetailsHeld; photos?: unknown[] } = {}) {
   addMerchant("Maison Awa", [gounghin], "approved");
   Object.assign(world.branches.get(BRANCH) ?? {}, more);
-  await open(FICHE);
-  await press("fiche-presentation");
+  await open(SHOP);
+  await press("shop-way-fiche");
+  if (screen.queryByTestId("products-voice-open")) await press("products-voice-open");
 }
 async function press(testID: string, ms = 400) {
   await fireEvent.press(screen.getByTestId(testID));
@@ -110,16 +111,16 @@ const note = () => screen.getByTestId("products-note").props.value as unknown;
 test("a photo, a few words and a voice go up at « Enregistrer », then the shop changes once", async () => {
   await openPage({ photos: [photoOf("old"), photoOf("inside")] });
   const copy = nextPhoto();
-  await press("presentation-photo-choose");
+  await press("fiche-photo-choose");
   await type("  Électroménager neuf, garanti un an.  ");
   await press("products-voice-record");
   // While it records, only « Arrêter » ends it.
-  expect(screen.getByTestId("presentation-save")).toBeDisabled();
+  expect(screen.getByTestId("fiche-save")).toBeDisabled();
   await press("products-voice-stop");
   expect(sent("POST", "/v1/uploads")).toEqual([]);
   expect(sent("POST", `${PATH}/recordings`)).toEqual([]);
 
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().map(({ ifMatch, body }) => [ifMatch, body])).toEqual([
     [
       '"1"',
@@ -130,7 +131,7 @@ test("a photo, a few words and a voice go up at « Enregistrer », then the shop
       },
     ],
   ]);
-  expect(screen).toHavePathname(FICHE);
+  expect(screen).toHavePathname(SHOP);
   // Nothing of either stays on the phone.
   expect(files.has(copy)).toBe(false);
   expect([...files.keys()].filter((uri) => uri.startsWith(CACHE))).toEqual([]);
@@ -140,8 +141,8 @@ test("all of it is optional: nothing changed sends nothing", async () => {
   await openPage({ presentation: SAID });
   expect(note()).toBe(SAID.note);
   expect(screen.getByTestId("products-voice")).toHaveTextContent(/14 s/u);
-  await press("presentation-save");
-  expect(screen).toHavePathname(FICHE);
+  await press("fiche-save");
+  expect(screen).toHavePathname(SHOP);
   expect(patches()).toEqual([]);
 });
 
@@ -155,7 +156,7 @@ test("a phone number, a link and an address are refused on the page, and nothing
     await type(words);
     // Said at the press, not as it's typed.
     expect(screen.queryByText(said)).toBeNull();
-    await press("presentation-save");
+    await press("fiche-save");
     expect(screen.getByText(said)).toBeOnTheScreen();
     expect(note()).toBe(words);
   }
@@ -163,7 +164,7 @@ test("a phone number, a link and an address are refused on the page, and nothing
   // Sizes, hours and amounts aren't numbers to call.
   const plain = "Écrans 32, 43, 50, 55 pouces dès 125 000 F. Ouvert 08:00-18:00.";
   await type(plain);
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().map(({ body }) => body)).toEqual([{ presentation: { note: plain } }]);
 });
 
@@ -172,7 +173,7 @@ test("words the server alone refuses: said under them, and they take the focus (
   await type("Appelez-moi.");
   reply(`PATCH ${PATH}`, refusal(422, "INVALID_REQUEST", { param: "presentation.note" }));
   focus.mockClear();
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(screen.getByText(tp("storefront.errors.noNumber"))).toBeOnTheScreen();
   expect(note()).toBe("Appelez-moi.");
   expect(focused()).toEqual(["products-note"]);
@@ -181,10 +182,10 @@ test("words the server alone refuses: said under them, and they take the focus (
 test("the words change and the voice stays; the voice taken away leaves the words", async () => {
   await openPage({ presentation: SAID });
   await type("Garantie deux ans.");
-  await press("presentation-save", 3_000);
-  await press("fiche-presentation");
+  await press("fiche-save", 3_000);
+  await press("shop-way-fiche");
   await press("products-voice-remove");
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().map(({ body }) => body)).toEqual([
     { presentation: { note: "Garantie deux ans.", recording_id: "rec_kept" } },
     { presentation: { note: "Garantie deux ans." } },
@@ -198,23 +199,26 @@ test("changed by someone else meanwhile: said, with what was typed here kept, th
     presentation: { ...SAID, id: "det_next", note: "Ouvert le dimanche." },
     version: 2,
   });
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(screen.getByText(tp("storefront.conflict"))).toBeOnTheScreen();
   expect(note()).toBe("Garantie deux ans.");
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().map(({ ifMatch }) => ifMatch)).toEqual(['"1"', '"2"']);
   expect(world.branches.get(BRANCH)?.presentation?.note).toBe("Garantie deux ans.");
 });
 
-test("only the address changed meanwhile: sent again by itself, the files gone up once", async () => {
+test("only the hours changed meanwhile: sent again by itself, the files gone up once", async () => {
   await openPage();
   nextPhoto();
-  await press("presentation-photo-choose");
-  Object.assign(world.branches.get(BRANCH) ?? {}, { address: "Rue 7", version: 2 });
-  await press("presentation-save", 3_000);
+  await press("fiche-photo-choose");
+  Object.assign(world.branches.get(BRANCH) ?? {}, {
+    hours: [{ day: "sunday", opens: "09:00", closes: "13:00" }],
+    version: 2,
+  });
+  await press("fiche-save", 3_000);
   expect(sent("POST", "/v1/uploads")).toHaveLength(1);
   expect(patches().map(({ ifMatch }) => ifMatch)).toEqual(['"1"', '"2"']);
-  expect(screen).toHavePathname(FICHE);
+  expect(screen).toHavePathname(SHOP);
 });
 
 test("a save whose answer was lost: the next press finds it saved, and says no more (T54)", async () => {
@@ -225,10 +229,10 @@ test("a save whose answer was lost: the next press finds it saved, and says no m
     next();
     return Promise.reject(new TypeError("Network request failed"));
   });
-  await press("presentation-save", 3_000);
-  expect(screen.getByTestId("presentation-stopped")).toBeOnTheScreen();
-  await press("presentation-retry", 3_000);
-  expect(screen).toHavePathname(FICHE);
+  await press("fiche-save", 3_000);
+  expect(screen.getByTestId("fiche-stopped")).toBeOnTheScreen();
+  await press("fiche-retry", 3_000);
+  expect(screen).toHavePathname(SHOP);
   expect(sent("POST", `${PATH}/recordings`)).toHaveLength(1);
   expect(world.branches.get(BRANCH)?.version).toBe(2);
 });
@@ -240,7 +244,7 @@ test("taken off by Mon Bro: said, the page starts empty, and the same words alon
   expect(note()).toBe("");
   expect(screen.getByText(tp("products.page.details.takenOff"))).toBeOnTheScreen();
   await type("Le moins cher !");
-  await press("presentation-save");
+  await press("fiche-save");
   expect(screen.getByText(tp("products.page.details.sameWords"))).toBeOnTheScreen();
   expect(patches()).toEqual([]);
 });
@@ -248,12 +252,12 @@ test("taken off by Mon Bro: said, the page starts empty, and the same words alon
 test("a file that isn't a photo is refused before anything is sent; words typed come back after leaving", async () => {
   await openPage();
   nextPhoto({ name: "logo.gif" });
-  await press("presentation-photo-choose");
-  expect(screen.getByTestId("presentation-photo-error")).toHaveTextContent(tp("attach.errors.photoType"));
+  await press("fiche-photo-choose");
+  expect(screen.getByTestId("fiche-photo-error")).toHaveTextContent(tp("attach.errors.photoType"));
   await type("Garantie deux ans.");
   await press("tab-boutique");
-  await open(FICHE);
-  await press("fiche-presentation");
+  await open(SHOP);
+  await press("shop-way-fiche");
   expect(note()).toBe("Garantie deux ans.");
   expect(sent("POST", "/v1/uploads")).toEqual([]);
 });
@@ -261,7 +265,7 @@ test("a file that isn't a photo is refused before anything is sent; words typed 
 /** A photo, a few words and a voice, not saved yet. */
 async function fill() {
   nextPhoto();
-  await press("presentation-photo-choose");
+  await press("fiche-photo-choose");
   await type("Garantie deux ans.");
   await press("products-voice-record");
   await press("products-voice-stop");
@@ -278,9 +282,9 @@ test("the page left while the photo goes up: the voice goes with it, and nothing
   await fill();
   const slow = held();
   reply("POST /v1/uploads", slow.reply);
-  await press("presentation-save");
+  await press("fiche-save");
   await back();
-  expect(screen).toHavePathname(FICHE);
+  expect(screen).toHavePathname(SHOP);
   await act(slow.release);
   await settle(3_000);
   expect(patches().map(({ body }) => body)).toEqual([
@@ -289,24 +293,76 @@ test("the page left while the photo goes up: the voice goes with it, and nothing
       presentation: { note: "Garantie deux ans.", recording_id: expect.stringMatching(/^rec_/u) as string },
     },
   ]);
-  expect(screen.queryByTestId("fiche-unsure")).toBeNull();
+  expect(screen.queryByTestId("shop-unsure")).toBeNull();
 });
 
-test("the page left, then the save doesn't go through: the fiche says so until the page is opened again", async () => {
+test("the page left, then the save doesn't go through: Boutique says so until the page is opened again", async () => {
   await openPage();
   await fill();
   const slow = held();
   reply("POST /v1/uploads", slow.reply);
   reply(`PATCH ${PATH}`, () => Promise.reject(new TypeError("Network request failed")));
-  await press("presentation-save");
+  await press("fiche-save");
   await back();
   await act(slow.release);
   await settle(3_000);
-  expect(screen.getByTestId("fiche-unsure")).toHaveTextContent(tp("storefront.presentation.unsure"));
-  await press("fiche-presentation");
+  expect(screen.getByTestId("shop-unsure")).toHaveTextContent(tp("storefront.unsure"));
+  await press("shop-way-fiche");
   expect(note()).toBe("Garantie deux ans.");
+  expect(screen.getByTestId("fiche-unsure")).toHaveTextContent(tp("storefront.unsure"));
   await back();
-  expect(screen.queryByTestId("fiche-unsure")).toBeNull();
+  expect(screen.queryByTestId("shop-unsure")).toBeNull();
+});
+
+test("the page opened again, then the first save lost: saved since, neither page doubts it any more", async () => {
+  await openPage();
+  await fill();
+  const slow = held();
+  reply("POST /v1/uploads", slow.reply);
+  reply(`PATCH ${PATH}`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("fiche-save");
+  await back();
+  await press("shop-way-fiche");
+  await act(slow.release);
+  await settle(3_000);
+  expect(screen.getByTestId("fiche-unsure")).toBeOnTheScreen();
+  world.replies.delete(`PATCH ${PATH}`);
+  await press("fiche-save", 3_000);
+  expect(screen).toHavePathname(SHOP);
+  expect(world.branches.get(BRANCH)?.version).toBe(2);
+  expect(screen.queryByTestId("shop-unsure")).toBeNull();
+});
+
+test("a shop still being verified is told of a save in doubt too", async () => {
+  await openPage();
+  await fill();
+  const slow = held();
+  reply("POST /v1/uploads", slow.reply);
+  reply(`PATCH ${PATH}`, () => Promise.reject(new TypeError("Network request failed")));
+  await press("fiche-save");
+  const [merchant] = world.merchants.values();
+  if (merchant) Object.assign(merchant.verification, { status: "submitted" });
+  await back();
+  await act(slow.release);
+  await settle(3_000);
+  await act(() => queryClient.invalidateQueries());
+  await settle(3_000);
+  expect(screen.queryByTestId("shop-menu")).toBeNull();
+  expect(screen.getByTestId("shop-unsure")).toBeOnTheScreen();
+});
+
+test("an address typed and put back is no change: another phone's stays (T54)", async () => {
+  await openPage();
+  const address = world.branches.get(BRANCH)?.address ?? "";
+  await act(() => fireEvent.changeText(screen.getByTestId("fiche-address"), `${address} bis`));
+  await act(() => fireEvent.changeText(screen.getByTestId("fiche-address"), address));
+  Object.assign(world.branches.get(BRANCH) ?? {}, { address: "Rue 7", version: 2 });
+  await act(() => queryClient.invalidateQueries());
+  await settle(3_000);
+  expect(screen.getByTestId("fiche-address").props.value).toBe("Rue 7");
+  await type("Ouvert le dimanche.");
+  await press("fiche-save", 3_000);
+  expect(patches().map(({ body }) => body)).toEqual([{ presentation: { note: "Ouvert le dimanche." } }]);
 });
 
 test("saved while another tab is in front: the page starts again from what the shop has, and can take it away", async () => {
@@ -314,18 +370,18 @@ test("saved while another tab is in front: the page starts again from what the s
   await fill();
   const slow = held();
   reply("POST /v1/uploads", slow.reply);
-  await press("presentation-save");
+  await press("fiche-save");
   await press("tab-ventes");
   await act(slow.release);
   await settle(3_000);
   await press("tab-boutique");
-  expect(screen.getByTestId("presentation")).toBeOnTheScreen();
-  expect(screen.queryByTestId("presentation-photo-remove")).toBeNull();
+  expect(screen.getByTestId("fiche")).toBeOnTheScreen();
+  expect(screen.queryByTestId("fiche-photo-remove")).toBeNull();
   // The recording's copy went with the save: what's heard here is what buyers hear.
   expect([...files.keys()].filter((uri) => uri.startsWith(CACHE))).toEqual([]);
   await press("products-voice-remove");
   await type("");
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().at(-1)?.body).toEqual({ presentation: {} });
 });
 
@@ -334,16 +390,16 @@ test("opened again while its save is still on its way: it goes on from what was 
   await fill();
   const slow = held();
   reply("POST /v1/uploads", slow.reply);
-  await press("presentation-save");
+  await press("fiche-save");
   await back();
-  await press("fiche-presentation");
+  await press("shop-way-fiche");
   await act(slow.release);
   await settle(3_000);
   expect(note()).toBe("Garantie deux ans.");
   expect(screen.getByTestId("products-voice")).toBeOnTheScreen();
   expect(screen.queryByText(tp("storefront.conflict"))).toBeNull();
   await type("");
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().at(-1)?.body).toEqual({ presentation: { recording_id: expect.stringMatching(/^rec_/u) as string } });
 });
 
@@ -360,7 +416,7 @@ test("the shop changes while something here isn't saved: said at once, with what
   await settle();
   expect(screen.getByText(tp("storefront.conflict"))).toBeOnTheScreen();
   expect(note()).toBe("Garantie deux ans.");
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches().map(({ ifMatch }) => ifMatch)).toEqual(['"2"']);
 });
 
@@ -369,14 +425,14 @@ test("a refused photo is said though the voice lost the network; a refused voice
   await fill();
   reply("POST /v1/uploads", () => Promise.resolve(refusal(422, "INVALID_REQUEST", { param: "content_type" })));
   reply(`POST ${PATH}/recordings`, () => Promise.reject(new TypeError("Network request failed")));
-  await press("presentation-save", 3_000);
-  expect(screen.getByTestId("presentation-photo-error")).toBeOnTheScreen();
-  expect(screen.queryByTestId("presentation-stopped")).toBeNull();
+  await press("fiche-save", 3_000);
+  expect(screen.getByTestId("fiche-photo-error")).toBeOnTheScreen();
+  expect(screen.queryByTestId("fiche-stopped")).toBeNull();
   await type("");
   reply(`POST ${PATH}/recordings`, () => Promise.resolve(refusal(422, "INVALID_REQUEST", { param: "byte_size" })));
   for (let presses = 0; presses < 2; presses += 1) {
     announce.mockClear();
-    await press("presentation-save", 3_000);
+    await press("fiche-save", 3_000);
     expect(announce).toHaveBeenCalledWith(tp("products.page.details.refusedFile"));
   }
   expect(patches()).toEqual([]);
@@ -385,14 +441,14 @@ test("a refused photo is said though the voice lost the network; a refused voice
 test("a photo that couldn't go: said again by the next press, never a page that closes as if it had", async () => {
   await openPage();
   nextPhoto();
-  await press("presentation-photo-choose");
+  await press("fiche-photo-choose");
   reply("POST /v1/uploads", () => Promise.resolve(refusal(422, "INVALID_REQUEST", { param: "content_type" })));
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   for (let presses = 0; presses < 2; presses += 1) {
-    expect(screen.getByTestId("presentation-photo-error")).toHaveTextContent(tp("attach.errors.photoType"));
+    expect(screen.getByTestId("fiche-photo-error")).toHaveTextContent(tp("attach.errors.photoType"));
     expect(announce).toHaveBeenCalledWith(tp("attach.errors.photoType"));
     announce.mockClear();
-    await press("presentation-save");
+    await press("fiche-save");
   }
   expect(patches()).toEqual([]);
 });
@@ -404,12 +460,12 @@ test("words saved whose answer was lost, the page opened again: nothing is said 
     next();
     return Promise.reject(new TypeError("Network request failed"));
   });
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   await back();
-  await press("fiche-presentation");
+  await press("shop-way-fiche");
   expect(note()).toBe("Garantie deux ans.");
   expect(screen.queryByText(tp("products.page.details.moved"))).toBeNull();
-  await press("presentation-save", 3_000);
+  await press("fiche-save", 3_000);
   expect(patches()).toHaveLength(1);
 });
 
@@ -475,7 +531,7 @@ test("the shop's own photo has a signed address: the phone keeps no copy of it (
   await openPage({ photos: [photoOf("face")] });
   world.preview = { photos: [photoOf("face")] };
   await back();
-  await press("fiche-presentation");
+  await press("shop-way-fiche");
   const drawn = screen.getByTestId("shop-face-photo", { includeHiddenElements: true });
   expect(drawn.props.cachePolicy).toBe("none");
   const source = JSON.stringify(drawn.props.source);

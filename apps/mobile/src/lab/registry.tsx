@@ -288,7 +288,7 @@ import {
   StockList,
   type StockLineItem,
 } from "../screens/Stock.tsx";
-import { StorefrontFiche, StorefrontHours, StorefrontPresentation, StorefrontPreview } from "../screens/Storefront.tsx";
+import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import {
   StaffInvitation,
   StaffInvite,
@@ -420,7 +420,7 @@ import { editionView, heldView, publishedView, sum } from "../pro/planEdition.ts
 import { shopPlanLineOf, shopPlanViewOf } from "../pro/shopPlanWords.ts";
 import {
   depositWords,
-  eachOf,
+  collectWords,
   endDays,
   errorsOf,
   firstDays,
@@ -431,7 +431,6 @@ import {
 } from "../pro/planForm.ts";
 import {
   PlanPieces,
-  PlanPrices,
   PlanProducts,
   PlanPublish,
   PlanPublished,
@@ -711,13 +710,14 @@ const planPieces = (
       card={cardOf(labEditor.card)}
       condition={conditionWord("new")}
       free={tp("plans.free", { count: free })}
-      warranties={warrantyChoices(false, fields.warranty)}
-      open={false}
-      onOpen={noop}
+      simulated
+      canAdd={fields.rows.length < labEditor.limits.tiersMax}
+      canRemove={fields.rows.length > labEditor.limits.tiersMin}
+      highest={fields.rows[0]?.price ? sum(15_000) : null}
+      depositHint={null}
       onSay={noop}
       focused
       onNext={noop}
-      each={eachOf(fields, labEditor.limits)}
       {...more}
     />,
   );
@@ -736,18 +736,6 @@ const planDescribe = (more: Partial<PlanDescribeProps> = {}) =>
       onClose={noop}
       offline={false}
       {...more}
-    />,
-  );
-const planPrices = (fields: PlanFields, problems: readonly PlanProblem[], deposit: NonNullable<PlanCheck["deposit"]>) =>
-  shelf(
-    <PlanPrices
-      {...planPage(fields, problems, deposit)}
-      simulated
-      canAdd={fields.rows.length < labEditor.limits.tiersMax}
-      canRemove
-      highest={sum(15_000)}
-      depositHint={depositWords(deposit)}
-      onNext={noop}
     />,
   );
 const labEditorView = (edition: PlanEdition) =>
@@ -770,17 +758,19 @@ const planPublish = (more: Partial<PlanPublishProps> = {}) => {
       simulated
       open={null}
       onOpen={noop}
+      warranties={warrantyChoices(false, fields.warranty)}
       endDays={endDays(limits, now, fields.endDay)}
       collects={{
         from,
         until,
+        said: collectWords(from, until, now),
         firstDays: firstDays(limits, fields.endDay, now, from),
         lastDays: lastDays(limits, from, now, until, null),
       }}
       edition={labEditorView(labEditor.edition)}
       checking={false}
       read
-      elsewhere={null}
+      onFix={null}
       held={null}
       onPublish={noop}
       {...more}
@@ -1500,24 +1490,8 @@ const qrCode = (lost = false) => (
   />
 );
 
-const fiche = (more: Partial<Parameters<typeof StorefrontFiche>[0]> = {}) => (
-  <StorefrontFiche
-    header={awaHeader}
-    name={fixtures.pro.business}
-    onName={noop}
-    city={ouagadougou.name}
-    zone={fixtures.pro.branch}
-    address={fixtures.address}
-    onAddress={noop}
-    onHours={noop}
-    onPresentation={noop}
-    onPreview={noop}
-    onSave={noop}
-    {...more}
-  />
-);
 /** The shop's photo, none yet unless `more` says otherwise. */
-const shopPhoto = (more: Partial<ComponentProps<typeof StorefrontPresentation>["photo"]> = {}) => ({
+const shopPhoto = (more: Partial<ComponentProps<typeof StorefrontFiche>["photo"]> = {}) => ({
   shown: null,
   had: false,
   chosen: false,
@@ -1528,13 +1502,19 @@ const shopPhoto = (more: Partial<ComponentProps<typeof StorefrontPresentation>["
   onRemove: noop,
   ...more,
 });
-/** M20 / Photo et présentation: nothing yet, unless `more` says otherwise. */
-const presentation = (more: Partial<ComponentProps<typeof StorefrontPresentation>> = {}) => (
-  <StorefrontPresentation
+/** M20 / Fiche: no photo and nothing said yet, unless `more` says otherwise. */
+const fiche = (more: Partial<ComponentProps<typeof StorefrontFiche>> = {}) => (
+  <StorefrontFiche
     header={awaHeader}
-    name={fixtures.pro.business}
     photo={shopPhoto()}
+    known={fixtures.pro.business}
+    name={{ value: fixtures.pro.business, onChange: noop }}
+    address={{ value: fixtures.address, onChange: noop }}
+    zone={fixtures.pro.branch}
+    hours={hoursLines(workweek)}
+    onHours={noop}
     details={ownDetails()}
+    onPreview={noop}
     attempt={0}
     onSave={noop}
     {...more}
@@ -5268,13 +5248,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     planPieces(NEW_PLAN, [], labEditor.free, { said: tp("plans.say.unavailable") }),
   "M13-pieces-insuffisantes": () => planPieces(labEditor.fields, labEditor.short, "22"),
   "M13-maximum-a-corriger": () => planPieces(labEditor.tooMany, labEditor.tooManyEach),
-  "M13-paliers-et-paiement": () => planPrices(labEditor.fields, [], labEditor.deposit),
-  "M13-paliers-invalides": () => planPrices(labEditor.wrong, labEditor.problems, labEditor.wrongDeposit),
+  "M13-produit-et-stock-bas": () =>
+    atEnd(planPieces(labEditor.fields, [], labEditor.free, { depositHint: depositWords(labEditor.deposit) })),
+  "M13-paliers-invalides": () =>
+    atEnd(
+      planPieces(labEditor.wrong, labEditor.problems, labEditor.free, {
+        errors: planPage(labEditor.wrong, labEditor.problems, labEditor.wrongDeposit).errors,
+        depositHint: depositWords(labEditor.wrongDeposit),
+      }),
+    ),
   "M13-conditions-et-apercu": () => planPublish(),
   "M13-conditions-et-apercu-bas": () => atEnd(planPublish()),
   "M13-conditions-et-apercu-total": () => atEnd(planPublish({ edition: labEditorView(labEditor.inFull) })),
-  "M13-conditions-et-apercu-a-corriger": () =>
-    planPublish({ edition: null, elsewhere: { page: "prices", onFix: noop } }),
+  "M13-conditions-et-apercu-a-corriger": () => planPublish({ edition: null, onFix: noop }),
   "M13-conditions-et-apercu-change": () =>
     atEnd(planPublish({ edition: null, checking: true, read: false, refusal: tp("plans.publish.changed") })),
   "M13-conditions-et-apercu-hors-connexion": () => atEnd(planPublish({ offline: true })),
@@ -5736,7 +5722,20 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onTeam: undefined,
     }),
   "M20-fiche": () => shop(fiche()),
-  "M20-fiche-photo-a-verifier": () => shop(fiche({ unsure: true })),
+  "M20-fiche-a-verifier": () => shop(fiche({ unsure: true })),
+  "M20-fiche-remplie": () => shop(fiche({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) })),
+  "M20-fiche-remplie-bas": () =>
+    atEnd(shop(fiche({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) }))),
+  "M20-fiche-a-corriger": () =>
+    atEnd(
+      shop(
+        fiche({
+          photo: shopPhoto({ error: "type" }),
+          details: ownDetails({ value: "Appelez-moi au 70 12 34 56", error: tp("storefront.errors.noNumber") }),
+          attempt: 1,
+        }),
+      ),
+    ),
   "M20-fiche-hors-connexion": () =>
     shop(fiche({ stale: { refreshedAt: "2026-12-02T08:10:00.000Z", onRetry: noop }, offline: true })),
   "M20-horaires": () =>
@@ -5754,19 +5753,6 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onSplit={noop}
         onSave={noop}
       />,
-    ),
-  "M20-presentation": () => shop(presentation()),
-  "M20-presentation-remplie": () =>
-    shop(presentation({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) })),
-  "M20-presentation-remplie-bas": () =>
-    atEnd(shop(presentation({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) }))),
-  "M20-presentation-a-corriger": () =>
-    shop(
-      presentation({
-        photo: shopPhoto({ error: "type" }),
-        details: ownDetails({ value: "Appelez-moi au 70 12 34 56", error: tp("storefront.errors.noNumber") }),
-        attempt: 1,
-      }),
     ),
   "M20-apercu-public": () => shop(preview("verified", false)),
   "M20-apercu-presentation": () =>

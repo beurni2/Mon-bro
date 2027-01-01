@@ -1,5 +1,5 @@
 // The Plans d'offre a shop is writing (Stage 6, slice 7; M13; T20, T52, T54; docs/plans/stage-6-app-editor.md): one for
-// each product of a branch, for its three pages to share, kept on the phone beyond the launch.
+// each product of a branch, for its two pages to share, kept on the phone beyond the launch.
 // - What's typed, and nothing a server said: its limits, its check and what buyers will read are asked again.
 // - `sent`: « Publier »'s key and the hash it named, written before the first try. While it's there the terms don't
 //   change, and only the same command goes again, even after the app was closed: another key would publish another plan
