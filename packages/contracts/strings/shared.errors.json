@@ -16,6 +16,7 @@
     "CATALOG_CHECKS_FAILED": "Publication impossible tant qu’une vérification n’est pas validée.",
     "MATERIAL_CHANGE": "Ce changement en ferait un autre produit. Créer une nouvelle fiche au catalogue.",
     "NO_ELIGIBLE_BRANCH": "Aucun produit correspondant n’a encore été trouvé dans ces zones.",
+    "INTENT_LIMIT": "Trop de recherches envoyées ou ouvertes. En fermer une ou attendre avant de continuer.",
     "INTENT_EXPIRED": "Cette recherche a expiré. La prolonger pour continuer.",
     "OFFER_STALE": "L’offre ou la recherche a changé entre-temps. Recharger pour voir la dernière version.",
     "PRICE_STALE": "Ce prix a changé ou n’est plus valable. Recharger pour voir les prix actuels.",
