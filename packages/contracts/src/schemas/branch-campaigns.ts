@@ -334,7 +334,7 @@ export const CampaignResult = named(
     buyers: atLeast(1, "« 24 acheteurs »."),
     pieces: atLeast(1, "« 30 pièces »: what they bought together, the plan's `confirmed` (ADR-095)."),
     online_xof: totalXof(
-      "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price.",
+      "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. Nor is what went back after the handover: given back by a case, or taken back by the partner, unless Mon Bro bears it.",
     ),
     counter_xof: totalXof(
       "The rest of the final price for the same purchases: what the counter has collected and still has to.",

@@ -4,6 +4,7 @@
 // does to the sale's money and to its shop, and what's refused. Each answer is checked against the contract.
 // ./recovery.test.ts has the case itself, ../money/corrections.test.ts the corrections of a difference.
 import { randomUUID } from "node:crypto";
+import { shareKept } from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { appSql } from "../database.ts";
@@ -71,7 +72,38 @@ const shareOf = async (world: PaymentWorld, who: string, paymentId: string) =>
 const branchMoney = (world: PaymentWorld, who: string, { branch }: { readonly branch: string }) =>
   answered(world, who, "getBranchFinances", `/v1/branches/${branch}/finances`);
 
+/** What its shop keeps of a sale, as the page of its plan adds it up (M15; ../pro/campaign-counter.test.ts). */
+const keptOf = (world: PaymentWorld, { debit }: { readonly debit: string | null }): Promise<number> =>
+  world.sql.begin(async (tx) => {
+    const [row] = await tx<{ xof: number }[]>`SELECT ${shareKept(tx, tx`${debit}`)}::float8 AS xof`;
+    return row?.xof ?? 0;
+  });
+
 describe("who may be made to bear it (spec §17; F10; T34, T39, T43)", () => {
+  it.each([
+    ["before its payout", "shop_bears", 0],
+    ["before its payout", "loss", 10_000],
+    ["after it", "shop_bears", 0],
+    ["after it", "loss", 10_000],
+  ] as const)(
+    "leaves the shop its share when Mon Bro bears it, and none of it when the shop does: taken back %s, %s",
+    async (when, kind, kept) => {
+      await trial(async (world) => {
+        const early = when === "before its payout";
+        const its = early ? await saleAt(world, 10_000) : await paidOut(world, 10_000);
+        const pair = { author: await someone(world, "finance"), approver: await someone(world, "admin") };
+        expect(await keptOf(world, its.payment)).toBe(10_000);
+        await takenBackOnStatement(world, its.payment);
+        expect(await keptOf(world, its.payment)).toBe(0);
+        const id = await recoveryOf(world, pair.author, its.payment.id);
+        await settledOn(world, pair, id, kind);
+        expect(await keptOf(world, its.payment)).toBe(kept);
+        // What the shop bore of it, for no more than it had: Mon Bro loses the rest.
+        if (kind === "shop_bears") await settledOn(world, pair, id, "loss");
+        expect(await keptOf(world, its.payment)).toBe(kept);
+      })();
+    },
+  );
   it(
     "is offered once a statement has it: its shop for what it had, or nobody, which frees the sale; to finance alone",
     trial(async (world) => {

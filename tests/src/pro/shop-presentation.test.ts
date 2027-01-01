@@ -297,6 +297,25 @@ describe("who reads and hears it (getPublicStorefront, getStorefrontPreview, get
     made(await reporting(id as string, await buyer(kit)));
   });
 
+  it("nobody but its staff while its zone is closed: a closed shop's page says nothing of itself (FQ166)", async () => {
+    const at = await daily.shop([]);
+    const { id } = (await saying(at, { note: NOTE, recording_id: await recorder.recorded(at) }))[
+      "presentation"
+    ] as Json;
+    const heard = async (who?: Who) => (await hearing(id as string, who)).statusCode;
+    const opens = (active: boolean) =>
+      kit.sql`UPDATE app.zone SET active = ${active} WHERE id = (SELECT zone_id FROM app.branch WHERE id = ${at.branchId})`;
+    expect([(await shown(at)) !== undefined, await heard()]).toEqual([true, 200]);
+    await opens(false);
+    expect(read(await page(at))["storefront"]).toMatchObject({ standing: "closed" });
+    expect([await shown(at), await heard(), await heard(await buyer(kit))]).toEqual([undefined, 404, 404]);
+    expect(await heard(at.owner)).toBe(200);
+    const preview = read(await call(kit, "GET", `/v1/branches/${at.branchId}/storefront-preview`, at.owner.access));
+    expect((preview["storefront"] as Json)["presentation"]).toMatchObject({ note: NOTE });
+    await opens(true);
+    expect([(await shown(at)) !== undefined, await heard()]).toEqual([true, 200]);
+  });
+
   it("nobody once the shop said something else", async () => {
     const at = await daily.shop([]);
     const recordingId = await recorder.recorded(at);

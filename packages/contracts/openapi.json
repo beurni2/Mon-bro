@@ -57100,8 +57100,6 @@
                       "problems": [
                         "not_supplied",
                         "asked_more",
-                        "defective",
-                        "different",
                         "other"
                       ],
                       "can_check": false,
@@ -57913,8 +57911,6 @@
                         "problems": [
                           "not_supplied",
                           "asked_more",
-                          "defective",
-                          "different",
                           "other"
                         ],
                         "can_check": false,
@@ -59038,7 +59034,7 @@
       "get": {
         "operationId": "getShopRecording",
         "summary": "Hear a shop's recording",
-        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19) or on the shop's page, published and not suspended (B31, W03); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page, the branch's own or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
+        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19) or on the shop's page, published and open on Mon Bro (B31, W03; FQ166); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page, the branch's own or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
         "security": [],
         "parameters": [
           {
@@ -70351,6 +70347,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70527,6 +70524,7 @@
                         "pieces": 0,
                         "back_xof": 0
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70654,6 +70652,7 @@
                         "pieces": 30,
                         "back_xof": 90000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T15:00:00Z"
                     }
@@ -70787,6 +70786,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70918,6 +70918,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -71055,6 +71056,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -71186,6 +71188,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z",
                       "your_part": "shop"
@@ -71320,6 +71323,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -71467,6 +71471,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -71608,6 +71613,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "resume",
@@ -71759,6 +71765,7 @@
                         "pieces": 28,
                         "back_xof": 84000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:02:00Z"
                     }
@@ -71896,6 +71903,7 @@
                         "pieces": 28,
                         "back_xof": 84000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:20:00Z"
                     }
@@ -72033,6 +72041,7 @@
                         "pieces": 27,
                         "back_xof": 81000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:25:00Z"
                     }
@@ -72170,6 +72179,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:12:00Z"
                     }
@@ -72307,6 +72317,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -72444,6 +72455,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-12T09:00:00Z"
                     }
@@ -72590,6 +72602,7 @@
                         "ended": 1
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -72722,6 +72735,7 @@
                       "back_xof": 64800,
                       "back_buyers": 12,
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -72846,6 +72860,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -72984,6 +72999,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "shop"
@@ -73126,6 +73142,7 @@
                       "back_xof": 84000,
                       "back_buyers": 28,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-04T18:35:00Z",
                         "by": "mon_bro"
@@ -73429,6 +73446,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -73570,6 +73588,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "resume",
@@ -73713,6 +73732,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 17,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -119684,7 +119704,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. In whole F CFA."
+            "description": "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. Nor is what went back after the handover: given back by a case, or taken back by the partner, unless Mon Bro bears it. In whole F CFA."
           },
           "counter_xof": {
             "type": "integer",
@@ -129361,7 +129381,7 @@
               "$ref": "#/components/schemas/PaymentProblem"
             },
             "uniqueItems": true,
-            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130)."
+            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. Before the pickup days of its plan, neither `defective` nor `different`: nobody has seen the product yet. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130)."
           },
           "case_id": {
             "type": "string",
@@ -132585,7 +132605,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). Never negative. In whole F CFA."
+            "description": "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). 0 too, without `refunded_xof`, once that's decided of a payment the partner took back, before the decision or before its refund could leave. Never negative. In whole F CFA."
           },
           "refunded_xof": {
             "type": "integer",
@@ -133067,7 +133087,7 @@
         }
       },
       "ShopDetails": {
-        "description": "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
+        "description": "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is closed on Mon Bro: suspended, or its zone or its city closed.",
         "type": "object",
         "required": [
           "id"
@@ -136084,6 +136104,11 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it."
+          },
+          "left_late": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many pieces buyers who had paid gave up in the last hour they could, before `cancel_before`: the price everyone read had fallen with them, and rose again without them (T28, T37). Optional until Studio reads it."
           },
           "cancelled": {
             "type": "object",

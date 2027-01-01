@@ -22,13 +22,15 @@ interface Behind {
   readonly not_supplied?: number;
   /** How many of its places its end hasn't reached yet, once it has one: none, unless said. */
   readonly unsettled?: number;
+  /** How many pieces were given up in the last hour for it: none, unless said. */
+  readonly left_late?: number;
   readonly decisions?: readonly { readonly act: string; readonly reason: string; readonly at: string }[];
 }
 
 /** A plan as its shop reads it, with what Studio alone reads: never a buyer. */
 function read(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}, behind: Behind = {}) {
   const { card, page } = own(terms, now, more);
-  const { late = false, close, not_supplied = 0, unsettled = 0, decisions = [] } = behind;
+  const { late = false, close, not_supplied = 0, unsettled = 0, left_late = 0, decisions = [] } = behind;
   const { sold = 0, given_back = 0, short = 0 } = behind.stock ?? {};
   const { cancelled } = more;
   const seen = {
@@ -79,6 +81,7 @@ function read(terms: Terms, now: Parameters<typeof plan>[1], more: More = {}, be
       ...("if_cancelled" in page ? { if_cancelled: page.if_cancelled } : {}),
       ...("back_xof" in page ? { back_xof: page.back_xof, back_buyers: page.back_buyers } : {}),
       ...("if_cancelled" in page ? {} : { unsettled }),
+      left_late,
       ...(cancelled === undefined ? {} : { cancelled: { at: cancelled.at, by: cancelled.by } }),
       decisions: decisions.map((decision) => ({ ...decision, by: awa })),
       server_time: page.server_time,

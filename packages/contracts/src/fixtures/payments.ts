@@ -188,7 +188,8 @@ const rizConfirmed = {
   confirmed_at: day5("09:51"),
   received_xof: 3_000,
   has_place: true,
-  problems: about,
+  // Its plan's pickup days haven't begun: nobody has seen the product.
+  problems: ["not_supplied", "asked_more", "other"],
   can_check: false,
   server_time: day5("10:02"),
 };
