@@ -143,9 +143,19 @@ function Waits({ mine, why }: { mine: ReturnType<typeof useMayPublish>; why: Pla
             }
           : null
       }
+      onPlans={
+        why === "planned"
+          ? () => {
+              router.dismissTo(OFFERS);
+            }
+          : null
+      }
     />
   );
 }
+
+/** Why no plan can sell the product now (the contract's problems on `product`). */
+const PRODUCT_WAITS: Record<string, PlanWaitsProps["why"]> = { no_photo: "photo", already_planned: "planned" };
 
 /** Until the phone's own note of the plans is read, no plan is written: it may hold one already sent (T54). */
 function useUnread(header: ReactNode): ReactNode {
@@ -304,7 +314,7 @@ function useEditor(page: PlanPage, over = false) {
     if (refused?.kind === "invalid" && refused.param === "registration_id") return <Waits mine={mine} why="sold" />;
     if (!answer) return waiting(stopOf(check, () => void check.refetch()));
     const product = problems.find((one) => one.field === "product");
-    if (product) return <Waits mine={mine} why={product.problem === "no_photo" ? "photo" : "sold"} />;
+    if (product) return <Waits mine={mine} why={PRODUCT_WAITS[product.problem] ?? "sold"} />;
     return null;
   };
 
@@ -582,6 +592,8 @@ export function PlanPublishFlow() {
 
   function published(plan: PublishedPlan | null, key: string) {
     void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock") });
+    // The product has its plan: what was said of another isn't true any more.
+    client.removeQueries({ queryKey: keys.branch(branchId, "plan-check", produit) });
     setDone({ branchId, key, plan });
   }
 

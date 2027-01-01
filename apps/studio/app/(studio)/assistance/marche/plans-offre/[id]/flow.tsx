@@ -1,7 +1,8 @@
 "use client";
 // One act on a plan (S06; spec §19; ux §20; studio §14.1, §15; FQ143; A14; T7, T34, T36, T51, T54): beside what it
 // does, its reason, with who will read it, one button that names it, and the way out. Then how it ended: recorded; the
-// plan changed meanwhile, with the reason typed to use again; or no answer, and the form stays, to send the very same
+// plan changed meanwhile, with the reason typed to use again; a cancellation that would give back more than it was
+// said to, and the page, read again, says how much now; or no answer, and the form stays, to send the very same
 // thing again. Once the plan is gone, or the role, nothing of it stays on the page (T6, T7).
 // The form posts to the server action before the page's scripts run too (T13): the plan is then read again, and may no
 // longer take the act, or not be read at all (`instead`). An act just recorded is still what the page says; one that may
@@ -11,7 +12,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PLAN_REASON_MAX } from "../../../../../../src/command.ts";
-import type { PlanAct } from "../../../../../../src/plans.ts";
+import type { PlanAct, Seen } from "../../../../../../src/plans.ts";
 import { allows } from "../../../../../../src/roles.ts";
 import { t } from "../../../../../../src/strings.ts";
 import { Doing } from "../../../../../interrupted.tsx";
@@ -33,6 +34,7 @@ export function ActFlow({
   planId,
   product,
   back,
+  seen,
   effects,
   instead,
 }: {
@@ -42,6 +44,8 @@ export function ActFlow({
   readonly product: ReactNode;
   /** The plan's page, as it was left. */
   readonly back: string;
+  /** With a cancellation: what `effects` says it gives back, sent with it (T54). */
+  readonly seen: Seen | null;
   /** What the act does, said before it's made. */
   readonly effects: ReactNode;
   /** What the page says when the plan, as read, takes no such act, or takes it from another person alone (FQ150), or
@@ -135,6 +139,7 @@ export function ActFlow({
     case "textRefused":
     case "unreachable":
     case "refused":
+    case "more":
   }
   if (instead !== null) {
     return (
@@ -158,18 +163,31 @@ export function ActFlow({
         <section className="record-actions" aria-labelledby="actions-title">
           <h2 id="actions-title">{t("review.decision")}</h2>
           <DecisionEnding
-            problem={ending?.kind === "unreachable" || ending?.kind === "refused" ? ending : undefined}
+            problem={
+              ending?.kind === "more"
+                ? { kind: "changed" }
+                : ending?.kind === "unreachable" || ending?.kind === "refused"
+                  ? ending
+                  : undefined
+            }
             conflict={null}
             asking={false}
             doubt={doubt}
-            changedTitle=""
-            changed={null}
+            changedTitle={t("plans.acts.changedTitle")}
+            changed={<p>{t("plans.acts.cancel.more")}</p>}
             typed={[]}
           />
           <form action={send} onSubmit={sendWith(send)} className="stack" aria-labelledby="actions-title" noValidate>
             <PressKey />
             <input type="hidden" name="plan" value={planId} />
             <input type="hidden" name="act" value={act} />
+            {seen === null ? null : (
+              <>
+                <input type="hidden" name="buyers" value={seen.buyers} />
+                <input type="hidden" name="pieces" value={seen.pieces} />
+                <input type="hidden" name="back" value={seen.backXof} />
+              </>
+            )}
             <div className="stack">
               <ReasonField
                 label={t("plans.acts.reason")}
@@ -204,11 +222,14 @@ export function ActFlow({
   );
 }
 
-/** What became of a send the page can't take up again, and its reason. */
+/** What became of a send the page can't take up again, and its reason: announced, and focused, when the plan was read
+ * again under the form (T51). */
 function Left({ doubt, reason }: { readonly doubt: boolean; readonly reason: string }) {
   return (
-    <div className="stack">
-      <p className="strong">{t(doubt ? "common.earlier" : "review.notSaved")}</p>
+    <div className="stack" role="alert" aria-labelledby="result-title">
+      <p className="strong" id="result-title" tabIndex={-1}>
+        {t(doubt ? "common.earlier" : "review.notSaved")}
+      </p>
       {reason === "" ? null : (
         <div>
           <h2>{t(doubt ? "review.reasonInDoubt" : "review.typed")}</h2>

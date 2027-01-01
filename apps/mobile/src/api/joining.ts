@@ -35,8 +35,11 @@ export type PlaceQuote = {
   /** At the counter, at the price now and at the maximum (T39). */
   balance: { now: number; most: number };
   networks: { id: string; name: string }[];
+  /** Where whoever joins collects. */
   address: string;
   landmark: string | null;
+  /** The shop has said another address since the plan was published (FQ176). */
+  moved: boolean;
   pickup: { from: string; until: string };
   /** The shop is in none of the buyer's zones: its address is accepted for this plan alone (T18). */
   outside: boolean;
@@ -60,6 +63,7 @@ const quote = (body: CampaignQuoteBody): PlaceQuote => ({
   networks: body.networks.map((one) => ({ id: one.id, name: one.name })),
   address: body.pickup.place.address,
   landmark: body.pickup.place.landmark ?? null,
+  moved: body.address_changed ?? false,
   pickup: { from: body.pickup.from, until: body.pickup.until },
   outside: body.outside_my_zones,
   cancelBefore: body.cancel_before,

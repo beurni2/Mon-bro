@@ -37,7 +37,7 @@ export const BRANCH_CAMPAIGN_OPERATIONS: Operation[] = [
     path: "/v1/branches/{branch_id}/campaigns",
     summary: "Publish a plan",
     description:
-      "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key publishes another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
+      "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; a product another of the branch's plans sells and hasn't closed, PREVIEW_STALE (one at a time, FQ175); too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key asks for another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
     idempotent: true,
     body: c.CampaignPublication,
     ok: { status: 201, json: c.BranchCampaign },
@@ -70,6 +70,18 @@ export const BRANCH_CAMPAIGN_OPERATIONS: Operation[] = [
       "M14 while it runs, M15 once it's decided, for staff holding `publish_offers` or `view_settlements` there: its three numbers (T37), its terms, and what it brought. Never a buyer (T9). Other staff there get FORBIDDEN; another branch's plan, NOT_FOUND (T7).",
     ok: { status: 200, json: c.BranchCampaign },
     errors: ["FORBIDDEN"],
+  },
+  {
+    id: "confirmCampaignAddress",
+    method: "post",
+    path: "/v1/branches/{branch_id}/campaigns/{campaign_id}/address",
+    summary: "Say that new buyers collect at the branch's new address",
+    description:
+      "« Confirmer cette adresse » (M14; T18, T31; FQ176), for staff holding `publish_offers` there, on a plan that `address_changed` stops: new buyers collect at the branch's address as it is now, and can join again unless something else stops the plan. Nothing else of the plan changes, and whoever joined it reads both addresses already. Another address than the branch's now, PREVIEW_STALE: it changed since the page was read. A plan that takes no buyers any more, or that isn't stopped for that, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
+    idempotent: true,
+    body: c.CampaignAddress,
+    ok: { status: 201, json: c.BranchCampaign },
+    errors: ["FORBIDDEN", "STATE_CONFLICT", "PREVIEW_STALE"],
   },
   {
     id: "cancelBranchCampaign",

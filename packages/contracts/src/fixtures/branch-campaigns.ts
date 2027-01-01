@@ -8,6 +8,7 @@ import {
   endsOf,
   fan,
   fanInFull,
+  fanMoved,
   fanSeveral,
   plan,
   productOf,
@@ -344,6 +345,17 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    above_day_price: {
+      summary: "A first price of 15 000, and the shop sells it for 12 500 today in Le Prix du Jour (FQ175)",
+      value: refused([{ field: "tiers", row: 1, problem: "above_day_price", most: 12_500 }]),
+    },
+    already_planned: {
+      summary: "Another plan of the branch's sells the product, and hasn't closed yet (FQ175)",
+      value: {
+        ...without(preview, "will_say", "terms_hash"),
+        problems: [{ field: "product", problem: "already_planned" }],
+      },
+    },
     no_photo: {
       summary: "Mon Bro hasn't approved a photo of the product yet (FQ67)",
       value: { ...without(preview, "will_say", "terms_hash"), problems: [{ field: "product", problem: "no_photo" }] },
@@ -369,6 +381,10 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
     units_missing: {
       summary: "A piece broke: the branch's stock is short of it, so the plan takes nobody new",
       value: own(fan, { confirmed: 24, readAt: FRIDAY }, { beingPaid: 3, stops: ["units_missing"] }).page,
+    },
+    address_changed: {
+      summary: "Its shop has moved: nobody new joins until it says that they collect at the new address (FQ176)",
+      value: own(fanMoved, { confirmed: 24, readAt: FRIDAY }, { stops: ["address_changed"] }).page,
     },
     stopped: {
       summary: "Mon Bro stopped new places on it",
@@ -444,6 +460,12 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
           cancelled: { at: cancelledAt, by: "mon_bro", reason: CANCEL_REASON },
         },
       ).page,
+    },
+  },
+  confirmCampaignAddress: {
+    confirmed: {
+      summary: "New buyers collect at the new address: the plan takes them again",
+      value: own(fanMoved, { confirmed: 24, readAt: at(4, "11:02") }).page,
     },
   },
   cancelBranchCampaign: {
@@ -608,6 +630,10 @@ export const PLAN_PURCHASE_EXAMPLES: Record<string, Examples> = {
         amount_due_xof: 0,
         campaign: inFullReady.campaign,
       },
+    },
+    from_a_plan_new_address: {
+      summary: "Its shop has moved since she joined: the address she agreed to, and the new one (FQ176)",
+      value: { ...mine, pickup: fanMoved.place },
     },
     from_a_plan_late: {
       summary: "The last day has passed: it still waits, and nothing is decided about her money (FQ135)",

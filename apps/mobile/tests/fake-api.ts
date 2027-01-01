@@ -4098,6 +4098,8 @@ export type FakePlan = {
   /** What was decided or done; without it, its times say. */
   ended?: "successful" | "unsuccessful" | "cancelled";
   full: boolean;
+  /** Why this buyer may not take a place now (FQ174): it's of the shop they work at, or too many of theirs aren't paid. */
+  refuses?: { status: 403; code: "FORBIDDEN" } | { status: 409; code: "PLACE_LIMIT"; wait?: number };
   suspended: boolean;
   confirmed: number;
   /** Pieces it needs; 1 in one published since ADR-095. */
@@ -4107,6 +4109,8 @@ export type FakePlan = {
   /** How many are left for one more buyer, when that isn't the places less those reserved. */
   left?: number;
   address?: string;
+  /** Its shop's address since, when it has moved (FQ176). */
+  movedTo?: { address: string; landmark?: string };
   /** From how many pieces, the price of each: the first at the plan's minimum, its highest price. The last one's count is the
    * plan's places. */
   steps: [from: number, price: number][];
@@ -4246,7 +4250,12 @@ function planBody(plan: FakePlan) {
         }),
     cancel_before: plan.cancelBefore ?? plan.closesAt,
     pickup: {
-      place: { address: plan.address ?? "Rue du marché", landmark: "En face de la pharmacie", hours: [] },
+      place: {
+        address: plan.address ?? "Rue du marché",
+        landmark: "En face de la pharmacie",
+        hours: [],
+        ...(plan.movedTo ? { moved_to: { ...plan.movedTo, ...plantedInPlan } } : {}),
+      },
       from: "2026-12-12T08:00:00.000Z",
       until: "2026-12-18T18:00:00.000Z",
       ...plantedInPlan,
@@ -4259,8 +4268,13 @@ function planBody(plan: FakePlan) {
 
 const TERMS_HASH = "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20";
 const leftIn = (plan: FakePlan) => plan.left ?? (plan.places ?? plan.steps.at(-1)?.[0] ?? 0) - plan.confirmed;
-/** Why that many can't be taken now: more than the plan lets one take, or than are left. */
+/** Why that many can't be taken now: this buyer may take none, or more than the plan lets one take, or than are left. */
 function tooMany(plan: FakePlan, quantity: number): Response | null {
+  if (plan.refuses) {
+    const { status, code } = plan.refuses;
+    const wait = "wait" in plan.refuses ? { retry_after_seconds: plan.refuses.wait } : {};
+    return refusal(status, code, wait);
+  }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (plan.maxEach ?? 1))
     return refusal(422, "INVALID_REQUEST", { param: "quantity" });
   const available = leftIn(plan);
@@ -4303,7 +4317,9 @@ function placeQuote(id: string, body: unknown): Response {
       { id: "net_a", name: "Réseau A" },
       { id: "net_b", name: "Réseau B" },
     ].slice(0, world.networks),
-    pickup: said.pickup,
+    // Where the shop said since, and nothing else (FQ176).
+    pickup: { ...said.pickup, ...(plan.movedTo ? { place: { ...plan.movedTo, hours: [] } } : {}) },
+    ...(plan.movedTo ? { address_changed: true } : {}),
     outside_my_zones: !world.profile.zones.some((zone) => zone.id === plan.zone.id),
     cancel_before: said.cancel_before,
     expires_at: expiresAt,
@@ -6913,6 +6929,8 @@ export type FakePlanDesk = {
   check?: "submitted" | "approved";
   /** Entries Mon Bro has no approved photo of (FQ67). */
   noPhoto: string[];
+  /** What the branch sells its products for today in Le Prix du Jour; null while it says no price (FQ175). */
+  dayPrice: number | null;
   /** The partner's money is made up (T44). */
   simulated: boolean;
   fees: number;
@@ -6927,6 +6945,7 @@ function openDesk(): FakePlanDesk {
     status: "eligible",
     missing: [],
     noPhoto: [],
+    dayPrice: null,
     simulated: true,
     fees: 0,
     revision: 1,
@@ -6987,6 +7006,9 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     // The first price is the one from the minimum (ADR-085).
     else if (row > 1 && minimum < most && from <= minimum) say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
+    const { dayPrice } = world.planDesk;
+    if (row === 1 && dayPrice !== null && (unit_xof ?? 0) > dayPrice)
+      say("tiers", "above_day_price", { row, most: dayPrice });
   });
   const highest = tiers[0]?.unit_xof;
   if (highest && terms.starting_xof !== undefined) {
@@ -7042,9 +7064,14 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
   const problems = [
     ...(row.state !== "active"
       ? [{ field: "product", problem: "not_sold" }]
-      : desk.noPhoto.includes(String(row.variant.id))
-        ? [{ field: "product", problem: "no_photo" }]
-        : []),
+      : // One plan at a time for a product at an address (FQ175).
+        desk.published.some(
+            (one) => one.registration_id === registrationId && ["scheduled", "open"].includes(String(one.state)),
+          )
+        ? [{ field: "product", problem: "already_planned" }]
+        : desk.noPhoto.includes(String(row.variant.id))
+          ? [{ field: "product", problem: "no_photo" }]
+          : []),
     ...found,
   ];
   const tiers = terms.tiers ?? [];
@@ -7123,10 +7150,11 @@ const PLAN_CARD =
 const planCard = (plan: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(plan).filter(([key]) => PLAN_CARD.includes(key)));
 
-/** The branch's plans, one of them, and its cancellation (M14, M15): read by whoever may publish or see the money. */
-function ownPlansAnswer(method: string, path: string): Response | null {
+/** The branch's plans, one of them, its cancellation and its new address (M14, M15; FQ176): read by whoever may publish or
+ * see the money. */
+function ownPlansAnswer(method: string, path: string, body: unknown): Response | null {
   const [, branchId = "", planId = "", act = ""] =
-    /^\/v1\/branches\/([^/]+)\/campaigns(?:\/([^/]+)(\/cancellation)?)?$/u.exec(path) ?? [];
+    /^\/v1\/branches\/([^/]+)\/campaigns(?:\/([^/]+)(\/cancellation|\/address)?)?$/u.exec(path) ?? [];
   if (!branchId || (method === "POST" && !act)) return null;
   const access = accessAt(branchId);
   if (!access) return refusal(404, "NOT_FOUND");
@@ -7140,6 +7168,14 @@ function ownPlansAnswer(method: string, path: string): Response | null {
   const plan = own.find(({ id }) => id === planId);
   if (!plan) return refusal(404, "NOT_FOUND");
   if (!act) return json(200, { ...plan, ...now });
+  if (act === "/address") {
+    const { place } = plan.pickup as { place: { address: string; moved_to?: { address: string } } };
+    if (!(plan.stops as string[]).includes("address_changed")) return refusal(409, "STATE_CONFLICT");
+    if ((body as { address: string }).address !== (place.moved_to ?? place).address)
+      return refusal(409, "PREVIEW_STALE");
+    plan.stops = (plan.stops as string[]).filter((stop) => stop !== "address_changed");
+    return json(201, { ...plan, ...now });
+  }
   const back = plan.if_cancelled as { back_xof: number; buyers: number } | undefined;
   if (!back) return refusal(409, "STATE_CONFLICT");
   Object.assign(plan, {
@@ -7157,7 +7193,7 @@ function ownPlansAnswer(method: string, path: string): Response | null {
 }
 
 function shopPlansAnswer(method: string, path: string, body: unknown): Response | null {
-  const own = ownPlansAnswer(method, path);
+  const own = ownPlansAnswer(method, path, body);
   if (own) return own;
   const [, branchId = "", rest = ""] =
     /^\/v1\/branches\/([^/]+)\/(campaign-readiness|campaigns|campaign-previews)$/u.exec(path) ?? [];

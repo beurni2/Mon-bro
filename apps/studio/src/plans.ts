@@ -31,7 +31,7 @@ import { t } from "./page-strings.ts";
 export const PLAN_STATES = ["scheduled", "open", "verifying", "successful", "unsuccessful", "cancelled"] as const;
 export type PlanState = (typeof PLAN_STATES)[number];
 /** Why a plan takes nobody new (the contract's CampaignStop). */
-export const STOPS = ["units_missing", "stopped", "shop_restricted", "not_open"] as const;
+export const STOPS = ["units_missing", "stopped", "address_changed", "shop_restricted", "not_open"] as const;
 export type Stop = (typeof STOPS)[number];
 /** Why a place on the last list didn't count (ParticipationEnd). */
 export const PLACE_ENDS = [
@@ -123,6 +123,13 @@ export interface PlanDecision {
   readonly at: string;
 }
 
+/** What cancelling a plan gives back, as its page says it before, and as the cancellation repeats it (T54). */
+export interface Seen {
+  readonly buyers: number;
+  readonly pieces: number;
+  readonly backXof: number;
+}
+
 export interface Plan extends PlanLine {
   /** The shop's id, for the way to its page alone. */
   readonly merchantId: string;
@@ -153,10 +160,12 @@ export interface Plan extends PlanLine {
   /** Once it has ended, the buyers still to deal with: their purchase to make, their money to give back, or, when
    * nobody paid, to close. A moment does it. */
   readonly unsettled: number;
+  /** The pieces buyers who had paid gave up in the last hour they could. */
+  readonly leftLate: number;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
   /** What cancelling it now would give back, to how many buyers, for how many pieces: fewer than `confirmed` when the partner gave a payment
    * back after the close. Null once its result is fixed or it's cancelled. */
-  readonly ifCancelled: { readonly buyers: number; readonly pieces: number; readonly backXof: number } | null;
+  readonly ifCancelled: Seen | null;
   readonly decisions: readonly PlanDecision[];
   /** Whoever reads works at its shop or has a place in it: another person decides (FQ150). */
   readonly yourPart: YourPart | null;
@@ -307,7 +316,7 @@ function pickPickups(value: unknown, pieces: number, maxEach: number): PlanPicku
   return read;
 }
 
-function pickIfCancelled(value: unknown): NonNullable<Plan["ifCancelled"]> {
+function pickIfCancelled(value: unknown): Seen {
   const back = record(value);
   const buyers = must(back["buyers"], count);
   return { buyers, pieces: may(back["pieces"], count) ?? buyers, backXof: must(back["back_xof"], amount) };
@@ -400,6 +409,7 @@ export const pickPlan = (value: unknown): Plan | null =>
       pickups,
       backXof,
       unsettled: unsettled ?? 0,
+      leftLate: may(plan["left_late"], count) ?? 0,
       cancelled,
       ifCancelled,
       decisions: each(plan["decisions"], pickDecision),

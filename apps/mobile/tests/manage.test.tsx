@@ -109,6 +109,46 @@ test("an active request: Prolonger ma recherche extends it under its key and ver
   expect(screen.getByTestId("manage-commands")).toBeTruthy();
 });
 
+test("a request sent to a category's shops says so in each of its commands, never that they registered the product (ADR-094)", async () => {
+  signIn();
+  published({ category: { id: "cat_electronique", name: "Électronique" } });
+  const rayon = /du rayon Électronique/u;
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-extend"));
+  await settle();
+  expect(screen.getByTestId("manage-extended")).toHaveTextContent(rayon);
+  await fireEvent.press(screen.getByTestId("manage-zones"));
+  await settle();
+  const form = screen.getByTestId("manage-zones-form");
+  expect(within(form).getByText(rayon)).toBeTruthy();
+  expect(within(form).queryByText(/enregistré un produit/u)).toBeNull();
+  await fireEvent.press(screen.getByTestId(`publish-zone-${ouaga2000.id}`));
+  await fireEvent.press(screen.getByTestId("manage-zones-send"));
+  await settle();
+  expect(screen.getByTestId("manage-zones-added")).toHaveTextContent(rayon);
+});
+
+test("nobody of its category now, and opened again for another article: the category's shops are named (ADR-094)", async () => {
+  signIn();
+  const category = { id: "cat_electronique", name: "Électronique" };
+  const rayon = /du rayon Électronique/u;
+  published({ category, expires_at: "2026-12-09T07:00:00.000Z" });
+  published({ id: "int_2", category, state: "fulfilled", offers_received: 2 });
+  world.eligible = 0;
+  await open("/recherches/int_1");
+  await fireEvent.press(await screen.findByTestId("manage-reopen"));
+  await settle();
+  expect(screen.getByTestId("manage-noneNow")).toHaveTextContent(rayon);
+  world.eligible = 2;
+  await fireEvent.press(screen.getByTestId("manage-reopen"));
+  await settle();
+  expect(screen.getByTestId("manage-reopened")).toHaveTextContent(rayon);
+  await screen.unmount();
+  await open("/recherches/int_2");
+  await fireEvent.press(await screen.findByTestId("manage-reopen"));
+  expect(await screen.findByTestId("manage-ask-body")).toHaveTextContent(rayon);
+});
+
 test("Fermer ma recherche asks first; Garder ma recherche and Back keep it; confirmed, it closes", async () => {
   signIn();
   published();
@@ -704,6 +744,19 @@ test("too many tries: the server's wait said, with nothing to press", async () =
   expect(await screen.findByTestId("manage-rateLimited")).toBeTruthy();
   expect(screen.getByText(tb("manage.rateLimited", { time: "00:42" }))).toBeTruthy();
   expect(within(screen.getByTestId("manage-rateLimited")).getByText(tb("manage.rateLimitedBody"))).toBeTruthy();
+  expect(screen.queryByTestId("manage-retry")).toBeNull();
+});
+
+test("an expired request has no room to open again: said, nothing to press (FQ173)", async () => {
+  signIn();
+  published({ state: "expired" });
+  await open("/recherches/int_1");
+  reply("POST /v1/intents/int_1/renewal", json(409, { code: "INTENT_LIMIT", message: "x", request_id: "r" }));
+  await fireEvent.press(await screen.findByTestId("manage-reopen"));
+  await settle();
+  const said = await screen.findByTestId("manage-openLimit");
+  expect(within(said).getByText(tb("manage.openLimitBody"))).toBeTruthy();
+  expect(screen.getByText(tb("publish.openLimitTitle"))).toBeTruthy();
   expect(screen.queryByTestId("manage-retry")).toBeNull();
 });
 

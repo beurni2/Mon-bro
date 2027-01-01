@@ -493,11 +493,31 @@ const planCancelled =
   };
 
 /**
+ * « Confirmer cette adresse » (confirmCampaignAddress; FQ176): the address the branches of the world have, or one they
+ * don't, under a fresh key; the key its caller has just used; or none.
+ */
+const planMoved =
+  (kind: "fresh" | "replay" | "unread" | "keyless") =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { headers } = keyed(kind === "keyless");
+    const body = { address: kind === "unread" ? "Rue 14" : "Rue 12" };
+    if (kind === "replay" && role === "staff.owner") {
+      const { open, movedTwice } = planted(world).campaigns;
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${open.branch}/campaigns/${movedTwice}/address`, payload: body },
+        ...{ headers: { ...headers, authorization: `Bearer ${credentials?.access ?? ""}` } },
+        as: { role, audience: "branch" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first confirmation answered ${first.body}`);
+    }
+    return { headers, body };
+  };
+
+/**
  * A plan's draft for the shop that's paid, with nothing wrong: ten pieces, open five days, collected from the first
  * Monday after it closes, the one day that shop opens, to the next.
  */
-function rightDraft(world: World) {
-  const { registration } = planted(world).campaigns.open;
+function rightDraft(registration: string) {
   const closes = new Date(Date.now() + 5 * 86_400_000);
   const until = (8 - closes.getUTCDay()) % 7 || 7;
   const day = (ahead: number) => new Date(closes.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
@@ -524,7 +544,8 @@ function campaignPublication(
   sells?: (w: ReturnType<typeof planted>) => string,
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
-    const draft = { ...rightDraft(world), ...(sells === undefined ? {} : { registration_id: sells(planted(world)) }) };
+    const registration = sells === undefined ? await planted(world).unplanned() : sells(planted(world));
+    const draft = rightDraft(registration);
     const { branch } = planted(world).campaigns.open;
     const { headers } = keyed(kind === "keyless");
     const authorization = { authorization: `Bearer ${credentials?.access ?? ""}` };
@@ -559,7 +580,7 @@ const quoting = (pieces: number) => () =>
 /**
  * « Payer » in the plan `which` (joinCampaign; B17), as each who signed in to the app sends what they were just quoted
  * there, for one piece or `pieces`: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
- * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote.
+ * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote; so does who works there.
  */
 function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "keyless" | "untold", pieces?: number) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
@@ -592,7 +613,8 @@ function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "ke
         ...{ method: "POST", url: `${url}/participations`, headers: { ...authorization, ...headers }, payload: body },
         as: { role, audience: "self" },
       });
-      if (first.statusCode !== 202) throw new Error(`privacy: ${role}'s first « Payer » answered ${first.body}`);
+      if (first.statusCode !== (PLANS_SHOP.includes(role) ? 403 : 202))
+        throw new Error(`privacy: ${role}'s first « Payer » answered ${first.body}`);
       if (kind === "mismatch") body = { ...body, accepts_maximum_xof: 2 };
     }
     return { body, headers };
@@ -602,6 +624,12 @@ function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "ke
 const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
   ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
   ...{ "buyer.owner": placed, "buyer.other": placed },
+});
+/** Who works at the shop those plans are of: nobody joins their own shop's (FQ174). */
+const PLANS_SHOP: readonly Role[] = ["staff.owner", "staff.finance"];
+const ownShopCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
+  ...joinerCells(people, placed),
+  ...Object.fromEntries(PLANS_SHOP.map((role) => [role, self(403, "FORBIDDEN")])),
 });
 /** A place in a plan (B20), and the cells of `whose` it is: to anyone else signed in to the app it isn't there (T7). */
 const placeAt = (which: keyof PlantedWorld["campaigns"]["places"]) => (world: World) => ({
@@ -620,7 +648,9 @@ const planDecided =
   (decision: "stop" | "resume" | "cancel", keyless = false) =>
   ({ role }: CellContext): Promise<Prepared> => {
     const why = { ...nameSentinel(`why ${role} would ${decision} a plan`, []), alsoTo: ONE_PLAN_IN_S06 };
-    return Promise.resolve({ body: { decision, reason: why.name }, ...keyed(keyless), sentinels: [why] });
+    // What the page said a cancellation gives back: more than this plan's few places hold (T54).
+    const read = decision === "cancel" ? { seen: { buyers: 100, pieces: 100, back_xof: 100_000_000 } } : {};
+    return Promise.resolve({ body: { decision, reason: why.name, ...read }, ...keyed(keyless), sentinels: [why] });
   };
 
 /** A Plan d'offre's draft (previewBranchCampaign): ten pieces of what `sells` names, two prices, a deposit, days ahead. */
@@ -1855,7 +1885,8 @@ const listedSearch = (
  * requests place, with a fresh photo of the caller's own; the same key and body sent just before (a
  * replay), or the same key with another description; reaching only the world's shared zone, where no
  * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
- * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
+ * that isn't a role; without a key; or with every request it has open, more than ten for the owning buyer (`full`, FQ173),
+ * when each other kind starts from none. Its budget, description and photo are the caller's alone (T8).
  */
 function publication(
   kind:
@@ -1869,7 +1900,8 @@ function publication(
     | "guided"
     | "shopGuided"
     | "priceGuided"
-    | "words",
+    | "words"
+    | "full",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
@@ -1905,6 +1937,8 @@ function publication(
       ...(kind === "shopGuided" ? { guidance_id: w.shopGuidance.read } : {}),
       ...(kind === "priceGuided" ? { guidance_id: w.priceGuidance.read } : {}),
     });
+    if (kind === "full") await w.reopened();
+    else if (isPerson(role)) await w.roomToOpen(role);
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
       const first =
@@ -5890,12 +5924,14 @@ export const MATRIX: readonly Row[] = [
     // part, nor a payment.
     operationId: "getStudioCampaign",
     states: [
-      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn"] as const).map((which) => ({
-        name: `the plan: ${which}`,
-        database: "answers" as const,
-        params: buyersPlan(which),
-        cells: MONEY_CASE_CELLS(studio(200)),
-      })),
+      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn", "moved"] as const).map(
+        (which) => ({
+          name: `the plan: ${which}`,
+          database: "answers" as const,
+          params: buyersPlan(which),
+          cells: MONEY_CASE_CELLS(studio(200)),
+        }),
+      ),
       {
         name: "one that isn't there",
         database: "answers",
@@ -12883,6 +12919,14 @@ export const MATRIX: readonly Row[] = [
         request: publication("priceGuided"),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
+      {
+        // An account keeps ten requests open at most (FQ173): told to it alone, and nothing published. This state
+        // opens the earlier ones again, for the rows that follow.
+        name: "past the ten an account keeps open",
+        database: "answers",
+        request: publication("full"),
+        cells: { ...byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED), "buyer.owner": self(409, "INTENT_LIMIT") },
+      },
     ],
   },
   {
@@ -13054,7 +13098,11 @@ export const MATRIX: readonly Row[] = [
         name: "a request past its expiry",
         database: "answers",
         params: intentAt("lapsed"),
-        request: intentCommand("renewal", "lapsed", "fresh"),
+        request: async (context) => {
+          // Its account keeps more than ten open, and a renewed one counts again (FQ173); closeIntent opens them again.
+          await planted(context.world).roomToOpen("buyer.owner");
+          return intentCommand("renewal", "lapsed", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {
@@ -13160,7 +13208,10 @@ export const MATRIX: readonly Row[] = [
         name: "an active request",
         database: "answers",
         params: intentAt("closing"),
-        request: intentCommand("closure", "closing", "fresh"),
+        request: async (context) => {
+          await planted(context.world).reopened();
+          return intentCommand("closure", "closing", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {
@@ -17178,7 +17229,14 @@ export const MATRIX: readonly Row[] = [
         name: "the shop that's paid, with nothing wrong: what the plan will say",
         database: "answers",
         params: branchCasesAt("paid"),
-        request: ({ world }) => Promise.resolve({ body: rightDraft(world) }),
+        request: async ({ world }) => ({ body: rightDraft(await planted(world).unplanned()) }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: ({ world }) => Promise.resolve({ body: rightDraft(planted(world).campaigns.open.registration) }),
         cells: paidCells(ofBranch(200)),
       },
       {
@@ -17249,6 +17307,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: branchCasesAt("paid"),
         request: campaignPublication("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        // Who is told what. That the rule itself refuses it is ../pro/campaigns.test.ts's: no hash is read for it here.
+        request: campaignPublication("fresh", (w) => w.campaigns.open.registration),
         cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
       },
       {
@@ -17352,6 +17418,12 @@ export const MATRIX: readonly Row[] = [
         cells: followerCells(ofBranch(200)),
       },
       {
+        name: "one published at another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
         name: "the competitor's, asked for at the first branch",
         database: "answers",
         params: planAt("first", "competitor"),
@@ -17397,6 +17469,86 @@ export const MATRIX: readonly Row[] = [
         params: planAt("paid", which),
         cells: paidCells(ofBranch(200), ofBranch(200)),
       })),
+    ],
+  },
+  {
+    // « Confirmer cette adresse » (M14; FQ176; T7, T9, T18, T20): its branch's owner and managers, on a plan published at
+    // another address than the branch has now. The answer is the plan's page, for its shop.
+    operationId: "confirmCampaignAddress",
+    states: [
+      {
+        name: "another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a plan published at the address that shop had before",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: planAt("paid", "movedTwice"),
+        request: planMoved("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "one that's collected where its branch is",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        request: planMoved("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: planAt("unknown", "first"),
+        request: planMoved("fresh"),
+        cells: shopCells({}),
+      },
     ],
   },
   {
@@ -17532,6 +17684,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "one published at another address than that shop has now: both",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.moved }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "one decided, at its final price",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
@@ -17598,6 +17756,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       })),
       {
+        name: "one whose shop has moved since and said so",
+        database: "answers",
+        params: buyersPlan("resettled"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -17620,7 +17784,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("shown"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(201)),
+        cells: ownShopCells(self(201)),
+      },
+      {
+        name: "one whose shop has moved since and said so: the address they collect at, and that it changed",
+        database: "answers",
+        params: buyersPlan("resettled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(201)),
       },
       {
         name: "no Idempotency-Key",
@@ -17633,21 +17804,21 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("joined"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(201), self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(201), self(409, "STATE_CONFLICT")),
       },
       {
         name: "several pieces, where each may take three",
         database: "answers",
         params: buyersPlan("several"),
         request: quoting(3),
-        cells: joinerCells(self(201)),
+        cells: ownShopCells(self(201)),
       },
       {
         name: "more pieces than each may take",
         database: "answers",
         params: buyersPlan("several"),
         request: quoting(4),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
       },
       {
         // It says how many are left, one here, and nothing of who has the others (T24, T9).
@@ -17655,14 +17826,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("joined"),
         request: quoting(2),
-        cells: joinerCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
       },
       {
         name: "one that shop cancelled",
         database: "answers",
         params: buyersPlan("ended"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
       },
       {
         name: "the first branch's, whose page isn't public",
@@ -17678,6 +17849,16 @@ export const MATRIX: readonly Row[] = [
         request: () => Promise.resolve({ headers: keyed(false).headers }),
         cells: joinerCells(NOT_FOUND_SELF),
       },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
     ],
   },
   {
@@ -17689,8 +17870,12 @@ export const MATRIX: readonly Row[] = [
         name: "terms accepted at a price they weren't told",
         database: "answers",
         params: buyersPlan("shown"),
-        request: joining("shown", "untold"),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
+        request: async (context) => {
+          // createCampaignQuote's last state left each account at the limit « Payer » shares.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "campaign_places");
+          return joining("shown", "untold")(context);
+        },
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
       },
       {
         name: "no Idempotency-Key",
@@ -17708,49 +17893,57 @@ export const MATRIX: readonly Row[] = [
             body: lostQuote(planted(world).campaigns.strangersQuote),
             headers: keyed(false).headers,
           }),
-        cells: joinerCells(self(409, "QUOTE_STALE")),
-      },
-      {
-        name: "as they were quoted",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "fresh"),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "as they were quoted for several pieces",
-        database: "answers",
-        params: buyersPlan("several"),
-        request: joining("several", "fresh", 3),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "the same key and body again",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "replay"),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "the same key with another body",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "mismatch"),
-        cells: joinerCells(self(409, "IDEMPOTENCY_MISMATCH")),
+        cells: ownShopCells(self(409, "QUOTE_STALE")),
       },
       {
         name: "an old quote, where both buyers have a place",
         database: "answers",
         params: buyersPlan("joined"),
         request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
-        cells: joinerCells(self(409, "QUOTE_STALE"), self(202)),
+        cells: ownShopCells(self(409, "QUOTE_STALE"), self(202)),
+      },
+      {
+        name: "as they were quoted",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "fresh"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        // The other buyer pays for two places already, here and in the one both have a place in: no third (FQ174).
+        name: "as they were quoted for several pieces",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: joining("several", "fresh", 3),
+        cells: { ...ownShopCells(self(202)), "buyer.other": self(409, "PLACE_LIMIT") },
+      },
+      {
+        name: "a third place, while two others wait for their money",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: joining("shown", "fresh"),
+        cells: ownShopCells(self(409, "PLACE_LIMIT")),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "replay"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "mismatch"),
+        cells: ownShopCells(self(409, "IDEMPOTENCY_MISMATCH")),
       },
       {
         name: "one that shop cancelled",
         database: "answers",
         params: buyersPlan("ended"),
         request: joining("ended", "fresh"),
-        cells: joinerCells(self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
       },
       {
         name: "the first branch's, whose page isn't public",
@@ -17765,6 +17958,16 @@ export const MATRIX: readonly Row[] = [
         params: buyersPlan("unknown"),
         request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
         cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { body: lostQuote(unknownId("cqt")), headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
       },
     ],
   },

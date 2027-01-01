@@ -1563,6 +1563,7 @@ Decision:
 - **The shop's money is a line of Boutique,** with the right to it (T20).
 - **An offer goes from the page it's written on:** « Vous confirmez que ce produit est dans votre boutique. » stands above the button, which says the price. No page to check it again, no box to tick.
 - **The prices to confirm arrive ticked,** each with « Modifier »; one press confirms them for 24 hours (T2).
+    - Since 1 January 2027, on the founder's word, one confirmed more than seven days ago doesn't (FQ172).
 - **The shop's page is one page; a Plan d'offre two.** Its terms still can't change once published, and the page says so above the button (T31).
 - **What protects a handover stays whole:** the client's code, the shop's receipt number, the tick (T13, T25).
 - It's built in five merges (`docs/plans/stage-6-app-pro-sales.md`); until each is on `main`, the pages it names are as before.
@@ -1572,3 +1573,20 @@ Alternatives:
 - **A tab for the counter alone:** the search at the top of Ventes does it in one press fewer.
 Consequences: a shop's staff find each thing in one place. A price no longer true can be confirmed by one careless press: it's taken back by « Modifier », and it ends within 24 hours. An offer sent without looking can be withdrawn or changed as before. To undo: the pages before this, from git.
 Links: M04 to M20; ux §01, §16; spec §14, §18; T2, T7, T13, T20, T25, T31, T47, T51 to T54, T65; FQ104; ADR-067, ADR-088, ADR-089, ADR-096, ADR-103, ADR-106; `docs/plans/stage-6-app-pro-sales.md`.
+
+## ADR-109 · A payment the partner told us of in time keeps its place, however late it's read · 2027-01-01 · approved with its PR
+Context: a place in a Plan d'offre is its buyer's for five minutes (T35), and the partner's signed message of their payment is kept by our route, then read by the worker. Spec §12 has a place's time compared by the server's own records « even if the close worker wakes up late ». The place went by when the worker read the message. It amends `docs/plans/stage-6-admit.md`, `stage-6-close.md` and `stage-6-join.md` on that point, and ADR-079.
+Decision:
+- **The instant that counts is when our route kept the message** (`partner_message.received_at`, the database's clock). If it says that the payment is confirmed, and came within the place's five minutes and before the plan's close, the place is its buyer's once the message is read, whenever that is: after the five minutes, after the close, with new joins stopped since (FQ143).
+- **Until it's read, its pieces are nobody else's:** they count as being paid in the plan's numbers, at a quote, at « Payer » and in the database's own check of the plan's capacity (migration 0116, `app.proof_waiting`).
+- **It's judged as ever** (T34): another amount, currency, account or reference confirms nothing, and the pieces are free again.
+- **The plan's list goes by that instant** (`participation.proven_at`, `app.places_at_close`), which the database accepts only when the message bears it out. It's the same whatever is heard first, the message or a payment taken back after the close.
+- **The close waits for it:** its ten minutes, as for any payment being checked, and at most twenty more while such a message is here and not applied yet.
+- **A payment we learn of later keeps T35's rule:** a free place while the plan is open, or the money goes back.
+Alternatives:
+- **Writing an earlier `confirmed_at`:** the plan's numbers at a past instant would change after the fact, and the database's check of its capacity at each instant would refuse it.
+- **Holding every place longer than five minutes:** pieces kept from others for people who never pay.
+- **Confirming in the route itself:** its answer to the partner would wait on the plan's locks, and the partner sends again when it's slow.
+- **Counting any message, whatever it says:** one that proves nothing would hold pieces.
+Consequences: a worker that stops costs no buyer their place, unless one message can't be applied for half an hour after the close: the plan is then decided for the others, and that buyer's money goes back. A message kept and not yet read holds its pieces until the worker is back. One edge stays, in the instant between our route's reading of the clock and its writing: then the buyer's money goes back (F05), and no piece has two buyers. To undo: the server before this one runs on 0116 and confirms by the worker's moment again; the database still keeps the pieces of a message that waits, so a « Payer » for them fails until it's read.
+Links: B17, B18; spec §11, §12, §15, §27; T1, T24, T34 to T37, T56, T59; F02, F05, F15; FQ142, FQ143; ADR-042, ADR-079, ADR-095; `docs/plans/stage-6-places-in-time.md`.

@@ -7,10 +7,13 @@
 //   passed or not. One said unavailable, one never priced, one Mon Bro withdrew and one out of stock in
 //   Mes produits are each settled on their own line (ux §16, "Treat unavailable variants separately"),
 //   so a box ticked as the page opens never puts them back on sale.
+// - A price of more than seven days is never ticked for the shop, and one that ended before today says since when: the
+//   shop ticks it once it has checked it (the founder, 1 January 2027; FQ172).
 import {
   formatAmount,
   formatConfirmedAt,
   formatDateTime,
+  formatDay,
   formatFullDateTime,
   spokenAmount,
 } from "@monbro/domain/format";
@@ -47,6 +50,13 @@ export function priceStateOf(price: PriceSaid, now: number): PriceState {
   return "shown";
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long after its confirmation a price is still ticked as the page opens. */
+const FRESH_MS = 7 * DAY_MS;
+/** One confirmed more than seven days ago. It ended 24 hours after its confirmation (T2), which is all the list says. */
+const isOld = (price: PriceSaid, now: number) =>
+  price.last !== undefined && now - (Date.parse(price.last.expiresAt) - DAY_MS) > FRESH_MS;
+
 const TICKED: readonly PriceState[] = ["expired", "noUnit", "shown"];
 export const mayTick = (state: PriceState) => TICKED.includes(state);
 
@@ -54,26 +64,28 @@ export const mayTick = (state: PriceState) => TICKED.includes(state);
 export const wayOf = (state: PriceState) => (state === "inProducts" ? "products" : state === "never" ? "add" : "edit");
 
 /** What a shop does first comes first: the prices to confirm again or to correct, those buyers see, the
- * soonest over first, those out of stock, then those never given; each by the server's order. */
+ * soonest over first, those too old to be ticked for it, those out of stock, then those never given; each by the server's
+ * order. So what's ticked as the page opens is at its top. */
 const RANK: Record<PriceState, number> = {
   withdrawn: 0,
   expired: 0,
   noUnit: 1,
   shown: 1,
-  unavailable: 2,
-  inProducts: 2,
-  never: 3,
+  unavailable: 3,
+  inProducts: 3,
+  never: 4,
 };
+const OLD = 2;
 export const byNeed = (prices: readonly OwnPrice[], now: number): string[] =>
   prices
     .map((price, index) => {
-      const rank = RANK[priceStateOf(price, now)];
+      const state = priceStateOf(price, now);
+      const rank = state === "expired" && isOld(price, now) ? OLD : RANK[state];
       return { id: price.variant.id, rank, end: rank === 1 ? Date.parse(price.last?.expiresAt ?? "") : 0, index };
     })
     .sort((a, b) => a.rank - b.rank || a.end - b.end || a.index - b.index)
     .map((one) => one.id);
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const at = (now: number) => new Date(now).toISOString();
 const inSentence = (one: string, now: number) => formatConfirmedAt(one, { now: at(now), start: false });
 
@@ -113,7 +125,7 @@ export function priceLineOf(price: OwnPrice, now: number, hidden = false): Price
   const title = price.variant.title;
   const detail = cardLine({ ...price.variant });
   const amount = price.last === undefined ? tp("prices.none") : formatAmount(price.last.amount);
-  const says = saysOf(price, state, hidden);
+  const says = saysOf(price, state, hidden, now);
   return {
     id: price.variant.id,
     photo: price.variant.image ?? null,
@@ -129,7 +141,7 @@ export function priceLineOf(price: OwnPrice, now: number, hidden = false): Price
   };
 }
 
-function saysOf(price: OwnPrice, state: PriceState, hidden: boolean) {
+function saysOf(price: OwnPrice, state: PriceState, hidden: boolean, now: number) {
   const same = (text: string) => ({ text, spoken: text });
   const end = price.last?.expiresAt ?? "";
   switch (state) {
@@ -146,7 +158,14 @@ function saysOf(price: OwnPrice, state: PriceState, hidden: boolean) {
     case "expired":
       return hidden
         ? same(tp("prices.inStock"))
-        : { text: tp("prices.expired"), spoken: tp("prices.expiredSpoken", { when: formatFullDateTime(end) }) };
+        : {
+            // One of yesterday and one of weeks ago aren't the same to confirm.
+            text:
+              end !== "" && sameDay(end, now)
+                ? tp("prices.expired")
+                : tp("prices.expiredSince", { day: formatDay(end, { now: at(now) }) }),
+            spoken: tp("prices.expiredSpoken", { when: formatFullDateTime(end) }),
+          };
     case "shown":
       return hidden
         ? same(tp("prices.inStock"))
@@ -155,15 +174,22 @@ function saysOf(price: OwnPrice, state: PriceState, hidden: boolean) {
 }
 
 /** The lines ticked as the page opens (ADR-108), each at its version: all that confirming again settles, those to see to
- * first, but for what was unticked or confirmed today at that version (`decided`). */
+ * first, but for a price of more than seven days (FQ172), unless the shop ticked it itself (`ticks`), and for what was
+ * unticked or confirmed today at that version (`decided`). */
 export function preselected(
   prices: readonly OwnPrice[],
   decided: ReadonlyMap<string, number>,
   now: number,
+  ticks: ReadonlyMap<string, number> = new Map(),
 ): ReadonlyMap<string, number> {
   const open = new Map(
     prices
-      .filter((one) => mayTick(priceStateOf(one, now)) && decided.get(one.variant.id) !== one.version)
+      .filter(
+        (one) =>
+          mayTick(priceStateOf(one, now)) &&
+          (!isOld(one, now) || ticks.get(one.variant.id) === one.version) &&
+          decided.get(one.variant.id) !== one.version,
+      )
       .map((one) => [one.variant.id, one]),
   );
   return new Map(

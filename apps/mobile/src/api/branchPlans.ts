@@ -6,10 +6,12 @@
 //   `POST`, so it takes no key.
 // - `publishPlan`, « Publier »: the draft, and the hash of what the shop read of it. One key for every try (T54).
 // - `branchPlansQuery`, `branchPlanQuery`: the branch's plans, and one of them (slice 8; M14, M15), with never a buyer (T9),
-//   for `publish_offers` or `view_settlements`. `cancelPlan`, « Annuler le plan », for `publish_offers`.
+//   for `publish_offers` or `view_settlements`. `cancelPlan`, « Annuler le plan », and `confirmPlanAddress`, « Confirmer
+//   cette adresse » (FQ176), for `publish_offers`.
 // Every call names its branch (T20; src/api/cache.ts `NEEDS`), and what it answers is that branch's. A draft and its
 // check stay out of the phone's cache (src/api/keys.ts); the draft itself is in secure storage (src/pro/planDrafts.ts).
 import { commandHeaders } from "./commands.ts";
+import { spotNow, type Spot } from "./pickup.ts";
 import { ownCard, type OwnCard } from "./products.ts";
 import { FailureError, fetched, type Fetched } from "./query.ts";
 import type { Send } from "./session.ts";
@@ -285,6 +287,8 @@ export type ShopPlan = ShopPlanCard & {
   tiers: { from: number; price: number }[];
   upfront: { kind: "deposit" | "full"; amount: number; fees: number };
   pickup: { from: string; until: string };
+  /** Its branch's address now: the one new buyers wait for the shop to confirm, when `stops` says so (FQ176). */
+  spot: Spot;
   next: { missing: number; price: number } | null;
   /** About when the price should be known (FQ137). */
   resultAt: string;
@@ -335,6 +339,7 @@ function shopPlanOf(body: BranchCampaignBody): ShopPlan {
     tiers: body.tiers.map(({ from, unit_xof: price }) => ({ from, price })),
     upfront: { kind: upfront.kind, amount: upfront.amount_xof, fees: upfront.fees_xof },
     pickup: { from: pickup.from, until: pickup.until },
+    spot: spotNow(pickup.place),
     next: next ? { missing: next.missing, price: next.unit_xof } : null,
     resultAt: body.result_expected_at,
     ifCancelled: ifCancelled ? { buyers: ifCancelled.buyers, back: ifCancelled.back_xof } : null,
@@ -424,6 +429,28 @@ export const branchPlanQuery =
       throw error;
     }
   };
+
+/** `POST …/{campaign_id}/address`, idempotent: the plan, whose new buyers collect at `address`, its branch's as read. */
+export async function confirmPlanAddress(
+  send: Send,
+  key: string,
+  branchId: string,
+  planId: string,
+  address: string,
+): Promise<Fetched<ShopPlan>> {
+  const { data, at } = await fetched(
+    send,
+    {
+      method: "POST",
+      path: "/v1/branches/{branch_id}/campaigns/{campaign_id}/address",
+      params: { branch_id: branchId, campaign_id: planId },
+      body: { address },
+      headers: commandHeaders(key),
+    },
+    isBranchPlan,
+  );
+  return { data: ownPlan(data, planId), at };
+}
 
 /** `POST …/{campaign_id}/cancellation`, idempotent: the plan as it's cancelled. */
 export async function cancelPlan(

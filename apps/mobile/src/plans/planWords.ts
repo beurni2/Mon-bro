@@ -27,6 +27,7 @@ import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import { finalFor, refundLineOf } from "../payments/paymentWords.ts";
 import { conditionWord, place, type Said } from "../requests/matchWords.ts";
+import { newSpot, oldAddress } from "../requests/reservationWords.ts";
 import { countText } from "../requests/terms.ts";
 import { entryLine } from "../requests/termWords.ts";
 import type { SharedPlan } from "./share.ts";
@@ -442,8 +443,8 @@ export type PlanLineView = {
   progress: ProgressView;
   /** « Complet pour le moment », « Ce plan ne prend plus… »: why nobody new can join now. */
   held: string | null;
-  /** « Fin le 4 déc. », « Ouvre le … ». */
-  when: string;
+  /** « Fin le 4 déc. », « Ouvre le … »; by ear, with its day and hour in full (T4). */
+  when: Said;
   /** The whole card, as a screen reader hears it. */
   spoken: string;
 };
@@ -467,7 +468,7 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
     price,
     progress,
     held,
-    when: when.text,
+    when,
     spoken: [plan.entry.title, exact, shop, priceSpoken(price), progress.spoken, held, when.spoken]
       .filter(Boolean)
       .join(". "),
@@ -651,6 +652,9 @@ export type PlanView = {
   place: PlaceView | null;
   /** Their place is gone, and its money with it, or on its way back: that has a page of its own. */
   over: OverView | null;
+  /** « La boutique a changé d’adresse », with the new one and the one they joined at, for whoever still collects it
+   * (FQ176); null otherwise. */
+  moved: MovedView | null;
   /** What the decision means for this buyer's money and their pickup (B21); null while there's none, or for someone it
    * changes nothing for. */
   outcome: OutcomeView | null;
@@ -659,6 +663,8 @@ export type PlanView = {
   /** « Partager », and what it sends (src/plans/share.ts); null once nobody can join any more. */
   share: ShareView | null;
 };
+
+export type MovedView = { title: string; lines: readonly string[] };
 
 /** `first`: the page's own button, for a buyer who takes part; a quiet line for anyone else. */
 export type ShareView = { label: string; first: boolean; plan: SharedPlan };
@@ -793,6 +799,18 @@ function offerOf(plan: TheirPlan, stage: PlanStage): PlanOffer {
   };
 }
 
+/** Its product is in the buyer's hands: what's left to pay is there until then, and the phone's copy never has it. */
+const isCollected = ({ finalPrice, place }: TheirPlan) =>
+  finalPrice !== null && place?.state === "counted" && place.paymentId !== null && place.balance === null;
+
+/** Both addresses, to whoever has a place and still collects: the new one first (FQ176). */
+function movedOf(plan: TheirPlan): MovedView | null {
+  const { moved, place } = plan;
+  if (!moved || !place || place.state === "ended" || isCollected(plan)) return null;
+  const { address, landmark } = newSpot(moved.to);
+  return { title: tb("plan.moved"), lines: [address, ...(landmark ? [landmark] : []), oldAddress(moved.from)] };
+}
+
 /** The money of a decided plan, each sum the server's (T38, T39), and a refund by its own state's words (T41). A payment
  * still being checked is said as such, and nothing else (T35). */
 function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
@@ -803,8 +821,7 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
   const { paid, paymentId, refund, settled, withFees } = place;
   const balance = counted ? place.balance : null;
   const taken = takenOf(plan);
-  // It's there until the product is handed over; the phone's copy never has it.
-  const collected = counted && paymentId !== null && balance === null;
+  const collected = counted && isCollected(plan);
   return {
     reserved: counted
       ? plan.confirmed === 1
@@ -821,7 +838,8 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
             },
           ]
         : []),
-      ...(counted && paid !== null
+      // Collected, and the partner took the money back since: nothing is paid any more, and the note says it (T34).
+      ...(counted && paid !== null && settled !== "reversed"
         ? [
             {
               id: "paid" as const,
@@ -925,6 +943,7 @@ export function planViewOf(plan: TheirPlan, now: number): PlanView {
     offer: live ? offerOf(plan, stage) : null,
     place: place && over ? { ...place, spoken: over.spoken } : place,
     over,
+    moved: movedOf(plan),
     outcome: outcomeOf(plan, now),
     join: canJoin(plan, now) ? joinSaid(plan) : null,
     share: shareOf(plan, stage, facts),
@@ -1005,9 +1024,15 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
       const left =
         upfront.kind === "full"
           ? tb("plan.terms.balance.none")
-          : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
-              most: eachSaid(plan, amount(balance.most)),
-            });
+          : // The sum is the one at the first price (ADR-106): less than that is what any price under it leaves.
+            tb(
+              plan.lowest !== null && plan.lowest < plan.maximum
+                ? "plan.terms.balance.body"
+                : "plan.terms.balance.only",
+              {
+                most: eachSaid(plan, amount(balance.most)),
+              },
+            );
       return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
     }),
     term(

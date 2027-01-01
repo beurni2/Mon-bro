@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { shopCode } from "../src/shop-code.ts";
 import { SENTINEL } from "./fixtures.ts";
-import { accessible, served, shoot } from "./helpers.ts";
+import { accessible, narrowest, served, shoot } from "./helpers.ts";
 
 const SITE = "http://localhost:3100";
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
@@ -105,6 +105,13 @@ test("the poster: the shop, its code and what it's for, on one sheet, without th
     const sheet = (await page.pdf({ format, preferCSSPageSize: false })).toString("latin1");
     expect(sheet.match(/\/Type\s*\/Page\b/gu), format).toHaveLength(1);
   }
+});
+
+test("a shop's name in one long word breaks on its poster, rather than widen it (T51)", async ({ page }) => {
+  await page.goto("/boutique/sf_long_mot/affiche");
+  await expect(page.getByRole("heading", { level: 1, name: "ÉtablissementsOuédraogoEtFrères" })).toBeVisible();
+  await shoot(page, "W03-affiche-nom-long");
+  expect(await narrowest(page)).toBe(320);
 });
 
 test("a poster for no shop is the site's missing page, and an API that doesn't answer says so (T7)", async ({

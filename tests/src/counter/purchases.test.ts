@@ -173,9 +173,9 @@ async function reserved(who: Person, offer: Json): Promise<Json> {
 }
 
 /** A fresh buyer's reservation of a fresh offer at `at`: the buyer, the request, the reservation, its code. */
-async function bought(at: Seller, zoneId: string) {
+async function bought(at: Seller, zoneId: string, asked: Json = {}) {
   const awa = await shopper([zoneId]);
-  const intent = await published(awa);
+  const intent = await published(awa, asked);
   const reservation = await reserved(awa, await offered(intent, at));
   return {
     awa,
@@ -1084,6 +1084,27 @@ describe("redeemPurchase (M17; spec §4, §9, §14, §28; T22, T25, T46, T54; A1
     });
     expect(items(await board(desk, at.branchId, "?view=on_hold")).map((item) => item["id"])).toEqual([purchaseId]);
     expect(items(await board(desk, at.branchId, "?view=ready"))).toEqual([]);
+  });
+
+  it("one of more pieces than a count found left on the shelf: refused, and nothing moves; handed over once they're back (T22, T25)", async () => {
+    const zone = await area();
+    const at = await seller(zone.id, 2);
+    const { reservation, purchaseId, code } = await bought(at, zone.id, { quantity: 2, max_total_xof: 3 * BUDGET });
+    const desk = await cashier(at);
+    const handing = () =>
+      redeem(desk, purchaseId, redemption(at.branchId, code, { expected_balance_xof: reservation["amount_due_xof"] }));
+    made(await recorded(at, { reason: "discrepancy", quantity: 1, note: "Un écran introuvable" }));
+    const before = [await untouched(at, idOf(reservation)), await counts(at), await reasons(at)];
+    expect(before[1]).toMatchObject({ on_hand: 1, reserved: 2 });
+    const refused = await handing();
+    expect([refused.statusCode, refused.json<Json>()["code"]]).toEqual([409, "STATE_CONFLICT"]);
+    expect([await untouched(at, idOf(reservation)), await counts(at), await reasons(at)]).toEqual(before);
+    // It took its turn, as any attempt that isn't refused before the code (T13).
+    expect(await attempts(purchaseId)).toHaveLength(1);
+    made(await recorded(at, { reason: "received", quantity: 1 }));
+    const done = await handing();
+    expect(done.statusCode, done.body).toBe(201);
+    expect(await counts(at)).toMatchObject({ on_hand: 0, reserved: 0 });
   });
 
   it("releases the line's lapsed holds first, then hands over (A05)", async () => {

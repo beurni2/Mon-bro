@@ -142,7 +142,7 @@ import {
   referenceRow,
   type PaymentCardView,
 } from "../payments/paymentWords.ts";
-import { joinViewOf, leftSaid, type Wanted } from "../plans/joinWords.ts";
+import { joinViewOf, leftSaid, unpaidSaid, type Wanted } from "../plans/joinWords.ts";
 import { homePlanOf, myPlanOf, planLineOf, planTermsOf, planViewOf } from "../plans/planWords.ts";
 import type { PlaceQuote } from "../api/joining.ts";
 import type { TheirPlan } from "../api/plans.ts";
@@ -279,7 +279,16 @@ import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
 import { CasesPage, NewCasePage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
 import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
-import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, untilWords, wayOf } from "../pro/priceWords.ts";
+import {
+  confirmWord,
+  hiddenTitle,
+  mayTick,
+  preselected,
+  priceLineOf,
+  resultWords,
+  untilWords,
+  wayOf,
+} from "../pro/priceWords.ts";
 import {
   AllocationRefused,
   StockCount,
@@ -388,7 +397,7 @@ import {
 } from "../pro/leadWords.ts";
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
-import type { ShopReservation, TheirReservation } from "../api/reservations.ts";
+import { MOST_AT_A_PRICE, type ShopReservation, type TheirReservation } from "../api/reservations.ts";
 import { buyerPhotoWords, Lead } from "../screens/Leads.tsx";
 import {
   CURRENCY,
@@ -695,6 +704,7 @@ const planWaits = (why: PlanWaitsProps["why"]) =>
       zone={fixtures.pro.branch}
       onAccount={noop}
       onProducts={why === "sold" ? noop : null}
+      onPlans={why === "planned" ? noop : null}
     />,
   );
 const planPieces = (
@@ -1047,6 +1057,7 @@ const noCancel = {
   onConfirm: noop,
   onKeep: noop,
 };
+const noMove = { busy: false, notice: null, onConfirm: noop };
 /** M14 and M15: a plan's page for its shop, as the server says it at its own time. */
 const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) =>
   shelf(
@@ -1063,12 +1074,13 @@ const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) 
       onShare={noop}
       again={{ resume: false, full: false, onAgain: noop }}
       cancel={noCancel}
+      move={noMove}
       {...more}
     />,
   );
 /** Offres: the branch's Plans d'offre. */
-const offersWithPlans = () => {
-  const { running, soon, missed } = labShopPlans;
+const offersWithPlans = (running: ShopPlan = labShopPlans.running) => {
+  const { soon, missed } = labShopPlans;
   const { card } = running;
   const now = running.serverTime;
   const other = (plan: ShopPlan, id: string, title: string) =>
@@ -1291,11 +1303,12 @@ const prices = (
   const now = Date.parse(labPrices.now);
   const hidden = more.hidden !== undefined;
   const ticked = more.ticked ?? list.length;
+  const own = preselected(list, new Map(), now);
   const views = list.map((one, index): PriceLineView => {
     const line = priceLineOf(one, now, hidden);
     return {
       ...line,
-      ticked: !hidden && mayTick(line.state) ? index < ticked : null,
+      ticked: !hidden && mayTick(line.state) ? index < ticked && own.has(line.id) : null,
       ...(more.problem && index === 0 ? { problem: tp("prices.changed") } : {}),
       way: hidden ? null : wayOf(line.state),
     };
@@ -2067,7 +2080,7 @@ const listedAsking = ({
       needs,
       counting: count?.kind === "loading",
       notice: stopped ? (
-        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} />
+        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} onSearches={noop} />
       ) : count && count.kind !== "loading" ? (
         <CountStop count={count} onRetry={noop} onZones={noop} />
       ) : null,
@@ -2119,6 +2132,7 @@ const listedOne = (
         shop: { name: price.shop.name, zone: price.shop.zone },
         told: saidBy("det_listed", `${price.shop.name} · ${price.shop.zone}`, {}, { photos }) ?? null,
         reservable,
+        most: quantity > MOST_AT_A_PRICE ? tb("reserve.quantityMost", { most: MOST_AT_A_PRICE }) : null,
       }}
       stopped={null}
       onShop={noop}
@@ -2143,7 +2157,7 @@ const listedSent = (stopped: PublishStopped | null) => (
       line: sentLine(preciseTerms.condition, 1),
       description: labCompose.terms.description,
     }}
-    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} />}
+    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} onSearches={noop} />}
     waiting={stopped?.kind === "rateLimited"}
     busy={stopped === null}
     onAgain={noop}
@@ -3461,6 +3475,7 @@ const addZones = (props: Partial<AddZonesProps>) => (
     <AddZones
       onBack={noop}
       title={labMine.intent.product.title}
+      category={null}
       zones={labMine.intent.zones}
       picked={labPublish.added}
       others={labPublish.others}
@@ -3483,6 +3498,7 @@ const ask = (which: "close" | "reopen") => (
         id: labMine.intent.product.entry_id,
         title: labMine.intent.product.title,
       }}
+      category={null}
       onBack={noop}
       onConfirm={noop}
       busy={false}
@@ -3657,6 +3673,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-un-produit-bas": () => atEnd(listedOne()),
   "B05-un-produit-chez-la-boutique": () => atEnd(listedOne({ reservable: false })),
   "B05-un-produit-pour-deux": () => listedOne({ quantity: 2, before: labListed.price - 5_000 }),
+  "B05-un-produit-cinq-au-plus": () => listedOne({ quantity: 8 }),
   "B05-un-produit-hors-ligne": () => atEnd(listedOne({}, false)),
   "B05-prix-parti": () => (
     <ListedOne
@@ -3714,6 +3731,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-envoi-non-confirme": () => listedSent({ kind: "lost" }),
   "B05-nouvel-envoi": () => listedSent(null),
   "B05-envoi-trop-d-essais": () => listedAsking({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
+  // As many requests as one sends in a day, or keeps open (FQ173).
+  "B05-envoi-dix-par-jour": () => listedAsking({ stopped: { kind: "dayLimit", wait: 5 * 3600 } }),
+  "B05-envoi-dix-ouvertes": () => listedAsking({ stopped: { kind: "openLimit" } }),
   // Guided by the buyer's words (Stage 2A): the products to choose from, a family's models, and nothing found.
   "B05-resultats": () => findResults({}),
   "B05-resultats-bas": () => atEnd(findResults({})),
@@ -3937,6 +3957,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-fermer": () => ask("close"),
   "B08-rouvrir-terminee": () => ask("reopen"),
   "B08-ajouter-des-zones": () => addZones({ picked: [] }),
+  "B08-ajouter-des-zones-rayon": () => addZones({ picked: [], category: "Électronique" }),
   "B08-zones-ajoutees": () =>
     addZones({ done: { zones: [...labMine.intent.zones, ...labPublish.added].map((zone) => zone.name) } }),
   "B08-recherche-changee": () =>
@@ -3946,6 +3967,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-aucune-boutique-maintenant": () =>
     request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
       notice: { kind: "noneNow" },
+    }),
+  "B08-dix-ouvertes": () =>
+    request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
+      notice: { kind: "openLimit" },
     }),
   "B08-modifier": () => (
     <WithTabs active="recherches">
@@ -4117,6 +4142,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B23-conteste": () => reservationPage(labPickup.held, labPickup.heldAt),
   "B23-hors-connexion": () => reservationPage(labPickup.reservation, labPickup.offlineAt, { offline: true }),
   "B23-retrait-d-un-plan": () => reservationPage(labPlanPickup.deposit, labPlanPickup.readAt),
+  "B23-retrait-nouvelle-adresse": () => reservationPage(labPlanPickup.moved, labPlanPickup.readAt),
   "B23-retrait-d-un-plan-bas": () => atEnd(reservationPage(labPlanPickup.deposit, labPlanPickup.readAt)),
   "B23-retrait-de-deux-pieces": () => reservationPage(labPlanPickup.two, labPlanPickup.readAt),
   "B23-rien-a-payer": () => reservationPage(labPlanPickup.paidUp, labPlanPickup.readAt, { shown: true }),
@@ -4422,6 +4448,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-acompte-consentement-accepte": () => join(labPlans.tele, labQuotes.tele, { accepted: true }),
   "B17-paiement-integral": () =>
     join(labPlans.rice, { ...labQuotes.rice, outside: false }, { waits: tb("join.wait.box") }),
+  "B17-nouvelle-adresse": () => join(labPlans.fan, labQuotes.fanMoved, { waits: tb("join.wait.box") }),
   "B17-avec-frais": () => join(labPlans.fees, labQuotes.fees, { waits: tb("join.wait.box") }),
   "B17-retrait-hors-zone": () => join(labPlans.rice, labQuotes.rice, { waits: tb("join.wait.boxes") }),
   "B17-offre-modifiee": () => join(labPlans.fees, labQuotes.feesMoved, { waits: tb("join.wait.box") }, labQuotes.fees),
@@ -4429,6 +4456,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B17-hors-connexion": () => join(labPlans.fan, labQuotes.fan, { accepted: true, waits: tb("join.wait.offline") }),
   "B17-complet": () => join(null, null, { ended: tb("join.full") }),
   "B17-ferme": () => join(null, null, { ended: tb("join.closed") }),
+  "B17-acheteur-non-eligible": () => join(null, null, { ended: tb("join.ownShop") }),
+  // Places taken without paying (FQ174).
+  "B17-trois-essais": () => join(null, null, { ended: unpaidSaid(42 * 60) }),
+  "B17-deux-a-payer": () => join(null, null, { ended: unpaidSaid(null) }),
   "B17-chargement": () => join(null, null, { stopped: { kind: "loading" } }),
   "B17-lecture-impossible": () => join(null, null, { stopped: { kind: "failed", onRetry: noop } }),
   "B17-envoi": () => join(labPlans.fan, labQuotes.fan, { accepted: true, locked: true, busy: true }),
@@ -4446,6 +4477,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B19-echoue": () => paymentPage(labPayments.failed, { onPlan: noop }),
   "B20-paiement-en-verification": () => plan(labPlans.paying),
   "B20-acompte-confirme": () => plan(labPlans.joined),
+  "B20-nouvelle-adresse": () => plan(labPlans.movedTo),
   "B20-paiement-integral-confirme": () => plan(labPlans.paidUp),
   "B20-deux-pieces": () => plan(labPlans.two, {}, labPlans.tele.serverTime),
   "B20-paiement-echoue": () => plan(labPlans.notPaid),
@@ -4514,6 +4546,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       }),
     ),
   "M04-aucune-demande": () => dashboard(labDashboard.some, { requests: waiting([]) }),
+  "M04-offre-expiree": () => dashboard(labDashboard.some, { requests: waiting(labLeads.lapsed) }),
   "M04-demandes-indisponibles": () =>
     dashboard(labDashboard.drawn, { requests: waiting([], [], tp("home.requests.unread")) }),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing, { requests: waiting([]) }),
@@ -4626,6 +4659,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
 
   "M06-plans-d-offre": () => offersWithPlans(),
+  "M06-plans-adresse-a-confirmer": () => offersWithPlans(labShopPlans.moved),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
   "M06-conversation-fermee": () => atEnd(proThread(labThread.answered, true)),
@@ -5108,6 +5142,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M08-confirmer-mes-prix": () => prices(labPrices.morning),
   // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
   "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),
+  "M08-prix-anciens": () => prices(labPrices.old),
+  "M08-prix-tous-anciens": () => prices(labPrices.allOld),
   "M08-modifier-un-prix": () => prices(labPrices.morning, { open: { amount: grouped(14_300), last: true } }),
   // Built from components: a first price refused empty, why a price isn't seen, one line refused of two,
   // a long list, none followed, none of the shop's prices shown, and offline.
@@ -5231,6 +5267,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-pas-encore": () => planWaits("checks"),
   "M13-photo-attendue": () => planWaits("photo"),
   "M13-plus-en-vente": () => planWaits("sold"),
+  "M13-deja-un-plan": () => planWaits("planned"),
   "M13-adresse-en-verification": () => planWaits("address"),
   "M13-suspendu": () => planWaits("suspended"),
   "M13-chargement": () => shelf(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
@@ -5250,6 +5287,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-maximum-a-corriger": () => planPieces(labEditor.tooMany, labEditor.tooManyEach),
   "M13-produit-et-stock-bas": () =>
     atEnd(planPieces(labEditor.fields, [], labEditor.free, { depositHint: depositWords(labEditor.deposit) })),
+  "M13-au-dessus-du-prix-du-jour": () => planPieces(labEditor.fields, labEditor.aboveDay),
   "M13-paliers-invalides": () =>
     atEnd(
       planPieces(labEditor.wrong, labEditor.problems, labEditor.free, {
@@ -5287,6 +5325,16 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M14-sous-le-minimum": () => shopPlan(labShopPlans.early),
   "M14-pas-encore-ouvert": () => shopPlan(labShopPlans.soon),
   "M14-pieces-manquantes": () => shopPlan(labShopPlans.short),
+  "M14-adresse-a-confirmer": () => shopPlan(labShopPlans.moved),
+  "M14-adresse-un-responsable": () =>
+    shopPlan(labShopPlans.moved, {
+      view: shopPlanViewOf(labShopPlans.moved, Date.parse(labShopPlans.moved.serverTime), {
+        may: false,
+        counts: false,
+      }),
+    }),
+  "M14-adresse-non-confirmee": () =>
+    shopPlan(labShopPlans.moved, { move: { ...noMove, notice: tp("plans.own.move.unknown") } }),
   "M14-arrete": () => shopPlan(labShopPlans.halted),
   "M14-annuler": () => shopPlan(labShopPlans.running, { cancel: { ...noCancel, asking: true } }),
   "M14-annulation-incertaine": () =>
@@ -5722,6 +5770,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       onTeam: undefined,
     }),
   "M20-fiche": () => shop(fiche()),
+  "M20-fiche-nouvelle-adresse": () =>
+    shop(fiche({ address: { value: labShopPlans.moved.spot.address, onChange: noop }, plansWait: true })),
   "M20-fiche-a-verifier": () => shop(fiche({ unsure: true })),
   "M20-fiche-remplie": () => shop(fiche({ details: ownDetails({ value: labItself }, { kept: ownMessage() }) })),
   "M20-fiche-remplie-bas": () =>

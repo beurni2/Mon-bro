@@ -63,7 +63,7 @@ export function PlanTile({
         <Progress progress={plan.progress} inCard />
         {plan.held ? <Txt variant="strong">{plan.held}</Txt> : null}
         <View style={stacked ? styles.footStacked : styles.foot}>
-          <Fact icon="calendar" said={{ text: plan.when, spoken: plan.when }} tone="sub" />
+          <Fact icon="calendar" said={plan.when} tone="sub" />
           <Way filled={first} stacked={stacked} />
         </View>
       </View>

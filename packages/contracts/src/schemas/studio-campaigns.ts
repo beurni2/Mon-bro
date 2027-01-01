@@ -122,6 +122,11 @@ export const StudioCampaign = named(
         "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it.",
       ),
     ),
+    left_late: opt(
+      count(
+        "How many pieces buyers who had paid gave up in the last hour they could, before `cancel_before`: the price everyone read had fallen with them, and rose again without them (T28, T37). Optional until Studio reads it.",
+      ),
+    ),
     cancelled: opt(
       Type.Object(
         {
@@ -168,10 +173,22 @@ export const StudioCampaignResume = named(
 
 export const StudioCampaignCancel = named(
   "StudioCampaignCancel",
-  "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before).",
+  "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before, and `seen` says that again).",
   input({
     decision: Type.Literal("cancel"),
     reason: forShop("Buyers read that the plan was cancelled and that their money comes back, never why."),
+    seen: Type.Object(
+      {
+        buyers: count("« Acheteurs à rembourser »."),
+        pieces: count("How many pieces they paid for."),
+        back_xof: totalXof("« Argent qui revient aux acheteurs »."),
+      },
+      {
+        additionalProperties: false,
+        description:
+          "What the administrator was told that cancelling would do: the plan's `if_cancelled`, as they read it (T54). More of any of the three now, PREVIEW_STALE, and nothing is cancelled; less, and it goes ahead.",
+      },
+    ),
   }),
 );
 

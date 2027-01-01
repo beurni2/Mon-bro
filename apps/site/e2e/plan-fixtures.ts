@@ -202,6 +202,8 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   price_stopped: planted(fan, { ...comeDown, suspended: true }),
   // The same, open: the first price struck out over it.
   dropped: planted(fan, comeDown),
+  // Its shop has moved, and the plan ended well (FQ176).
+  moved_ended: planted(example("successful"), { pickup: example("new_address")["pickup"] }),
   // One day to collect.
   one_day: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-05T18:00:00Z" } }),
   until_midnight: planted(fan, { pickup: { ...object(fan["pickup"]), until: "2026-12-12T00:00:00Z" } }),
@@ -216,6 +218,9 @@ export const PLANS: Readonly<Record<string, Answer>> = {
   // For the share image: the catalog's longest title and a shop's longest name, in a pack of its own, with
   // the largest amounts and dates it may meet; and a short name in capitals, used.
   long_names: longest(rice),
+  long_word: planted(rice, {
+    shop: { ...object(rice["shop"]), name: "ÉtablissementsOuédraogoEtFrères" },
+  }),
   long_dropped: longest(rice, {
     provisional_xof: 1_240_000,
     upfront: { kind: "full", amount_xof: 1_285_000, fees_xof: 150, total_xof: 1_285_150 },

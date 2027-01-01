@@ -67,6 +67,7 @@ const takenDown = async (photo: string, by: string): Promise<number> => {
 describe("publishing a plan (publishBranchCampaign; M13)", () => {
   it("writes the terms the shop read, sets a piece aside for each place, and answers its page (A09, T72)", async () => {
     const at = await planning.ready();
+    const will = (await planning.previewed(at))["will_say"] as Json;
     const asked = await read(at);
     const key = randomUUID();
     const answer = await publish(at, asked, key);
@@ -97,7 +98,6 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       server_time: now(),
     });
     // The dates and the place are the check's own words.
-    const will = (await planning.previewed(at, { places: 8, minimum: 1, tiers: FEW }))["will_say"] as Json;
     expect([plan["cancel_before"], plan["pickup"]]).toEqual([will["cancel_before"], will["pickup"]]);
     expect(variant).toMatchObject({ id: idOf(planning.fan), image: { kind: "representative" } });
     expect(await units(at)).toEqual([38, 8, 30]);
@@ -125,6 +125,8 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       "IDEMPOTENCY_MISMATCH",
     ]);
     expect(said(await publish(at, asked, null))).toEqual([422, "INVALID_REQUEST", "Idempotency-Key"]);
+    // Under another key it's a second plan of the same product (FQ175), even with fewer pieces left than it asks for.
+    expect(said(await publish(at, asked))).toEqual([409, "PREVIEW_STALE"]);
     expect([await plansOf(at), await units(at)]).toEqual([1, [38, 8, 30]]);
     expect(answered(await page(at, idOf(plan)))).toEqual({ ...plan, server_time: now() });
   });
@@ -212,6 +214,20 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
     expect((await publish(at, third)).statusCode).toBe(201);
   });
 
+  it("refuses a first price above the shop's own, lowered since it read its draft (FQ175; T2, T31)", async () => {
+    const own = await planning.photographed();
+    await planning.daily.follow(idOf(own));
+    await counter.switched("daily_prices", "locality", counter.cityId(), true);
+    const at = await planning.ready(38, own);
+    await planning.daily.confirm(at, idOf(own), 13_000);
+    const asked = await read(at);
+    await planning.daily.confirm(at, idOf(own), 12_900);
+    expect(said(await publish(at, asked))).toEqual([409, "PREVIEW_STALE"]);
+    expect([await plansOf(at), await units(at, own)]).toEqual([0, [38, 38, 0]]);
+    await planning.daily.confirm(at, idOf(own), 13_000);
+    expect((await publish(at, asked)).statusCode).toBe(201);
+  });
+
   it("refuses a product that isn't this branch's, and dates that don't exist, before anything else", async () => {
     const [at, rival] = [await planning.ready(), await planning.ready()];
     const asked = await read(at);
@@ -230,12 +246,12 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
 });
 
 describe("two at once, and one that waits (T24)", () => {
-  it("gives the last pieces to one of two plans", async () => {
-    const at = await planning.ready(38);
+  it("publishes one of two plans of the same product, though there are pieces for both (FQ175)", async () => {
+    const at = await planning.ready(80);
     const [one, two] = [await read(at), await read(at, { minimum: 9 })];
     const both = await Promise.all([publish(at, one), publish(at, two)]);
-    expect(both.map(said).filter(([status]) => status !== 201)).toEqual([[409, "STOCK_CONFLICT", 8]]);
-    expect([await plansOf(at), await units(at)]).toEqual([1, [38, 8, 30]]);
+    expect(both.map(said).filter(([status]) => status !== 201)).toEqual([[409, "PREVIEW_STALE"]]);
+    expect([await plansOf(at), await units(at)]).toEqual([1, [80, 50, 30]]);
   });
 
   it("gives the last piece to a buyer or to a plan, never to both (T23)", async () => {
@@ -409,7 +425,15 @@ describe("a published plan (getBranchCampaign; M14)", () => {
     await kit.sql`UPDATE app.branch SET address = 'Rue 14', hours = ${kit.sql.json([])}, version = version + 1
                   WHERE id = ${at.branchId}`;
     await planning.daily.change(at, idOf(own), "pause");
-    expect(answered(await page(at, idOf(plan)))).toEqual({ ...plan, server_time: now() });
+    // Its shop's address since stands beside the published one, and is to confirm (FQ176).
+    const pickup = plan["pickup"] as { place: Json };
+    const { landmark } = pickup.place;
+    expect(answered(await page(at, idOf(plan)))).toEqual({
+      ...plan,
+      pickup: { ...pickup, place: { ...pickup.place, moved_to: { address: "Rue 14", landmark } } },
+      stops: ["address_changed"],
+      server_time: now(),
+    });
   });
 
   it("shows its photo no more once Mon Bro has taken it down (T71)", async () => {

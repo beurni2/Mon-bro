@@ -9,10 +9,10 @@
 
 import type postgres from "postgres";
 import type { ServerNow } from "../time/clock.ts";
-import { branchLines, photosShownOn } from "../storefront-facts.ts";
+import { branchLines } from "../storefront-facts.ts";
 import { fromMicros } from "../time/instants.ts";
 import type { Actor } from "./actor.ts";
-import { decide } from "./decide.ts";
+import { decide, presentationShown } from "./decide.ts";
 import { pricesAhead, pricesCounted } from "./prices.ts";
 
 type Tx = postgres.TransactionSql;
@@ -76,12 +76,14 @@ const lineOf = (tx: Tx, branchId: string, variantId: string) => ({
 
 /**
  * Whether anyone reads them now: beside a price of the day that counts (T2, T19; B11), or, for a presentation, on the
- * shop's page, while guests can open it and it isn't suspended, as its photos (FQ89; ./decide.ts
- * `storefrontPhotosShown`).
+ * shop's page, while guests can open it and it takes buyers (FQ166; ./decide.ts `presentationShown`).
  */
 async function inPublic(tx: Tx, { product, endedUs, branchId }: DetailsFacts, now: ServerNow): Promise<boolean> {
   if (endedUs !== null) return false;
-  if (product === null) return (await photosShownOn(tx, [branchId])).has(branchId);
+  if (product === null) {
+    const [line] = await branchLines(tx, tx`b.id = ${branchId}`);
+    return line !== undefined && presentationShown(line);
+  }
   if (product.condition !== "new") return false;
   const [price] = await tx`SELECT 1 FROM ${pricesCounted(tx, lineOf(tx, branchId, product.variantId), now)} q`;
   return price !== undefined;
@@ -140,7 +142,7 @@ export async function mayHearDetails(tx: Tx, actor: Actor, details: DetailsFacts
   );
 }
 
-/** Whether guests can open the shop's page, which says nothing of itself while it's suspended. */
+/** Whether guests can open the shop's page. What it says of itself there follows `presentationShown`. */
 async function pageOpens(tx: Tx, actor: Actor, branchId: string, now: ServerNow): Promise<boolean> {
   const [storefront] = await branchLines(tx, tx`b.id = ${branchId}`);
   return decide(actor, { action: "storefront.public", storefront: storefront ?? null }, now).allowed;

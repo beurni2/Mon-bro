@@ -9,6 +9,7 @@ import {
   isActive,
   partIn,
   rolesAt,
+  presentationShown,
   storefrontPhotosShown,
   type Decision,
   type Request,
@@ -111,6 +112,16 @@ describe("the authorization module", () => {
       // Not published: never, suspended or not.
       expect(storefrontPhotosShown({ published: false, suspended: false })).toBe(false);
       expect(storefrontPhotosShown({ published: false, suspended: true })).toBe(false);
+    });
+
+    it("shows what a shop says of itself as its photos, and only while it's open on Mon Bro (FQ166, ADR-102)", () => {
+      const shown = (published: boolean, suspended: boolean, open: boolean) =>
+        presentationShown({ published, suspended, open });
+      expect(shown(true, false, true)).toBe(true);
+      // Its zone or its city closed.
+      expect(shown(true, false, false)).toBe(false);
+      expect(shown(true, true, true)).toBe(false);
+      expect(shown(false, false, true)).toBe(false);
     });
   });
 

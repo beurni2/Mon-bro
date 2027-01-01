@@ -1788,9 +1788,15 @@ export const isReportReceipt = (value: unknown): value is ReportReceiptBody =>
 
 // Stage 2, slice 7a: reserving an offer (B22; spec §14; T1, T13, T72; FQ46, FQ47).
 
-/** Where and when to collect: the branch's address, an optional landmark, its hours. */
+const isSpot = (value: unknown) => isObject(value) && isText(value.address) && isOptionalText(value.landmark);
+
+/** Where and when to collect: the branch's address, an optional landmark, its hours, and its new address if it has
+ * one (FQ176). */
 const isPickupPlace = (value: unknown) =>
-  isObject(value) && isText(value.address) && isOptionalText(value.landmark) && isListOf(value.hours, isPeriod);
+  isObject(value) &&
+  isSpot(value) &&
+  isListOf(value.hours, isPeriod) &&
+  (value.moved_to === undefined || isSpot(value.moved_to));
 
 /** The offer's product as reserved (T72). */
 const isReservedProduct = (value: unknown) =>
@@ -3017,7 +3023,8 @@ export const PLACE_ENDS = [
   "dispute",
 ] as const;
 
-/** A buyer's own place (T32). One that counts has its money by the partner's word (T34). */
+/** A buyer's own place (T32). One that counts has its money by the partner's word, unless the partner took it back once
+ * the product was collected: nothing is paid then, and the place still counts (T34, T36). */
 export const isParticipation = (value: unknown): value is ParticipationBody =>
   isObject(value) &&
   isText(value.id) &&
@@ -3033,7 +3040,11 @@ export const isParticipation = (value: unknown): value is ParticipationBody =>
   isOptional(value.back_if_cancelled_xof, (one) => isWhole(one, 1)) &&
   isOptional(value.refund_state, isText) &&
   (!oneOf("confirmed", "counted")(value.state) ||
-    (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1))) &&
+    (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1)) ||
+    (value.state === "counted" &&
+      value.payment_state === "reversed" &&
+      value.paid_xof === 0 &&
+      value.pickup_balance_xof === undefined)) &&
   isWhole(value.refund_owed_xof, 0) &&
   isWhole(value.refunded_xof, 0) &&
   isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0)) &&
@@ -3101,6 +3112,7 @@ export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
     isPickupPlace(pickup.place) &&
     isInstant(pickup.from) &&
     isInstant(pickup.until) &&
+    isOptional(value.address_changed, (changed) => typeof changed === "boolean") &&
     typeof value.outside_my_zones === "boolean" &&
     isInstant(value.cancel_before) &&
     isInstant(value.expires_at) &&

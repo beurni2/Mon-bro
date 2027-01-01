@@ -535,6 +535,8 @@ export type ListedOneProps = {
     told: ShopSaysView | null;
     /** « Réserver »; the shop's page instead, when none can be reserved. */
     reservable: boolean;
+    /** « 5 pièces au plus par réservation. », when more were asked for. */
+    most: string | null;
   } | null;
   stopped: DayStopped | { kind: "gone" } | null;
   /** Its price is no longer there: where to go. */
@@ -624,6 +626,7 @@ export function ListedOne({ header, onBack, one, stopped, gone, onShop, onReserv
         </View>
         {one.told ? <ShopSays says={one.told} testID="listed-says" /> : null}
       </Card>
+      {one.reservable && one.most ? <Txt testID="listed-most">{one.most}</Txt> : null}
       {!one.reservable ? null : onReserve ? (
         <Txt variant="sub">{tb("listed.counter")}</Txt>
       ) : (

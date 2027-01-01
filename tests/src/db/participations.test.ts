@@ -3,7 +3,15 @@
 // still holds, beside an order at the same terms; one for each buyer; never more than the plan has, counted under its
 // lock; confirmed once its order is paid, and ended once. A plan's order comes with its place, and is paid with the money
 // its plan said it takes. Each test writes its own rows, in a transaction that is rolled back.
-import { endOrder, lockOrder, openOrder, recordDebit, type OrderTerms, type ServerNow } from "@monbro/api/testing";
+import {
+  endOrder,
+  lockOrder,
+  openOrder,
+  recordDebit,
+  startPayment,
+  type OrderTerms,
+  type ServerNow,
+} from "@monbro/api/testing";
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { appSql, rolledBack, sqlState } from "../database.ts";
@@ -304,6 +312,72 @@ describe("a place (app.participation; T32 to T35)", () => {
       expect(await confirmed(early, late10)).toBe(REFUSED);
       expect(await confirmed(early, day(5))).toBe(REFUSED);
       expect(await confirmed(early, day(5, -1))).toBe(TAKEN);
+    });
+  });
+
+  it("is confirmed after the close too by a message that reached us in its five minutes, and by no other word (ADR-109)", async () => {
+    await rolledBack(sql, async (tx) => {
+      const plan = await planned(tx, { places: 2 });
+      const buyers = [await buyer(tx), await buyer(tx), await buyer(tx)];
+      const ending = { quote: { expires_at: day(5) } };
+      const taken10 = day(5, -10 * MINUTE);
+      const [told, silent] = [
+        await takes(tx, plan, buyers[0] ?? "", taken10, ending),
+        await takes(tx, plan, buyers[1] ?? "", taken10, ending),
+      ];
+      const heard = day(5, -6 * MINUTE);
+      const payment = { provider: "simulated", environment: "dev", simulated: true };
+      for (const placeId of [told, silent]) {
+        const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
+        await startPayment(tx, await lockOrder(tx, its?.order_id ?? ""), payment, clock(taken10));
+      }
+      const message = (placeId: string, status: string, received: string) => tx`
+        INSERT INTO app.partner_message (id, provider, environment, event_id, raw, said, about_kind, about_reference, received_at)
+        SELECT ${id("msg")}, p.provider, p.environment, ${id("evt")}, 'x',
+               ${tx.json({ kind: "collection", status, reference: "ours" })}, 'collection', p.reference, ${received}
+        FROM app.participation r JOIN app.payment p ON p.order_id = r.order_id WHERE r.id = ${placeId}`;
+      // A word that it's still on its way proves nothing, nor does one that came once the place was over.
+      await message(told, "confirmed", heard);
+      await message(silent, "pending", heard);
+      await message(silent, "confirmed", day(5, -5 * MINUTE));
+      const listed = async (planId: string) =>
+        (
+          await tx<{ id: string; listed: boolean }[]>`
+            SELECT participation_id AS id, listed FROM app.places_at_close(${planId})`
+        )
+          .filter((row) => row.listed)
+          .map((row) => row.id);
+      expect(await listed(plan.planId)).toEqual([told]);
+      // Its pieces are its buyer's until it's heard; the other's may be taken.
+      const later = day(5, -4 * MINUTE);
+      await takes(tx, plan, buyers[2] ?? "", later, ending);
+      const fourth = await buyer(tx);
+      expect(await sqlState(tx, (sp) => takes(sp, plan, fourth, later, ending))).toBe(REFUSED);
+      for (const placeId of [told, silent]) await pays(tx, placeId, day(5, -1));
+      const at = day(5, 20 * MINUTE);
+      const proven = (placeId: string, since: string | null) =>
+        sqlState(
+          tx,
+          (
+            sp,
+          ) => sp`UPDATE app.participation SET confirmed_at = ${at}, proven_at = ${since}, updated_at = ${at}, version = 2
+                     WHERE id = ${placeId}`,
+        );
+      expect([
+        await proven(told, null),
+        await proven(told, day(5, -7 * MINUTE)),
+        await proven(silent, heard),
+        await proven(silent, day(5, -5 * MINUTE)),
+      ]).toEqual([REFUSED, REFUSED, REFUSED, REFUSED]);
+      // Nor is one that ends said to be proven by a word that never came.
+      const ends = (sp: TransactionSql) => sp`
+        UPDATE app.participation SET ended_at = ${at}, ended_because = 'no_place', proven_at = ${heard}, updated_at = ${at},
+               version = 2
+        WHERE id = ${silent}`;
+      expect(await sqlState(tx, ends)).toBe(REFUSED);
+      expect(await proven(told, heard)).toBe(TAKEN);
+      await tx`UPDATE app.partner_message SET handled_at = ${at}, outcome = 'applied' WHERE received_at = ${heard}`;
+      expect(await listed(plan.planId)).toEqual([told]);
     });
   });
 

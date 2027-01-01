@@ -139,6 +139,8 @@ export interface PaymentRow {
   readonly partner_asked: boolean;
   /** What its buyer paid at the shop, once handed over. */
   readonly at_counter_xof: number | null;
+  /** Whether its buyer may have been to the shop for it: handed over, or its plan's pickup days have begun. */
+  readonly pickup_began: boolean;
   /** Its buyer's case about it. */
   readonly about: CaseAbout | null;
   /** As Studio reads it: a shop's appeal waits there. */
@@ -179,6 +181,7 @@ export async function paymentRows(tx: Tx, rest: Sql, now: ServerNow): Promise<Pa
                    AND coalesce(w.repeats, w.id) = coalesce(p.repeats, p.id) AND ${partnerIsAskedOf(tx)}) AS partner_asked,
            CASE WHEN o.handed_over_at IS NOT NULL AND o.paid_by = p.debit_id
                 THEN greatest(o.final_price_xof - o.due_now_xof, 0) END::float8 AS at_counter_xof,
+           (plan.id IS NULL OR o.handed_over_at IS NOT NULL OR plan.pickup_from <= ${at}) AS pickup_began,
            ${caseForBuyer(tx)} AS about, ${caseAboutForStudio(tx, tx`p.id`)} AS about_for_studio,
            ${recoveryAbout(tx, tx`p.id`)} AS recovery,
            ${differenceAbout(
@@ -289,15 +292,21 @@ export type PaymentProblem = "not_confirmed" | "refund_missing" | "other" | Shop
 /** The payment's case that goes on, or none. */
 const openCase = ({ about }: PaymentRow) => (about === null || about.resolved ? null : about);
 
+/** What only someone who has seen the product can say of it. */
+const OF_THE_PRODUCT: readonly PaymentProblem[] = ["defective", "different"];
+
 /**
  * What its buyer may report of a payment as it reads now, the likeliest first (the contract's Payment.problems;
  * docs/plans/stage-4-disputes.md section 4): what its page offers, and what opening a case accepts. While a case about it
  * goes on, nothing more, but for a problem with the shop beside a case about something else: it alone holds that sale's
- * money (T42; FQ130).
+ * money (T42; FQ130). Before the pickup days, nothing of the product itself: nobody has seen it yet.
  */
 export function problemsOf(row: PaymentRow): PaymentProblem[] {
   const goesOn = row.order?.order_state === "open" || row.order?.order_state === "successful";
-  const withShop = row.pays_its_order && goesOn && !row.given_back ? SHOP_PROBLEMS : [];
+  const withShop =
+    row.pays_its_order && goesOn && !row.given_back
+      ? SHOP_PROBLEMS.filter((one) => row.pickup_began || !OF_THE_PRODUCT.includes(one))
+      : [];
   const open = openCase(row);
   if (open !== null) return aboutShop(open.problem) ? [] : [...withShop];
   return [

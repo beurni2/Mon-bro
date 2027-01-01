@@ -200,6 +200,30 @@ const told = async (id: string) =>
     >`SELECT event_type AS type FROM app.outbox_event WHERE aggregate_id = ${id} ORDER BY occurred_at, event_id`
   ).map(({ type }) => type);
 
+describe("what a buyer may report about the shop (B30; T1, T42)", () => {
+  it("is nothing of the product before the pickup days; then all four, and never one that isn't offered", async () => {
+    const its = await bought();
+    const { from } = (await reads(`/v1/campaigns/${its.hers.planId}`, undefined))["pickup"] as { from: string };
+    const offered = async () => (await reads(`/v1/payment-attempts/${its.hers.paymentId}`, awa))["problems"];
+    const report = (problem: string) =>
+      writes(awa, "/v1/support-cases", {
+        ...{ kind: "payment_problem", payment: { payment_id: its.hers.paymentId, problem } },
+        statement: "Le ventilateur ne tourne pas.",
+      });
+    until(Date.parse(from) - 1);
+    await again();
+    expect(await offered()).toEqual(["not_supplied", "asked_more", "other"]);
+    const before = await line();
+    for (const problem of ["defective", "different"]) expect(refusal(await report(problem)), problem).toEqual(ENDED);
+    await expect(caseOf(its.hers.paymentId, "payment_problem")).rejects.toThrow("0 cases");
+    until(Date.parse(from));
+    expect(await offered()).toEqual(["not_supplied", "asked_more", "defective", "different", "other"]);
+    made(await report("defective"));
+    expect(await offered()).toEqual([]);
+    expect(await line()).toEqual(before);
+  });
+});
+
 describe("a purchase nobody collected (FQ135)", () => {
   it("opens once its last day is over, for Mon Bro and its shop, and never for its buyer (T1, T6, T7)", async () => {
     const its = await bought();

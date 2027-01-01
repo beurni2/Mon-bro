@@ -34,6 +34,7 @@ import { Simulated } from "./Payments.tsx";
 import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
 import {
   Fact,
+  Moved,
   MoneyRow,
   PagePrice,
   Panel,
@@ -414,6 +415,7 @@ export function PlanPage({
             </StatusCard>
           ) : null}
           <Place place={place} />
+          {view.moved ? <Moved moved={view.moved} /> : null}
           {view.price ? (
             <PagePrice price={view.price}>
               {view.fixed ? (

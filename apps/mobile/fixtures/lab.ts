@@ -966,6 +966,12 @@ export const labLeads = {
       offerState: "ended" as const,
     }),
   ],
+  /** Two to answer still: nothing sent to the first; the shop's answer to the second has expired, and its buyer no longer
+   * has it (ux §16). */
+  lapsed: [
+    leadCard("int_tv32", "B9DK-3TSN", "Téléviseur 32 pouces", { offerState: "expired" as const }),
+    { ...leadBase, title: "Téléviseur 43 pouces" },
+  ],
   /** F17: open, nothing sent yet. */
   open: leadDetail,
   /** Sent to the shops of a category this branch sells, by a buyer who takes no other product: it has nothing to offer
@@ -2242,6 +2248,13 @@ export const labPrices = {
   now: pricesAt,
   /** F14. */
   morning: [riceLine, oilLine, brokenLine, neverLine],
+  /** The oil not confirmed since 17 November: it isn't ticked for the shop, and says since when (FQ172). */
+  old: [riceLine, brokenLine, { ...oilLine, last: inStock(5_500, "2026-11-18T09:00:00.000Z") }, neverLine],
+  /** Back after three weeks: none is ticked, and the page says to tick those still right (FQ172). */
+  allOld: [
+    { ...riceLine, last: inStock(14_000, "2026-11-18T08:40:00.000Z") },
+    { ...oilLine, last: inStock(5_500, "2026-11-18T09:00:00.000Z") },
+  ],
   /** The rice as confirmed at 09:10 by a colleague, at another amount, while the oil was confirmed here. */
   partly: [
     { variant: rice25, version: 4, last: inStock(14_250, "2026-12-03T09:09:00.000Z") },
@@ -3364,6 +3377,8 @@ const labFan: TheirPlan = {
   serverTime: "2026-12-02T09:00:00Z",
 };
 const labPlan = (more: Partial<TheirPlan>): TheirPlan => ({ ...labFan, ...more });
+/** Where the fan's shop has moved to. */
+const labNewAddress = { address: "Avenue de la Liberté", landmark: "À côté de la station-service" };
 const labPlace: MyPlace = {
   id: "par_ventilateur",
   quantity: 1,
@@ -3478,6 +3493,7 @@ const labQuote: PlaceQuote = {
   ],
   address: "Rue du marché",
   landmark: "En face de la pharmacie",
+  moved: false,
   pickup: labFan.pickup,
   outside: false,
   cancelBefore: labFan.cancelBefore,
@@ -3486,6 +3502,8 @@ const labQuote: PlaceQuote = {
 };
 export const labQuotes = {
   fan: labQuote,
+  /** Its shop has moved, and has confirmed that new buyers collect there (FQ176). */
+  fanMoved: { ...labQuote, ...labNewAddress, moved: true },
   rice: {
     ...labQuote,
     id: "cqt_riz",
@@ -3634,6 +3652,13 @@ export const labPlans = {
     place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000, back: 3_000 },
     confirmed: 18,
     next: { missing: 2, price: 12_000 },
+  }),
+  /** Its shop has moved since (FQ176). */
+  movedTo: labPlan({
+    place: { ...labPlace, state: "confirmed", checking: false, settled: "confirmed", paid: 3_000, back: 3_000 },
+    confirmed: 18,
+    next: { missing: 2, price: 12_000 },
+    moved: { to: labNewAddress, from: "Rue du marché" },
   }),
   paidUp: {
     ...labRice,
@@ -3838,6 +3863,8 @@ export const labPlanReceipt = {
 export const labPlanPickup = {
   readAt: labFanSold.serverTime,
   deposit: labFanSold,
+  /** Its shop has moved since (FQ176). */
+  moved: { ...labFanSold, pickup: { ...labFanSold.pickup, movedTo: labNewAddress } },
   paidUp: { ...labFanSold, amountDue: 0, plan: { ...labFanSold.plan, paidOnline: 10_000 } },
   /** Two of them: every sum is for both. */
   two: {
@@ -3954,6 +3981,8 @@ export const labEditor = {
   /** Fewer pieces than each buyer may take. */
   tooMany: { ...editorFields, places: "2" } satisfies PlanFields,
   tooManyEach: [editorProblem("max_each", "too_high", { most: 2 })],
+  /** The shop sells it for less today than the plan's first price. */
+  aboveDay: [editorProblem("tiers", "above_day_price", { row: 1, most: 14_000 })],
   /** Its terms in the shop's own words (slice 12), and what the server hears of them: the day has no one value. */
   words:
     "30 pièces, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",
@@ -4019,6 +4048,7 @@ const fanPlan: ShopPlan = {
   ],
   upfront: { kind: "deposit", amount: 3_000, fees: 0 },
   pickup: { from: "2026-12-05T08:00:00Z", until: "2026-12-11T18:00:00Z" },
+  spot: { address: "Rue du marché", landmark: "En face de la pharmacie" },
   next: { missing: 6, price: 10_000 },
   resultAt: "2026-12-04T18:10:00Z",
   ifCancelled: { buyers: 24, back: 72_000 },
@@ -4140,6 +4170,8 @@ export const labShopPlans = {
     serverTime: "2026-12-01T09:05:00Z",
   },
   short: { ...fanPlan, stops: ["units_missing"] },
+  /** The shop has moved, and hasn't confirmed yet where its new buyers collect (FQ176). */
+  moved: { ...fanPlan, stops: ["address_changed"], spot: labNewAddress },
   halted: {
     ...fanPlan,
     stops: ["stopped"],

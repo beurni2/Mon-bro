@@ -65,7 +65,7 @@ test("a proposal without its version shows the product, the missing photo and th
     /^Marque\s*Marque du Marché$/u,
     /^Conditionnement\s*Sac de 5\s+kg$/u,
     /^Reçue\s*1er\s+décembre à 16:05$/u,
-    /^Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Mes produits\.$/u,
+    /^Ajout à ses produits demandé\s*Non\s: la boutique choisira dans Produits, dans Espace Pro\.$/u,
     /^Identifiant\s*cpr_riz_5kg$/u,
   ]);
   await expect(page.getByRole("region", { name: "Photo fournie par la boutique · référence seulement" })).toContainText(

@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import Schema from "typebox/schema";
 
 import { SENTINEL, STORAGE } from "./fixtures.ts";
-import { accessible, serveSquares, served, shoot, standing } from "./helpers.ts";
+import { accessible, narrowest, serveSquares, served, shoot, standing } from "./helpers.ts";
 import { PLANS } from "./plan-fixtures.ts";
 
 const API = "http://127.0.0.1:4120"; // playwright.config.ts API_PORT
@@ -256,6 +256,14 @@ test("W01: a photograph stands whole in its card with air around it, whatever it
   await shoot(page, "W01-photo");
 });
 
+test("W01: a shop's name in one long word breaks, rather than widen the page (T51)", async ({ page }) => {
+  await open(page, "long_word");
+  const shop = main(page).getByRole("link", { name: /^ÉtablissementsOuédraogoEtFrères/u });
+  expect((await shop.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  await shoot(page, "W01-nom-long");
+  expect(await narrowest(page)).toBe(320);
+});
+
 test("W01 and W03: a browser that can't measure a card still draws its photograph within the page", async ({
   page,
 }) => {
@@ -445,6 +453,11 @@ test("W01: until when a buyer can leave, one buyer from the next price, a used p
   expect(text).not.toMatch(/Simulation|garantie|Tu peux annuler/u);
   expect(await whole(page, "midnight")).toMatch(/Le prix est fixé le 9 décembre vers 00:05, une fois/u);
   expect(await whole(page, "one_day")).toMatch(/Retrait le 5 déc\. .* Au retrait Le 5 décembre, jusqu’à 18 h\. Rue/u);
+  // Its shop has moved since: the address now first, then the one the plan was published with (FQ176).
+  expect(await whole(page, "new_address")).toMatch(
+    /Nouvelle adresse\s: Avenue de la Liberté À côté de la station-service Ancienne adresse\s: Rue du marché Il te reste/u,
+  );
+  await shoot(page, "W01-nouvelle-adresse");
   // A shop that closes at midnight: without its hour, the last day is the one before.
   expect(await whole(page, "until_midnight")).toMatch(
     /Retrait du 5 au 11 déc\. .* Du 5 décembre au 12 décembre à 0 h\./u,
@@ -509,6 +522,10 @@ test("W01 / Clôturée, Minimum non atteint, Annulée: the result, and nothing t
   await expect(conditions(page)).toHaveCount(0);
   await accessible(page);
   await shoot(page, "W01-cloturee");
+  await open(page, "moved_ended");
+  expect(await shown(page)).toMatch(
+    /Retrait du 5 décembre au 11 décembre à 18 h Nouvelle adresse\s: Avenue de la Liberté À côté de la station-service Ancienne adresse\s: Rue du marché/u,
+  );
 
   await open(page, "unsuccessful");
   const missed = await shown(page);

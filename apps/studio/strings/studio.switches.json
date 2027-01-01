@@ -118,7 +118,7 @@
       "stays": {
         "ai_request_guidance": "Les acheteurs termineront leur demande avec le formulaire, y compris une demande commencée avec le guidage.",
         "ai_price_guidance": "Les acheteurs cherchent toujours un produit au clavier, par mots-clés, et voient les mêmes prix.",
-        "ai_merchant_guidance": "Mes produits, les offres privées et les Plans d’offre restent disponibles sans cette aide.",
+        "ai_merchant_guidance": "La page Produits, les offres privées et les Plans d’offre restent disponibles sans cette aide.",
         "ai_voice": "La saisie au clavier reste disponible.",
         "ai_embeddings": "La recherche exacte et par mots-clés continue, et les indexations en attente reprendront à la réactivation."
       },

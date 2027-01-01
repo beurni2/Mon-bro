@@ -2,14 +2,16 @@
 // the shop's standing in its own file and Studio's; M13, S03; spec §10.1, §10.2, §18; T6, T7, T9, T20, T31, T42, T44,
 // T64, T65, T71; FQ67, FQ129, FQ131 to FQ133, FQ141, FQ143, FQ146; docs/plans/stage-6-api.md section 4). What each term
 // may be is ../../../services/api/src/campaign-terms.test.ts's: here, what the server knows beside them.
+import { randomUUID } from "node:crypto";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { word } from "../catalog/published.ts";
-import { Counter, idOf, type Seller, type Who } from "../counter/counter.ts";
+import { Counter, idOf, keyed, type Seller, type Who } from "../counter/counter.ts";
 import { buyer, call, operator, Places, uid } from "../geography/places.ts";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { DAY_MS } from "./daily-prices.ts";
+import { ahead } from "./joining.ts";
 import { answered, FAN, HOURS, Planning, SIMULATED, type Ready } from "./planning.ts";
 import { addLater, checkApproved, shop, verify } from "./shops.ts";
 
@@ -449,6 +451,77 @@ describe("a draft checked (previewBranchCampaign; M13)", () => {
 });
 
 // Last: it moves the clock a day on, past the dates the drafts above are written for.
+describe("what the same address says of the product elsewhere (FQ175)", () => {
+  it("says a plan of that address already sells the product, until it closes or is cancelled (FQ175)", async () => {
+    const both = await counter.variant({
+      image: { source: "library", image_id: await planning.photo() },
+      conditions: ["new", "used"],
+    });
+    let at = await ready(90, both);
+    const problems = async (on = at) => (await previewed(on, ahead(planning, 3)))["problems"];
+    const planned = [{ field: "product", problem: "already_planned" }];
+    const first = await planning.published(at, { ...ahead(planning, 3), opens_at: now(DAY_MS) });
+    // Before it opens too: its pieces are set aside, and its shop has said its prices.
+    expect(await problems()).toEqual(planned);
+    // Another address, another condition and another product each have their own.
+    expect(await problems(await ready(38, both))).toEqual([]);
+    const [used] = await daily.register(at, [idOf(both)], "used");
+    await move(at, both, { condition: "used", reason: "received", quantity: 38 });
+    expect(await problems({ ...at, sells: idOf(used ?? {}) })).toEqual([]);
+    const cancelled = await call(
+      kit,
+      "POST",
+      `/v1/branches/${at.branchId}/campaigns/${idOf(first)}/cancellation`,
+      at.owner.access,
+      { headers: keyed(randomUUID()) },
+    );
+    expect(cancelled.statusCode, cancelled.body).toBe(201);
+    expect(await problems()).toEqual([]);
+    await planning.published(at, ahead(planning, 2));
+    expect(await problems()).toEqual(planned);
+    // At its close, decided or not: its result changes nothing to what the shop may sell next (T3).
+    kit.clock.advance(3 * DAY_MS);
+    at = { ...at, owner: await counter.again(at.owner) };
+    expect(await problems()).toEqual([]);
+  });
+
+  it("takes no first price above the shop's own price of the day, while that price counts (FQ175; T2)", async () => {
+    const own = await planning.photographed();
+    await daily.follow(idOf(own));
+    await counter.switched("daily_prices", "locality", counter.cityId(), true);
+    let at = await ready(38, own);
+    const first = async () => {
+      const said = (await previewed(at, ahead(planning, 3)))["problems"] as Json[];
+      return said.filter(({ field }) => field === "tiers").map(({ row, problem, most }) => [row, problem, most]);
+    };
+    const above = (most: number) => [[1, "above_day_price", most]];
+    expect(await first()).toEqual([]);
+    await daily.confirm(at, idOf(own), 12_500);
+    expect(await first()).toEqual(above(12_500));
+    await daily.confirm(at, idOf(own), 13_000);
+    expect(await first()).toEqual([]);
+    await daily.confirm(at, idOf(own), 11_000);
+    expect(await first()).toEqual(above(11_000));
+    // Once the shop says it's out of it, it asks nothing.
+    const version = (await daily.line(at, idOf(own)))?.["version"] as number;
+    await daily.say(at, { variant_id: idOf(own), expected_version: version });
+    expect(await first()).toEqual([]);
+    await daily.confirm(at, idOf(own), 11_000);
+    expect(await first()).toEqual(above(11_000));
+    // A day later, it isn't the day's price any more.
+    kit.clock.advance(DAY_MS);
+    at = { ...at, owner: await counter.again(at.owner) };
+    expect(await first()).toEqual([]);
+    // With every piece set aside by a plan that has closed and isn't decided yet, a price said since is still its own.
+    await planning.published(at, { ...ahead(planning, 2), places: 38 });
+    kit.clock.advance(3 * DAY_MS);
+    at = { ...at, owner: await counter.again(at.owner) };
+    expect([(await planning.units(at, own))?.[1], await first()]).toEqual([0, []]);
+    await daily.confirm(at, idOf(own), 11_000);
+    expect(await first()).toEqual(above(11_000));
+  });
+});
+
 describe("the free pieces a day later", () => {
   it("counts no reserved piece, but one whose reservation is past its deadline, released or not (T1, A05)", async () => {
     const at = await counter.seller(zone, 3);

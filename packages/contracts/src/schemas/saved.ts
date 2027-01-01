@@ -187,7 +187,7 @@ export const Saving = named(
     reference: opt(SavingReference),
     saved_xof: opt(
       amountXof(
-        "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). Never negative.",
+        "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). 0 too, without `refunded_xof`, once that's decided of a payment the partner took back, before the decision or before its refund could leave. Never negative.",
       ),
     ),
     refunded_xof: opt(

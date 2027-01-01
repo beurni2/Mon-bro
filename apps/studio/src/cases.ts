@@ -179,7 +179,7 @@ export interface CaseSummary {
   /** Who opened it: its buyer; Studio, for the account or for money to get back, which no buyer lists or
    * reads; or a shop (StudioSupportCaseSummary.opened_by). */
   readonly openedBy: OpenedBy;
-  /** Null for a case without a buyer. */
+  /** Null for a case without a buyer, or whose buyer has no number (the API opens no such account). */
   readonly account: CaseAccount | null;
   /** What a buyer reported about a payment; null for any other case. */
   readonly problem: Problem | null;
@@ -222,7 +222,6 @@ export function pickSummary(value: unknown): CaseSummary | null {
     state === null ||
     openedBy === null ||
     account === undefined ||
-    (account === null && openedBy === "buyer") ||
     place === undefined ||
     simulated === undefined ||
     waits === undefined ||

@@ -185,7 +185,8 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       expect((plan["tiers"] as Json[])[0]).toMatchObject({ unit_xof: 13_000, current: true });
     expect(reads.slice(0, 3).map((plan) => plan["maximum_xof"])).toEqual([13_000, 13_000, 13_000]);
     // And the two published today say the same.
-    const said = (plan: Json | undefined) => ({ ...plan, ...{ id: "", opens_at: "", server_time: "" } });
+    const own = { id: "", product: "", images: "", opens_at: "", server_time: "" };
+    const said = (plan: Json | undefined) => ({ ...plan, ...own });
     expect(said(reads[0])).toEqual(said(reads[1]));
   });
 
@@ -216,15 +217,20 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
     const id = idOf(await planning.published(at));
     const before = await open(id);
     await planning.republish(idOf(own), at.owner.id, "Un autre titre");
-    await patchBranch(kit, at.owner.access, at.branchId, { address: "Rue 12.34, ailleurs", landmark: "La pharmacie" });
+    const moved_to = { address: "Rue 12.34, ailleurs", landmark: "La pharmacie" };
+    await patchBranch(kit, at.owner.access, at.branchId, moved_to);
     const after = await open(id);
-    for (const field of ["product", "pickup", "tiers", "closes_at"]) expect(after[field], field).toEqual(before[field]);
+    for (const field of ["product", "tiers", "closes_at"]) expect(after[field], field).toEqual(before[field]);
+    // The address its shop has since stands beside the published one (FQ176).
+    const pickup = before["pickup"] as { place: Json };
+    expect(after["pickup"]).toEqual({ ...pickup, place: { ...pickup.place, moved_to } });
   });
 
   it("stays for good, and says how it ended with no price, no balance and no reason (T16, T36, T37)", async () => {
     const at = await alone();
     const [closing, leaving] = [idOf(await planning.published(at)), idOf(await planning.published(at))];
-    const { closes_at: closes, product } = await open(closing);
+    const { closes_at: closes } = await open(closing);
+    const { product } = await open(leaving);
     await cancel(at, leaving);
     const cancelled = await open(leaving);
     expect(cancelled).toMatchObject({

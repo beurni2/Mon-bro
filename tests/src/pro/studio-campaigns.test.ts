@@ -71,13 +71,20 @@ const listed = async (query = ""): Promise<string[]> =>
 const shop = async (planId: string): Promise<Json> => answered(await planning.page(at, planId));
 const page = async (planId: string): Promise<Json> =>
   answered(await call(kit, "GET", `/v1/campaigns/${planId}`, undefined));
+/** More than any plan here gives back: what a cancellation says was read, unless its test is about that (T54). */
+const ENOUGH = { buyers: 100, pieces: 100, back_xof: 1_000_000 };
 const decide = (
   planId: string,
   decision: string,
-  { reason = WHY, key = randomUUID(), who = admin }: { reason?: string; key?: string | null; who?: typeof admin } = {},
+  {
+    reason = WHY,
+    key = randomUUID(),
+    who = admin,
+    seen = ENOUGH,
+  }: { reason?: string; key?: string | null; who?: typeof admin; seen?: typeof ENOUGH } = {},
 ): Promise<LightMyRequestResponse> =>
   call(kit, "POST", `/v1/studio/campaigns/${planId}/decisions`, who.access, {
-    payload: { decision, reason },
+    payload: { decision, reason, ...(decision === "cancel" ? { seen } : {}) },
     headers: keyed(key),
   });
 const refusal = (answer: LightMyRequestResponse): unknown[] => {
@@ -157,6 +164,28 @@ describe("a plan as Mon Bro reads it (S06; T13, T22, T37)", () => {
     expect(Date.parse(String(its["published_at"]))).toBeLessThanOrEqual(Date.parse(String(its["opens_at"])));
     // Nobody who takes part, nor their payment, is in it (T13).
     for (const { id } of [awa, moussa]) expect(JSON.stringify(its)).not.toContain(id);
+  });
+
+  it("says how many pieces were given up in the last hour for it, by buyers who had paid (T28, T37)", async () => {
+    const planId = await joining.plan(at, FOUR);
+    const cancelBefore = Date.parse(String((await page(planId))["cancel_before"]));
+    const late = async () => (await studio(planId))["left_late"];
+    const early = await taking.joinsAndPays(planId, awa);
+    const stays = await taking.joinsAndPays(planId, moussa);
+    until(cancelBefore - 65 * MINUTE);
+    await again();
+    until(cancelBefore - 60 * MINUTE - 1);
+    await taking.leaves({ ...early, who: awa });
+    expect(await late()).toBe(0);
+    kit.clock.advance(1);
+    await taking.leaves({ ...stays, who: moussa });
+    // One who never paid lowered no price.
+    await taking.leaves(await taking.takes(planId, binta));
+    expect(await late()).toBe(1);
+    until(cancelBefore - 5 * MINUTE);
+    await again();
+    until(cancelBefore);
+    expect(await late()).toBe(1);
   });
 
   it("says how many pieces its branch lacks, while it still has some to hand over (spec §9)", async () => {
@@ -511,6 +540,47 @@ describe("« Annuler le plan », by Mon Bro (S06; FQ143; spec §12; T22, T36, T3
     expect((await taking.booked(his))[2]).toEqual(["3000 no_place"]);
   });
 
+  it("gives back no more than was read before it: more buyers, pieces or money since, and nothing is cancelled (T54)", async () => {
+    const STALE = [409, "PREVIEW_STALE"];
+    const planId = await joining.plan(at, { ...FOUR, max_each: 2 });
+    const readOf = async () => (await studio(planId))["if_cancelled"] as typeof ENOUGH;
+    const nobody = await readOf();
+    expect(nobody).toEqual({ buyers: 0, pieces: 0, back_xof: 0 });
+    // Someone paying isn't counted yet, and their payment lands just before the decision.
+    const hers = await taking.takes(planId, awa, 2);
+    expect(await readOf()).toEqual(nobody);
+    await paying.answers(hers.paymentId, awa);
+    kit.clock.advance(20 * SECOND);
+    const [, late] = await counter.inTurn(
+      thePlan(planId),
+      () => paying.hearsFirst(),
+      () => decide(planId, "cancel", { seen: nobody }),
+    );
+    expect(refusal(late)).toEqual(STALE);
+    expect(await adds(planId)).toMatchObject({ state: "open", confirmed: 2, decisions: [] });
+    const kept =
+      await kit.sql`SELECT 1 FROM app.audit_event WHERE target_id = ${planId} AND action = 'campaign.cancel'`;
+    expect(kept).toHaveLength(0);
+
+    // Each of the three counts alone.
+    const one = await readOf();
+    expect(one).toEqual({ buyers: 1, pieces: 2, back_xof: 6_000 });
+    for (const field of ["buyers", "pieces", "back_xof"] as const)
+      expect(refusal(await decide(planId, "cancel", { seen: { ...one, [field]: one[field] - 1 } })), field).toEqual(
+        STALE,
+      );
+
+    // Less than was read goes ahead: a buyer who leaves gives nothing back twice.
+    const his = await taking.joinsAndPays(planId, moussa);
+    const two = await readOf();
+    await taking.leaves(his);
+    expect((await readOf()).buyers).toBe(1);
+    made(await decide(planId, "cancel", { seen: two }));
+    expect(await adds(planId)).toMatchObject({ state: "cancelled", back_xof: 6_000 });
+    // Once it has ended, that is what's said, whatever was read.
+    expect(refusal(await decide(planId, "cancel", { seen: nobody }))).toEqual(CONFLICT);
+  });
+
   it("isn't its shop's: a plan its shop cancelled says so, and Mon Bro decided nothing there", async () => {
     const planId = await joining.plan(at, FOUR);
     const hers = await taking.joinsAndPays(planId, awa);
@@ -537,7 +607,8 @@ describe("« Annuler le plan », by Mon Bro (S06; FQ143; spec §12; T22, T36, T3
       ...{ confirmed: 2, if_cancelled: { buyers: 1, back_xof: 3_000 } },
       close: { listed: 3, to_check: 1, not_counted: [] },
     });
-    made(await decide(planId, "cancel"));
+    // What was read of it then: Moussa's isn't among what it gives back.
+    made(await decide(planId, "cancel", { seen: { buyers: 1, pieces: 1, back_xof: 3_000 } }));
     const ends = {
       ...{ state: "cancelled", confirmed: 1, being_paid: 0, back_xof: 3_000 },
       close: {
@@ -673,15 +744,15 @@ describe("from its counts to what's behind them (S06, S07, S09, S02)", () => {
     const about = answered(await call(kit, "GET", `/v1/studio/support-cases/${idOf(opened)}`, admin.access));
     expect(JSON.stringify(about)).toContain(planId);
 
+    const [sold] = await kit.sql<{ id: string }[]>`SELECT variant_id AS id FROM app.campaign WHERE id = ${other}`;
     const affected = async () => {
       const answer = await call(kit, "POST", "/v1/studio/catalog-archive-previews", admin.access, {
-        payload: { entry_id: idOf(planning.fan) },
+        payload: { entry_id: sold?.id },
       });
       return (answered(answer)["affected"] as Json)["campaigns"] as number;
     };
-    const before = await affected();
-    expect(before).toBeGreaterThanOrEqual(2);
+    expect(await affected()).toBe(1);
     made(await decide(other, "cancel"));
-    expect(await affected()).toBe(before - 1);
+    expect(await affected()).toBe(0);
   });
 });

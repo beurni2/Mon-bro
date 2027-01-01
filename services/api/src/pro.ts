@@ -762,10 +762,13 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
         photosChanged = attached === "changed";
       }
       const hours = body.hours === undefined ? null : checkedHours(body.hours);
+      // A new address said alone leaves the landmark of the one before: it helps find nothing there.
+      const landmark =
+        body.landmark ?? (body.address !== undefined && body.address !== row.address ? null : row.landmark);
       const detailsChanged =
         (body.name !== undefined && body.name !== row.name) ||
         (body.address !== undefined && body.address !== row.address) ||
-        (body.landmark !== undefined && body.landmark !== row.landmark) ||
+        landmark !== row.landmark ||
         (hours !== null && canonicalJson(hours) !== canonicalJson(row.hours));
       if (saysAnew !== undefined)
         await changeDetails(tx, "branch_id", branchId, saysAnew, { personId: who.person.userId, now: who.now });
@@ -775,7 +778,7 @@ export async function updateBranch(deps: Deps, request: FastifyRequest, reply: F
           UPDATE app.branch
           SET name = COALESCE(${body.name ?? null}, name),
               address = COALESCE(${body.address ?? null}, address),
-              landmark = COALESCE(${body.landmark ?? null}, landmark),
+              landmark = ${landmark},
               hours = COALESCE(${hours === null ? null : tx.json(hours)}, hours),
               zone_id = COALESCE(${body.zone_id ?? null}, zone_id), locality_id = ${localityId},
               version = version + 1, updated_at = ${pgInstant(who.now.epochMicroseconds)}

@@ -44,6 +44,9 @@ export type CancelProps = {
   onKeep: () => void;
 };
 
+/** « Confirmer cette adresse »: sent, and what came of the last press (FQ176). */
+export type MoveProps = { busy: boolean; notice: string | null; onConfirm: () => void };
+
 export type ShopPlanPageProps = {
   header: ReactNode;
   /** Null until it's read, or when it can't be. */
@@ -69,7 +72,38 @@ export type ShopPlanPageProps = {
     onAgain: () => void;
   };
   cancel: CancelProps;
+  move: MoveProps;
 };
+
+/** The shop's new address, and its button: whoever may publish says that new buyers collect there. */
+function Move({ to, move, offline }: { to: NonNullable<ShopPlanView["move"]>; move: MoveProps; offline: boolean }) {
+  return (
+    <>
+      <View style={styles.lines} testID="shop-plan-address">
+        <Txt variant="strong">{to.address}</Txt>
+        {to.landmark ? <Txt variant="sub">{to.landmark}</Txt> : null}
+      </View>
+      {to.who ? (
+        <Txt variant="sub">{to.who}</Txt>
+      ) : (
+        <>
+          <News said={move.notice}>
+            <Txt testID="shop-plan-address-notice">{move.notice}</Txt>
+          </News>
+          {offline ? <Txt variant="sub">{tp("plans.own.move.offline")}</Txt> : null}
+          <Button
+            label={tp("plans.own.move.confirm")}
+            onPress={move.onConfirm}
+            busy={move.busy}
+            busyLabel={tp("plans.own.move.busy")}
+            {...(offline ? { hint: tp("plans.own.move.offline"), disabled: true } : {})}
+            testID="shop-plan-address-confirm"
+          />
+        </>
+      )}
+    </>
+  );
+}
 
 function Cancel({
   asked,
@@ -189,7 +223,17 @@ function Price({ view, price }: { view: ShopPlanView; price: NonNullable<ShopPla
 
 const DATE_ICONS = { opens: "clock", until: "clock", pickup: "bag" } as const;
 
-function Plan({ view, onStock }: { view: ShopPlanView; onStock: () => void }) {
+function Plan({
+  view,
+  onStock,
+  move,
+  offline,
+}: {
+  view: ShopPlanView;
+  onStock: () => void;
+  move: MoveProps;
+  offline: boolean;
+}) {
   const { status, price } = view;
   return (
     <>
@@ -198,6 +242,7 @@ function Plan({ view, onStock }: { view: ShopPlanView; onStock: () => void }) {
       {status ? (
         <StatusCard icon={status.icon} title={status.title} spoken={status.spoken} testID="shop-plan-status">
           {status.body ? <Txt>{status.body}</Txt> : null}
+          {view.move ? <Move to={view.move} move={move} offline={offline} /> : null}
           {view.short ? <Link label={tp("plans.own.stock")} onPress={onStock} testID="shop-plan-stock" /> : null}
         </StatusCard>
       ) : null}
@@ -280,7 +325,7 @@ export function ShopPlanPage(props: ShopPlanPageProps) {
           <Button kind="secondary" label={tp("plans.own.back")} onPress={gone.onOffers} testID="shop-plan-offers" />
         </>
       ) : null}
-      {view ? <Plan view={view} onStock={props.onStock} /> : null}
+      {view ? <Plan view={view} onStock={props.onStock} move={props.move} offline={offline} /> : null}
       {view || gone || stopped ? null : <Txt variant="sub">{tp("loading")}</Txt>}
       {view ? <Cancel asked={view.cancel} cancel={props.cancel} since={since} offline={offline} /> : null}
     </Screen>

@@ -51,6 +51,14 @@ const paidInFull = (body: Body): Body => {
     if_cancelled: { ...back, back_xof: Number(back["pieces"]) * most },
   };
 };
+/** The same with someone paying, and nobody who has. */
+const nobodyYet: Body = {
+  confirmed: 0,
+  being_paid: 1,
+  free: 29,
+  tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
+  if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
+};
 const collecting = plan("collecting");
 const cancelled = plan("cancelled_by_shop");
 
@@ -156,10 +164,10 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
       close: { listed: 0, to_check: 0, decided_at: "2026-12-02T18:00:05Z", not_counted: [] },
     },
   },
-  // A piece broke after the close, with five still to collect.
+  // A piece broke after the close, with five still to collect; and two had been given up in the last hour for it.
   "web-plan-short": {
     ...read,
-    body: { ...collecting, stock: { ...(collecting["stock"] as Body), short: 1 } },
+    body: { ...collecting, left_late: 2, stock: { ...(collecting["stock"] as Body), short: 1 } },
   },
   // Whoever reads works at its shop, or has a place in it (FQ150); then one that ended.
   "web-plan-of-your-shop": { ...read, body: { ...running, your_part: "shop" } },
@@ -192,15 +200,12 @@ export const PLAN_FIXTURES: Readonly<Record<string, WebFixture>> = {
   },
   "web-plan-first-paying": {
     ...read,
-    body: {
-      ...running,
-      confirmed: 0,
-      being_paid: 1,
-      free: 29,
-      tiers: (running["tiers"] as readonly Body[]).map((tier, index) => ({ ...tier, current: index === 0 })),
-      if_cancelled: { buyers: 0, pieces: 0, back_xof: 0 },
-    },
+    body: { ...running, ...nobodyYet },
   },
+  // Nobody had paid when it was read; 24 have at the next read.
+  "web-plan-grown": { ...read, body: running, inTurn: [{ ...running, ...nobodyYet }, running] },
+  // Someone else cancels it between two reads.
+  "web-plan-cancelled-meanwhile": { ...read, body: cancelled, inTurn: [running, cancelled] },
   "web-plan-reason-refused": {
     ...decide,
     status: 422,

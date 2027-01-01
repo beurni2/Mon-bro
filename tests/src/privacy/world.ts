@@ -341,6 +341,9 @@ export type PlantedPlan =
   | "sold"
   | "leaving"
   | "again"
+  | "moved"
+  | "movedTwice"
+  | "resettled"
   | "joined"
   | "joining"
   | "several"
@@ -502,8 +505,16 @@ export interface PlantedWorld extends World {
       | "intent_reports"
       | "guidance_sessions"
       | "price_inquiries"
-      | "details_reports",
+      | "details_reports"
+      | "campaign_places",
   ): Promise<void>;
+  /**
+   * Room for the role's account to open a request (FQ173): every request it keeps open expires, until `reopened`. The
+   * owning buyer is planted with more than the ten an account may keep open, and each state that publishes adds one.
+   */
+  roomToOpen(role: PersonRole): Promise<void>;
+  /** Opens again every request `roomToOpen` had expired. */
+  reopened(): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
    * has `count` in the last 15 minutes: a purchase at its limit (./purchases.ts `PURCHASE_ATTEMPTS`).
@@ -511,6 +522,11 @@ export interface PlantedWorld extends World {
   pickupAttempts(purchaseId: string, count: number): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
+  /**
+   * A product the shop that's paid sells and none of its plans does, new each time: its registration, for a draft its
+   * owner could publish (one plan at a time for a product, FQ175).
+   */
+  unplanned(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
   foreignPreview(): Promise<string>;
   /** A live preview of closing requests at a fresh zone, made by an operator who isn't one of the world's (S14). */
@@ -728,8 +744,9 @@ export interface PlantedWorld extends World {
    *
    * The shop that's paid is public, and so are its plans: `shown`, whose id and amounts everyone may read in the public
    * reads; and `ended`, cancelled. It has pieces enough for each cell that publishes, its registration of the product,
-   * and two plans its owner cancels: `leaving`, and `again` twice. Buyers have places in two more (0084): `joined`, where
-   * the owning buyer's is paid and the other buyer's is being paid (`places`), each read by them alone; and `joining`,
+   * and two plans its owner cancels: `leaving`, and `again` twice. Two more were published at the address it had before:
+   * `moved`, and `movedTwice`, whose new address its owner confirms twice; `resettled` has had it confirmed (0117).
+   * Buyers have places in two more (0084): `joined`, where the owning buyer's is paid and the other buyer's is being paid (`places`), each read by them alone; and `joining`,
    * with a place for everyone whose cell joins it. Mon Bro stopped `stopped` and cancelled `withdrawn`, where the owning
    * buyer had paid (0097; FQ143), each for a reason planted for that shop and for Studio; and it decides of `deciding`.
    */
@@ -5676,9 +5693,17 @@ export async function plantWorld(
     const hour = { published_at: opened, opens_at: opened, closes_at: closed, cancel_before: closed };
     const sold = await plain(owner, 4, { ...hour, ...two });
     const [stopped, withdrawn, deciding] = [await plain(owner), await plain(owner), await plain(owner)];
+    const before = { pickup_address: "Rue 10" };
+    const [moved, movedTwice] = [await plain(owner, 2, before), await plain(owner, 2, before)];
     await sql.begin((tx) => plantDecision(tx, stopped, "stop", at));
+    // Its new buyers collect where the branch is now.
+    const resettled = await plain(owner, 200, before);
+    await sql`
+      INSERT INTO app.campaign_address (campaign_id, number, address, landmark, confirmed_by, confirmed_at)
+      SELECT ${resettled}, 1, address, landmark, ${owner.user}, ${at} FROM app.branch WHERE id = ${owner.branch}`;
     return {
-      ...{ ...ids, over, ended, sold, leaving, again, joined, joining, several, stopped, withdrawn, deciding },
+      ...{ ...ids, over, ended, sold, leaving, again, moved, movedTwice, resettled, joined, joining, several },
+      ...{ stopped, withdrawn, deciding },
       open: { branch: paid.branch, registration },
     };
   }
@@ -9058,6 +9083,17 @@ export async function plantWorld(
   });
 
   /** A person role's account. */
+  /** The requests `roomToOpen` had expired. */
+  const outOfTheWay = new Set<string>();
+  /** Writes a request's expiry, which its trigger only ever lets go later (db/migrations/0023). */
+  const expiring = (write: (tx: TransactionSql) => PendingQuery<{ id: string }[]>) =>
+    sql.begin(async (tx) => {
+      await tx`ALTER TABLE app.intent DISABLE TRIGGER intent_terms`;
+      const rows = await write(tx);
+      await tx`ALTER TABLE app.intent ENABLE TRIGGER intent_terms`;
+      return rows;
+    });
+
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
     if (role === "buyer.other") return other;
@@ -9156,12 +9192,46 @@ export async function plantWorld(
           FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id WHERE p.id = ${purchaseId}`;
       }
     },
+    async unplanned() {
+      const registration = random("bpr");
+      const { target: pack } = await plantPair();
+      const [owner] = await sql<{ id: string }[]>`
+        SELECT id FROM app.staff_grant WHERE merchant_id = ${paid.merchant} AND user_id = ${staffUsers["staff.owner"]}`;
+      if (owner === undefined) throw new Error("privacy: the shop that's paid has no owner");
+      await sql.begin(async (tx) => {
+        await nextVersion(tx, pack, { by: random("usr"), at: AT, imageId: images.approved });
+        await tx`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
+        const keeper = { user: staffUsers["staff.owner"], grant: owner.id, branch: paid.branch };
+        await record(tx, keeper, pack, "received", 10, null, AT);
+      });
+      return registration;
+    },
     async readLimit(role, reads, scope = "catalog_counts") {
       await sql`
         INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
         VALUES (${personId(role)}, ${scope}, pg_catalog.clock_timestamp(), ${reads})
         ON CONFLICT (user_id, scope)
         DO UPDATE SET window_started_at = EXCLUDED.window_started_at, reads = EXCLUDED.reads`;
+    },
+    async roomToOpen(role) {
+      const lapsed = await expiring(
+        (tx) => tx`
+          UPDATE app.intent SET expires_at = pg_catalog.clock_timestamp()
+          WHERE user_id = ${personId(role)} AND state = 'active' AND expires_at > pg_catalog.clock_timestamp()
+          RETURNING id`,
+      );
+      for (const { id } of lapsed) outOfTheWay.add(id);
+    },
+    async reopened() {
+      await expiring(
+        (tx) => tx`
+          UPDATE app.intent SET expires_at = pg_catalog.clock_timestamp() + interval '7 days'
+          WHERE id = ANY (${[...outOfTheWay]}) AND state = 'active' RETURNING id`,
+      );
+      outOfTheWay.clear();
     },
     shops: {
       merchant,

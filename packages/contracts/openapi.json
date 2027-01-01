@@ -1099,7 +1099,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A new address sent without a landmark takes away the one before, which was the old address's. A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -3545,6 +3545,90 @@
                       ]
                     }
                   },
+                  "above_day_price": {
+                    "summary": "A first price of 15 000, and the shop sells it for 12 500 today in Le Prix du Jour (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "tiers",
+                          "row": 1,
+                          "problem": "above_day_price",
+                          "most": 12500
+                        }
+                      ],
+                      "yields": []
+                    }
+                  },
+                  "already_planned": {
+                    "summary": "Another plan of the branch's sells the product, and hasn't closed yet (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "product",
+                          "problem": "already_planned"
+                        }
+                      ],
+                      "deposit": {
+                        "least_xof": 2000,
+                        "most_xof": 3000,
+                        "step_xof": 500
+                      },
+                      "yields": [
+                        {
+                          "from": 10,
+                          "unit_xof": 13500,
+                          "online_xof": 3000,
+                          "counter_xof": 10500
+                        },
+                        {
+                          "from": 20,
+                          "unit_xof": 12000,
+                          "online_xof": 3000,
+                          "counter_xof": 9000
+                        },
+                        {
+                          "from": 30,
+                          "unit_xof": 10000,
+                          "online_xof": 3000,
+                          "counter_xof": 7000
+                        }
+                      ]
+                    }
+                  },
                   "no_photo": {
                     "summary": "Mon Bro hasn't approved a photo of the product yet (FQ67)",
                     "value": {
@@ -4009,7 +4093,7 @@
       "post": {
         "operationId": "publishBranchCampaign",
         "summary": "Publish a plan",
-        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key publishes another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
+        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; a product another of the branch's plans sells and hasn't closed, PREVIEW_STALE (one at a time, FQ175); too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key asks for another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -5169,6 +5253,126 @@
                               "closes": "18:00"
                             }
                           ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
+                  "address_changed": {
+                    "summary": "Its shop has moved: nobody new joins until it says that they collect at the new address (FQ176)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [
+                        "address_changed"
+                      ],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
                         },
                         "from": "2026-12-05T08:00:00Z",
                         "until": "2026-12-11T18:00:00Z"
@@ -6755,6 +6959,312 @@
                 "examples": {
                   "NOT_FOUND": {
                     "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/campaigns/{campaign_id}/address": {
+      "post": {
+        "operationId": "confirmCampaignAddress",
+        "summary": "Say that new buyers collect at the branch's new address",
+        "description": "« Confirmer cette adresse » (M14; T18, T31; FQ176), for staff holding `publish_offers` there, on a plan that `address_changed` stops: new buyers collect at the branch's address as it is now, and can join again unless something else stops the plan. Nothing else of the plan changes, and whoever joined it reads both addresses already. Another address than the branch's now, PREVIEW_STALE: it changed since the page was read. A plan that takes no buyers any more, or that isn't stopped for that, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignAddress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Say that new buyers collect at the branch's new address",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchCampaign"
+                },
+                "examples": {
+                  "confirmed": {
+                    "summary": "New buyers collect at the new address: the plan takes them again",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "server_time": "2026-12-04T11:02:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PREVIEW_STALE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -22199,7 +22709,7 @@
       "post": {
         "operationId": "createShopRecording",
         "summary": "Get a signed URL for a shop's recording",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT, and an account has its limit. It's never transcribed, and no model hears it (T68).",
         "parameters": [
           {
             "name": "branch_id",
@@ -27711,6 +28221,130 @@
                       "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
+                  "new_address": {
+                    "summary": "Its shop has moved since: where it said, and where it is now (FQ176)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "full_for_now": false,
+                      "suspended": false,
+                      "confirmed": 17,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
+                      "starting_xof": 15000,
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": true
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "next": {
+                        "missing": 3,
+                        "unit_xof": 12000
+                      },
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 10500
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
                   "full_payment": {
                     "summary": "The rice, paid in full: 62 of 75",
                     "value": {
@@ -29048,7 +29682,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. Someone of the shop's, FORBIDDEN, and too many places not paid, PLACE_LIMIT, as for a quote (FQ174). The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE, PLACE_LIMIT and CAMPAIGN_FULL say that nothing was taken. It takes one of the account's turns, as a quote does.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29153,6 +29787,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29174,7 +29828,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29194,6 +29848,9 @@
                   },
                   "QUOTE_STALE": {
                     "$ref": "#/components/examples/QUOTE_STALE"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -29255,7 +29912,7 @@
       "post": {
         "operationId": "createCampaignQuote",
         "summary": "Quote a place in a Plan d'offre",
-        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
+        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; for someone who works at the plan's shop, FORBIDDEN (FQ174). With three places taken in this plan and not paid, each within an hour of the last, or two places of other plans held now and not paid, PLACE_LIMIT, with `retry_after_seconds` for the first (FQ174); with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled. Each quote and each « Payer » takes one of the account's 60 turns in 10 minutes, all plans together (RATE_LIMITED, nothing kept); a retry under a key already answered takes none.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29625,6 +30282,93 @@
                       "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
+                  "new_address": {
+                    "summary": "Its shop has moved, and says that new buyers collect there (FQ176)",
+                    "value": {
+                      "id": "cqt_debby_1",
+                      "campaign_id": "pl_ventilateur_boutique_a",
+                      "quantity": 1,
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "terms_hash": "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "kind": "deposit",
+                      "due_now_xof": 3000,
+                      "fees_now_xof": 0,
+                      "total_now_xof": 3000,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 10500
+                      },
+                      "networks": [
+                        {
+                          "id": "net_a",
+                          "name": "Réseau A"
+                        },
+                        {
+                          "id": "net_b",
+                          "name": "Réseau B"
+                        }
+                      ],
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "outside_my_zones": false,
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "expires_at": "2026-12-03T10:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
                   "outside_zones": {
                     "summary": "The same fan, for a buyer who doesn't shop there",
                     "value": {
@@ -29732,6 +30476,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29753,7 +30517,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29770,6 +30534,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -39873,7 +40640,7 @@
       "post": {
         "operationId": "createIntent",
         "summary": "Publish a request",
-        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
+        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. An account publishes ten requests in twenty-four hours, closed ones counted, and keeps ten open at a time, a reserved one among them: INTENT_LIMIT, with `retry_after_seconds` when it's the day's (FQ173). Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -40181,7 +40948,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY",
+            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -40201,6 +40968,9 @@
                   },
                   "MEDIA_NOT_READY": {
                     "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -41793,7 +42563,7 @@
       "post": {
         "operationId": "renewIntent",
         "summary": "Extend a request",
-        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. An expired or fulfilled one needs room among the ten an account keeps open at a time, else INTENT_LIMIT (FQ173); an open one is extended whatever their number. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
         "parameters": [
           {
             "name": "intent_id",
@@ -41963,7 +42733,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -41986,6 +42756,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -44129,6 +44902,147 @@
                         },
                         "result_expected_at": "2026-12-04T18:10:00Z",
                         "server_time": "2026-12-03T10:03:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "confirmed",
+                        "quantity": 1,
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "confirmed",
+                        "paid_xof": 3000,
+                        "fees_xof": 0,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "back_if_cancelled_xof": 3000
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "new_address": {
+                    "summary": "Its shop has moved since she joined: she reads both addresses (FQ176)",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "open",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 18,
+                        "places": 30,
+                        "max_each": 1,
+                        "minimum": 10,
+                        "provisional_xof": 13500,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "next": {
+                          "missing": 2,
+                          "unit_xof": 12000
+                        },
+                        "balance": {
+                          "now_xof": 10500,
+                          "most_xof": 10500
+                        },
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ],
+                            "moved_to": {
+                              "address": "Avenue de la Liberté",
+                              "landmark": "À côté de la station-service"
+                            }
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "server_time": "2026-12-03T14:00:00Z"
                       },
                       "participation": {
                         "id": "ppn_debby_ventilateur",
@@ -46821,6 +47735,137 @@
                         "payment_id": "pay_debby_ventilateur_acompte",
                         "payment_state": "confirmed",
                         "paid_xof": 3000,
+                        "fees_xof": 0,
+                        "can_cancel": false,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "reservation_id": "res_debby_ventilateur_plan",
+                        "purchase_id": "pur_debby_ventilateur_plan"
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "collected_taken_back": {
+                    "summary": "Collected, then the partner took her payment back: nothing is paid, and her place still counts (T34, T36)",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "successful",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 30,
+                        "places": 30,
+                        "max_each": 1,
+                        "minimum": 10,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "final_xof": 10000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": false
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": true
+                          }
+                        ],
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "server_time": "2026-12-06T09:30:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "counted",
+                        "quantity": 1,
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "reversed",
+                        "paid_xof": 0,
                         "fees_xof": 0,
                         "can_cancel": false,
                         "refund_owed_xof": 0,
@@ -52246,7 +53291,7 @@
       "post": {
         "operationId": "createMyUpload",
         "summary": "Get a signed upload URL for a buyer's photo",
-        "description": "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it.",
+        "description": "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it. An account has the limit of `createUpload`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -57100,8 +58145,6 @@
                       "problems": [
                         "not_supplied",
                         "asked_more",
-                        "defective",
-                        "different",
                         "other"
                       ],
                       "can_check": false,
@@ -57913,8 +58956,6 @@
                         "problems": [
                           "not_supplied",
                           "asked_more",
-                          "defective",
-                          "different",
                           "other"
                         ],
                         "can_check": false,
@@ -59038,7 +60079,7 @@
       "get": {
         "operationId": "getShopRecording",
         "summary": "Hear a shop's recording",
-        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19) or on the shop's page, published and not suspended (B31, W03); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page, the branch's own or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
+        "description": "The address of the recording in a shop's own details, signed for this reader when they press it (ADR-092; T14, T52). For whoever an answer gives those details now: anyone, while they stand beside a price of the day (T19) or on the shop's page, published and open on Mon Bro (B31, W03; FQ166); a buyer, on an offer `getOffer` gives them, for its current version, also once it's expired, withdrawn or declined (T8, T27); the branch's staff, on the product's page, the branch's own or an offer they read. To anyone else, for details without a recording and for ones Studio took off, the staff included, NOT_FOUND (T7). Without a token, the reader is a guest; one that isn't live any more answers UNAUTHENTICATED, so the app renews its session and asks again. Nothing is transcribed, and no model hears it (T68).",
         "security": [],
         "parameters": [
           {
@@ -62724,6 +63765,100 @@
                             "closes": "18:00"
                           }
                         ]
+                      },
+                      "branch_standing": "active",
+                      "storefront_id": "bq_3Hd8Kw6Pz1",
+                      "server_time": "2026-12-04T18:12:00Z"
+                    }
+                  },
+                  "from_a_plan_new_address": {
+                    "summary": "Its shop has moved since she joined: the address she agreed to, and the new one (FQ176)",
+                    "value": {
+                      "id": "res_debby_ventilateur_plan",
+                      "source": "campaign",
+                      "reference": "R7M2-5QHD",
+                      "state": "reserved",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "total_xof": 10000,
+                      "amount_due_xof": 7000,
+                      "deadline": "2026-12-11T18:00:00Z",
+                      "on_hold": false,
+                      "stock_exception": false,
+                      "campaign": {
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "final_xof": 10000,
+                        "paid_online_xof": 3000,
+                        "simulated": true,
+                        "late": false
+                      },
+                      "purchase_id": "pur_debby_ventilateur_plan",
+                      "created_at": "2026-12-04T18:07:00Z",
+                      "version": 1,
+                      "payment_id": "pay_debby_ventilateur_acompte",
+                      "unit_price_xof": 10000,
+                      "fees": [],
+                      "pickup": {
+                        "address": "Rue du marché",
+                        "landmark": "En face de la pharmacie",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          }
+                        ],
+                        "moved_to": {
+                          "address": "Avenue de la Liberté",
+                          "landmark": "À côté de la station-service"
+                        }
                       },
                       "branch_standing": "active",
                       "storefront_id": "bq_3Hd8Kw6Pz1",
@@ -70351,6 +71486,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70527,6 +71663,7 @@
                         "pieces": 0,
                         "back_xof": 0
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70654,6 +71791,7 @@
                         "pieces": 30,
                         "back_xof": 90000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T15:00:00Z"
                     }
@@ -70787,6 +71925,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -70918,6 +72057,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -71055,6 +72195,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -71186,6 +72327,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z",
                       "your_part": "shop"
@@ -71320,6 +72462,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -71467,6 +72610,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -71608,6 +72752,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "resume",
@@ -71759,6 +72904,7 @@
                         "pieces": 28,
                         "back_xof": 84000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:02:00Z"
                     }
@@ -71896,6 +73042,7 @@
                         "pieces": 28,
                         "back_xof": 84000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:20:00Z"
                     }
@@ -72033,6 +73180,7 @@
                         "pieces": 27,
                         "back_xof": 81000
                       },
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:25:00Z"
                     }
@@ -72170,6 +73318,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T18:12:00Z"
                     }
@@ -72307,6 +73456,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -72444,6 +73594,7 @@
                         "ended": 0
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-12T09:00:00Z"
                     }
@@ -72590,6 +73741,7 @@
                         "ended": 1
                       },
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-08T17:00:00Z"
                     }
@@ -72722,6 +73874,7 @@
                       "back_xof": 64800,
                       "back_buyers": 12,
                       "unsettled": 0,
+                      "left_late": 0,
                       "decisions": [],
                       "server_time": "2026-12-04T11:00:00Z"
                     }
@@ -72846,6 +73999,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -72984,6 +74138,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "shop"
@@ -73126,6 +74281,7 @@
                       "back_xof": 84000,
                       "back_buyers": 28,
                       "unsettled": 0,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-04T18:35:00Z",
                         "by": "mon_bro"
@@ -73258,7 +74414,7 @@
       "post": {
         "operationId": "decideStudioCampaign",
         "summary": "Stop, resume or cancel a plan",
-        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
+        "description": "S06 (spec §19; FQ143), until the plan is decided, each with its reason, audited. The shop is told. Never a price, a date or a place (T36). Stopping a plan Mon Bro already stopped, resuming one it didn't, stopping or resuming one that has closed, or anything once it's decided or cancelled, STATE_CONFLICT. Cancelling one that would give back more than what was read (`seen`), PREVIEW_STALE: read the plan again. For whoever holds a role at its shop or has a place there, FORBIDDEN naming `campaign_id`: another person decides (FQ150; `your_part`). A shop's activity and the switches have their own pages (S03, S14). Studio roles: admin.",
         "x-studio-roles": [
           "admin"
         ],
@@ -73429,6 +74585,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "stop",
@@ -73570,6 +74727,7 @@
                         "pieces": 24,
                         "back_xof": 72000
                       },
+                      "left_late": 0,
                       "decisions": [
                         {
                           "act": "resume",
@@ -73713,6 +74871,7 @@
                       "back_xof": 51000,
                       "back_buyers": 17,
                       "unsettled": 17,
+                      "left_late": 0,
                       "cancelled": {
                         "at": "2026-12-03T15:00:00Z",
                         "by": "mon_bro"
@@ -73796,7 +74955,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PREVIEW_STALE",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -73813,6 +74972,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -99841,7 +101003,7 @@
       "post": {
         "operationId": "createStudioProofUpload",
         "summary": "Upload a proof",
-        "description": "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, STATE_CONFLICT. Studio roles: support, finance, admin.",
+        "description": "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, or after a day, STATE_CONFLICT. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
           "finance",
@@ -113404,7 +114566,7 @@
       "post": {
         "operationId": "createUpload",
         "summary": "Get a signed upload URL",
-        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
+        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, or a day after the upload was made, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not. An account may ask for 60 in ten minutes, a buyer's photos and a shop's recordings among them, and have 20 waiting for their file: past either, RATE_LIMITED with the seconds to wait; a replay is never counted.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -118881,6 +120043,22 @@
           }
         }
       },
+      "CampaignAddress": {
+        "description": "« Confirmer cette adresse » (M14; FQ176): the branch's address as the shop read it on the plan's page (`pickup.place.moved_to`, or the published one it went back to).",
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Where new buyers collect."
+          }
+        },
+        "additionalProperties": false
+      },
       "CampaignBalance": {
         "description": "What would be left to pay at pickup (spec §13): 0 when the whole price is paid online. On a plan, for one piece; in a quote, for all those asked. Absent once the plan is decided or cancelled: a buyer's own place then says what they owe.",
         "type": "object",
@@ -119272,7 +120450,7 @@
         }
       },
       "CampaignPickup": {
-        "description": "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing.",
+        "description": "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing. When its address has changed since, `place.moved_to` is the new one; the plan takes nobody new until the shop has said that they collect there (FQ176). A quote, and the plan as its buyer reads it once they have a place, give the address the shop had said by then.",
         "type": "object",
         "required": [
           "place",
@@ -119579,6 +120757,10 @@
           "pickup": {
             "$ref": "#/components/schemas/CampaignPickup"
           },
+          "address_changed": {
+            "type": "boolean",
+            "description": "Present, and true, when the shop has said, since it published, that they collect at another address (FQ176): « Payer » then shows the address, whatever their zones."
+          },
           "outside_my_zones": {
             "type": "boolean",
             "description": "Joining then needs `accepts_pickup_outside_my_zones`, for this plan alone, once its address was shown (T18)."
@@ -119684,7 +120866,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000000,
-            "description": "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. In whole F CFA."
+            "description": "« Déjà payé en ligne »: the part of the final price paid online, for the purchases to hand over and those handed over. What an `ended` one's buyer paid goes back, and isn't here; nor is what anyone paid above the final price. Nor is what went back after the handover: given back by a case, or taken back by the partner, unless Mon Bro bears it. In whole F CFA."
           },
           "counter_xof": {
             "type": "integer",
@@ -119738,11 +120920,12 @@
         ]
       },
       "CampaignStop": {
-        "description": "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
+        "description": "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; address_changed, the branch's address isn't the one buyers are told to collect at, until the shop says that it is (`confirmCampaignAddress`; FQ176); shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
         "type": "string",
         "enum": [
           "units_missing",
           "stopped",
+          "address_changed",
           "shop_restricted",
           "not_open"
         ]
@@ -120081,7 +121264,7 @@
         ]
       },
       "CampaignTermsProblem": {
-        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. above_day_price, on the first price: it's more than the branch sells the product for today in Le Prix du Jour, which `most` gives (FQ175). On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now; already_planned, another of the branch's plans sells it and hasn't closed yet, one at a time (FQ175).",
         "type": "object",
         "required": [
           "field",
@@ -120111,7 +121294,9 @@
               "not_enough_stock",
               "shop_closed",
               "no_photo",
-              "not_sold"
+              "not_sold",
+              "already_planned",
+              "above_day_price"
             ]
           },
           "least": {
@@ -120122,7 +121307,7 @@
           "most": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `too_high` and `not_enough_stock`, the same."
+            "description": "With `too_high`, `not_enough_stock` and `above_day_price`, the same."
           },
           "earliest": {
             "type": "string",
@@ -124550,7 +125735,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 86400,
-            "description": "With RATE_LIMITED: the seconds to wait."
+            "description": "With RATE_LIMITED, INTENT_LIMIT for a day's requests and PLACE_LIMIT for the tries in one plan: the seconds to wait."
           },
           "available": {
             "type": "integer",
@@ -124595,6 +125780,7 @@
           "CATALOG_CHECKS_FAILED",
           "MATERIAL_CHANGE",
           "NO_ELIGIBLE_BRANCH",
+          "INTENT_LIMIT",
           "INTENT_EXPIRED",
           "OFFER_STALE",
           "PRICE_STALE",
@@ -124602,6 +125788,7 @@
           "NOT_FOLLOWED",
           "QUOTE_STALE",
           "CAMPAIGN_FULL",
+          "PLACE_LIMIT",
           "PICKUP_CODE_REFUSED",
           "BALANCE_CHANGED",
           "PURCHASE_ON_HOLD",
@@ -129361,7 +130548,7 @@
               "$ref": "#/components/schemas/PaymentProblem"
             },
             "uniqueItems": true,
-            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130)."
+            "description": "What a case may be opened for now (`createSupportCase`), the likeliest first. Before the pickup days of its plan, neither `defective` nor `different`: nobody has seen the product yet. While `case_id` leads to one: nothing more, or the problems with the shop alone when that case is about something else, since only they hold its money (FQ130)."
           },
           "case_id": {
             "type": "string",
@@ -129945,6 +131132,21 @@
           }
         }
       },
+      "PickupMove": {
+        "description": "The branch's address now, when it isn't the one of the place any more (FQ176): whoever collects reads both, this one first. Absent once there's nothing left to collect.",
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "landmark": {
+            "type": "string"
+          }
+        }
+      },
       "PickupPlace": {
         "description": "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
         "type": "object",
@@ -129964,6 +131166,9 @@
             "items": {
               "$ref": "#/components/schemas/OpeningHours"
             }
+          },
+          "moved_to": {
+            "$ref": "#/components/schemas/PickupMove"
           }
         }
       },
@@ -132585,7 +133790,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000000000,
-            "description": "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). Never negative. In whole F CFA."
+            "description": "With `reference`: its total less what was paid, or 0 when that isn't more. And 0 once `refunded_xof` is there, a part of what was paid as the whole: money comes back of a product returned or never received, and that purchase saved nothing (A13; spec §20). 0 too, without `refunded_xof`, once that's decided of a payment the partner took back, before the decision or before its refund could leave. Never negative. In whole F CFA."
           },
           "refunded_xof": {
             "type": "integer",
@@ -133067,7 +134272,7 @@
         }
       },
       "ShopDetails": {
-        "description": "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
+        "description": "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is closed on Mon Bro: suspended, or its zone or its city closed.",
         "type": "object",
         "required": [
           "id"
@@ -136085,6 +137290,11 @@
             "minimum": 0,
             "description": "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it."
           },
+          "left_late": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many pieces buyers who had paid gave up in the last hour they could, before `cancel_before`: the price everyone read had fallen with them, and rose again without them (T28, T37). Optional until Studio reads it."
+          },
           "cancelled": {
             "type": "object",
             "required": [
@@ -136161,11 +137371,12 @@
         ]
       },
       "StudioCampaignCancel": {
-        "description": "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before).",
+        "description": "« Annuler le plan » (FQ143; spec §12): for good. What every buyer paid for the product goes back, and the units return to the branch's stock a moment after (`if_cancelled` says how many and how much, before, and `seen` says that again).",
         "type": "object",
         "required": [
           "decision",
-          "reason"
+          "reason",
+          "seen"
         ],
         "properties": {
           "decision": {
@@ -136178,6 +137389,34 @@
             "maxLength": 300,
             "pattern": "^\\S(?:[\\s\\S]*\\S)?$",
             "description": "Why, in plain words: the shop reads it (M14). Buyers read that the plan was cancelled and that their money comes back, never why. Kept in the audit trail (spec §19)."
+          },
+          "seen": {
+            "type": "object",
+            "required": [
+              "buyers",
+              "pieces",
+              "back_xof"
+            ],
+            "properties": {
+              "buyers": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "« Acheteurs à rembourser »."
+              },
+              "pieces": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many pieces they paid for."
+              },
+              "back_xof": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000000000,
+                "description": "« Argent qui revient aux acheteurs ». In whole F CFA."
+              }
+            },
+            "additionalProperties": false,
+            "description": "What the administrator was told that cancelling would do: the plan's `if_cancelled`, as they read it (T54). More of any of the three now, PREVIEW_STALE, and nothing is cancelled; less, and it goes ahead."
           }
         },
         "additionalProperties": false
@@ -146569,6 +147808,14 @@
           "request_id": "req_mock_0001"
         }
       },
+      "INTENT_LIMIT": {
+        "summary": "The account sent as many requests as it may in twenty-four hours, and `retry_after_seconds` says how long until the next; or, without it, it has as many open as it may at a time (FQ173): one closed makes room. Nothing was published or extended.",
+        "value": {
+          "code": "INTENT_LIMIT",
+          "message": "Trop de recherches envoyées ou ouvertes. En fermer une ou attendre avant de continuer.",
+          "request_id": "req_mock_0001"
+        }
+      },
       "INTENT_EXPIRED": {
         "summary": "The buyer's request expired (spec §4; T1): renew it before changing it. Nothing was written. A shop answering an expired lead gets STATE_CONFLICT, as for any lead that ended.",
         "value": {
@@ -146623,6 +147870,14 @@
         "value": {
           "code": "CAMPAIGN_FULL",
           "message": "Toutes les places sont prises pour le moment. Rien n’a été débité.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "PLACE_LIMIT": {
+        "summary": "The account takes places in Plans d'offre without paying for them as often as one may (FQ174): nothing was held or charged. With `retry_after_seconds`, it took three in this plan and may take another then. Without it, two places of other plans wait for its payment now: paid, given back or past their five minutes, they make room.",
+        "value": {
+          "code": "PLACE_LIMIT",
+          "message": "Trop de participations commencées sans paiement. Attendre un peu avant de continuer. Aucun nouveau paiement n’a commencé.",
           "request_id": "req_mock_0001"
         }
       },

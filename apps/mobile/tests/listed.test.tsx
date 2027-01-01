@@ -490,12 +490,29 @@ test("two asked for: their total on the product's page, and two on its review", 
   const two = tb("listed.pieces", { count: "2" });
   expect(await screen.findByTestId("listed-one")).toBeTruthy();
   expect(screen.getByText(tb("listed.total", { count: two, amount: formatAmount(140_000) }))).toBeTruthy();
+  expect(screen.queryByTestId("listed-most")).toBeNull();
   await press("listed-reserve");
   await settle();
   expect((screen.getByTestId("reserve-quantity").props as { value?: string }).value).toBe("2");
   expect(sent("POST", "/v1/reservation-previews").map((one) => (one.body as { quantity: number }).quantity)).toContain(
     2,
   );
+});
+
+test("eight asked for: the product's page says five at most, and so does its review, which opens at five (FQ115)", async () => {
+  signIn();
+  follow(HISENSE, [at("Wend Électronique", 70_000, { units: 20 })]);
+  await look({ price: "600000", chosen: family, terms: terms({ quantity: "8", budget: "600000", budgetFor: "8" }) });
+  await press("listed-qte_wend_lectronique_var_hisense_43");
+  const most = tb("reserve.quantityMost", { most: 5 });
+  expect(screen.getByTestId("listed-most")).toHaveTextContent(most);
+  await press("listed-reserve");
+  await settle();
+  expect((screen.getByTestId("reserve-quantity").props as { value?: string }).value).toBe("5");
+  expect(screen.getByText(most)).toBeTruthy();
+  // One, for where to collect; then five. Eight are never asked of the server.
+  const quantities = sent("POST", "/v1/reservation-previews").map((one) => (one.body as { quantity: number }).quantity);
+  expect([...new Set(quantities)].sort()).toEqual([1, 5]);
 });
 
 test("a price changed since the search: the product's page says so, and the review asks to accept it (T27)", async () => {

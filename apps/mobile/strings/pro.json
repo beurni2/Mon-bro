@@ -537,6 +537,7 @@
     "find": "Chercher un produit",
     "noneMatch": "Aucun produit dans cette liste.",
     "most": "{count} prix au plus à la fois.",
+    "tick": "Cochez les prix toujours bons.",
     "none": "Aucun prix",
     "inStock": "En stock",
     "until": "visible jusqu’à {when}",
@@ -544,6 +545,7 @@
     "untilDate": "visible jusqu’au {when}",
     "untilSpoken": "En stock, visible jusqu’au {when}",
     "expired": "Prix expiré",
+    "expiredSince": "Prix expiré depuis le {day}",
     "expiredSpoken": "En stock, prix expiré le {when}",
     "unavailable": "Indisponible",
     "noUnit": "Aucune unité libre dans votre stock : les acheteurs ne voient pas ce prix.",
@@ -643,6 +645,7 @@
     "addBranch": "Ajouter une boutique",
     "name": "Nom",
     "addressIn": "Adresse · {zone}",
+    "plansWait": "Confirmez-la ensuite sur vos Plans d’offre : d’ici là, aucun nouvel acheteur ne peut y participer.",
     "toHours": "Modifier les horaires",
     "toPreview": "Voir comme un acheteur",
     "photo": "Photo de la boutique",
@@ -1343,13 +1346,15 @@
       "replacedFor": "Avant (version {version}) : {amount} pour {count} articles",
       "history": "Historique",
       "reconfirmTitle": "À reconfirmer",
-      "reconfirmBody": "L’acheteur demande maintenant {count} articles. Votre brouillon est conservé.",
-      "reconfirmBodyOne": "L’acheteur demande maintenant 1 article. Votre brouillon est conservé.",
+      "reconfirmBody": "L’acheteur demande maintenant {count} articles. Votre offre précédente est conservée.",
+      "reconfirmBodyOne": "L’acheteur demande maintenant 1 article. Votre offre précédente est conservée.",
       "current": "Demande actuelle",
       "currentLine": "{title} · {condition} · quantité {count}",
-      "kept": "Brouillon conservé",
-      "keptQuantity": "Quantité de votre brouillon",
-      "adjust": "Ajustez la quantité et confirmez le stock avant de renvoyer votre offre.",
+      "kept": "Votre offre précédente",
+      "keptQuantity": "Quantité",
+      "adjust": "L’acheteur veut maintenant {count} articles : révisez votre prix.",
+      "adjustOne": "L’acheteur veut maintenant 1 article : révisez votre prix.",
+      "adjustSame": "Vérifiez votre prix et votre stock, puis reconfirmez votre offre ou révisez-la.",
       "reconfirm": "Reconfirmer sans modification",
       "revise": "Réviser mon offre",
       "withdraw": "Retirer mon offre",
@@ -1358,7 +1363,7 @@
       "withdrawConfirm": "Retirer définitivement",
       "withdrawCancel": "Garder mon offre",
       "gone": "Cette offre n’est pas disponible pour cette boutique.",
-      "reconfirmBodyChanged": "La demande a changé depuis votre offre. Votre brouillon est conservé."
+      "reconfirmBodyChanged": "La demande a changé depuis votre offre. Votre offre précédente est conservée."
     },
     "list": {
       "openOn": "Voir mon offre, {title}"
@@ -1412,7 +1417,10 @@
       "photoTitle": "Ce produit attend sa photo",
       "photo": "Mon Bro doit d’abord ajouter la photo de ce produit. Vous pourrez ensuite créer le plan.",
       "soldTitle": "Ce produit n’est plus en vente ici",
-      "sold": "Remettez-le en vente à {zone}, ou choisissez un autre produit."
+      "sold": "Remettez-le en vente à {zone}, ou choisissez un autre produit.",
+      "plannedTitle": "Ce produit a déjà un Plan d’offre",
+      "planned": "Un seul plan à la fois pour un produit à {zone}. Vous pourrez en créer un autre quand celui-ci sera terminé ou annulé.",
+      "plans": "Voir les Plans d’offre"
     },
     "say": {
       "open": "Dire mes conditions avec mes mots",
@@ -1547,6 +1555,7 @@
       "price": "Indiquez le prix.",
       "notRising": "Il en faut plus que {count}.",
       "notFalling": "Il doit être plus bas que {amount}.",
+      "aboveDay": "Il ne peut pas dépasser votre prix en boutique : {amount}.",
       "table": "Vérifiez les prix.",
       "upfront": "Choisissez ce que l’acheteur paie maintenant.",
       "fullOnly": "À un prix aussi bas, l’acompte n’est pas possible. Choisissez « Tout le prix ».",
@@ -1567,7 +1576,7 @@
       "older": "Voir les plans plus anciens",
       "open": "Voir le plan",
       "gone": "Ce plan n’est pas dans votre boutique.",
-      "back": "Retour aux offres",
+      "back": "Revenir aux Plans d’offre",
       "states": {
         "running": "En cours",
         "full": "Complet pour le moment",
@@ -1632,11 +1641,25 @@
       "stops": {
         "units_missing": "Il vous manque des pièces promises.",
         "stopped": "Mon Bro a arrêté les nouvelles participations.",
+        "address_changed": "Votre adresse a changé : la nouvelle est à confirmer.",
         "shop_restricted": "Votre boutique est limitée pour le moment.",
         "not_open": "Les Plans d’offre sont fermés pour le moment."
       },
+      "move": {
+        "waits": "Nouvelle adresse à confirmer",
+        "someoneElse": "Un responsable de la boutique doit confirmer cette adresse.",
+        "confirm": "Confirmer cette adresse",
+        "busy": "Confirmation en cours…",
+        "offline": "Vous pourrez confirmer quand la connexion reviendra.",
+        "unknown": "On ne sait pas si l’adresse est confirmée. Réessayez.",
+        "changed": "L’adresse a changé entre-temps. Vérifiez-la, puis confirmez.",
+        "conflict": "Ce plan n’attend plus cette confirmation.",
+        "forbidden": "Vous n’avez plus le droit de confirmer cette adresse.",
+        "refused": "L’adresse n’a pas été confirmée. Réessayez."
+      },
       "checkStock": "Vérifiez votre stock.",
       "kept": "Ceux qui ont payé gardent leur place.",
+      "keptMoved": "Ceux qui ont payé gardent leur place et voient vos deux adresses.",
       "stock": "Voir le stock",
       "ended": "Ce plan est terminé",
       "verifying": "Plus personne ne peut participer.",
@@ -2015,6 +2038,14 @@
       "ack": "J’ai encaissé {amount} et je remets le produit au client.",
       "ackNothing": "Rien à encaisser : je remets le produit au client.",
       "late": "Le dernier jour de retrait est passé. Le produit peut encore être remis.",
+      "waits": {
+        "code": "Saisissez le code",
+        "receipt": "Saisissez le numéro du reçu",
+        "both": "Saisissez le code et le numéro du reçu",
+        "tick": "Cochez la case.",
+        "only": "{what}.",
+        "then": "{what}, puis cochez la case."
+      },
       "confirm": "Confirmer la remise",
       "sending": "Confirmation en cours…",
       "balanceChanged": "Le montant à encaisser a changé. Vérifiez-le avec le client avant de confirmer.",

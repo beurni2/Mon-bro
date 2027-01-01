@@ -705,6 +705,65 @@ test("a confirmation takes fifty lines: the page ticks no more and says so, then
   expect(world.prices.get(BRANCH)?.every((one) => one.version === 2)).toBe(true);
 });
 
+test("after fifty, the lines ticked next come to the top, in sight as the button counts them", async () => {
+  awa();
+  for (let n = 1; n <= 53; n += 1) priceAt(BRANCH, pack(`var_${String(n)}`, `Produit ${String(n)}`), past(n * 100));
+  await open();
+  await press("prices-confirm");
+  expect(label()).toBe("Confirmer les 3 prix");
+  const first = screen.getAllByTestId(/^price-tick-/u).slice(0, 4);
+  expect(first.map((one) => (one.props.accessibilityState as { checked: boolean }).checked)).toEqual([
+    true,
+    true,
+    true,
+    false,
+  ]);
+});
+
+test("a price of more than seven days arrives unticked and says since when; the shop ticks it to confirm it (FQ172)", async () => {
+  awa();
+  priceAt(BRANCH, RIZ, past(14_000));
+  priceAt(BRANCH, HUILE, { amount: 5_500, confirmedAt: "2026-11-30T07:00:00.000Z" });
+  await open();
+  expect([ticked(RIZ.id), ticked(HUILE.id)]).toEqual([true, false]);
+  expect(label()).toBe("Confirmer ce prix");
+  expect(screen.getByTestId(`price-${HUILE.id}`)).toHaveTextContent(/Prix expiré depuis le 1\S*\sdécembre/u);
+  await press(`price-tick-${HUILE.id}`);
+  await press("prices-confirm");
+  const [sentPrices] = posted();
+  expect((sentPrices?.body as { prices: { variant_id: string }[] }).prices.map((one) => one.variant_id).sort()).toEqual(
+    [HUILE.id, RIZ.id].sort(),
+  );
+});
+
+test("an old price the shop ticked itself stays ticked when a search leaves it out of a confirmation (FQ172)", async () => {
+  awa();
+  for (let n = 1; n <= 12; n += 1) priceAt(BRANCH, pack(`var_${String(n)}`, `Produit ${String(n)}`), past(n * 100));
+  priceAt(BRANCH, HUILE, { amount: 5_500, confirmedAt: "2026-11-30T07:00:00.000Z" });
+  await open();
+  await readToTheEnd("prices");
+  await press(`price-tick-${HUILE.id}`);
+  expect(label()).toBe("Confirmer les 13 prix");
+  await fireEvent.changeText(screen.getByTestId("prices-find"), "Produit 3");
+  await press("prices-confirm");
+  await fireEvent.changeText(screen.getByTestId("prices-find"), "");
+  expect(label()).toBe("Confirmer les 12 prix");
+  await readToTheEnd("prices");
+  expect(ticked(HUILE.id)).toBe(true);
+});
+
+test("none of its prices is of this week: nothing is ticked, and the page says what to do (FQ172)", async () => {
+  awa();
+  for (const one of [RIZ, HUILE]) priceAt(BRANCH, one, { amount: 5_500, confirmedAt: "2026-11-30T07:00:00.000Z" });
+  await open();
+  expect(heldBack("prices-confirm")).toBe(true);
+  expect(screen.getByTestId("prices-waits")).toHaveTextContent(tp("prices.tick"));
+  expect(button().props.accessibilityHint).toBe(tp("prices.tick"));
+  await press(`price-tick-${RIZ.id}`);
+  expect(screen.queryByTestId("prices-waits")).toBeNull();
+  expect(label()).toBe("Confirmer ce prix");
+});
+
 test("another visit places the lines again and forgets the last outcome; what was unticked or confirmed stays so for the day", async () => {
   morning();
   await open();

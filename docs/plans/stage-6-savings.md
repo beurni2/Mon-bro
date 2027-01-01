@@ -25,7 +25,7 @@ What was paid stays as it was (T59). The total adds up `saved_xof` as each purch
 
 **Nothing is written again.** The record made at the handover never changes; what came back is read beside it, from the refunds themselves, once the partner confirmed them (T34). So a refund counts once whatever is sent twice, and no second record can disagree with the first.
 
-**A payment the partner took back** isn't a refund of ours: until a case is decided, the purchase and its saving stay as they were, even if the partner took back the whole. Finance follows that money (`docs/plans/stage-4-disputes.md`).
+**A payment the partner took back** isn't a refund of ours: until a case is decided, the purchase and its saving stay as they were, even if the partner took back the whole. Decided for its buyer, the purchase saved nothing, though no refund of ours will ever say so: their money is with them already, and the product isn't. Finance follows that money (`docs/plans/stage-4-disputes.md`).
 
 ## 3. Who reads it
 

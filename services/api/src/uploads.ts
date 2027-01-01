@@ -18,7 +18,8 @@ import { idempotencyKey, requestHash, runPrepared, type Prepared } from "./comma
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { jobDue } from "./jobs.ts";
-import { allowed } from "./pro.ts";
+import { allowed, type Refused } from "./pro.ts";
+import { secondsLeft } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import { PRIVATE_BUCKET, PRIVATE_CACHE_CONTROL } from "./storage/buckets.ts";
 import { StorageFault } from "./storage/supabase.ts";
@@ -34,6 +35,20 @@ export const UPLOAD_URL_SECONDS = 7200;
 export const UPLOAD_URL_MARGIN_SECONDS = 120;
 /** How long after its signing the answer says a URL works: the clocks' margin taken off. */
 export const URL_LIFE_US = BigInt(UPLOAD_URL_SECONDS - UPLOAD_URL_MARGIN_SECONDS) * 1_000_000n;
+
+/** How many files an account may send in ten minutes, whatever they're for (`roomForUpload`). */
+export const UPLOADS_IN_TEN_MINUTES = 60;
+const TEN_MINUTES_US = 600_000_000n;
+/**
+ * The most of an account's uploads that may wait for their file when it asks for another. The worker looks for each one
+ * until its address has ended (./upload-check.ts), so those nobody sends would take its time for two hours. A phone that
+ * tries a file again asks for the same upload (`issuedAgain`), so they're as many different files.
+ */
+export const UPLOADS_WAITING = 20;
+/** How long after its first address an upload whose file hasn't come gets a fresh one (`issuedAgain`): a day. */
+const REISSUED_FOR_US = 24n * 3_600_000_000n;
+/** Studio's own uploads, by a person who may also be a buyer or a shop: never counted with theirs. */
+const STUDIO_PURPOSES = ["catalog_image", "studio_proof"];
 
 /** Where the uploader puts the file. */
 export const pendingPath = (uploadId: string) => `pending/${uploadId}`;
@@ -97,6 +112,44 @@ export interface Ticket {
 }
 
 /**
+ * Locks the account before any other row (T24, ADR-042), so its uploads asked for at once are counted one after the
+ * other (`roomForUpload`).
+ */
+export async function lockUploader(tx: postgres.TransactionSql, callerId: string): Promise<void> {
+  await tx`SELECT 1 FROM app.app_user WHERE id = ${callerId} FOR NO KEY UPDATE`;
+}
+
+/**
+ * Whether the account, locked, has room for one more upload at `now`: `UPLOADS_IN_TEN_MINUTES` in ten minutes, a buyer's
+ * and a shop's together and whatever became of them, and `UPLOADS_WAITING` whose file hasn't come and whose address still works.
+ * Past either, RATE_LIMITED with the seconds until there's room, and no upload made, so the same key may be sent again;
+ * a key already answered never comes here.
+ */
+export async function roomForUpload(
+  tx: postgres.TransactionSql,
+  uploaderId: string,
+  now: ServerNow,
+): Promise<Refused | undefined> {
+  const at = now.epochMicroseconds;
+  const [row] = await tx<{ made_us: string | null; ends_us: string | null }[]>`
+    SELECT (SELECT (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text FROM app.upload
+            WHERE uploader_id = ${uploaderId} AND created_at > ${pgInstant(at - TEN_MINUTES_US)}
+              AND purpose <> ALL (${STUDIO_PURPOSES})
+            ORDER BY created_at DESC OFFSET ${UPLOADS_IN_TEN_MINUTES - 1} LIMIT 1) AS made_us,
+           (SELECT (EXTRACT(EPOCH FROM url_expires_at) * 1000000)::int8::text FROM app.upload
+            WHERE uploader_id = ${uploaderId} AND status = 'pending' AND url_expires_at > ${pgInstant(at)}
+              AND purpose <> ALL (${STUDIO_PURPOSES})
+            ORDER BY url_expires_at DESC OFFSET ${UPLOADS_WAITING - 1} LIMIT 1) AS ends_us`;
+  const made = fromMicros(row?.made_us);
+  const ends = fromMicros(row?.ends_us);
+  if (made === null && ends === null) return undefined;
+  const again = made === null ? 0n : made + TEN_MINUTES_US;
+  const until = ends !== null && ends > again ? ends : again;
+  const wait = secondsLeft(until, at, UPLOAD_URL_SECONDS * 1000);
+  return { refusal: "RATE_LIMITED", facts: { retry_after_seconds: wait } };
+}
+
+/**
  * A new pending upload of `uploaderId`'s, the merchant's or nobody's but theirs, with its check due. A shop's recording
  * (./shop-details.ts) is for one of its branches, `branchId`; no other upload names one.
  */
@@ -124,7 +177,8 @@ export async function issue(
 
 /**
  * Issues a signed upload URL for one new pending object (createUpload): for the caller and the
- * merchant named, as `decide`'s `upload.create` allows; a PDF only as a verification document.
+ * merchant named, as `decide`'s `upload.create` allows; a PDF only as a verification document; while the account has
+ * room for one more (`roomForUpload`).
  */
 export async function createUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as UploadBody;
@@ -154,11 +208,14 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
     deps,
     receipt,
     async (tx): Promise<Prepared<Ticket>> => {
+      await lockUploader(tx, callerId);
       const who = await allowed(deps, tx, request, asked);
       if ("refusal" in who) return who;
       if (body.content_type === "application/pdf" && body.purpose !== "verification_document") {
         return { refusal: "INVALID_REQUEST", facts: { param: "content_type" } };
       }
+      const full = await roomForUpload(tx, who.person.userId, who.now);
+      if (full) return full;
       return issue(tx, who.person.userId, body.merchant_id, body, who.now);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, callerId),
@@ -170,7 +227,8 @@ export async function createUpload(deps: Deps, request: FastifyRequest, reply: F
 /**
  * A replay's ticket (createUpload, createMyUpload, createStudioProofUpload): the upload the receipt kept, the caller's own, with
  * a fresh URL for the same object while its file hasn't arrived, its check due again; once the file
- * arrived, STATE_CONFLICT, since a new URL could only make a second object that nothing checks.
+ * arrived, STATE_CONFLICT, since a new URL could only make a second object that nothing checks; and a day after its
+ * first address too, so nobody keeps the worker looking for files that never come.
  */
 export async function issuedAgain(
   deps: Deps,
@@ -179,13 +237,15 @@ export async function issuedAgain(
   callerId: string,
 ): Promise<Prepared<Ticket>> {
   const uploadId = typeof kept["upload_id"] === "string" ? kept["upload_id"] : "";
-  const [row] = await tx<{ status: string; content_type: string; uploader_id: string }[]>`
-    SELECT status, content_type, uploader_id FROM app.upload WHERE id = ${uploadId} FOR UPDATE
+  const [row] = await tx<{ status: string; content_type: string; uploader_id: string; created_us: string }[]>`
+    SELECT status, content_type, uploader_id, (EXTRACT(EPOCH FROM created_at) * 1000000)::int8::text AS created_us
+    FROM app.upload WHERE id = ${uploadId} FOR UPDATE
   `;
   // The receipt is the caller's own, and kept this upload's id when it was made.
   if (row?.uploader_id !== callerId) throw new Error("uploads: a receipt kept an upload that isn't its caller's");
   if (row.status !== "pending") return { refusal: "STATE_CONFLICT" };
   const now = await deps.clock.sample(tx);
+  if (BigInt(row.created_us) + REISSUED_FOR_US <= now.epochMicroseconds) return { refusal: "STATE_CONFLICT" };
   const at = pgInstant(now.epochMicroseconds);
   const expiresUs = now.epochMicroseconds + URL_LIFE_US;
   await tx`UPDATE app.upload SET url_expires_at = ${pgInstant(expiresUs)}, updated_at = ${at} WHERE id = ${uploadId}`;
@@ -306,7 +366,8 @@ interface BuyerUploadBody {
  * Issues a signed upload URL for one of the caller's own photos (createMyUpload): a request's photo or a
  * support case's evidence, for any account signed in to the app, with no merchant, so it is its
  * uploader's alone (T14). As `createUpload`: the receipt keeps the upload's id, never the URL, and a
- * replay signs a fresh one until the file arrives. The same worker job checks and strips it.
+ * replay signs a fresh one until the file arrives; the account has the same room. The same worker job checks and strips
+ * it.
  */
 export async function createMyUpload(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const body = request.body as BuyerUploadBody;
@@ -334,8 +395,11 @@ export async function createMyUpload(deps: Deps, request: FastifyRequest, reply:
     deps,
     receipt,
     async (tx): Promise<Prepared<Ticket>> => {
+      await lockUploader(tx, callerId);
       const who = await allowed(deps, tx, request, asked, false);
       if ("refusal" in who) return who;
+      const full = await roomForUpload(tx, who.person.userId, who.now);
+      if (full) return full;
       return issue(tx, who.person.userId, null, body, who.now);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, callerId),
