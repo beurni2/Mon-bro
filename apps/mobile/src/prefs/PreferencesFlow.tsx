@@ -351,6 +351,12 @@ export function PreferencesFlow({
           setRefusal(undefined);
           setSelected((now) => (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
         }}
+        onAll={() => {
+          if (busy || zoneList === null) return;
+          setNone(false);
+          setRefusal(undefined);
+          setSelected(chosen.length === zoneList.length ? [] : zoneList.map((zone) => zone.id));
+        }}
         search={search}
         onSearch={setSearch}
         shown={shown}

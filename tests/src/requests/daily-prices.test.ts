@@ -442,7 +442,7 @@ describe("one pack's prices in the zones named (compareDailyPrices; B11)", () =>
     for (const missing of [family, "var_nobody", idOf(await catalog.variantDraft(family, `Brouillon ${word("d")}`))]) {
       expect(codeOf(await asked(`/${missing}`, [zone.id])), missing).toEqual([404, "NOT_FOUND"]);
     }
-    const many = Array.from({ length: 101 }, (_, index) => `zon_${String(index)}`);
+    const many = Array.from({ length: 201 }, (_, index) => `zon_${String(index)}`);
     for (const zones of [[], [zone.id, zone.id], many, ["not an id"]]) {
       expect((await asked(`/${pack}`, zones)).statusCode, String(zones.length)).toBe(422);
     }

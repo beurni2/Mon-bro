@@ -15,7 +15,7 @@ import { buyerImage } from "../api/requests.ts";
 import { ComposeWaiting } from "../screens/Compose.tsx";
 import { Published, ZonesForm } from "../screens/Publish.tsx";
 import { offline } from "./asked.ts";
-import { MOST_EXTRA_ZONES, useFindDraft } from "./draft.ts";
+import { useFindDraft } from "./draft.ts";
 import { sentLine } from "./listedWords.ts";
 import { useSearchZones } from "./searchZones.ts";
 
@@ -43,7 +43,7 @@ export function ZonesScreen() {
     const kept = now();
     const added = (kept?.extraZones ?? []).filter((one) => !defaults.some((own) => own.id === one.id));
     const has = added.some((one) => one.id === zone.id);
-    if (!has && (added.length >= MOST_EXTRA_ZONES || defaults.length + added.length >= MOST_ZONES)) return;
+    if (!has && defaults.length + added.length >= MOST_ZONES) return;
     void keep({
       ...(kept ?? { words: "", chosen: null }),
       keptAt: new Date().toISOString(),

@@ -14,6 +14,7 @@ import {
   id,
   input,
   instant,
+  MOST_ZONES,
   noteText,
   serverTime,
   timedPage,
@@ -177,7 +178,7 @@ const termFields = {
   extra_zone_ids: opt(
     Type.Array(id(), {
       minItems: 1,
-      maxItems: 50,
+      maxItems: MOST_ZONES,
       uniqueItems: true,
       description:
         'Active zones added to Mes zones for this request only (B07: "Ajouter des zones à cette recherche"; spec §28: extra zones). Mes zones themselves come from the profile.',

@@ -1590,3 +1590,17 @@ Alternatives:
 - **Counting any message, whatever it says:** one that proves nothing would hold pieces.
 Consequences: a worker that stops costs no buyer their place, unless one message can't be applied for half an hour after the close: the plan is then decided for the others, and that buyer's money goes back. A message kept and not yet read holds its pieces until the worker is back. One edge stays, in the instant between our route's reading of the clock and its writing: then the buyer's money goes back (F05), and no piece has two buyers. To undo: the server before this one runs on 0116 and confirms by the worker's moment again; the database still keeps the pieces of a message that waits, so a « Payer » for them fails until it's read.
 Links: B17, B18; spec §11, §12, §15, §27; T1, T24, T34 to T37, T56, T59; F02, F05, F15; FQ142, FQ143; ADR-042, ADR-079, ADR-095; `docs/plans/stage-6-places-in-time.md`.
+
+## ADR-113 · A buyer chooses as many zones as they want, or all of them · 2027-01-01 · asked by the founder; approved with its PR
+Context: the founder, 1 January 2027, 22:19 UTC: « For zones selection, make it be users can select as many zones as they want instead of just being limited by 3 selection, and it's very simple and very professional ». Nothing stopped at three: `dev` had four zones (FQ177). But Mes zones stopped at 50, a request's added zones at 50, a search in words at 50 and the reads at 100, so a buyer of many zones would have been refused, or read fewer zones than they saved.
+Decision:
+- **No limit a buyer can meet.** One number, `MOST_ZONES` (200, `packages/contracts/src/common.ts`), above any city's zones, bounds the size of a request everywhere: what is saved is what every page reads.
+- **Choosing is one list.** Over it, « 12 zones sélectionnées » and « Tout sélectionner », or « Tout désélectionner » once all are. Under a search, only the count.
+- « Choisis toutes les zones où tu peux te rendre. » in place of « Choisis les zones où tu peux te rendre. »
+- **With none chosen,** the reason stands over the button, in view however long the list; F15's panel, which said it a second time, goes.
+- **Past four zones,** a page names the first three and how many others, as Le Prix du Jour does.
+Alternatives:
+- **« Toutes les zones » kept as a choice that follows the city:** a zone opened later would join Mes zones without the buyer's word (T17).
+- **No number at all in the contract:** a request of any size (T73).
+Consequences: « Tout sélectionner » means the zones open that day; one opened later is ticked by hand. The app from before reads 100 zones at most. To undo: the limits, and the lines over the list; an account with more than 50 zones keeps them until its next save.
+Links: B03, B07, B11, B29; ux §04; spec §2, §28; T17, T47, T51, T59, T73; FQ177; `docs/plans/stage-6-all-zones.md`.

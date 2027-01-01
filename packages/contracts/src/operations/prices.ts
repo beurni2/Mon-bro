@@ -4,7 +4,7 @@
 // `studio-catalog.ts`.
 import Type from "typebox";
 
-import { id, pageQuery } from "../common.ts";
+import { id, MOST_ZONES, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import { opt } from "../registry.ts";
 import * as p from "../schemas/prices.ts";
@@ -12,7 +12,7 @@ import * as p from "../schemas/prices.ts";
 const zoneIds = () =>
   Type.Array(id(), {
     minItems: 1,
-    maxItems: 100,
+    maxItems: MOST_ZONES,
     uniqueItems: true,
     description:
       "The zones to compare in, once each: `zone_id=…&zone_id=…`. The buyer's Mes zones, with any added for this search; nothing is saved (T17). One that isn't open, or doesn't exist, has no price.",

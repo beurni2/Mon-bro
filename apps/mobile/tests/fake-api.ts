@@ -4041,7 +4041,7 @@ function listedAnswer(method: string, path: string, body: unknown): Response | n
     return refusal(422, "INVALID_REQUEST", { param: "words" });
   if (!Number.isInteger(sent.quantity) || sent.quantity < 1 || sent.quantity > 1000)
     return refusal(422, "INVALID_REQUEST", { param: "quantity" });
-  if (sent.zone_ids.length === 0 || sent.zone_ids.length > 100)
+  if (sent.zone_ids.length === 0 || sent.zone_ids.length > 200)
     return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
   const words = what.type === "words" ? fold(what.words).split(/\s+/).filter(Boolean) : [];
   const named = (one: Entry | Family) =>

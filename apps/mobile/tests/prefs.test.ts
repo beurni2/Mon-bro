@@ -13,8 +13,9 @@ import {
   saveGuestChoices,
   takeGuestChoices,
 } from "../src/prefs/guest.ts";
+import { zonesText } from "../src/daily/dayWords.ts";
 import { matches } from "../src/prefs/search.ts";
-import { archivedLine, changeLines, choicesLine, listOf, selectedLine, summaryLine } from "../src/prefs/words.ts";
+import { archivedLine, changeLines, choicesLine, selectedLine, summaryLine, zonesLine } from "../src/prefs/words.ts";
 import { API_URL } from "../src/session/api.ts";
 
 const ouaga = { id: "loc_ouagadougou", name: "Ouagadougou" };
@@ -169,10 +170,13 @@ describe("the zone search", () => {
 
 describe("the choices in words", () => {
   test("zones listed in French", () => {
-    expect(listOf([])).toBe("");
-    expect(listOf(["Gounghin"])).toBe("Gounghin");
-    expect(listOf(["Gounghin", "Pissy"])).toBe("Gounghin et Pissy");
-    expect(listOf(["Gounghin", "Pissy", "Patte d’Oie"])).toBe("Gounghin, Pissy et Patte d’Oie");
+    expect(zonesText([])).toBe("");
+    // Many zones on a page: the first three and how many others (ADR-113).
+    expect(zonesLine(["A", "B", "C", "D"])).toBe("A · B · C · D");
+    expect(zonesLine(["A", "B", "C", "D", "E"])).toBe("A, B, C et 2 autres zones");
+    expect(zonesText(["Gounghin"])).toBe("Gounghin");
+    expect(zonesText(["Gounghin", "Pissy"])).toBe("Gounghin et Pissy");
+    expect(zonesText(["Gounghin", "Pissy", "Patte d’Oie"])).toBe("Gounghin, Pissy et Patte d’Oie");
   });
 
   test("B01 / Invité de retour's line, as handoff 2's F01 writes it", () => {

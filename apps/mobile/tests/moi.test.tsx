@@ -179,14 +179,39 @@ test("Moi's tab pressed again with changes asks too", async () => {
   expect(screen.getByText(added)).toBeTruthy();
 });
 
-test("no zone ticked: F15's line and panel, and nothing sent", async () => {
+test("no zone ticked: the reason over the button, and nothing sent", async () => {
   await openPreferences();
   await fireEvent.press(screen.getByTestId("settings-edit-zones"));
   for (const zone of [gounghin, pissy, patteDoie])
     await fireEvent.press(await screen.findByTestId(`settings-zone-${zone.id}`));
   await fireEvent.press(screen.getByTestId("settings-save"));
-  expect(await screen.findByTestId("settings-zones-none")).toBeTruthy();
+  expect(await screen.findByTestId("settings-save-error")).toBeTruthy();
   expect(writes()).toEqual([]);
+});
+
+test("as many zones as the city has: « Tout sélectionner » ticks them all and the save sends them all, then « Tout désélectionner »", async () => {
+  await openPreferences();
+  await fireEvent.press(screen.getByTestId("settings-edit-zones"));
+  const all = await screen.findByTestId("settings-zones-all");
+  expect(all).toHaveTextContent(/Tout sélectionner/u);
+  // Under a search « tout » could mean two things: it isn't offered.
+  await fireEvent.changeText(screen.getByTestId("settings-zones-search"), "ouaga");
+  expect(screen.queryByTestId("settings-zones-all")).toBeNull();
+  await fireEvent.changeText(screen.getByTestId("settings-zones-search"), "");
+  await fireEvent.press(screen.getByTestId("settings-zones-all"));
+  for (const zone of [gounghin, ouaga2000, patteDoie, pissy]) expect(checked(`settings-zone-${zone.id}`)).toBe(true);
+  expect(screen.getByText(tb("prefs.zonesCount", { count: 4 }))).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("settings-zones-all"));
+  for (const zone of [gounghin, ouaga2000, patteDoie, pissy]) expect(checked(`settings-zone-${zone.id}`)).toBe(false);
+  expect(screen.getByText(tb("prefs.zonesZero"))).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("settings-zones-search"), "pissy");
+  expect(screen.getByText(tb("prefs.zonesZero"))).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId("settings-zones-search"), "");
+  await fireEvent.press(screen.getByTestId("settings-zones-all"));
+  await fireEvent.press(screen.getByTestId("settings-save"));
+  expect(await screen.findByTestId("settings-saved")).toBeTruthy();
+  const body = writes()[0]?.[2] as { zone_ids: string[] };
+  expect([...body.zone_ids].sort()).toEqual([gounghin, ouaga2000, patteDoie, pissy].map((zone) => zone.id).sort());
 });
 
 test("offline: the save is disabled with the reason, F20's panel heads Mes préférences, and Accueil shows the last refresh in branch time", async () => {

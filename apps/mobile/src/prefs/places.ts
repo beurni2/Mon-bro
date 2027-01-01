@@ -71,6 +71,10 @@ export function usePlaces(start: Start, reading = true) {
     toggle: (id: string) => {
       setSelected(ticked.includes(id) ? ticked.filter((one) => one !== id) : [...ticked, id]);
     },
+    /** Every open zone of the city, or none once all are ticked. */
+    toggleAll: () => {
+      if (zoneList) setSelected(chosen.length === zoneList.length ? [] : zoneList.map((zone) => zone.id));
+    },
     search,
     setSearch,
     /** Back to the choices as saved. */

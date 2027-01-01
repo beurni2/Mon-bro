@@ -30,9 +30,6 @@ async function guided(send: Send, request: ApiRequest): Promise<DayGuided> {
 const BASE = "/v1/daily-price-guidance";
 const path = (rest = "") => `${BASE}/{guidance_id}${rest}`;
 
-/** The most zones a session compares in (the contract's): with more, B10 keeps its own search. */
-export const MOST_GUIDED_ZONES = 50;
-
 /** `POST /v1/daily-price-guidance`: a new session, for the zones the page compares. */
 export const createDayGuidance = (send: Send, zoneIds: readonly string[], key: string) => {
   const body: DailyPriceGuidanceCreateBody = { zone_ids: [...zoneIds] };

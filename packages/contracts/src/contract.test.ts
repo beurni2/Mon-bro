@@ -3094,8 +3094,8 @@ describe("the request schemas", () => {
     const counts = Schema.Compile(CatalogCountsRequest);
     const zones = (n: number) => Array.from({ length: n }, (_, i) => `zon_${String(i)}`);
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"] })).toBe(true);
-    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(50) })).toBe(true);
-    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(51) })).toBe(false);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(200) })).toBe(true);
+    expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], extra_zone_ids: zones(201) })).toBe(false);
     expect(counts.Check({ entry_ids: ["var_ecranor_43ex1"], zone_ids: zones(1) })).toBe(false);
     expect(counts.Check({ entry_ids: zones(21) })).toBe(false);
   });
@@ -3114,7 +3114,7 @@ describe("the request schemas", () => {
     );
   });
 
-  it("publish a request by catalog identity, with typed requirements, a whole budget and at most 50 added zones (spec §4; ai §5.1; T8, T64)", () => {
+  it("publish a request by catalog identity, with typed requirements, a whole budget and at most 200 added zones (spec §4; ai §5.1; T8, T64)", () => {
     const create = Schema.Compile(IntentCreate);
     const request = {
       product: { entry_id: "prd_smart_tv_43", version: 2 },
@@ -3153,7 +3153,7 @@ describe("the request schemas", () => {
     expect(create.Check({ ...request, max_total_xof: 185000.5 })).toBe(false);
     expect(create.Check({ ...request, max_total_xof: 0 })).toBe(false);
     const zones = (n: number) => Array.from({ length: n }, (_, i) => `zone_${String(i)}`);
-    expect(create.Check({ ...request, extra_zone_ids: zones(51) })).toBe(false);
+    expect(create.Check({ ...request, extra_zone_ids: zones(201) })).toBe(false);
     expect(create.Check({ ...request, zone_ids: zones(1) })).toBe(false);
     expect(create.Check({ ...request, photo_upload_ids: zones(5) })).toBe(false);
     expect(create.Check({ ...request, quantity: 0 })).toBe(false);
@@ -3213,7 +3213,7 @@ describe("the request schemas", () => {
       expect(check.Check(asked)).toBe(true);
       expect(check.Check({ ...asked, zone_ids: [] })).toBe(false);
       expect(check.Check({ ...asked, zone_ids: ["zone_pissy", "zone_pissy"] })).toBe(false);
-      expect(check.Check({ ...asked, zone_ids: Array.from({ length: 101 }, (_, i) => `zone_${String(i)}`) })).toBe(
+      expect(check.Check({ ...asked, zone_ids: Array.from({ length: 201 }, (_, i) => `zone_${String(i)}`) })).toBe(
         false,
       );
       expect(check.Check({ ...asked, max_total_xof: 14_000 })).toBe(false);

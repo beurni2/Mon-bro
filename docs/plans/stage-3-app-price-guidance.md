@@ -32,7 +32,7 @@ Branch `app/st3-price-guidance`, from `main` once slice 9 (`app/st3-favourites-s
 - **« Rechercher » is pressed, never guessed:** nothing is sent while the buyer types.
 - **Each search starts afresh.** The server never replaces what a buyer chose, so a brand tapped for the search before would narrow the next one unseen. What's in the field is what's looked for, and nothing else. It costs a session a search, of the twenty an account may start in ten minutes (FQ98).
 - **No page of a session's own:** one page, one thing asked at a time, and the products always under it.
-- **More than fifty zones compared** keep the page's own search: the contract's most.
+- **More than fifty zones compared** keep the page's own search: the contract's most (200 zones since ADR-113, and the app compares no more).
 - **A value alone has no « Retirer »:** it's changed in the field, right above.
 - « 20 produits affichés » says when the search holds more than its most.
 - B10 / Marque à préciser, which slice 4a had retired, is back as this question.

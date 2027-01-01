@@ -105,6 +105,11 @@ export function GuestZonesFlow({
       setNone(false);
       places.toggle(id);
     },
+    onAll: () => {
+      if (busy) return;
+      setNone(false);
+      places.toggleAll();
+    },
     search: places.search,
     onSearch: places.setSearch,
     cityClosed: places.cityClosed,

@@ -10,6 +10,7 @@ import {
   id,
   input,
   instant,
+  MOST_ZONES,
   noteText,
   page,
   serverTime,
@@ -459,7 +460,7 @@ export const CatalogCountsRequest = named(
     extra_zone_ids: opt(
       Type.Array(id(), {
         minItems: 1,
-        maxItems: 50,
+        maxItems: MOST_ZONES,
         uniqueItems: true,
         description: 'Active zones the request adds to Mes zones (B07: "Ajouter des zones à cette recherche").',
       }),

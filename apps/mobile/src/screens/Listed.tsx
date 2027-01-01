@@ -12,6 +12,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { budgetEdited, CURRENCY } from "../requests/terms.ts";
@@ -116,7 +117,7 @@ export function AskForm(props: AskFormProps) {
           <Icon name="pin" color={color.forest} size={20} />
           {zones.length === 0 ? null : (
             <Txt variant="strong" tone="forest" style={styles.grow}>
-              {zones.join(" · ")}
+              {zonesLine(zones)}
             </Txt>
           )}
           <Link

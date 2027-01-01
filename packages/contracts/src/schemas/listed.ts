@@ -5,7 +5,7 @@
 // for this answer alone: it's kept nowhere, reaches no shop, and is in no address or log (T8).
 import Type from "typebox";
 
-import { amountXof, count, id, input, instant, serverTime } from "../common.ts";
+import { amountXof, count, id, input, instant, MOST_ZONES, serverTime } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CatalogEntry, CatalogVariantSummary } from "./catalog.ts";
 import { RequirementInput } from "./intents.ts";
@@ -47,7 +47,7 @@ export const ListedSearch = named(
     ),
     zone_ids: Type.Array(id(), {
       minItems: 1,
-      maxItems: 100,
+      maxItems: MOST_ZONES,
       uniqueItems: true,
       description:
         "Where: the buyer's Mes zones, with any added for this search. Nothing is saved (T17). One that isn't open, or doesn't exist, lists nothing.",

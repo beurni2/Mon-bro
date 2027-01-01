@@ -22,7 +22,7 @@ import { useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { dayPacksQuery, dayPricesQuery, zonesKey } from "../api/daily.ts";
-import { dayVoice, MOST_GUIDED_ZONES } from "../api/dayGuidance.ts";
+import { dayVoice } from "../api/dayGuidance.ts";
 import { askedPackQuery, askedShopsQuery } from "../api/inquiries.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -190,7 +190,7 @@ export function DayListScreen() {
   // The buyer's own words, once nothing followed has them, and their voice (ai §8.1): a signed-in buyer's,
   // where the server says they'd be answered (T69).
   const signedIn = session.status === "signedIn";
-  const served = signedIn && list?.words && zones.kind === "ready" && zones.all.length <= MOST_GUIDED_ZONES;
+  const served = signedIn && list?.words && zones.kind === "ready";
   /** The words sent that couldn't be answered: a name alone may be found on the phone. */
   const [notRead, setNotRead] = useState<string | null>(null);
   const guide = useDayGuide(send, served ? zoneIds : "", (sent) => {

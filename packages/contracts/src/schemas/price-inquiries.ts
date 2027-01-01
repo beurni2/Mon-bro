@@ -5,14 +5,14 @@
 // nothing of who or where (T8; FQ48).
 import Type from "typebox";
 
-import { amountXof, BranchRef, count, cursor, id, input, instant, serverTime, ZoneRef } from "../common.ts";
+import { amountXof, BranchRef, count, cursor, id, input, instant, MOST_ZONES, serverTime, ZoneRef } from "../common.ts";
 import { named, opt } from "../registry.ts";
 import { CatalogVariantSummary } from "./catalog.ts";
 import { BranchPrice, countedUntil, countUntil, DailyPrice } from "./prices.ts";
 
 /** The zones of an inquiry or an alert, named as the comparison's are. */
 export const chosenZones = (description: string) =>
-  Type.Array(id(), { minItems: 1, maxItems: 100, uniqueItems: true, description });
+  Type.Array(id(), { minItems: 1, maxItems: MOST_ZONES, uniqueItems: true, description });
 
 const askedZones = () =>
   chosenZones(
