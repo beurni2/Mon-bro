@@ -5,11 +5,12 @@ import {
   byNeed,
   confirmWord,
   mayTick,
+  preselected,
   priceLineOf,
   priceStateOf,
   resultWords,
   sameAgain,
-  sharedTitles,
+  untilWords,
   wayOf,
 } from "../src/pro/priceWords.ts";
 
@@ -64,35 +65,52 @@ test("one state for each line, the first that has to be settled", () => {
   // Out of stock in Mes produits comes before all the rest: it's what keeps the price from counting. With no
   // price, the line speaks of none.
   expect(priceStateOf(never("product_unavailable"), NOON)).toBe("inProducts");
-  expect(priceLineOf(never("product_unavailable"), NOON, false)).toMatchObject({
+  expect(priceLineOf(never("product_unavailable"), NOON)).toMatchObject({
     price: "Aucun prix",
     says: "Stock épuisé.",
   });
-  expect(plain(priceLineOf(price({ reason: "product_unavailable" }), NOON, false).says)).toBe(
+  expect(plain(priceLineOf(price({ reason: "product_unavailable" }), NOON).says)).toBe(
     "Stock épuisé : les acheteurs ne voient pas ce prix.",
   );
 });
 
 test("the times are the branch's, by day: today, tomorrow, or the date when no such day fits (T48)", () => {
-  const says = (end: string, now: string) =>
-    plain(
-      priceLineOf(price({ last: { availability: "in_stock", amount: 32_000, expiresAt: end } }), at(now), false).says,
-    );
-  expect(says("2026-12-24T18:00:00Z", "2026-12-24T12:00:00Z")).toBe("En stock · visible jusqu’à aujourd’hui à 18 h");
-  expect(says("2026-12-25T08:10:00Z", "2026-12-24T12:00:00Z")).toBe("En stock · visible jusqu’à demain à 08:10");
-  expect(says("2026-12-25T00:00:00Z", "2026-12-24T23:59:00Z")).toBe("En stock · visible jusqu’à demain à 0 h");
-  expect(says("2026-12-24T08:40:00Z", "2026-12-24T12:00:00Z")).toBe("En stock · expiré aujourd’hui à 08:40");
-  expect(says("2026-12-23T08:40:00Z", "2026-12-24T12:00:00Z")).toBe("En stock · expiré le 23 décembre à 08:40");
-  expect(says("2026-12-20T08:40:00Z", "2026-12-24T12:00:00Z")).toBe("En stock · expiré le 20 décembre à 08:40");
+  const until = (end: string, now: string) => plain(untilWords(end, Date.parse(now)));
+  expect(until("2026-12-24T18:00:00Z", "2026-12-24T12:00:00Z")).toBe("visible jusqu’à aujourd’hui à 18 h");
+  expect(until("2026-12-25T08:10:00Z", "2026-12-24T12:00:00Z")).toBe("visible jusqu’à demain à 08:10");
+  expect(until("2026-12-25T00:00:00Z", "2026-12-24T23:59:00Z")).toBe("visible jusqu’à demain à 0 h");
+});
+
+test("a price shown to buyers says nothing under it, one past its 24 hours « Prix expiré » (ADR-108); a screen reader hears until when", () => {
+  expect(priceLineOf(price(), NOON).says).toBeUndefined();
+  expect(priceLineOf(price({ reason: "expired" }), NOON).says).toBe("Prix expiré");
+  expect(priceLineOf(price({ reason: "expired" }), NOON).spoken).toContain("prix expiré le");
+});
+
+test("what confirming again settles is ticked as the page opens, those to see to first, fifty at most (ADR-108)", () => {
+  const lines = [
+    price({}, "shown"),
+    price({ reason: "expired" }, "expired"),
+    price({ withdrawn: "unavailable", reason: "withdrawn" }, "withdrawn"),
+    price({ reason: "product_unavailable" }, "products"),
+    never("never_priced", "never"),
+  ];
+  expect([...preselected(lines, new Map(), NOON).keys()]).toEqual(["expired", "shown"]);
+  const { version } = price({}, "shown");
+  expect([...preselected(lines, new Map([["shown", version]]), NOON).keys()]).toEqual(["expired"]);
+  // Changed since it was unticked: it's another price.
+  expect([...preselected(lines, new Map([["shown", version + 1]]), NOON).keys()]).toEqual(["expired", "shown"]);
+  const many = Array.from({ length: 53 }, (_, n) => price({ reason: "expired" }, `p${String(n)}`));
+  expect(preselected(many, new Map(), NOON).size).toBe(50);
 });
 
 test("while none of the shop's prices reaches buyers, no line says until when they see it", () => {
-  expect(priceLineOf(price(), NOON, false, true).says).toBe("En stock");
-  expect(priceLineOf(price({ reason: "expired" }), NOON, false, true).says).toBe("En stock");
+  expect(priceLineOf(price(), NOON, true).says).toBe("En stock");
+  expect(priceLineOf(price({ reason: "expired" }), NOON, true).says).toBe("En stock");
 });
 
 test("a line is read whole by a screen reader: product, amount, then its full date", () => {
-  expect(plain(priceLineOf(price(), NOON, false).spoken)).toBe(
+  expect(plain(priceLineOf(price(), NOON).spoken)).toBe(
     "Riz brisé · sac de 50 kg, 32000 francs CFA, En stock, visible jusqu’au jeudi 24 décembre 2026 à 18 h",
   );
 });
@@ -117,12 +135,6 @@ test("what's to settle comes first, then what buyers see, the soonest over first
     "products",
     "never",
   ]);
-});
-
-test("a title two lines share is told apart, and only that one", () => {
-  const same = [price({}, "a"), price({}, "b")];
-  const other = price({ variant: { id: "c", title: "Huile", attributes: [] } });
-  expect([...sharedTitles([...same, other])]).toEqual(["Riz brisé · sac de 50 kg"]);
 });
 
 test("the button and the outcome count in the singular and the plural", () => {

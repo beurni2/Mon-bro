@@ -1,9 +1,8 @@
 // The counter, Espace Pro's Ventes (ux §16; spec §14, §18; docs/plans/stage-2-app-counter.md, part 8b),
 // as handoff 3's part 2 and handoff 0 draw it:
-// - M17 (F21, F33, F34, F37): « Confirmer la remise », the order, the amount to collect on forest
-//   beside what was paid online, the code the buyer presents (one field, the digits shown as typed),
-//   the shop's receipt number when money is due, the acknowledgement unticked, « Une fois la remise
-//   confirmée, le code est utilisé. », the branch and « Confirmer la remise » in the dock. A refused
+// - M17 (F21, F33, F34, F37; ADR-108): the product, the amount to collect on forest with what was paid
+//   online, the code the buyer presents (one field, the digits shown as typed), the shop's receipt number
+//   when money is due, the acknowledgement unticked, the branch and « Confirmer la remise » in the dock. A refused
 //   code: the field marked and « Code non reconnu. Vérifiez les six chiffres et réessayez. », the same
 //   for a wrong branch (T25).
 // - F35: the recorded receipt; after an attempt that found it, « Aucune nouvelle remise effectuée ».
@@ -62,8 +61,7 @@ const Cannot = ({ onCannot }: { onCannot?: (() => void) | null | undefined }) =>
   onCannot ? <Link label={tp("counter.cannot.open")} chevron onPress={onCannot} testID="handover-cannot" /> : null;
 
 /** M17 / Acquittement (F21, F37), Code invalide (F33), Mauvaise boutique (F34); handoff 4's part 6,
- * Remise impossible (F41) and Trop d'essais (F43), whose order is one paragraph under the title and
- * whose amounts end with a rule. */
+ * Remise impossible (F41) and Trop d'essais (F43). */
 export function HandoverForm(props: HandoverFormProps) {
   const view = props.view;
   return (
@@ -84,37 +82,39 @@ export function HandoverForm(props: HandoverFormProps) {
         </Dock>
       }
     >
-      <Txt variant="title" accessibilityRole="header">
-        {tp("counter.handover.title")}
-      </Txt>
+      <Card testID="handover-product">
+        <Txt variant="section" accessibilityRole="header" testID="handover-title">
+          {view.title}
+        </Txt>
+        <Txt variant="sub" accessibilityLabel={view.line.spoken} testID="handover-line">
+          {view.line.text}
+        </Txt>
+      </Card>
       {view.simulated ? <Simulated /> : null}
-      <Txt variant="sub" accessibilityLabel={view.head.spoken} testID="handover-head">
-        {view.head.text}
-      </Txt>
-      <View style={styles.due} accessible accessibilityLabel={view.due.spoken} testID="handover-due">
+      <View
+        style={styles.due}
+        accessible
+        accessibilityLabel={view.paid ? `${view.due.spoken}. ${view.paid.spoken}` : view.due.spoken}
+        testID="handover-due"
+      >
         <Txt variant="fine" tone="cream">
           {view.due.label}
         </Txt>
         <Txt variant="amount" tone="cream" testID="handover-due-amount">
           {view.due.text}
         </Txt>
+        {view.paid ? (
+          <Txt variant="fine" tone="cream" testID="handover-paid">
+            {view.paid.text}
+          </Txt>
+        ) : null}
       </View>
-      <View style={styles.online} accessible accessibilityLabel={view.paidOnline.spoken}>
-        <AmountRow label={view.paidOnline.label} amount={view.paidOnline.text} testID="handover-paid-online" />
-      </View>
-      {view.final ? (
-        <View style={styles.online} accessible accessibilityLabel={view.final.spoken}>
-          <AmountRow label={view.final.label} amount={view.final.text} testID="handover-final" />
-        </View>
-      ) : null}
       {view.late ? <Notice testID="handover-late">{view.late}</Notice> : null}
       {props.notice ? <StatusCard icon="warning" title={props.notice} edge="warn" testID="handover-notice" /> : null}
       <TextField
         label={tp("counter.handover.codeLabel")}
         value={props.code}
         onChange={props.onCode}
-        hint={tp("counter.handover.codeHint")}
-        hintWithError
         error={props.codeError ?? undefined}
         keyboardType="number-pad"
         autoComplete="off"
@@ -143,7 +143,6 @@ export function HandoverForm(props: HandoverFormProps) {
         disabled={props.busy}
         testID="handover-ack"
       />
-      <Notice>{tp("counter.handover.notice")}</Notice>
       <Offline offline={props.offline} />
       <Cannot onCannot={props.onCannot} />
     </Screen>
@@ -520,6 +519,5 @@ export function HandoverMissing(props: { header: ReactNode; onBack: () => void; 
 const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
-  online: { borderBottomWidth: 1, borderBottomColor: hairline.row },
   due: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },
 });

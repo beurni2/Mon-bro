@@ -667,12 +667,10 @@ test.each(["another person", "the same person"])(
   "a photo still on its way when the session ends: nothing that follows it goes once %s has signed in",
   async (next) => {
     await openOffer();
-    await press("offer-confirm");
     await press("offer-warranty");
     await press("offer-warranty-12");
     nextPhoto({ name: "tele.jpg" });
     await press("offer-add-photo");
-    await press("offer-preview");
     const put = held();
     reply(`PUT ${STORAGE}`, put.reply);
     await press("offer-send");

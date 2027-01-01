@@ -38,7 +38,7 @@ import { OfferDescribe, OfferExplain } from "../screens/OfferGuide.tsx";
 import {
   OfferCompose,
   OfferPage,
-  OfferPreview,
+  OfferSending,
   AnswersList,
   OffersList,
   type ComposeGuide,
@@ -75,13 +75,13 @@ import {
   offerListCardOf,
   offerPageOf,
   photoItem,
-  previewCardOf,
+  sentCardOf,
   reconfirmTermsOf,
   registrationOf,
   serverNowOf,
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
-import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
+import { failureOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { SALES } from "./ReservationsFlow.tsx";
 import { NEW_PLAN_PAGE } from "./planRoutes.ts";
 import { usePlanRights, useShopPlans } from "./ShopPlanFlow.tsx";
@@ -281,7 +281,7 @@ export function ComposeOfferFlow() {
 /** A photo on the form: one the offer already has (by id), or one picked, with its upload once sent. */
 type FormPhoto = { key: string; kept: string | null; file: LocalFile | null; uploadId: string | null };
 
-/** What the preview holds: the terms checked, the registration they come from. */
+/** What's sent: the terms checked, the registration they come from. */
 type Checked = { terms: OfferTerms; match: OwnMatch; card: OfferCardView };
 
 function ComposeForm({
@@ -339,7 +339,7 @@ function ComposeForm({
   const [fields, setFields] = useState<OfferFields>(initial);
   /** What the server or the phone's photos refused, by field, until that field changes. */
   const [errors, setErrors] = useState<OfferErrors>({});
-  /** The phone's own checks refused the preview (F13): they're read again as the form changes, and it
+  /** The phone's own checks refused the offer (F13): they're read again as the form changes, and it
    * waits until they pass. */
   const [checking, setChecking] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -349,11 +349,11 @@ function ComposeForm({
   );
   const [checked, setChecked] = useState<Checked | null>(null);
   const [busy, setBusy] = useState(false);
-  /** A try nobody knows the end of: the preview holds what it sent until "Réessayer" ends it. */
+  /** A try nobody knows the end of: its page holds what it sent until « Réessayer » ends it. */
   const [stopped, setStopped] = useState<Stopped["kind"] | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(notice);
   // The server's time now (T1), for the validities: from the lead's answer, moved on when they're
-  // opened and at the preview.
+  // opened and as the offer is sent.
   const [clock, setClock] = useState(() => Date.parse(lead.serverTime));
   const flying = useRef(false);
   const mounted = useRef(false);
@@ -387,8 +387,8 @@ function ComposeForm({
     [],
   );
 
-  // The draft is kept once something is typed, when the typing rests (T52); never the stock's
-  // confirmation. Nothing is kept once the offer has gone: its draft is deleted then.
+  // The draft is kept once something is typed, when the typing rests (T52). Nothing is kept once the
+  // offer has gone: its draft is deleted then.
   const intentId = lead.id;
   const done = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -438,33 +438,21 @@ function ComposeForm({
     onHold?.(held ? { lead, at: leadAt } : null);
   }, [held, lead, leadAt, onHold]);
   // The lead read again under the form: a request the buyer revised, or a product chosen that matches it
-  // no more, is looked at again, its availability ticked afresh (T22, T65), and said once something is
-  // typed. A send on its way or of unknown end keeps what it sent (T54).
+  // no more, is said once a price is typed (T22, T65), to be looked at before the offer goes. A send on
+  // its way or of unknown end keeps what it sent (T54).
   const [asked, setAsked] = useState(lead.revision);
   const registration = registrationOf(lead.matches, fields.registration, offer === null && unlisted(lead));
   if (!held && (lead.revision !== asked || registration !== fields.registration)) {
     setAsked(lead.revision);
-    setFields({ ...fields, registration, confirmed: false });
-    setChecked(null);
-    if (fields.unitPrice !== "" || fields.confirmed) {
+    setFields({ ...fields, registration });
+    if (fields.unitPrice !== "") {
       setRefusal(tp(lead.revision !== asked ? "offers.refusals.stale" : "offers.compose.productChanged"));
       setAttempt(attempt + 1);
     }
   }
-  useAndroidBack(
-    guideView.kind === "explain"
-      ? guide.back
-      : guideView.kind === "describe"
-        ? guide.manual
-        : checked && !held
-          ? () => {
-              setChecked(null);
-            }
-          : null,
-  );
+  useAndroidBack(guideView.kind === "explain" ? guide.back : guideView.kind === "describe" ? guide.manual : null);
   const options = <Stack.Screen options={{ gestureEnabled: !over }} />;
 
-  const place = active ? placeOf(context, active) : "";
   const items = photos.map((photo, index) => photoItem(photo.key, index, photo.kept !== null));
   const stock = line.data ? line.data.data : line.isError ? ("unread" as const) : undefined;
   const view = composeOf(lead, registrations.data?.data.items ?? null, stock, fields, items, clock, offer !== null);
@@ -504,7 +492,22 @@ function ComposeForm({
     });
   }
 
-  function preview() {
+  const shownProposals = proposals
+    .filter((one) => decided[one.field] !== "gone")
+    .map((one) =>
+      proposedViewOf(one, decided[one.field] === "confirmed", {
+        matches: view.matches,
+        conditions: Object.fromEntries(lead.matches.map((match) => [match.registration, match.condition])),
+        priceLabel: view.priceLabel,
+        serverTime: lead.serverTime,
+      }),
+    );
+  const waitingCount = shownProposals.filter((one) => !one.confirmed).length;
+
+  /** Checked on the phone, then sent: one press (ADR-108). */
+  function submit() {
+    // A proposal nobody confirmed never goes (T67).
+    if (flying.current || waitingCount > 0) return;
     // The server's time now, from the lead's answer (T1): a validity or an expiry that passed while
     // the screen was open is refused here, as the server would.
     const now = nowOnServer();
@@ -519,11 +522,12 @@ function ComposeForm({
     setRefusal(undefined);
     setChecking(result.terms === null);
     if (!result.terms || !result.match) return;
-    setChecked({
+    const offered: Checked = {
       terms: result.terms,
       match: result.match,
-      card: previewCardOf(result.match, result.terms, place, lead.serverTime),
-    });
+      card: sentCardOf(result.match, result.terms, lead.serverTime),
+    };
+    setChecked(offered);
     // The values the offer will carry, told to the session in the background (slice 6).
     guide.tell({
       registration_id: result.match.registration,
@@ -531,6 +535,7 @@ function ComposeForm({
       warranty_months: result.terms.warranty_months,
       valid_until: result.terms.valid_until,
     });
+    void sendOffer(offered);
   }
 
   /** A proposal confirmed (its value into the form), changed (the field's own control, holding it, to
@@ -588,16 +593,16 @@ function ComposeForm({
     onClosed?.(tp("offers.refusals.closed"));
   }
 
-  /** The request was revised under the offer: read again, the availability ticked afresh. */
+  /** The request was revised under the offer: read again, and looked at before it goes. */
   function revised() {
     refreshLead();
-    setFields((now) => ({ ...now, confirmed: false }));
     backToForm({}, tp("offers.refusals.stale"));
   }
 
-  async function sendOffer() {
-    if (flying.current || !checked) return;
+  async function sendOffer(offered: Checked) {
+    if (flying.current) return;
     flying.current = true;
+    const doubt = stopped;
     onClosed?.(undefined);
     setBusy(true);
     setStopped(null);
@@ -605,12 +610,12 @@ function ComposeForm({
     try {
       const photoIds = await uploadPhotos();
       if (photoIds === null) return;
-      const terms: OfferTerms = { ...checked.terms, ...(photoIds.length > 0 ? { photo_upload_ids: photoIds } : {}) };
+      const terms: OfferTerms = { ...offered.terms, ...(photoIds.length > 0 ? { photo_upload_ids: photoIds } : {}) };
       const answer = offer
         ? await reviseOffer(send, command.key(JSON.stringify(terms)), branchId, offer.id, offer.version, terms)
-        : await createOffer(send, command.key(JSON.stringify({ ...terms, r: checked.match.registration })), lead.id, {
+        : await createOffer(send, command.key(JSON.stringify({ ...terms, r: offered.match.registration })), lead.id, {
             branch_id: branchId,
-            registration_id: checked.match.registration,
+            registration_id: offered.match.registration,
             ...terms,
           });
       command.settle();
@@ -633,8 +638,14 @@ function ComposeForm({
         return;
       }
       if (failure.kind === "rateLimited") {
+        if (doubt) {
+          // Too many tries judged nothing: a try nobody knows the end of stays so, with its « Réessayer » (T54).
+          setStopped(doubt);
+          setRefusal(tooManyPro(failure.waitSeconds));
+          return;
+        }
         // Refused before anything was done: the same key is sent again later.
-        setRefusal(tooManyPro(failure.waitSeconds));
+        backToForm({}, tooManyPro(failure.waitSeconds));
         return;
       }
       refused(failure);
@@ -734,17 +745,6 @@ function ComposeForm({
         <OfferExplain header={header} view={explainOf(explained)} onBack={guide.back} offline={!online} />
       </>
     );
-  const shownProposals = proposals
-    .filter((one) => decided[one.field] !== "gone")
-    .map((one) =>
-      proposedViewOf(one, decided[one.field] === "confirmed", {
-        matches: view.matches,
-        conditions: Object.fromEntries(lead.matches.map((match) => [match.registration, match.condition])),
-        priceLabel: view.priceLabel,
-        serverTime: lead.serverTime,
-      }),
-    );
-  const waitingCount = shownProposals.filter((one) => !one.confirmed).length;
   const note =
     guideView.kind === "form" && guideView.note
       ? tp(guideView.note === "manual" ? "offers.guide.manualNote" : "offers.guide.unavailable")
@@ -770,18 +770,12 @@ function ComposeForm({
     return (
       <>
         {options}
-        <OfferPreview
+        <OfferSending
           header={header}
           card={checked.card}
           photos={photos.length}
-          busy={busy}
-          locked={stopped !== null}
-          stopped={stopped ? { kind: stopped, retry: () => void sendOffer() } : null}
+          stopped={stopped ? { kind: stopped, retry: () => void sendOffer(checked) } : null}
           refusal={refusal}
-          onSend={() => void sendOffer()}
-          onEdit={() => {
-            setChecked(null);
-          }}
           offline={!online}
         />
       </>
@@ -806,7 +800,7 @@ function ComposeForm({
         onGallery={() => void pick(() => pickPhoto("gallery"))}
         onCamera={() => void pick(() => pickPhoto("camera"))}
         onRemovePhoto={removePhoto}
-        onPreview={preview}
+        onSend={submit}
         onReread={refreshLead}
         refusal={refusal}
         offline={!online}
@@ -830,7 +824,7 @@ function ComposeForm({
 
 /** The refusals left once these fields changed: the unit price and the fees both make the total. */
 function without(errors: OfferErrors, changed: readonly (keyof OfferFields | "photos")[]): OfferErrors {
-  const settled = new Set<string>(changed.map((field) => (field === "confirmed" ? "confirm" : field)));
+  const settled = new Set<string>(changed);
   if (settled.has("unitPrice") || settled.has("fees")) settled.add("total");
   return Object.fromEntries(Object.entries(errors).filter(([field]) => !settled.has(field)));
 }
@@ -843,7 +837,7 @@ function fieldPatch(field: GuidedField, value: string | null): Partial<OfferFiel
   return { validity: value ?? "" };
 }
 
-/** Whether two forms read the same, the stock's confirmation aside (it's never kept). */
+/** Whether two forms read the same, so nothing is kept before something is typed. */
 const sameFields = (one: OfferFields, other: OfferFields) =>
   one.registration === other.registration &&
   one.unitPrice === other.unitPrice &&

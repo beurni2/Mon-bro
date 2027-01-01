@@ -122,8 +122,14 @@ export function AskCard({ ask, answering }: { ask: AskView; answering?: { onRere
   return (
     <Card testID="lead-ask">
       <PlainHead card={ask.card} />
-      <Txt testID="lead-terms">{ask.terms}</Txt>
-      {ask.wishes ? <Txt testID="lead-wishes">{ask.wishes}</Txt> : null}
+      <Txt variant="sub" testID="lead-terms">
+        {ask.terms}
+      </Txt>
+      {ask.wishes ? (
+        <Txt variant="sub" testID="lead-wishes">
+          {ask.wishes}
+        </Txt>
+      ) : null}
       {ask.note ? <Txt testID="lead-note">{ask.note}</Txt> : null}
       {answering && ask.words ? (
         <Txt accessibilityLabel={tp("leads.wordsSpoken", { words: ask.words })} testID="lead-description">

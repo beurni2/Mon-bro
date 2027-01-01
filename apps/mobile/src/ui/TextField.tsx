@@ -25,6 +25,8 @@ type Props = {
   /** The form's count of submits: on each, the field takes the focus again if it's the first refused. */
   attempt?: number | undefined;
   hint?: string | undefined;
+  /** A hint the page shows elsewhere: a screen reader hears it with the field. */
+  heardHint?: string | undefined;
   maxLength?: number;
   editable?: boolean;
   autoComplete?: TextInputProps["autoComplete"];
@@ -80,6 +82,7 @@ export function TextField({
   focusOnError,
   attempt,
   hint,
+  heardHint,
   maxLength,
   editable = true,
   autoComplete,
@@ -114,7 +117,7 @@ export function TextField({
   // With a unit after the figures, the field is heard with it ("Budget total…, francs CFA"): the unit's
   // own text is hidden from the reader, so it isn't heard apart.
   const heard = suffix ? aloud(`${spoken ?? label}, ${suffix}`) : (spoken ?? (labelHeard ? label : undefined));
-  const under = error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint);
+  const under = error && hintWithError && hint ? `${error} ${hint}` : (error ?? hint ?? heardHint);
   const said = under === undefined ? undefined : aloud(under);
   const boxed = suffix !== undefined || prefix !== undefined;
   return (

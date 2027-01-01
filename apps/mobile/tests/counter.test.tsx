@@ -143,17 +143,14 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
   await press(`${cardOf("pur_ready")}-open`);
   expect(screen).toHavePathname("/pro/ventes/remise");
   expect(await screen.findByTestId("handover")).toBeTruthy();
-  // The order in one paragraph, read letter by letter where the reference is.
-  expect(screen.getByTestId("handover-head")).toHaveTextContent(
-    tp("counter.handover.head", { reference: shownReference(reference), title: TITLE, line: PRODUCT_LINE }),
-  );
-  expect(screen.getByTestId("handover-head").props.accessibilityLabel).toBe(
-    tp("counter.handover.head", { reference: spokenReference(reference), title: TITLE, line: PRODUCT_LINE }),
+  // The product, then its number, read letter by letter.
+  expect(screen.getByTestId("handover-title")).toHaveTextContent(TITLE);
+  expect(screen.getByTestId("handover-line")).toHaveTextContent(`${shownReference(reference)} · ${PRODUCT_LINE}`);
+  expect(screen.getByTestId("handover-line").props.accessibilityLabel).toBe(
+    `${spokenReference(reference)} · ${PRODUCT_LINE}`,
   );
   expect(screen.getByTestId("handover-due-amount")).toHaveTextContent(formatAmount(125_000));
-  expect(screen.getByTestId("handover-paid-online")).toHaveTextContent(
-    `${tp("counter.handover.paidOnline")}${formatAmount(0)}`,
-  );
+  expect(screen.queryByTestId("handover-paid")).toBeNull();
   expect(screen.getByTestId("handover-ack").props.accessibilityState).toMatchObject({ checked: false });
   expect(screen.getByText(tp("counter.handover.ack", { amount: formatAmount(125_000) }))).toBeTruthy();
 

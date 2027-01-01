@@ -532,19 +532,18 @@
   },
   "prices": {
     "entry": "Confirmer mes prix",
-    "title": "Confirmer mes prix",
+    "title": "Toujours le bon prix ?",
+    "day": "Visibles par les acheteurs pendant 24 heures.",
     "find": "Chercher un produit",
     "noneMatch": "Aucun produit dans cette liste.",
-    "all": "Tout sélectionner",
     "most": "{count} prix au plus à la fois.",
     "none": "Aucun prix",
     "inStock": "En stock",
-    "inStockBut": "En stock · {rest}",
     "until": "visible jusqu’à {when}",
     "untilTomorrow": "visible jusqu’à demain à {time}",
     "untilDate": "visible jusqu’au {when}",
     "untilSpoken": "En stock, visible jusqu’au {when}",
-    "expired": "expiré {when}",
+    "expired": "Prix expiré",
     "expiredSpoken": "En stock, prix expiré le {when}",
     "unavailable": "Indisponible",
     "noUnit": "Aucune unité libre dans votre stock : les acheteurs ne voient pas ce prix.",
@@ -957,7 +956,7 @@
       "save": "Enregistrer",
       "priceShown": "Montré aux acheteurs pendant 24 heures.",
       "priceAgain": "Il n’est plus montré. Enregistrez pour le montrer 24 heures.",
-      "priceMore": "Il est {until}. Enregistrez pour le montrer encore 24 heures.",
+      "priceMore": "Prix {until}. Enregistrer le montre encore 24 heures.",
       "priceOff": "Vous l’avez dit indisponible : les acheteurs ne voient pas son prix.",
       "priceMoved": "Entre-temps, le prix est passé à {amount}.",
       "countMoved": "Entre-temps, le stock est passé à {n}.",
@@ -966,7 +965,7 @@
       "priceStays": "{amount} reste {until}.",
       "priceOut": "Un produit épuisé n’est pas montré avec son prix.",
       "priceAsked": "Vous donnez votre prix à chaque demande.",
-      "count": "Combien en avez-vous ?",
+      "count": "Combien en stock ?",
       "history": "Historique du stock",
       "details": {
         "label": "Autres détails · optionnel",
@@ -1023,7 +1022,8 @@
       "busy": "Enregistrement…",
       "priceNotShown": "Mon Bro ne montre pas le prix de ce produit. Vous donnez votre prix à chaque demande.",
       "priceHidden": "{reason}. Vous donnez votre prix à chaque demande.",
-      "countAsk": "Stock épuisé : demandez un nouveau comptage à la personne qui gère le stock."
+      "countAsk": "Stock épuisé : demandez un nouveau comptage à la personne qui gère le stock.",
+      "told": "Vos photos et détails"
     },
     "errors": {
       "forbidden": "Votre rôle ne permet pas de gérer les produits de cette boutique.",
@@ -1176,7 +1176,7 @@
       "leadExpired": "Demande expirée"
     },
     "titles": {
-      "open": "Répondre à une demande",
+      "open": "Répondre",
       "reconfirm": "La demande a changé",
       "expired": "Cette demande a expiré",
       "answered": "Vous avez déjà répondu",
@@ -1241,8 +1241,8 @@
       "stockNone": "Aucun stock n’est compté pour ce produit. Comptez-le dans Produits avant d’envoyer votre offre.",
       "stockShort": "Pas assez d’articles disponibles pour cette demande. Si vous en avez, mettez à jour son stock dans Produits.",
       "stockUnread": "Le stock de ce produit n’a pas pu être lu.",
-      "confirm": "Ce produit est disponible dans cette boutique.",
-      "confirmMany": "Ces {count} articles sont disponibles dans cette boutique.",
+      "confirm": "Vous confirmez que ce produit est dans votre boutique.",
+      "confirmMany": "Vous confirmez que ces {count} articles sont dans votre boutique.",
       "unitPrice": "Votre prix",
       "unitPriceEach": "Votre prix pour un article",
       "fees": "Frais obligatoires",
@@ -1267,10 +1267,8 @@
       "addPhoto": "Ajouter une photo",
       "photoNote": "Obligatoires pour un article d’occasion ou un défaut visible.",
       "photosFull": "Six photos au plus par offre.",
-      "preview": "Vérifier mon offre",
       "errors": {
         "registration": "Choisissez le produit proposé.",
-        "confirm": "Confirmez la disponibilité de ce produit.",
         "unitPrice": "Saisissez un prix entier en {currency}.",
         "fees": "Saisissez des frais entiers en {currency}, ou 0.",
         "total": "Le total ne peut pas dépasser {amount}.",
@@ -1279,9 +1277,15 @@
         "photo": "Ajoutez au moins une photo de l’article d’occasion."
       },
       "changed": "Votre offre a changé depuis votre lecture. Le formulaire reprend sa dernière version.",
-      "options": "Ajouter une photo ou des frais",
-      "optionsHint": "Une photo est obligatoire en cas de défaut visible.",
-      "productChanged": "Vos produits compatibles ont changé. Vérifiez le produit proposé avant d’envoyer."
+      "optionsHint": "Photo obligatoire en cas de défaut visible.",
+      "until": "Valable jusqu’au {date}.",
+      "options": "Ajouter une photo, des frais ou une date",
+      "productChanged": "Vos produits compatibles ont changé. Vérifiez le produit proposé avant d’envoyer.",
+      "write": "Écrire à l’acheteur",
+      "send": "Envoyer mon offre",
+      "sendAmount": "Envoyer mon offre · {amount}",
+      "sendAmountSpoken": "Envoyer mon offre, {amount}",
+      "sending": "Envoi de votre offre…"
     },
     "guide": {
       "open": "Décrire mon offre avec mes mots",
@@ -1318,15 +1322,6 @@
       "meansRequired": "La demande exige cette valeur : le produit que vous proposez doit l’avoir.",
       "meansPreferred": "L’acheteur préfère cette valeur sans l’exiger : votre offre reste possible sans elle.",
       "back": "Revenir au formulaire"
-    },
-    "preview": {
-      "title": "Vérifiez votre offre",
-      "line": "Voici ce que l’acheteur verra.",
-      "inStock": "{condition} · en stock",
-      "photos": "Photos de l’article",
-      "send": "Envoyer mon offre",
-      "edit": "Modifier mon offre",
-      "sending": "Envoi de votre offre…"
     },
     "page": {
       "titles": {
@@ -2023,25 +2018,25 @@
     "failedTitle": "Impossible de charger les ventes",
     "handover": {
       "title": "Confirmer la remise",
-      "head": "Réservation {reference} · {title} · {line}",
       "due": "Montant à encaisser en boutique",
       "paidOnline": "Déjà payé en ligne",
-      "codeLabel": "Code présenté par le client",
-      "codeHint": "Saisissez ou collez le code en une seule fois.",
+      "codeLabel": "Code du client",
       "codeRefused": "Code non reconnu. Vérifiez les six chiffres et réessayez.",
-      "receiptLabel": "Numéro du reçu de la boutique",
+      "receiptLabel": "Numéro de votre reçu",
       "receiptInvalid": "Vérifiez le numéro du reçu, puis réessayez.",
       "ack": "J’ai encaissé {amount} et je remets le produit au client.",
       "ackNothing": "Rien à encaisser : je remets le produit au client.",
       "late": "Le dernier jour de retrait est passé. Le produit peut encore être remis.",
-      "notice": "Une fois la remise confirmée, le code est utilisé.",
       "confirm": "Confirmer la remise",
       "sending": "Confirmation en cours…",
       "balanceChanged": "Le montant à encaisser a changé. Vérifiez-le avec le client avant de confirmer.",
       "stock": "La remise n’a pas pu être enregistrée : le stock compté de la boutique ne couvre pas cette réservation.",
       "failed": "La remise n’a pas pu être enregistrée. Réessayez.",
       "rateLimited": "Trop d’essais pour cette remise. Réessayez dans {time}.",
-      "rateLimitedLater": "Trop d’essais pour cette remise. Réessayez plus tard."
+      "rateLimitedLater": "Trop d’essais pour cette remise. Réessayez plus tard.",
+      "collect": "À encaisser",
+      "paid": "{paid} déjà payés en ligne, sur {total}",
+      "paidMany": "{paid} déjà payés en ligne, sur {total} pour {count} pièces"
     },
     "receipt": {
       "already": "Cette remise est déjà enregistrée.",

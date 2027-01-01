@@ -113,6 +113,14 @@ const heard = (id: string) =>
   );
 const ticked = (id: string) =>
   (screen.getByTestId(`price-tick-${id}`).props.accessibilityState as { checked: boolean }).checked;
+/** Leaves only these ticked, of all the page ticks as it opens (ADR-108). */
+async function only(...ids: string[]) {
+  const changed = screen
+    .getAllByTestId(/^price-tick-/u)
+    .map((one) => String(one.props.testID).slice("price-tick-".length))
+    .filter((id) => ticked(id) !== ids.includes(id));
+  for (const id of changed) await press(`price-tick-${id}`);
+}
 const button = () => screen.getByTestId("prices-confirm");
 const label = () => plain(String(button().props.accessibilityLabel));
 const heldBack = (testID: string) =>
@@ -136,7 +144,7 @@ const lostAfterDone = (next: () => Response) => {
   return noAnswer();
 };
 
-test("each line says its product, its last price and until when buyers see it; nothing is ticked, and the button waits (F14)", async () => {
+test("each line says its product, its last price and each is ticked but the one with none, and the button counts them (F14, ADR-108)", async () => {
   morning();
   await open();
   expect(screen.getByRole("header", { name: tp("prices.title") })).toBeTruthy();
@@ -147,23 +155,24 @@ test("each line says its product, its last price and until when buyers see it; n
     SUCRE.id,
     SAVON.id,
   ]);
-  expect(screen.getAllByText("En stock · expiré aujourd’hui à 7 h")).toHaveLength(2);
-  expect(screen.getByText("En stock · visible jusqu’à aujourd’hui à 09:30")).toBeTruthy();
+  // How long buyers see them is said once, over the button.
+  expect(screen.queryByText(/En stock/u)).toBeNull();
+  expect(screen.getByTestId("prices-until")).toHaveTextContent(tp("prices.day"));
   expect(screen.getByText("14 000 F CFA")).toBeTruthy();
   expect(screen.getByText(tp("prices.none"))).toBeTruthy();
   expect(heard(RIZ.id)).toBe(
     "Riz parfumé · sac de 25 kg, 14000 francs CFA, En stock, prix expiré le mercredi 9 décembre 2026 à 7 h",
   );
-  expect([RIZ, HUILE, SUCRE].map((one) => ticked(one.id))).toEqual([false, false, false]);
+  expect([RIZ, HUILE, SUCRE].map((one) => ticked(one.id))).toEqual([true, true, true]);
   expect(screen.queryByTestId(`price-tick-${SAVON.id}`)).toBeNull();
-  expect(label()).toBe("Confirmer mes prix");
-  expect(heldBack("prices-confirm")).toBe(true);
+  expect(label()).toBe("Confirmer les 3 prix");
+  expect(heldBack("prices-confirm")).toBe(false);
 });
 
 test("the ticked lines alone go, each at its own amount and version, unchanged ones included; the list says it at once, and a second press sends nothing (T2, T54)", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   expect(label()).toBe("Confirmer ce prix");
   await press(`price-tick-${HUILE.id}`);
   expect(label()).toBe("Confirmer les 2 prix");
@@ -180,7 +189,7 @@ test("the ticked lines alone go, each at its own amount and version, unchanged o
   expect(screen.getByTestId("prices-outcome")).toHaveTextContent("2 prix confirmés.");
   expect(say.mock.calls.map(([text]) => text)).toContain("2 prix confirmés.");
   say.mockRestore();
-  expect(screen.getAllByText("En stock · visible jusqu’à demain à 8 h")).toHaveLength(2);
+  for (const one of [RIZ, HUILE]) expect(heard(one.id)).toMatch(/visible jusqu’au jeudi 10 décembre/u);
   expect([RIZ, HUILE].map((one) => ticked(one.id))).toEqual([false, false]);
   expect(label()).toBe("Confirmer mes prix");
   await press("prices-confirm");
@@ -195,7 +204,6 @@ test("the ticked lines alone go, each at its own amount and version, unchanged o
 test("a press while the first send is under way sends nothing more", async () => {
   morning();
   await open();
-  await press("prices-all");
   const wait = held();
   reply(`POST ${PRICES}`, wait.reply);
   await fireEvent.press(button());
@@ -208,7 +216,7 @@ test("a press while the first send is under way sends nothing more", async () =>
   expect(screen.getByTestId("prices-outcome")).toHaveTextContent("3 prix confirmés.");
 });
 
-test("« Tout sélectionner » leaves out what confirming again wouldn't settle: unavailable, never priced, withdrawn, out of stock in Mes produits", async () => {
+test("nothing is ticked of what confirming again wouldn't settle: unavailable, never priced, withdrawn, out of stock in Mes produits", async () => {
   morning();
   const unavailable = pack("var_the", "Thé vert");
   const withdrawn = pack("var_sel", "Sel fin");
@@ -221,7 +229,6 @@ test("« Tout sélectionner » leaves out what confirming again wouldn't settle:
   priceAt(BRANCH, none, recent(4_500), { outOfStock: true });
   priceAt(BRANCH, noUnit, recent(2_500), { noFreeUnit: true });
   await open();
-  await press("prices-all");
   expect(label()).toBe("Confirmer les 4 prix");
   expect([RIZ, HUILE, SUCRE, noUnit].map((one) => ticked(one.id))).toEqual([true, true, true, true]);
   for (const one of [unavailable, withdrawn, none, SAVON])
@@ -233,8 +240,6 @@ test("« Tout sélectionner » leaves out what confirming again wouldn't settle:
   expect(heard(noUnit.id)).toContain(plain(tp("prices.noUnit")));
   expect(screen.getByTestId(`price-edit-${withdrawn.id}`)).toBeTruthy();
   expect(screen.getByTestId(`price-products-${none.id}`)).toBeTruthy();
-  await press("prices-all");
-  expect(label()).toBe("Confirmer mes prix");
   await press(`price-products-${none.id}`);
   expect(screen.getByTestId("products-empty")).toBeTruthy();
 });
@@ -244,18 +249,17 @@ test("a price turns « expiré » at its last instant, the page open, whatever w
   // Its 24 hours end 30 seconds after the server's answer.
   priceAt(BRANCH, SUCRE, { amount: 32_000, confirmedAt: "2026-12-08T08:00:30.000Z" });
   await open();
-  expect(screen.getByText("En stock · visible jusqu’à aujourd’hui à 8 h")).toBeTruthy();
+  expect(heard(SUCRE.id)).toMatch(/visible jusqu’au/u);
   await settle(29_000);
-  expect(screen.getByText("En stock · visible jusqu’à aujourd’hui à 8 h")).toBeTruthy();
+  expect(heard(SUCRE.id)).toMatch(/visible jusqu’au/u);
   await settle(1_000);
-  expect(screen.getByText("En stock · expiré aujourd’hui à 8 h")).toBeTruthy();
+  expect(heard(SUCRE.id)).toMatch(/prix expiré le/u);
 });
 
 test("a row refused leaves the others confirmed; it shows as it is now, says so and isn't ticked (ux §16)", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
-  await press(`price-tick-${HUILE.id}`);
+  await only(RIZ.id, HUILE.id);
   // A colleague confirms the rice at another amount meanwhile.
   const rice = world.prices.get(BRANCH)?.find((one) => one.entry === RIZ);
   Object.assign(rice ?? {}, { version: 2, amount_xof: 14_250, confirmed_at: SERVER_TIME });
@@ -279,8 +283,7 @@ test("a row refused leaves the others confirmed; it shows as it is now, says so 
 test("a tick goes with the amount it was put on: a price read again at another amount is no longer ticked", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
-  await press(`price-tick-${HUILE.id}`);
+  await only(RIZ.id, HUILE.id);
   const rice = world.prices.get(BRANCH)?.find((one) => one.entry === RIZ);
   Object.assign(rice ?? {}, { version: 2, amount_xof: 99_000 });
   await act(async () => {
@@ -296,7 +299,7 @@ test("a tick goes with the amount it was put on: a price read again at another a
 test("a confirmation whose answer is lost says so and is sent again under the same key; the server does it once (T54)", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   reply(`POST ${PRICES}`, lostAfterDone);
   // The connection is still bad: the list can't be read again either.
   reply(`GET ${PRICES}`, ...Array<typeof noAnswer>(3).fill(noAnswer));
@@ -314,7 +317,7 @@ test("a confirmation whose answer is lost says so and is sent again under the sa
 test("after a lost answer the list is read again: what it says was done is the outcome, and nothing is left to send", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   reply(`POST ${PRICES}`, lostAfterDone);
   await press("prices-confirm");
   expect(screen.getByTestId("prices-outcome")).toHaveTextContent("1 prix confirmé.");
@@ -331,10 +334,45 @@ test("after a lost answer the list is read again: what it says was done is the o
   expect(posted()).toHaveLength(2);
 });
 
+test("all of them confirmed at once with the answer lost: the list read again says so, and none is ticked again", async () => {
+  morning();
+  await open();
+  reply(`POST ${PRICES}`, lostAfterDone);
+  await press("prices-confirm");
+  expect(screen.getByTestId("prices-outcome")).toHaveTextContent("3 prix confirmés.");
+  for (const one of [RIZ, HUILE, SUCRE]) expect(ticked(one.id)).toBe(false);
+  expect(heldBack("prices-confirm")).toBe(true);
+});
+
+test("a price a colleague changed since the page opened isn't ticked at its new amount: the page says it moved (T2)", async () => {
+  morning();
+  await open();
+  const rice = world.prices.get(BRANCH)?.find((one) => one.entry === RIZ);
+  Object.assign(rice ?? {}, { version: 2, amount_xof: 99_000 });
+  await act(async () => {
+    await queryClient.invalidateQueries();
+  });
+  await settle();
+  expect(screen.getByText("99 000 F CFA")).toBeTruthy();
+  expect(ticked(RIZ.id)).toBe(false);
+  expect(screen.getByTestId(`price-problem-${RIZ.id}`)).toHaveTextContent(tp("prices.changed"));
+  expect(ticked(HUILE.id)).toBe(true);
+});
+
+test("what was unticked, or confirmed, stays so when the page is left and opened again the same day", async () => {
+  morning();
+  const first = await open();
+  await press(`price-tick-${RIZ.id}`);
+  await press("prices-confirm");
+  await first.unmount();
+  await open();
+  for (const one of [RIZ, HUILE, SUCRE]) expect(ticked(one.id)).toBe(false);
+});
+
 test("after a lost answer, a line a colleague changed meanwhile is no longer said to have had no answer", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   reply(`POST ${PRICES}`, () => {
     const rice = world.prices.get(BRANCH)?.find((one) => one.entry === RIZ);
     Object.assign(rice ?? {}, { version: 2, amount_xof: 14_250, confirmed_at: SERVER_TIME });
@@ -354,18 +392,18 @@ test("a confirmation never turns the clock back: a price past stays past while t
   await open();
   await settle(46 * 60_000);
   await settle(60_000);
-  expect(screen.getByText("En stock · expiré aujourd’hui à 08:30")).toBeTruthy();
-  await press(`price-tick-${RIZ.id}`);
+  expect(heard(HUILE.id)).toMatch(/prix expiré le .* 08:30/u);
+  await only(RIZ.id);
   reply(`GET ${PRICES}`, ...Array<typeof noAnswer>(3).fill(noAnswer));
   await press("prices-confirm");
   expect(screen.getByTestId("prices-outcome")).toHaveTextContent("1 prix confirmé.");
-  expect(screen.getByText("En stock · expiré aujourd’hui à 08:30")).toBeTruthy();
+  expect(heard(HUILE.id)).toMatch(/prix expiré le .* 08:30/u);
 });
 
 test("a changed price is typed on its line and counts at once: one row, the bar away meanwhile, what was ticked kept (F15)", async () => {
   morning();
   await open();
-  await press(`price-tick-${HUILE.id}`);
+  await only(HUILE.id);
   await press(`price-edit-${RIZ.id}`);
   expect(screen.queryByTestId("prices-confirm")).toBeNull();
   expect(plain(String(screen.getByTestId("price-amount").props.value))).toBe("14 000");
@@ -469,8 +507,7 @@ test("a price changed while its line was open is never written over, though the 
 test("a product Mon Bro stopped following since the list was read leaves it, and the page says which", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
-  await press(`price-tick-${HUILE.id}`);
+  await only(RIZ.id, HUILE.id);
   world.prices.set(
     BRANCH,
     (world.prices.get(BRANCH) ?? []).filter((one) => one.entry !== RIZ),
@@ -488,14 +525,14 @@ test("when none of the shop's prices reaches buyers, the page says why once: the
   await open();
   expect(screen.getByTestId("prices-hidden")).toHaveTextContent(/Le Prix du Jour n’est pas encore ouvert/u);
   expect(heard(SUCRE.id)).toBe("Sucre · sac de 50 kg, 32000 francs CFA, En stock");
-  for (const id of ["prices-confirm", "prices-all", `price-tick-${RIZ.id}`, `price-edit-${RIZ.id}`])
+  for (const id of ["prices-confirm", `price-tick-${RIZ.id}`, `price-edit-${RIZ.id}`])
     expect(screen.queryByTestId(id)).toBeNull();
 });
 
 test("prices switched off while the page was open: nothing is confirmed, and the list read again says why", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   world.hiddenPrices.set(BRANCH, "branch_suspended");
   await press("prices-confirm");
   expect(screen.getByTestId("prices-hidden")).toHaveTextContent(/Cette boutique est suspendue/u);
@@ -517,7 +554,7 @@ test("prices switched off while a line is open: its form goes with the rest, and
 test("a right gone meanwhile: nothing is confirmed, and the page refuses in words", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   Object.assign(world.pro.branches[0] ?? {}, { roles: ["cashier"], capabilities: ["confirm_pickups"] });
   reply(`GET /v1/me/pro`, () => new Promise<Response>(() => undefined));
   await press("prices-confirm");
@@ -528,7 +565,7 @@ test("a right gone meanwhile: nothing is confirmed, and the page refuses in word
 test("too many tries is said in words, what was ticked kept", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   reply(`POST ${PRICES}`, () => Promise.resolve(refusal(429, "RATE_LIMITED", { retry_after_seconds: 120 })));
   await press("prices-confirm");
   expect(plain(String(screen.getByTestId("prices-outcome").props.children))).toMatch(/^Trop d’essais\./u);
@@ -568,14 +605,15 @@ test("another branch under the open page is another page: nothing ticked or type
   priceAt(BRANCH, RIZ, past(14_000));
   priceAt("brn_mer_1_2", RIZ, past(13_000));
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await press(`price-edit-${RIZ.id}`);
   // Their access to the first ends while its page is open: the other is the active one.
   world.pro.branches.shift();
   await act(() => queryClient.refetchQueries({ queryKey: keys.pro(), exact: true }));
   await settle();
   expect(screen.getByText("13 000 F CFA")).toBeTruthy();
-  expect(ticked(RIZ.id)).toBe(false);
-  expect(label()).toBe("Confirmer mes prix");
+  expect(screen.queryByTestId("price-form")).toBeNull();
+  // Its own price, ticked as its page opens.
+  expect(label()).toBe("Confirmer ce prix");
 });
 
 test("no product followed yet: the page says so, with the way to Mes produits", async () => {
@@ -590,18 +628,17 @@ test("no product followed yet: the page says so, with the way to Mes produits", 
 test("offline, the list as last read with its time, each price judged by the clock, and nothing goes (T52)", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   await act(() => {
     onlineManager.setOnline(false);
   });
   await settle();
   expect(screen.getByTestId("prices-stale")).toHaveTextContent(/Dernière actualisation\s·\s9\sdécembre\sà\s8\sh/u);
-  for (const id of ["prices-confirm", "prices-all", `price-tick-${RIZ.id}`, `price-edit-${RIZ.id}`])
-    expect(heldBack(id)).toBe(true);
+  for (const id of ["prices-confirm", `price-tick-${RIZ.id}`, `price-edit-${RIZ.id}`]) expect(heldBack(id)).toBe(true);
   // Two hours, then the clock's next look at it.
   await settle(2 * 3_600_000);
   await settle(60_000);
-  expect(screen.getByText("En stock · expiré aujourd’hui à 09:30")).toBeTruthy();
+  expect(heard(SUCRE.id)).toMatch(/prix expiré le .* 09:30/u);
   expect(posted()).toEqual([]);
 });
 
@@ -618,23 +655,23 @@ test("the phone keeps the list alone, and nothing the server would never send re
   }
 });
 
-test("a long list shortens as its products are typed, what's ticked staying in view", async () => {
+test("a long list shortens as its products are typed, and only the prices listed are confirmed", async () => {
   awa();
   for (let n = 1; n <= 12; n += 1) priceAt(BRANCH, pack(`var_${String(n)}`, `Produit ${String(n)}`), past(n * 100));
   priceAt(BRANCH, HUILE, past(5_500));
   await open();
-  await press("price-tick-var_3");
+  expect(label()).toBe("Confirmer les 13 prix");
   await fireEvent.changeText(screen.getByTestId("prices-find"), "vegetale");
-  expect(screen.getAllByTestId(/^price-tick-/u).map((one) => String(one.props.testID))).toEqual(
-    ["price-tick-var_huile", "price-tick-var_3"].sort((a, b) =>
-      a.includes("huile") ? -1 : b.includes("huile") ? 1 : 0,
-    ),
-  );
-  await press("prices-all");
-  expect(label()).toBe("Confirmer les 2 prix");
-  await press("prices-all");
+  expect(screen.getAllByTestId(/^price-tick-/u).map((one) => String(one.props.testID))).toEqual([
+    "price-tick-var_huile",
+  ]);
+  await press("prices-confirm");
+  expect((posted()[0]?.body as { prices: unknown[] }).prices).toHaveLength(1);
   await fireEvent.changeText(screen.getByTestId("prices-find"), "zzz");
   expect(screen.getByTestId("prices-no-match")).toBeTruthy();
+  // The others wait, still ticked.
+  await fireEvent.changeText(screen.getByTestId("prices-find"), "");
+  expect(label()).toBe("Confirmer les 12 prix");
 });
 
 test("ten products or fewer have no search", async () => {
@@ -643,12 +680,10 @@ test("ten products or fewer have no search", async () => {
   expect(screen.queryByTestId("prices-find")).toBeNull();
 });
 
-test("a confirmation takes fifty lines: « Tout sélectionner » stops there and says so", async () => {
+test("a confirmation takes fifty lines: the page ticks no more and says so, then ticks the rest", async () => {
   awa();
   for (let n = 1; n <= 53; n += 1) priceAt(BRANCH, pack(`var_${String(n)}`, `Produit ${String(n)}`), past(n * 100));
   await open();
-  // The lines not drawn yet are ticked too.
-  await press("prices-all");
   expect(label()).toBe("Confirmer les 50 prix");
   // Said over the button, and the lines left can't be ticked.
   expect(plain(String(screen.getByTestId("prices-outcome").props.children))).toBe("50 prix au plus à la fois.");
@@ -663,18 +698,18 @@ test("a confirmation takes fifty lines: « Tout sélectionner » stops there and
     (posted()[n]?.body as { prices: { variant_id: string }[] }).prices.map((one) => one.variant_id);
   expect(ids(0)).toHaveLength(50);
   expect(screen.getByTestId("prices-outcome")).toHaveTextContent("50 prix confirmés.");
-  // Again: the three left, past their time, are among the fifty.
-  await press("prices-all");
+  // The three left are ticked in their turn.
+  expect(label()).toBe("Confirmer les 3 prix");
   await press("prices-confirm");
-  expect(ids(1)).toHaveLength(50);
-  expect(world.prices.get(BRANCH)?.every((one) => one.version > 1)).toBe(true);
+  expect(ids(1)).toHaveLength(3);
+  expect(world.prices.get(BRANCH)?.every((one) => one.version === 2)).toBe(true);
 });
 
-test("another visit places the lines again and forgets the last outcome; what's ticked is kept for the day", async () => {
+test("another visit places the lines again and forgets the last outcome; what was unticked or confirmed stays so for the day", async () => {
   morning();
   await open();
   const order = () => screen.getAllByTestId(/^price-var_/u).map((one) => String(one.props.testID));
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   await press("prices-confirm");
   // The rice keeps its place under the finger.
   expect(order()[1]).toBe(`price-${RIZ.id}`);
@@ -687,18 +722,18 @@ test("another visit places the lines again and forgets the last outcome; what's 
   expect(order()).toEqual([HUILE, SUCRE, RIZ, SAVON].map((one) => `price-${one.id}`));
 });
 
-test("on another day nothing is ticked any more, the page left open or not: yesterday's tick confirms nothing (T2)", async () => {
+test("on another day the page starts again, left open or not: what was unticked yesterday is ticked, the last outcome gone", async () => {
   morning();
   await open();
-  await press(`price-tick-${RIZ.id}`);
+  await only(RIZ.id);
   await press("prices-confirm");
-  await press(`price-tick-${HUILE.id}`);
+  expect(ticked(HUILE.id)).toBe(false);
   // The server's day changes sixteen hours after 08:00.
   reply(`GET ${PRICES}`, ...Array<typeof noAnswer>(40).fill(noAnswer));
   await settle(16 * 3_600_000);
   await settle(60_000);
-  expect(ticked(HUILE.id)).toBe(false);
-  expect(label()).toBe("Confirmer mes prix");
+  expect(ticked(HUILE.id)).toBe(true);
+  expect(label()).toBe("Confirmer les 3 prix");
   expect(screen.queryByTestId("prices-outcome")).toBeNull();
 });
 

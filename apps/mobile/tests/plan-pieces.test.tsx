@@ -813,11 +813,10 @@ describe("two pieces, on every page after: how many, and each sum for both (T28,
     };
     const now = at("2026-12-06T10:00:00Z");
     const handover = handoverOf(sale, now);
-    expect(plain(handover.head.text)).toContain("quantité 2");
-    expect([handover.final, handover.paidOnline, handover.due].map((one) => one && plain(one.spoken))).toEqual([
-      "Prix final pour 2 pièces : 20000 francs CFA",
-      "Déjà payé en ligne : 6000 francs CFA",
-      "Montant à encaisser en boutique : 14000 francs CFA",
+    expect(plain(handover.line.text)).toContain("quantité 2");
+    expect([handover.due, handover.paid].map((one) => one && plain(one.spoken))).toEqual([
+      "À encaisser : 14000 francs CFA",
+      "6000 francs CFA déjà payés en ligne, sur 20000 francs CFA pour 2 pièces",
     ]);
     expect(plain(orderOf(sale).line)).toBe("Ventilateur sur pied 16 pouces · Neuf · quantité 2");
   });
@@ -827,7 +826,7 @@ describe("two pieces, on every page after: how many, and each sum for both (T28,
       planViewOf(labPlans.won, at(labPlans.decided)).outcome,
       paymentViewOf(labPayments.deposit, "2026-12-05T10:00:00Z"),
       reservationViewOf(labPlanPickup.deposit, at(labPlanPickup.readAt)).parts,
-      handoverOf(labPlanSales.deposit, at("2026-12-06T10:00:00Z")).final,
+      handoverOf(labPlanSales.deposit, at("2026-12-06T10:00:00Z")).paid,
     ]);
     expect(said).not.toMatch(/pour \d+ pièces|\d+ pièces"/u);
     expect(said).toContain("Prix final");

@@ -9,15 +9,15 @@
 //   Price and quantity stay optional (cat §5.1), each only for who may say it (FQ35), and what stands in the way of a
 //   price is said in the price's place.
 // What's drawn comes from src/pro/ProductsFlow.tsx, in the words of src/pro/shelfWords.ts.
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
 import { Notice, StatusCard, useStacked } from "../ui/Card.tsx";
 import { ProductPhotos } from "../ui/CatalogPhotos.tsx";
-import { useAnnounce } from "../ui/a11y.ts";
+import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Chip } from "../ui/Choice.tsx";
 import { Growing } from "../ui/Growing.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -321,6 +321,8 @@ export type ProductPageProps = {
   own: OwnPhotosView | null;
   /** What it says of it to the buyers, in writing or by voice; null when nothing can be said. */
   details: OwnDetailsView | null;
+  /** « Vos photos et détails » open already: the Lab's. */
+  told?: boolean | undefined;
   /** Fewer units than buyers reserved: what follows, `ahead` when the count typed would leave it so (T23). */
   short: { units: number; ahead: boolean } | null;
   /** The branch sells it already in this condition. */
@@ -345,10 +347,70 @@ export type ProductPageProps = {
   offline: boolean;
 };
 
-/** A product's own page, to add it to the shop or to change it (F06 to F09 of handoff 3's part 2, in one). */
+/** Points of width, at the user's text size, from which the price and the stock stand side by side. */
+const BESIDE = 360;
+
+/** Whether what the shop tells buyers has something to look at: a photo, a message or a word refused, one Mon Bro took off
+ * or a colleague changed, a phone number, a recording on its way. */
+const toldNeeded = ({ own, details }: Pick<ProductPageProps, "own" | "details">) =>
+  Boolean(own && (own.error !== null || own.asking || own.picking)) ||
+  Boolean(
+    details &&
+    (details.note.error !== undefined ||
+      details.note.moved ||
+      details.note.takenOff ||
+      details.note.phone ||
+      details.voice.recording !== null ||
+      details.voice.trouble !== null ||
+      details.voice.removed),
+  );
+
+/** A product's own page, to add it to the shop or to change it (F06 to F09 of handoff 3's part 2, in one; ADR-108): its
+ * price and its stock first, the rest a line each. */
 export function ProductPage(props: ProductPageProps) {
   const { card, price, count } = props;
   const label = tp(props.listed ? "products.page.save" : "products.page.add");
+  // Side by side where a price and its unit fit half the page (ADR-108).
+  const { width, fontScale } = useWindowDimensions();
+  const beside = width / fontScale >= BESIDE;
+  // What the shop tells buyers, closed until asked for; opened by what needs a look, it stays open.
+  const [opened, setOpened] = useState(props.told ?? false);
+  const [asked, setAsked] = useState(0);
+  const { own, details } = props;
+  const told = opened || toldNeeded(props);
+  if (told && !opened) setOpened(true);
+  const toldTitle = useRef<Focusable>(null);
+  useFocusOnAttempt(asked, true, toldTitle);
+  const ways = [
+    ...((own ?? details) && !told
+      ? [
+          {
+            icon: "image" as const,
+            label: tp("products.page.told"),
+            role: "button" as const,
+            onPress: () => {
+              setOpened(true);
+              setAsked(1);
+            },
+            testID: "products-told-open",
+          },
+        ]
+      : []),
+    ...(props.onPlan
+      ? [{ icon: "tag" as const, label: tp("plans.create"), onPress: props.onPlan, testID: "products-plan" }]
+      : []),
+    ...(props.onHistory
+      ? [
+          {
+            icon: "clock" as const,
+            label: tp("products.page.history"),
+            onPress: props.onHistory,
+            testID: "products-history",
+          },
+        ]
+      : []),
+    ...(props.manage ? [{ icon: "stop" as const, ...props.manage, testID: "products-manage" }] : []),
+  ];
   return (
     <Screen
       testID="products-page"
@@ -446,33 +508,58 @@ export function ProductPage(props: ProductPageProps) {
             </Notice>
           ) : null}
           {props.state ? <Notice testID="products-page-state">{props.state}</Notice> : null}
-          {props.own ? (
-            <OwnPhotos {...props.own} held={props.busy || (props.details?.voice.recording ?? null) !== null} />
-          ) : null}
           {/* Missing already, it's what to settle first; what a count typed would leave missing is said over its save. */}
           {props.short && !props.short.ahead ? <CheckPanel missing={props.short.units} id="products-count" /> : null}
-          {price === null ? null : "said" in price ? (
-            <Txt testID="products-price-said">{price.said}</Txt>
-          ) : (
-            <TextField
-              label={tp("prices.field")}
-              value={price.value}
-              onChange={price.onChange}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              suffix={CURRENCY}
-              maxLength={13}
-              error={price.error}
-              hint={price.hint}
-              attempt={props.attempt}
-              focusOnError={!props.conditionError}
-              editable={!props.busy}
-              testID="products-price"
-            />
-          )}
-          {count === null ? null : "said" in count ? (
-            <Txt testID="products-count-said">{count.said}</Txt>
-          ) : "stands" in count ? (
+          {(price && !("said" in price)) || (count && "onChange" in count) ? (
+            <View style={beside ? styles.boxes : styles.stacked}>
+              {price && !("said" in price) ? (
+                <View style={beside ? styles.box : undefined}>
+                  <TextField
+                    label={tp("prices.field")}
+                    value={price.value}
+                    onChange={price.onChange}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    suffix={CURRENCY}
+                    maxLength={13}
+                    error={price.error}
+                    // Side by side, its words need the page's whole width: they stand under both.
+                    {...(beside ? { heardHint: price.hint ?? undefined } : { hint: price.hint ?? undefined })}
+                    attempt={props.attempt}
+                    focusOnError={!props.conditionError}
+                    editable={!props.busy}
+                    testID="products-price"
+                  />
+                </View>
+              ) : null}
+              {count && "onChange" in count ? (
+                <View style={beside ? styles.box : undefined}>
+                  <TextField
+                    label={tp("products.page.count")}
+                    value={count.value}
+                    onChange={count.onChange}
+                    keyboardType="number-pad"
+                    returnKeyType="done"
+                    maxLength={7}
+                    error={count.error}
+                    hint={count.hint ?? undefined}
+                    attempt={props.attempt}
+                    focusOnError={!props.conditionError && !(price && "error" in price && price.error)}
+                    editable={!props.busy}
+                    testID="products-count"
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {price && "said" in price ? <Txt testID="products-price-said">{price.said}</Txt> : null}
+          {beside && price && "hint" in price && price.hint && !price.error ? (
+            <Txt variant="sub" testID="products-price-hint">
+              {price.hint}
+            </Txt>
+          ) : null}
+          {count && "said" in count ? <Txt testID="products-count-said">{count.said}</Txt> : null}
+          {count && "stands" in count ? (
             <View
               style={styles.chips}
               accessibilityRole="radiogroup"
@@ -492,46 +579,39 @@ export function ProductPage(props: ProductPageProps) {
                 />
               ))}
             </View>
-          ) : (
-            <TextField
-              label={tp("products.page.count")}
-              value={count.value}
-              onChange={count.onChange}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              maxLength={7}
-              error={count.error}
-              hint={count.hint}
-              attempt={props.attempt}
-              focusOnError={!props.conditionError && !(price && "error" in price && price.error)}
-              editable={!props.busy}
-              testID="products-count"
-            />
-          )}
-          {props.details ? (
-            <OwnDetails
-              {...props.details}
-              busy={props.busy}
-              attempt={props.attempt}
-              focusOnError={
-                !props.conditionError &&
-                !(price && "error" in price && price.error) &&
-                !(count && "error" in count && count.error)
-              }
-            />
+          ) : null}
+          {(props.own ?? props.details) && told ? (
+            <View style={styles.told} testID="products-told">
+              <View ref={toldTitle} accessible accessibilityRole="header" accessibilityLabel={tp("products.page.told")}>
+                <Txt variant="section">{tp("products.page.told")}</Txt>
+              </View>
+              {props.own ? (
+                <OwnPhotos {...props.own} held={props.busy || (props.details?.voice.recording ?? null) !== null} />
+              ) : null}
+              {props.details ? (
+                <OwnDetails
+                  {...props.details}
+                  busy={props.busy}
+                  attempt={props.attempt}
+                  focusOnError={
+                    !props.conditionError &&
+                    !(price && "error" in price && price.error) &&
+                    !(count && "error" in count && count.error)
+                  }
+                />
+              ) : null}
+            </View>
           ) : null}
           {props.short?.ahead ? <CheckPanel missing={props.short.units} ahead id="products-count" /> : null}
           <News said={props.refusal ?? props.unsent?.kind ?? null} sending={props.busy}>
             <Problems stopped={props.unsent ?? undefined} refusal={props.refusal ?? undefined} id="products-save" />
           </News>
-          {props.onPlan ? (
-            <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="products-plan" />
-          ) : null}
-          {props.onHistory ? (
-            <Link label={tp("products.page.history")} onPress={props.onHistory} chevron testID="products-history" />
-          ) : null}
-          {props.manage ? (
-            <Link label={props.manage.label} onPress={props.manage.onPress} chevron testID="products-manage" />
+          {ways.length > 0 ? (
+            <WaysCard testID="products-page-ways">
+              {ways.map((way, index) => (
+                <Way key={way.testID} first={index === 0} {...way} />
+              ))}
+            </WaysCard>
           ) : null}
           <Offline offline={props.offline} />
         </>
@@ -564,5 +644,9 @@ const styles = StyleSheet.create({
     backgroundColor: ground.panel,
   },
   named: { gap: 6 },
+  boxes: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  box: { flex: 1 },
+  stacked: { gap: 16 },
+  told: { gap: 16 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

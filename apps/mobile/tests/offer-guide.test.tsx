@@ -116,7 +116,8 @@ async function compose({
   signIn();
   world.offerGuide.on = on;
   await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${lead.id}` });
-  await fireEvent.press(await screen.findByTestId("offer-guide-open"));
+  await fireEvent.press(await screen.findByTestId("offer-options-open"));
+  await fireEvent.press(screen.getByTestId("offer-guide-open"));
   await settle();
   return lead;
 }
@@ -184,10 +185,10 @@ test("« Préremplir mon offre » sends the words as one message at the version;
   expect(screen.queryByTestId("offer-warranty")).toBeNull();
   expect(screen.queryByTestId("offer-validity")).toBeNull();
   // The fees and the photos stay the shop's own, closed until asked for.
-  expect(screen.queryByTestId("offer-options")).toBeNull();
-  expect(screen.getByTestId("offer-confirm").props.accessibilityState).toMatchObject({ checked: false });
+  expect(screen.queryByTestId("offer-fees")).toBeNull();
+  expect(screen.queryByTestId("offer-confirm")).toBeNull();
   expect(screen.getByTestId("offer-guide-waiting")).toHaveTextContent("4 valeurs à confirmer");
-  expect(screen.getByTestId("offer-preview").props.accessibilityState).toMatchObject({ disabled: true });
+  expect(screen.getByTestId("offer-send").props.accessibilityState).toMatchObject({ disabled: true });
   // A waiting value is never kept on the phone.
   await settle(1_000);
   expect(SecureStore.__items.get(DRAFTS)).toBeUndefined();
@@ -195,7 +196,7 @@ test("« Préremplir mon offre » sends the words as one message at the version;
   expectNonePlanted();
 });
 
-test("each value confirmed goes into the form; the preview then tells the session the offer's four values, and only « Envoyer mon offre » sends it (T54)", async () => {
+test("each value confirmed goes into the form; « Envoyer mon offre » alone sends it, and tells the session its four values (T54)", async () => {
   const lead = await compose();
   await prefill();
   for (const field of ["registration", "unitPrice", "warranty", "validity"]) {
@@ -216,9 +217,8 @@ test("each value confirmed goes into the form; the preview then tells the sessio
   await settle(1_000);
   expect(SecureStore.__items.get(DRAFTS)).toContain(String(PRICE));
   expect(sent("POST", ANSWERS)).toHaveLength(0);
-  await press("offer-confirm");
-  await press("offer-preview");
-  expect(screen.getByTestId("offer-preview-screen")).toBeTruthy();
+  expect(sent("POST", `/v1/intents/${lead.id}/offers`)).toHaveLength(0);
+  await press("offer-send");
   const answers = sent("POST", ANSWERS);
   expect(answers).toHaveLength(1);
   expect(answers[0]?.ifMatch).toBe('"2"');
@@ -228,8 +228,6 @@ test("each value confirmed goes into the form; the preview then tells the sessio
     warranty_months: 6,
     valid_until: UNTIL,
   });
-  expect(sent("POST", `/v1/intents/${lead.id}/offers`)).toHaveLength(0);
-  await press("offer-send");
   expect(await screen.findByTestId("offer-page")).toBeTruthy();
   const offers = sent("POST", `/v1/intents/${lead.id}/offers`);
   expect(offers).toHaveLength(1);
@@ -264,8 +262,7 @@ test("« Modifier » gives the field's own control with the value; « Retirer »
   expect(screen.getByTestId("offer-guide-waiting")).toHaveTextContent("1 valeur à confirmer");
   await press("offer-proposal-confirm-registration");
   expect(screen.queryByTestId("offer-guide-waiting")).toBeNull();
-  await press("offer-confirm");
-  await press("offer-preview");
+  await press("offer-send");
   // No warranty yet: the form says so where it applies.
   expect(screen.getByTestId("offer-warranty-error")).toBeTruthy();
 });
@@ -279,6 +276,7 @@ test("« Retirer » gives back what the shop had typed before asking for the gui
   world.offerGuide.on = true;
   await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${lead.id}` });
   await fireEvent.changeText(await screen.findByTestId("offer-unit-price"), "130000");
+  await press("offer-options-open");
   await press("offer-guide-open");
   await prefill();
   expect(screen.getByTestId("offer-proposal-unitPrice")).toHaveTextContent(/145/u);
@@ -295,6 +293,7 @@ test("Décrire left while the words are on their way, then opened again, sends i
   await prefill("TCL neuf à 145 000");
   expect(sent("POST", MESSAGES)).toHaveLength(1);
   await press("offer-guide-manual");
+  await press("offer-options-open");
   await press("offer-guide-open");
   await prefill("TCL neuf à 140 000, garantie 6 mois");
   expect(sent("POST", `${sessionPath(2)}/messages`)).toHaveLength(1);
@@ -308,8 +307,6 @@ test("a value taken from the shop's words that the server refuses says so under 
   await prefill();
   for (const field of ["registration", "unitPrice", "warranty", "validity"])
     await press(`offer-proposal-confirm-${field}`);
-  await press("offer-confirm");
-  await press("offer-preview");
   const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
   focus.mockClear();
   reply(`POST /v1/intents/${lead.id}/offers`, refusal(422, "INVALID_REQUEST", { param: "warranty_months" }));
@@ -328,8 +325,7 @@ test("a price taken from the shop's words that makes the total too high says so 
     await press(`offer-proposal-confirm-${field}`);
   await press("offer-options-open");
   await fireEvent.changeText(screen.getByTestId("offer-fees"), "1000000000");
-  await press("offer-confirm");
-  await press("offer-preview");
+  await press("offer-send");
   const refused = screen.getByTestId("offer-error-unitPrice");
   expect(refused).toHaveTextContent(tp("offers.compose.errors.total", { amount: formatAmount(1_000_000_000) }));
   expect(refused.props.accessibilityLabel).toBe("Le total ne peut pas dépasser 1000000000 francs CFA.");
@@ -347,9 +343,8 @@ test("a warranty the shop said beyond the five choices is offered and sent as sa
   });
   await prefill("145 000, garantie 18 mois");
   for (const field of ["registration", "unitPrice", "warranty"]) await press(`offer-proposal-confirm-${field}`);
-  expect(screen.getByTestId("offer-validity")).toBeTruthy();
-  await press("offer-confirm");
-  await press("offer-preview");
+  // The date nobody said stays the first, 24 hours, behind the optional part.
+  expect(screen.queryByTestId("offer-proposal-validity")).toBeNull();
   await press("offer-send");
   expect(sent("POST", `/v1/intents/${lead.id}/offers`)[0]?.body).toMatchObject({ warranty_months: 18 });
 });
@@ -689,8 +684,6 @@ test("the session's answer to the preview's values is refused: nothing changes, 
   for (const field of ["registration", "unitPrice", "warranty", "validity"])
     await press(`offer-proposal-confirm-${field}`);
   reply(`POST ${ANSWERS}`, refusal(409, "STATE_CONFLICT"));
-  await press("offer-confirm");
-  await press("offer-preview");
   await press("offer-send");
   expect(sent("POST", `/v1/intents/${lead.id}/offers`)).toHaveLength(1);
 });
@@ -735,6 +728,7 @@ test("no session opens until « Décrire mon offre avec mes mots » asks for one
   expect(screen.queryByTestId("offer-guide-note")).toBeNull();
   expect(guidanceCalls()).toHaveLength(0);
   // Offline, the way to it is held; back online, it opens one session.
+  await press("offer-options-open");
   await act(() => {
     onlineManager.setOnline(false);
   });
@@ -754,6 +748,7 @@ test("no session opens until « Décrire mon offre avec mes mots » asks for one
   await settle();
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
   expect(world.calls.filter((call) => call.path.endsWith("/discard"))).toHaveLength(1);
+  await press("offer-options-open");
   await press("offer-guide-open");
   expect(screen.getByTestId("offer-describe")).toBeTruthy();
 });

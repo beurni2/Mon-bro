@@ -1,13 +1,15 @@
 // M06 · the branch's private offer (spec §5, §18; cat §4.1, §7; T8, T20, T26, T27, T71, T72; ux §16,
-// M06; docs/plans/stage-2-app-offers.md, part 6a), the answer on two pages on the founder's word
-// (ADR-067, docs/plans/simple-answer.md) from handoff 3's part 2 (F22, F23) and handoff 4's part 6 (F13):
+// M06; docs/plans/stage-2-app-offers.md, part 6a), the answer on one page on the founder's word (ADR-067,
+// ADR-108, docs/plans/stage-6-app-pro-answer.md) from handoff 3's part 2 (F22) and handoff 4's part 6 (F13):
 // - `OfferCompose`: what the buyer wants (`AskCard`), then the shop's offer: its matched product (a
-//   choice when several matched) with the units free here, the price, the warranty, how long it holds,
-//   the availability confirmed. The photos of the actual item and the fees wait behind « Ajouter une
-//   photo ou des frais », open for a used item, whose photo is part of the offer. The total shows when
-//   it isn't the price said twice. Refused, each field says why and the first takes the focus (F13).
-// - `OfferPreview`: the offer as the buyer will read it (F23); « Envoyer mon offre », « Modifier mon
-//   offre ». The catalog's photo keeps its label and stays apart from the shop's own (T71).
+//   choice when several matched) with the units free here, the price and the warranty. The photos of the
+//   actual item, the fees and the date the offer ends (24 hours unless chosen) wait behind « Ajouter une
+//   photo, des frais ou une date », open for a used item, whose photo is part of the offer. The total shows
+//   when it isn't the price said twice. The button sends it, with its amount on it, under what pressing it
+//   says: the product is in the shop (ADR-108; T22). Refused, each field says why and the first takes the
+//   focus (F13).
+// - `OfferSending`: the offer on its way, as it was sent; it stays while nobody knows whether it arrived,
+//   and only « Réessayer » goes on (T54).
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
 //   F25 · Offre déclinée, F24 · Révision acceptée for one the buyer reserved, and, built from
 //   components, sent, withdrawn, expired and ended.
@@ -28,7 +30,7 @@ import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
-import { CheckRow, RadioRow } from "../ui/Choice.tsx";
+import { RadioRow } from "../ui/Choice.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Picker } from "../ui/Picker.tsx";
@@ -56,12 +58,10 @@ import type { ReportItemView } from "./Report.tsx";
 import { QuietPhoto } from "./SaleCard.tsx";
 import { ShopPlans, type ShopPlansProps } from "./ShopPlan.tsx";
 
-/** The composer's form, as typed: kept as a draft, never the photos nor the stock's confirmation. */
+/** The composer's form, as typed: kept as a draft, never the photos. */
 export type OfferFields = {
   /** The lead's matched registration the offer comes from; null until chosen. */
   registration: string | null;
-  /** "Je confirme la disponibilité…": asked afresh each time, never kept. */
-  confirmed: boolean;
   unitPrice: string;
   fees: string;
   /** Months as text ("0", "12"), "" until chosen. */
@@ -70,8 +70,7 @@ export type OfferFields = {
   validity: string;
 };
 
-export type OfferField =
-  "registration" | "confirm" | "unitPrice" | "fees" | "total" | "warranty" | "validity" | "photos";
+export type OfferField = "registration" | "unitPrice" | "fees" | "total" | "warranty" | "validity" | "photos";
 export type OfferErrors = Partial<Record<OfferField, string>>;
 
 /** One photo of the actual item, as the composer lists it: already on the offer (a revision keeps it
@@ -82,9 +81,6 @@ export type OfferPhotoItem = { key: string; label: string; removeLabel: string }
 export type OfferCardView = {
   card: CardView;
   alternative: boolean;
-  /** "Maison Awa · Gounghin", on the check of what the buyer will read; the shop's own offers don't
-   * say it, under a header that does. */
-  place?: string | undefined;
   /** "Total pour 1 article", in its box. */
   total: Row & { spoken: string };
   /** Prix unitaire and Frais obligatoires when they aren't the total said twice, État, Garantie, Validité. */
@@ -109,8 +105,15 @@ export type ComposeView = {
   priceLabel: string;
   /** The total for the requested quantity, when it isn't the price typed: several articles, or fees. */
   total: Row | null;
-  /** « Ce produit est disponible dans cette boutique. » */
+  /** « Vous confirmez que ce produit est dans votre boutique. », what sending says (T22). */
   confirm: string;
+  /** « Envoyer mon offre · 125 000 F CFA »: the total the buyer would pay, once the price reads. */
+  send: string;
+  sendSpoken: string;
+  /** How long it holds, as the form reads now: 24 hours, or the request's end when that comes first. */
+  validity: string;
+  /** « Valable jusqu’au 2 janvier à 10 h. »: the same, in words. */
+  until: string | null;
   warranties: { value: string; label: string }[];
   validities: { value: string; label: string }[];
   /** A used item: its photo is part of the offer (T71). */
@@ -126,7 +129,7 @@ export type ComposeView = {
 export type ComposeGuide = {
   note?: string | undefined;
   proposals: ProposalView[];
-  /** « 2 valeurs à confirmer »: the preview waits while any does. */
+  /** « 2 valeurs à confirmer »: the offer waits while any does. */
   waiting: string | null;
   onConfirm: (field: GuidedField) => void;
   onModify: (field: GuidedField) => void;
@@ -140,7 +143,7 @@ export type ComposeProps = {
   errors: OfferErrors;
   /** The form's count of submits, for the first refused field's focus. */
   attempt: number;
-  /** The phone's own checks refused the preview and still do: it waits until each is put right (F13). */
+  /** The phone's own checks refused the offer and still do: it waits until each is put right (F13). */
   refused: boolean;
   /** The field whose choices are open. */
   open: "warranty" | "validity" | null;
@@ -149,7 +152,7 @@ export type ComposeProps = {
   onGallery: () => void;
   onCamera: () => void;
   onRemovePhoto: (key: string) => void;
-  onPreview: () => void;
+  onSend: () => void;
   /** Reads the request again, for a photo of it that can't be opened. */
   onReread: () => void;
   refusal?: string | undefined;
@@ -285,13 +288,12 @@ const FORM_ORDER: readonly OfferField[] = [
   "unitPrice",
   "total",
   "warranty",
-  "validity",
-  "confirm",
   "photos",
   "fees",
+  "validity",
 ];
 
-/** The photos of the actual item and the fees: what most offers don't need. */
+/** The photos of the actual item, the fees and the date the offer ends: what most offers don't need. */
 function Options({
   view,
   fields,
@@ -303,11 +305,28 @@ function Options({
   onCamera,
   onRemovePhoto,
   offline,
+  open,
+  onOpen,
+  onDescribe,
+  validity,
   asked,
 }: Pick<
   ComposeProps,
-  "view" | "fields" | "errors" | "attempt" | "onChange" | "onGallery" | "onCamera" | "onRemovePhoto" | "offline"
+  | "view"
+  | "fields"
+  | "errors"
+  | "attempt"
+  | "open"
+  | "onOpen"
+  | "onChange"
+  | "onGallery"
+  | "onCamera"
+  | "onRemovePhoto"
+  | "onDescribe"
+  | "offline"
 > & {
+  /** The date's own control, when the guidance's proposal doesn't stand for it. */
+  validity: boolean;
   first: OfferField | undefined;
   /** 1 once the shop opened it, whose button is gone: the reader's focus goes to its title; 0 when
    * something else did. */
@@ -371,17 +390,51 @@ function Options({
         attempt={attempt}
         testID="offer-fees"
       />
+      {validity ? (
+        <Picker
+          label={tp("offers.compose.validity")}
+          value={view.validity}
+          options={view.validities}
+          open={open === "validity"}
+          onOpen={() => {
+            onOpen(open === "validity" ? null : "validity");
+          }}
+          onChoose={(chosen) => {
+            onChange({ validity: chosen });
+            onOpen(null);
+          }}
+          placeholder={tp("offers.compose.validityPick")}
+          error={errors.validity}
+          attempt={attempt}
+          focusOnError={first === "validity"}
+          id="offer-validity"
+        />
+      ) : null}
+      {onDescribe ? (
+        <Link
+          label={tp("offers.guide.open")}
+          onPress={onDescribe}
+          disabled={offline}
+          role="button"
+          chevron
+          testID="offer-guide-open"
+        />
+      ) : null}
     </View>
   );
 }
 
-/** Whether the optional part has something to show: a used item's photo, a photo, fees, or a refusal. */
-const optionsNeeded = ({ view, fields, errors }: Pick<ComposeProps, "view" | "fields" | "errors">) =>
+/** Whether the optional part has something to show: a used item's photo, a photo, fees, another
+ * date than the first, or a refusal. */
+const optionsNeeded = ({ view, fields, errors, guide }: Pick<ComposeProps, "view" | "fields" | "errors" | "guide">) =>
   view.used ||
   view.photos.length > 0 ||
   !/^0?$/u.test(fields.fees.trim()) ||
+  // The date the guidance proposed has its own card.
+  (!["", "day"].includes(fields.validity) && !guide?.proposals.some((one) => one.field === "validity")) ||
   errors.photos !== undefined ||
-  errors.fees !== undefined;
+  errors.fees !== undefined ||
+  (errors.validity !== undefined && !guide?.proposals.some((one) => one.field === "validity"));
 
 /** What the buyer wants, then the shop's offer. */
 export function OfferCompose(props: ComposeProps) {
@@ -391,6 +444,9 @@ export function OfferCompose(props: ComposeProps) {
   // words are announced on their own).
   const refusal = useRef<ComponentRef<typeof View>>(null);
   useFocusOnAttempt(attempt, first === undefined && props.refusal !== undefined, null, refusal);
+  // The optional part, closed until asked for; opened by what needs it, it stays open.
+  const [options, setOptions] = useState(false);
+  const [optionsAsked, setOptionsAsked] = useState(0);
   const proposal = (field: GuidedField) => {
     const found = guide?.proposals.find((one) => one.field === field);
     if (!guide || !found) return null;
@@ -401,6 +457,8 @@ export function OfferCompose(props: ComposeProps) {
           guide.onConfirm(field);
         }}
         onModify={() => {
+          // The date's own control waits behind the optional part.
+          if (field === "validity") setOptions(true);
           guide.onModify(field);
         }}
         onRemove={() => {
@@ -410,9 +468,6 @@ export function OfferCompose(props: ComposeProps) {
     );
   };
   const waiting = guide?.waiting ?? null;
-  // The optional part, closed until asked for; opened by what needs it, it stays open.
-  const [options, setOptions] = useState(false);
-  const [optionsAsked, setOptionsAsked] = useState(0);
   if (!options && optionsNeeded(props)) setOptions(true);
   // The report's panel takes the dock's place while it's open (part 6's F20): one main action at a time.
   const reporting = Boolean(props.report?.panel);
@@ -422,12 +477,18 @@ export function OfferCompose(props: ComposeProps) {
         <Txt variant="strong" style={styles.centred} testID="offer-guide-waiting">
           {waiting}
         </Txt>
-      ) : null}
+      ) : (
+        <Txt variant="sub" style={styles.centred} testID="offer-confirm">
+          {view.confirm}
+        </Txt>
+      )}
       <Button
-        label={tp("offers.compose.preview")}
-        onPress={props.onPreview}
+        label={view.send}
+        spoken={view.sendSpoken}
+        hint={waiting ?? view.confirm}
+        onPress={props.onSend}
         disabled={props.offline || waiting !== null || props.refused}
-        testID="offer-preview"
+        testID="offer-send"
       />
     </Dock>
   );
@@ -485,16 +546,6 @@ export function OfferCompose(props: ComposeProps) {
           {view.stockNote}
         </Txt>
       ) : null}
-      {props.onDescribe ? (
-        <Link
-          label={tp("offers.guide.open")}
-          onPress={props.onDescribe}
-          disabled={props.offline}
-          role="button"
-          chevron
-          testID="offer-guide-open"
-        />
-      ) : null}
       {priceCard ?? (
         <TextField
           label={view.priceLabel}
@@ -543,48 +594,18 @@ export function OfferCompose(props: ComposeProps) {
       {warrantyCard ? (
         <RefusedProposal error={errors.warranty} field="warranty" first={first === "warranty"} attempt={attempt} />
       ) : null}
-      {validityCard ?? (
-        <Picker
-          label={tp("offers.compose.validity")}
-          value={fields.validity}
-          options={view.validities}
-          open={props.open === "validity"}
-          onOpen={() => {
-            props.onOpen(props.open === "validity" ? null : "validity");
-          }}
-          onChoose={(validity) => {
-            props.onChange({ validity });
-            props.onOpen(null);
-          }}
-          placeholder={tp("offers.compose.validityPick")}
-          error={errors.validity}
-          attempt={attempt}
-          focusOnError={first === "validity"}
-          id="offer-validity"
-        />
-      )}
+      {validityCard}
       {validityCard ? (
         <RefusedProposal error={errors.validity} field="validity" first={first === "validity"} attempt={attempt} />
       ) : null}
-      <CheckRow
-        label={view.confirm}
-        checked={fields.confirmed}
-        onPress={() => {
-          props.onChange({ confirmed: !fields.confirmed });
-        }}
-        error={errors.confirm}
-        attempt={attempt}
-        focusOnError={first === "confirm"}
-        testID="offer-confirm"
-      />
       {options ? (
-        <Options {...props} first={first} asked={optionsAsked} />
+        <Options {...props} first={first} validity={!validityCard} asked={optionsAsked} />
       ) : (
-        <>
-          <Button
-            kind="secondary"
-            icon="plus"
+        <View>
+          <Link
             label={tp("offers.compose.options")}
+            role="button"
+            chevron
             expanded={false}
             onPress={() => {
               setOptions(true);
@@ -592,14 +613,16 @@ export function OfferCompose(props: ComposeProps) {
             }}
             testID="offer-options-open"
           />
-          <Txt variant="sub">{tp("offers.compose.optionsHint")}</Txt>
-        </>
+          <Txt variant="sub" testID="offer-options-hint">
+            {[view.until, tp("offers.compose.optionsHint")].filter(Boolean).join(" ")}
+          </Txt>
+        </View>
       )}
       <View ref={refusal}>
         <Problems refusal={props.refusal} id="offer" />
       </View>
       {props.onThread && !reporting ? (
-        <Button kind="text" label={tp("thread.open")} onPress={props.onThread} testID="lead-thread" />
+        <Link label={tp("offers.compose.write")} chevron onPress={props.onThread} testID="lead-thread" />
       ) : null}
       {props.report ? <LeadReport report={props.report} /> : null}
       <Offline offline={props.offline} />
@@ -620,7 +643,6 @@ export function OfferCardBlock({ view, testID }: { view: OfferCardView; testID: 
           <Badge label={tp("leads.alternative")} testID={`${testID}-alternative`} />
         </View>
       ) : null}
-      {view.place ? <Txt variant="sub">{view.place}</Txt> : null}
       <View style={styles.totalBox} accessible accessibilityLabel={view.total.spoken} testID={view.total.testID}>
         <Txt variant="strong" style={styles.grow}>
           {view.total.label}
@@ -634,56 +656,37 @@ export function OfferCardBlock({ view, testID }: { view: OfferCardView; testID: 
   );
 }
 
-export type PreviewProps = {
+export type SendingProps = {
   header: ReactNode;
   card: OfferCardView;
   /** How many photos of the actual item go with it. */
   photos: number;
-  busy: boolean;
-  stopped?: Stopped | null | undefined;
+  /** A send nobody knows the end of: only « Réessayer » goes on (T54). */
+  stopped: Stopped | null;
   refusal?: string | undefined;
-  /** A send whose end nobody knows: the preview holds what it sent, and only "Réessayer" goes on. */
-  locked: boolean;
-  onSend: () => void;
-  onEdit: () => void;
   offline: boolean;
 };
 
-/** What the buyer will read (F23), then « Envoyer mon offre ». */
-export function OfferPreview(props: PreviewProps) {
-  const dock = (
+/** The offer on its way, as it was sent. */
+export function OfferSending(props: SendingProps) {
+  const dock = props.stopped ? undefined : (
     <Dock>
-      <Button
-        label={tp("offers.preview.send")}
-        onPress={props.onSend}
-        busy={props.busy}
-        busyLabel={tp("offers.preview.sending")}
-        disabled={props.offline || props.locked}
-        testID="offer-send"
-      />
-      <Button
-        kind="text"
-        label={tp("offers.preview.edit")}
-        onPress={props.onEdit}
-        disabled={props.busy || props.locked}
-        testID="offer-edit"
-      />
+      <Button label={tp("offers.compose.send")} busy busyLabel={tp("offers.compose.sending")} testID="offer-sending" />
     </Dock>
   );
   return (
-    <Screen testID="offer-preview-screen" tabbed header={props.header} dock={dock}>
+    <Screen testID="offer-sending-screen" tabbed header={props.header} dock={dock}>
       <Txt variant="title" accessibilityRole="header">
-        {tp("offers.preview.title")}
+        {tp("offers.compose.yours")}
       </Txt>
-      <Txt variant="sub">{tp("offers.preview.line")}</Txt>
-      <OfferCardBlock view={props.card} testID="offer-preview-card" />
+      <Problems stopped={props.stopped} refusal={props.refusal} id="offer-send" />
+      <OfferCardBlock view={props.card} testID="offer-sending-card" />
       {props.photos > 0 ? (
         <Rows
           bare
-          rows={[{ label: tp("offers.preview.photos"), value: String(props.photos), testID: "offer-preview-photos" }]}
+          rows={[{ label: tp("offers.compose.photos"), value: String(props.photos), testID: "offer-sending-photos" }]}
         />
       ) : null}
-      <Problems stopped={props.stopped} refusal={props.refusal} id="offer-send" />
       <Offline offline={props.offline} />
     </Screen>
   );

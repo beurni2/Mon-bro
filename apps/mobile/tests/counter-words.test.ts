@@ -113,15 +113,11 @@ test("the shop's receipt number is sent trimmed, at most the contract's 40 signs
 
 test("M17's handover names what to collect, what was paid online, and asks the receipt number only when money is due", () => {
   const view = handoverOf(labCounter.ready, now);
-  expect(view.head.text).toBe(
-    tp("counter.handover.head", {
-      reference: shownReference("R3K8-4TXD"),
-      title: labCounter.ready.title,
-      line: `Taille M · coton · Neuf · quantité${NBSP}1`,
-    }),
-  );
+  expect(view.title).toBe(labCounter.ready.title);
+  expect(view.line.text).toBe(`${shownReference("R3K8-4TXD")} · Taille M · coton · Neuf · quantité${NBSP}1`);
   expect(view.due.text).toBe(formatAmount(2_500));
-  expect(view.paidOnline.text).toBe(formatAmount(0));
+  // A reservation has nothing paid online to say.
+  expect(view.paid).toBeNull();
   expect(view.needsReceipt).toBe(true);
   expect(view.ack.text).toBe(`J’ai encaissé ${formatAmount(2_500)} et je remets le produit au client.`);
   const nothingDue = handoverOf({ ...labCounter.ready, amountDue: 0 }, now);
@@ -206,10 +202,9 @@ describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
     expect(boardStateAt({ ...line, state: "cancelled" }, passed)).toBe("ended");
   });
 
-  test("the final price is said with the two parts it's made of, 0 F CFA included", () => {
+  test("what was paid online is said with the final price it's part of, 0 F CFA to collect included", () => {
     const view = handoverOf(sale(), last - 1);
-    expect(view.final).toMatchObject({ label: tp("plans.own.price.final"), text: formatAmount(10_000) });
-    expect(view.paidOnline.text).toBe(formatAmount(3_000));
+    expect(view.paid?.text).toBe(`${formatAmount(3_000)} déjà payés en ligne, sur ${formatAmount(10_000)}`);
     expect(view.due.text).toBe(formatAmount(7_000));
     expect(view.needsReceipt).toBe(true);
     expect(view.late).toBeNull();
@@ -221,11 +216,7 @@ describe("one a Plan d'offre made (Stage 6, slice 9)", () => {
     expect(full.ack.text).toBe(tp("counter.handover.ackNothing"));
     expect(full.ack.text).not.toContain("encaissé");
     // One no plan made has no final price, and paid nothing online.
-    expect(handoverOf(labCounter.ready, last - 1)).toMatchObject({
-      final: null,
-      late: null,
-      paidOnline: { text: formatAmount(0) },
-    });
+    expect(handoverOf(labCounter.ready, last - 1)).toMatchObject({ paid: null, late: null });
     expect(orderOf(sale())).toMatchObject({
       final: { text: formatAmount(10_000) },
       paidOnline: { text: formatAmount(3_000) },

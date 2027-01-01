@@ -3,10 +3,10 @@
 // docs/plans/stage-3-shop-prices.md), from handoff 6 (its differences in docs/design/handoff-6/check.md),
 // drawn again from the founder's mockups (ADR-088; docs/plans/stage-6-app-pro-pages.md):
 // - M08 / Confirmer mes prix (F14): each price on its card: the product's photo, its name, the last price in
-//   large, one short line and « Modifier »; a box to tick when confirming it again is all there
-//   is to do, none for the others. « Tout sélectionner » above, and one button, which counts what's
-//   ticked, in the bar above the tabs (D1), so it's in reach from any line; what the last confirmation did
-//   stands over it.
+//   large and « Modifier »; a box to tick when confirming it again is all there is to do, ticked as the
+//   page opens (ADR-108), none for the others, which say why. One button, which counts what's
+//   ticked, in the bar above the tabs (D1), so it's in reach from any line; how long buyers see them, or
+//   what the last confirmation did, stands over it.
 // - M08 / Modifier un prix (F15): one line open at a time, its price in the app's amount field (D12), in
 //   stock or not, « Enregistrer » and « Annuler ». Meanwhile the bar waits: one filled button a page (D2),
 //   and what was ticked stays ticked.
@@ -65,8 +65,6 @@ export type PricesProps = {
   none: boolean;
   /** A long list shortens as its products are typed. */
   find?: { value: string; onChange: (text: string) => void } | null | undefined;
-  /** « Tout sélectionner », from two lines to tick. */
-  all?: { checked: boolean; onToggle: () => void } | null | undefined;
   /** As many ticked as one confirmation takes: the lines left can't be ticked until it's sent. */
   most?: number | null | undefined;
   form: PriceForm | null;
@@ -136,12 +134,13 @@ function Line({ line, form, props }: { line: PriceLineView; form: PriceForm | nu
             props.onTick(line.id);
           }}
           disabled={held || (Boolean(props.most) && !line.ticked)}
+          end
           testID={`price-tick-${line.id}`}
         >
           <Words line={line} />
         </CheckRow>
       )}
-      <View style={line.ticked === null ? null : styles.under}>
+      <View>
         {line.problem ? (
           <Txt variant="sub" tone="critical" testID={`price-problem-${line.id}`}>
             {line.problem}
@@ -261,6 +260,11 @@ export function Prices(props: PricesProps) {
     </Dock>
   ) : hidden || form ? undefined : (
     <Dock>
+      {props.refusal || props.result || props.most ? null : confirm.count > 0 ? (
+        <Txt variant="sub" style={styles.dockLine} testID="prices-until">
+          {tp("prices.day")}
+        </Txt>
+      ) : null}
       <Outcome result={props.result} refusal={props.refusal} most={props.most} />
       <Button
         label={confirm.label}
@@ -274,7 +278,7 @@ export function Prices(props: PricesProps) {
   );
   return (
     <Screen testID={props.none ? "prices-none" : "prices"} tabbed header={props.header} dock={dock}>
-      <Txt variant="title">{tp("prices.title")}</Txt>
+      <Txt variant="title">{tp(props.none || hidden ? "prices.entry" : "prices.title")}</Txt>
       {props.stale ? <ProStalePanel stale={props.stale} id="prices" /> : null}
       {hidden ? (
         <FailurePanel tone="stopped" icon="info" title={hidden} testID="prices-hidden">
@@ -293,15 +297,6 @@ export function Prices(props: PricesProps) {
           onChange={props.find.onChange}
           maxLength={100}
           testID="prices-find"
-        />
-      ) : null}
-      {props.all ? (
-        <CheckRow
-          label={tp("prices.all")}
-          checked={props.all.checked}
-          onPress={props.all.onToggle}
-          disabled={props.offline || confirm.busy || Boolean(form?.busy)}
-          testID="prices-all"
         />
       ) : null}
       {lines.length > 0 ? (
@@ -335,8 +330,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 12 },
   words: { flex: 1, gap: 2 },
   way: { alignSelf: "flex-end" },
-  // Under the words, past the box (26) and its gap (14).
-  under: { marginLeft: 40 },
+  dockLine: { textAlign: "center" },
   form: { gap: 12, paddingVertical: 8 },
   choices: { flexDirection: "row", gap: 16 },
   choice: { flex: 1 },

@@ -197,6 +197,8 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   ["product", ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"]],
   // Stage 3, slice 3: the branch's price list (M08; the contract's listBranchPrices).
   ["prices", "confirm_prices"],
+  // Those unticked or confirmed today (src/pro/PricesFlow.tsx), in memory alone.
+  ["decided-prices", "confirm_prices"],
   // Slice 6: the prices asked of the branch, and one pack's (M09; the contract's listBranchPriceInquiries).
   ["asked", "confirm_prices"],
   // Stage 4, slice 4: the branch's money and what blocks it (M18; the contract's getBranchFinances).

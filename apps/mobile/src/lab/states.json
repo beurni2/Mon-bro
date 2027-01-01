@@ -2238,11 +2238,10 @@
     "reference": "design/reference/screens/M06-redaction-erreurs.png"
   },
   {
-    "id": "M06-apercu-acheteur",
-    "reference": "design/reference/screens/M06-apercu-acheteur.png"
+    "id": "M06-envoi-en-cours"
   },
   {
-    "id": "M06-apercu-acheteur-bas"
+    "id": "M06-envoi-non-confirme"
   },
   {
     "id": "M06-offre-envoyee",

@@ -33,7 +33,6 @@ const offer = (more: Partial<OwnOffer> = {}): OwnOffer => ({ ...labLeads.offer, 
 const registration = labLeads.open.matches[0]?.registration ?? "";
 const filled = (more: Partial<OfferFields> = {}): OfferFields => ({
   ...newFields(labLeads.open.matches),
-  confirmed: true,
   unitPrice: "135000",
   warranty: "12",
   ...more,
@@ -99,11 +98,10 @@ test("F22's checks send the lead's revision and quantity, the price, the fees as
   expect(checkOffer(filled(), { lead: lead(), photos: 0, now: NOW }).terms?.fees).toEqual([]);
 });
 
-test("F22's checks name each field that stops the preview", () => {
+test("F22's checks name each field that stops the offer", () => {
   const check = (fields: Partial<OfferFields>, more: Partial<LeadDetail> = {}, photos = 0) =>
     checkOffer(filled(fields), { lead: lead(more), photos, now: NOW });
   expect(Object.keys(check({ registration: null }).errors)).toEqual(["registration"]);
-  expect(Object.keys(check({ confirmed: false }).errors)).toEqual(["confirm"]);
   expect(Object.keys(check({ unitPrice: "0" }).errors)).toEqual(["unitPrice"]);
   expect(Object.keys(check({ fees: "-1" }).errors)).toEqual(["fees"]);
   expect(Object.keys(check({ warranty: "" }).errors)).toEqual(["warranty"]);
@@ -111,14 +109,21 @@ test("F22's checks name each field that stops the preview", () => {
   expect(check({ warranty: "0" }).errors).toEqual({});
   expect(Object.keys(check({ unitPrice: String(MAX_TOTAL) }, {}, 0).errors)).toEqual([]);
   expect(Object.keys(check({ unitPrice: String(MAX_TOTAL), fees: "1" }).errors)).toEqual(["total"]);
-  expect(Object.keys(check({ validity: "day" }, { expiresAt: "2026-12-03T09:00:00.000Z" }).errors)).toEqual([
+  expect(Object.keys(check({ validity: "twoDays" }, { expiresAt: "2026-12-03T09:00:00.000Z" }).errors)).toEqual([
+    "validity",
+  ]);
+  // The first validity, 24 hours, never stops one: less left, it's the request's end.
+  expect(check({ validity: "day" }, { expiresAt: "2026-12-03T09:00:00.000Z" }).terms?.valid_until).toBe(
+    "2026-12-03T09:00:00.000Z",
+  );
+  expect(Object.keys(check({ validity: "day" }, { expiresAt: "2026-12-02T09:30:00.000Z" }).errors)).toEqual([
     "validity",
   ]);
   // A used item needs a photo of the actual item (T71).
   const used = lead().matches.map((one) => ({ ...one, condition: "used" as const }));
   expect(Object.keys(check({}, { matches: used }).errors)).toEqual(["photos"]);
   expect(check({}, { matches: used }, 1).errors).toEqual({});
-  for (const fields of [{ confirmed: false }, { unitPrice: "" }]) expect(check(fields).terms).toBeNull();
+  expect(check({ unitPrice: "" }).terms).toBeNull();
 });
 
 test("each state of the offer allows only its own actions", () => {
