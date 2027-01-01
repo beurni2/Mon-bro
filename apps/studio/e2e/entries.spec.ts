@@ -323,7 +323,7 @@ test("the page that publishes a product shows its photo as the cards will (cat �
   await pictures(page);
   await openEntry(page, context, { previewCatalogPublish: "example=web-preview-photo" });
   await check(page);
-  for (const name of ["Aperçu : Résultat catalogue · acheteur", "Aperçu : Mes produits · aperçu boutique"]) {
+  for (const name of ["Aperçu : Résultat catalogue · acheteur", "Aperçu : Produits · aperçu boutique"]) {
     const card = page.getByRole("figure", { name });
     await expect(card.getByRole("img", { name: "Téléviseur Télésahel 43TS, vu de face" })).toHaveAttribute(
       "src",
@@ -372,7 +372,7 @@ test("a draft is checked, read as buyers and shops will, and published once (T54
   await expect(buyer).toContainText("Choisir ce modèle");
   await expect(buyer.getByText("Pas de photo", { exact: true })).toBeVisible();
   await expect(buyer.getByRole("button")).toHaveCount(0);
-  const shop = page.getByRole("figure", { name: "Aperçu : Mes produits · aperçu boutique" });
+  const shop = page.getByRole("figure", { name: "Aperçu : Produits · aperçu boutique" });
   await expect(shop).toContainText("Actif");
   await expect(shop).toContainText("Neuf ou occasion");
   await expect(shop).toContainText("Inconnue");

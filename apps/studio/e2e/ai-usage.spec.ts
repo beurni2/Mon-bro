@@ -238,7 +238,7 @@ test("Usage IA last month, chosen in the page: every mode, the indexing, and not
     "Toute la période",
     "Trouve-moi ça",
     "Le Prix du Jour",
-    "Recherche dans Mes produits",
+    "Recherche dans Produits (Espace Pro)",
     "Offre privée",
     "Conditions d’un Plan d’offre",
     "Indexation du catalogue",
@@ -519,7 +519,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   );
   await expect(over.getByRole("term")).toHaveText([
     "Recherches sans résultat",
-    "Choix dans Mes produits",
+    "Choix dans Produits (Espace Pro)",
     "Doublons fusionnés",
     "Demandes signalées hors sujet",
     "Essais refusés",
@@ -528,7 +528,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
     /^18\s*Rien de publié n’a été trouvé\.\s*Voir celles de ce mois-ci \(3 comptes au moins\)$/u,
   );
   // The contract's own reading: at most, never an exact count.
-  await expect(fact(over, "Choix dans Mes produits")).toHaveText(
+  await expect(fact(over, "Choix dans Produits (Espace Pro)")).toHaveText(
     /^29 au plus sur 40\s*Ceux qui ont mené à un produit ajouté\.$/u,
   );
   await expect(fact(over, "Doublons fusionnés").locator(".strong")).toHaveText("1");
@@ -551,7 +551,7 @@ test("Catalogue et demande: cat §13.3's measures as the API counts them, and th
   const last = page.getByRole("region", { name: "Le mois dernier" });
   await expect(last.getByRole("combobox", { name: "Période" })).toHaveValue("last_month");
   await expect(fact(now, "Produits publiés").locator(".strong")).toHaveText(`1${NNBSP}250`);
-  await expect(fact(last, "Choix dans Mes produits").locator(".strong")).toHaveText("0 au plus sur 0");
+  await expect(fact(last, "Choix dans Produits (Espace Pro)").locator(".strong")).toHaveText("0 au plus sur 0");
   // None waiting: a zero, and nowhere to go.
   await expect(fact(now, "Propositions en attente")).toHaveText("0");
   await nothingPlanted(page);

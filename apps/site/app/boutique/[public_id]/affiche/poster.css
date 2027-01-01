@@ -23,8 +23,10 @@
   image-rendering: pixelated;
 }
 
+/* One long word breaks rather than widen the sheet (T51). */
 .poster h1 {
   margin-top: var(--mon_bro-space-3);
+  overflow-wrap: anywhere;
 }
 
 .poster .scan {

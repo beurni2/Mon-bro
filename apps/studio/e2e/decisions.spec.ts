@@ -190,7 +190,7 @@ test("a close product is listed at once; not ticked as described, nothing is reg
   await toCheck(page);
   await expect(checked(page).filter({ hasText: "Même identité" })).toHaveText(/Non$/u);
   await expect(checked(page).filter({ hasText: "Ajout aux produits" })).toHaveText(
-    /Non\s: ce n’est pas exactement le produit décrit\. La boutique choisira dans Mes produits\.$/u,
+    /Non\s: ce n’est pas exactement le produit décrit\. La boutique choisira dans Produits, dans Espace Pro\.$/u,
   );
   // "Modifier" gives the words back, with no request.
   await form(page).getByRole("button", { name: "Modifier" }).click();

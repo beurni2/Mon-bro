@@ -152,4 +152,4 @@ export async function proxy(request: NextRequest) {
   return finish(response);
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image).*)"] };
+export const config = { matcher: ["/((?!_next/static).*)"] };

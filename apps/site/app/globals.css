@@ -664,11 +664,12 @@ a {
   color: var(--mon_bro-secondary);
 }
 
-/* The shop's name on its plan's page: a whole target (48 points). */
+/* The shop's name on its plan's page: a whole target (48 points), and one long word breaks rather than widen it (T51). */
 .shop-link a {
   display: flex;
   align-items: center;
   min-height: var(--mon_bro-touch-target);
+  overflow-wrap: anywhere;
 }
 
 /* A plan's card on its shop's page, as the app's: its price on the pale panel, and its name's link over the whole
