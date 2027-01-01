@@ -3,7 +3,7 @@
 // receipt that keeps the upload's id and never the URL, a replay that signs again, and the state that
 // only its uploader reads.
 import { randomUUID } from "node:crypto";
-import { FAKE_STORAGE_BASE } from "@monbro/api/testing";
+import { FAKE_STORAGE_BASE, UPLOADS_IN_TEN_MINUTES, UPLOADS_WAITING } from "@monbro/api/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
@@ -250,6 +250,95 @@ describe("createUpload (ADR-010; T14, T15)", () => {
     ).toBe(422);
   });
 
+  it("gives an account so many addresses in ten minutes, whatever the files are for, and none twice counted (T54)", async () => {
+    const them = await staff(kit, boutique.merchantId, boutique.branchId, "manager");
+    const mine = (key: string | null = randomUUID()) =>
+      call(kit, "POST", "/v1/me/uploads", them.access, {
+        payload: { purpose: "request_photo", content_type: "image/jpeg", byte_size: 1_000 },
+        headers: key === null ? {} : { "idempotency-key": key },
+      });
+    const spoken = () =>
+      call(kit, "POST", `/v1/branches/${boutique.branchId}/recordings`, them.access, {
+        payload: { content_type: "audio/mp4", byte_size: 1_000 },
+        headers: { "idempotency-key": randomUUID() },
+      });
+    /** Their files came: what waits no more isn't counted among those that do. */
+    const arrive = () => kit.sql`
+      UPDATE app.upload SET status = 'processing' WHERE uploader_id = ${them.id} AND status = 'pending'`;
+    const key = randomUUID();
+    const first = (await mine(key)).json<TicketAnswer>();
+    for (let count = 1; count < UPLOADS_IN_TEN_MINUTES; count += 1) {
+      if (count % 10 === 0) await arrive();
+      const ways = [() => ask(them.access, photo(boutique.merchantId)), mine, spoken];
+      expect((await ways[count % 3]?.())?.statusCode).toBe(201);
+    }
+    await arrive();
+    kit.clock.advance(60_000);
+    const key2 = randomUUID();
+    for (const refused of [await ask(them.access, photo(boutique.merchantId), key2), await mine(), await spoken()]) {
+      expect([refused.statusCode, refused.json<Json>()]).toMatchObject([
+        429,
+        { code: "RATE_LIMITED", retry_after_seconds: 540 },
+      ]);
+    }
+    // The same key again is the same upload, whatever the count: its file is there by now.
+    expect((await mine(key)).json<Json>()["code"]).toBe("STATE_CONFLICT");
+    expect(first.upload_id).toMatch(/^upl_/u);
+    // Ten minutes after the first, and the key that was refused is good.
+    kit.clock.advance(540_000);
+    expect((await ask(them.access, photo(boutique.merchantId), key2)).statusCode).toBe(201);
+    // Somebody else was never counted with them.
+    expect((await ask(boutique.owner.access, photo(boutique.merchantId))).statusCode).toBe(201);
+  });
+
+  it("lets so many wait for their file: the next one waits for a file to come, or an address to end", async () => {
+    const them = await staff(kit, boutique.merchantId, boutique.branchId, "manager");
+    const keys = Array.from({ length: UPLOADS_WAITING }, () => randomUUID());
+    const given: string[] = [];
+    for (const key of keys) {
+      given.push((await ask(them.access, photo(boutique.merchantId), key)).json<TicketAnswer>().upload_id);
+      kit.clock.advance(1_000);
+    }
+    const refused = await ask(them.access, photo(boutique.merchantId));
+    expect(refused.json<Json>()).toMatchObject({
+      code: "RATE_LIMITED",
+      // The first one's address ends then (T1).
+      retry_after_seconds: 7_200 - 120 - UPLOADS_WAITING,
+    });
+    // One they have already is asked for again as often as it takes; its address begins again.
+    expect((await ask(them.access, photo(boutique.merchantId), keys[0])).statusCode).toBe(201);
+    await kit.sql`UPDATE app.upload SET status = 'processing' WHERE id = ${given[3] ?? ""}`;
+    // Six at once for the one place left, in rounds so that the connections are open and the commands do overlap: each
+    // time, one has it.
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all(Array.from({ length: 6 }, () => kit.sql`SELECT pg_sleep(0.05)`));
+      const atOnce = await Promise.all(Array.from({ length: 6 }, () => ask(them.access, photo(boutique.merchantId))));
+      expect(atOnce.map((answer) => answer.statusCode).sort()).toEqual([201, 429, 429, 429, 429, 429]);
+      const one = atOnce.find((answer) => answer.statusCode === 201)?.json<TicketAnswer>().upload_id ?? "";
+      if (round < 4) await kit.sql`UPDATE app.upload SET status = 'processing' WHERE id = ${one}`;
+    }
+    // A shop that isn't there, or that they can't see, is missing before anything is said of their uploads (T7).
+    for (const merchantId of [`mer_${randomUUID().replaceAll("-", "")}`, rival.merchantId]) {
+      const missing = await ask(them.access, photo(merchantId));
+      expect([missing.statusCode, missing.json<Json>()["code"]]).toEqual([404, "NOT_FOUND"]);
+    }
+  });
+
+  it("never counts what the same person sends from Studio with what they send as a buyer", async () => {
+    const them = await buyer(kit);
+    const from = (ms: number) => new Date(Number(kit.clock.peek().epochMicroseconds / 1000n) + ms).toISOString();
+    for (let count = 0; count < UPLOADS_IN_TEN_MINUTES; count += 1)
+      await kit.sql`
+        INSERT INTO app.upload (id, uploader_id, purpose, content_type, byte_size, status, url_expires_at, created_at, updated_at)
+        VALUES (${`upl_${randomUUID().replaceAll("-", "")}`}, ${them.id}, ${count % 2 === 0 ? "catalog_image" : "studio_proof"}, 'image/jpeg', 1000,
+                'pending', ${from(3_600_000)}, ${from(0)}, ${from(0)})`;
+    const mine = await call(kit, "POST", "/v1/me/uploads", them.access, {
+      payload: { purpose: "request_photo", content_type: "image/jpeg", byte_size: 1_000 },
+      headers: { "idempotency-key": randomUUID() },
+    });
+    expect(mine.statusCode).toBe(201);
+  });
+
   it("answers a bare 500 when Storage can't sign, and the same key signs once it can", async () => {
     const key = randomUUID();
     kit.storage.failNext("sign_upload", "unavailable");
@@ -307,5 +396,27 @@ describe("getUpload (T7, T14)", () => {
     await expect(
       kit.sql`UPDATE app.upload SET status = 'ready', ready_at = updated_at, ready_byte_size = 1 WHERE id = ${ticket.upload_id}`,
     ).rejects.toThrow(/decided only once its file is processing/u);
+  });
+});
+
+describe("an upload whose file never came (T54)", () => {
+  // Last in this file: a day outlives the sessions the others signed in with.
+  it("has a fresh address for a day after its first, then none", async () => {
+    const them = await buyer(kit);
+    const key = randomUUID();
+    const mine = async () => {
+      const { access } = await kit.signIn(them.phone, kit.installation());
+      return call(kit, "POST", "/v1/me/uploads", access, {
+        payload: { purpose: "request_photo", content_type: "image/jpeg", byte_size: 1_000 },
+        headers: { "idempotency-key": key },
+      });
+    };
+    kit.clock.advance(60_000);
+    expect((await mine()).statusCode).toBe(201);
+    kit.clock.advance(24 * 3_600_000 - 1_000);
+    expect((await mine()).statusCode).toBe(201);
+    kit.clock.advance(60_000);
+    const late = await mine();
+    expect([late.statusCode, late.json<Json>()["code"]]).toEqual([409, "STATE_CONFLICT"]);
   });
 });

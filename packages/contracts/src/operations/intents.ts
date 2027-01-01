@@ -318,7 +318,7 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/me/uploads",
     summary: "Get a signed upload URL for a buyer's photo",
     description:
-      "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it.",
+      "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it. An account has the limit of `createUpload`.",
     idempotent: true,
     body: i.BuyerUploadCreate,
     ok: { status: 201, json: UploadTicket },

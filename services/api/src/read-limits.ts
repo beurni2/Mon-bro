@@ -18,7 +18,8 @@
 // askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn; sendThreadMessage takes thread_messages', reportThreadMessage thread_reports' and
 // reportShopDetails (./shop-details.ts) details_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
 // pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
-// account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
+// account's and the purchase's, from the attempts it keeps: ./purchases.ts, attemptTurn; createUpload, createMyUpload and
+// createShopRecording count the account's uploads: ./uploads.ts, roomForUpload): a limit answers before the command's transaction, or as a refusal inside it, which `runCommand` rolls
 // back with its receipt (./command.ts), never after the command commits, and a committed key's replay is
 // never limited (`receiptKept`). Two consequences for whoever builds one. A count taken inside `runCommand` is rolled back by any refusal, so a limit on failed
 // attempts (a wrong pickup code) can't live there. A limit taken before the transaction must let
@@ -78,8 +79,8 @@ export const READ_LIMITS = {
   /**
    * createIntentGuidanceRecording (B05 / Enregistrement): an account's recordings' signed URLs, so one account
    * issues at most 30 voice uploads in 10 minutes (docs/plans/stage-2a-voice.md section 3, a default for the
-   * founder to change); the contract says so. It bounds voice's own uploads only: createMyUpload's uploads
-   * share the private bucket with no per-account limit (section 11, a follow-up). The transcription takes
+   * founder to change); the contract says so. It bounds voice's own uploads only: the others have a limit of
+   * their own (./uploads.ts, roomForUpload). The transcription takes
    * the account's one model call instead.
    */
   voice_recordings: { reads: 30, window: 10 * MINUTE },
