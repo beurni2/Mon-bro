@@ -29,7 +29,7 @@ import {
   world,
   type FakePlan,
 } from "./fake-api.ts";
-import { phoneCopy } from "./persisted.ts";
+import { phoneText } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -390,7 +390,7 @@ describe("a shop's page has its own plans (B31, T66)", () => {
     const page = JSON.stringify(screen.toJSON());
     for (const secret of [PLAN_SENTINELS.member, "zone_sentinelle", "8765", "8 765"]) {
       expect(page).not.toContain(secret);
-      expect(JSON.stringify(phoneCopy("tag-ben"))).not.toContain(secret);
+      expect(phoneText("tag-ben")).not.toContain(secret);
     }
   });
 });

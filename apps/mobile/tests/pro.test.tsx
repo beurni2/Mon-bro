@@ -578,7 +578,7 @@ test("staff never read the merchant: Boutique shows their role at the branch, wi
   expect(world.calls.filter((call) => call.path.startsWith("/v1/merchants"))).toEqual([]);
 });
 
-test("a role without the right to answer sees Demandes and Offres refused, with its role, and goes back to Boutique", async () => {
+test("a role without the right to answer sees Offres refused, with its role, reads no request, and goes back to Boutique", async () => {
   world.pro = {
     merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
     branches: [
@@ -591,10 +591,11 @@ test("a role without the right to answer sees Demandes and Offres refused, with 
     invitations: [],
   };
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/demandes" });
-  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  const router = await renderRouter(app, { initialUrl: "/pro/accueil" });
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
+  expect(screen.queryByText(tp("home.requests.title"))).toBeNull();
   expect(screen.getByTestId("pro-mode")).toHaveTextContent(`Espace Pro · ${tp("roles.finance")}`);
-  // Offres the same (FQ104's default): the tab stays, and never says that there's no offer.
+  // Offres (FQ104's default): the tab stays, and never says that there's no offer.
   await fireEvent.press(screen.getByTestId("tab-offres"));
   expect(await screen.findByTestId("denied-offers")).toBeTruthy();
   expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
@@ -616,8 +617,8 @@ test("Android's Back on a refusal leads to Boutique, as its button does (handoff
     invitations: [],
   };
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/demandes" });
-  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  const router = await renderRouter(app, { initialUrl: "/pro/offres" });
+  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
   // Another tab in view: the refusal kept behind it leaves Android's Back alone.
   await act(() => {
     navigation.navigate("/pro/accueil");
@@ -626,9 +627,9 @@ test("Android's Back on a refusal leads to Boutique, as its button does (handoff
   await pressBack();
   expect(router.getPathname()).not.toBe("/pro/boutique");
   await act(() => {
-    navigation.navigate("/pro/demandes");
+    navigation.navigate("/pro/offres");
   });
-  expect(await screen.findByTestId("denied-requests")).toBeTruthy();
+  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
   expect(await pressBack()).toBe(true);
   expect(router.getPathname()).toBe("/pro/boutique");
 });

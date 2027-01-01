@@ -5,6 +5,7 @@
 // offer (T8): an offer above the buyer's budget reads exactly like any other.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";
 
+import { photoHeard } from "../screens/SaleCard.tsx";
 import type { LeadDetail, OwnMatch, OwnOffer } from "../api/leads.ts";
 import type { OfferSummary, OfferTerms } from "../api/offers.ts";
 import type { OwnProduct } from "../api/products.ts";
@@ -532,21 +533,32 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null): OfferPage
   };
 }
 
-/** One of Offres' cards. */
+/** One of « Mes réponses »' cards. */
 export function offerListCardOf(offer: OfferSummary, now: string): OfferListCard {
   const card = cardOf(offer.variant);
+  const badge = tp(`leads.badges.${offer.state}`);
+  const label = countWord("leads.yourTotalOne", "leads.yourTotal", offer.quantity);
+  const holds = offer.state === "sent" || offer.state === "to_reconfirm" || offer.state === "reserved";
+  const when = holds
+    ? whenOf((date) => tp("leads.validUntil", { date }), offer.validUntil, now)
+    : whenOf((date) => tp("offers.page.sentAt", { date }), offer.sentAt, now);
   return {
     id: offer.id,
     title: card.title,
     card,
-    badge: tp(`leads.badges.${offer.state}`),
+    badge,
     alternative: offer.alternative,
-    total: {
-      label: countWord("leads.yourTotalOne", "leads.yourTotal", offer.quantity),
-      value: formatAmount(offer.total),
-      testID: `offers-total-${offer.id}`,
-    },
-    validUntil: whenOf((date) => tp("leads.validUntil", { date }), offer.validUntil, now),
-    sentAt: whenOf((date) => tp("offers.page.sentAt", { date }), offer.sentAt, now),
+    total: { label, value: formatAmount(offer.total), testID: `offers-total-${offer.id}` },
+    when,
+    spoken: [
+      tp("offers.list.openOn", { title: card.title }),
+      badge,
+      offer.alternative ? tp("leads.alternative") : null,
+      `${label} ${spokenAmount(offer.total)}`,
+      when.spoken,
+      photoHeard(card.photo),
+    ]
+      .filter(Boolean)
+      .join(". "),
   };
 }

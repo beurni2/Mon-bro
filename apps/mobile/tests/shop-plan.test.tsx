@@ -155,7 +155,7 @@ async function open(url: string) {
 }
 
 describe("Offres", () => {
-  test("its plans are over its private offers: those that run, the last three over, then the rest on demand", async () => {
+  test("its plans: those that run, the last three over, then the rest on demand", async () => {
     boutique();
     addOffer(addLead(BRANCH));
     const over = ["un", "deux", "trois", "quatre"].map((id) => example("unsuccessful", `pl_${id}`));
@@ -167,8 +167,9 @@ describe("Offres", () => {
         .filter((id, at, all) => all.indexOf(id) === at);
     expect(order()).toEqual([FAN, "pl_tv", "pl_un", "pl_deux", "pl_trois"]);
     const page = shown();
-    expect(page.indexOf(tp("plans.own.section"))).toBeLessThan(page.indexOf(tp("plans.own.private")));
-    expect(page.lastIndexOf("shop-plans-item-")).toBeLessThan(page.indexOf("offers-item-"));
+    // Its private offers are Accueil's « Mes réponses » (ADR-108).
+    expect(page).not.toContain("offers-item-");
+    expect(reads(`/v1/branches/${BRANCH}/offers`)).toBe(0);
     // Its price never goes without what it is (T28), and both are the simulated partner's (T44).
     expect(says("12 000 F")).toBe(1);
     expect(says("24/30")).toBe(1);
@@ -182,24 +183,24 @@ describe("Offres", () => {
     expect(screen.getByTestId("shop-plan")).toBeTruthy();
   });
 
-  test("a shop with plans and no private offer reads its plans, not « Aucune offre »", async () => {
+  test("a shop with a plan doesn't read « Aucun Plan d’offre »", async () => {
     boutique();
     has(example("running"));
     await open("/pro/offres");
     expect(screen.getByTestId(`shop-plans-item-${FAN}`)).toBeTruthy();
-    expect(says(tp("plans.own.private"))).toBe(0);
     expect(screen.queryByTestId("pro-offers")).toBeNull();
   });
 
-  test("whoever only answers requests never asks for the plans (T20)", async () => {
+  test("whoever only answers requests never asks for the plans, and is told why (T20)", async () => {
     boutique();
-    addOffer(addLead(BRANCH));
     role("sales_clerk", ["answer_requests", "confirm_prices"]);
     has(example("running"));
     await open("/pro/offres");
-    expect(shown()).toContain("offers-item-");
+    expect(screen.getByTestId("denied-offers")).toBeTruthy();
+    // Who creates them; never that this role can't answer requests, which it does.
+    expect(screen.getByText(tp("branches.denied.offersBody"))).toBeTruthy();
+    expect(tp("branches.denied.offersBody")).not.toMatch(/recherche|demande/iu);
     expect(reads(PLANS)).toBe(0);
-    expect(says(tp("plans.own.section"))).toBe(0);
   });
 
   test("nor opens one by its address (T20)", async () => {
@@ -218,7 +219,6 @@ describe("Offres", () => {
     await open("/pro/offres");
     expect(screen.getByTestId(`shop-plans-item-${FAN}`)).toBeTruthy();
     expect(screen.queryByTestId("offers-new-plan")).toBeNull();
-    expect(says(tp("offers.list.line"))).toBe(0);
     expect(reads(`/v1/branches/${BRANCH}/offers`)).toBe(0);
     await press(`shop-plans-open-${FAN}`);
     expect(screen.getByTestId("shop-plan-price")).toBeTruthy();
@@ -233,33 +233,25 @@ describe("Offres", () => {
     expect(says("Voir les demandes")).toBe(0);
   });
 
-  test("a server that has no plans yet: the private offers stay, and all that's read of the branch with them", async () => {
+  test("a server that has no plans yet reads as none", async () => {
     boutique();
-    addOffer(addLead(BRANCH));
     const wait = held();
     reply(`GET ${PLANS}`, () => answered(wait.reply, refusal(404, "NOT_FOUND")));
     await open("/pro/offres");
-    // They don't wait for the plans, whose answer is still out.
-    expect(shown()).toContain("offers-item-");
     expect(says(tp("loading"))).toBe(1);
     await wait.release();
     await settle();
-    expect(shown()).toContain("offers-item-");
     expect(says(tp("loading"))).toBe(0);
-    expect(says(tp("offers.list.line"))).toBe(1);
-    expect(says(tp("plans.own.section"))).toBe(0);
-    expect(inMemory("offers")).toBeDefined();
+    expect(screen.getByText(tp("empty.offersTitle"))).toBeTruthy();
   });
 
-  test("the plans can't be read: it's said, with the private offers under it", async () => {
+  test("the plans can't be read: it's said, never that there are none", async () => {
     boutique();
-    addOffer(addLead(BRANCH));
     for (let i = 0; i < 4; i += 1) reply(`GET ${PLANS}`, new TypeError("Network request failed"));
     await open("/pro/offres");
     await settle(20_000);
-    expect(shown()).toContain("offers-item-");
     expect(says(tp("stopped.unavailableTitle")) + says(tp("stopped.offlineTitle"))).toBeGreaterThan(0);
-    expect(says(tp("offers.list.title"))).toBeGreaterThan(0);
+    expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
   });
 
   test("a branch that's gone, for whoever reads only its plans: Espace Pro reads what's left (T20)", async () => {
@@ -277,26 +269,21 @@ describe("Offres", () => {
     expect(says("Ventilateur")).toBe(0);
   });
 
-  test("neither can be read again: said once, with the older time, and one press asks for both (T52)", async () => {
+  test("they can't be read again: said once, over what was read, and one press asks again (T52)", async () => {
     boutique();
-    addOffer(addLead(BRANCH));
     has(example("running"));
     await open("/pro/offres");
-    const OFFERS = `/v1/branches/${BRANCH}/offers`;
-    const before = [reads(OFFERS), reads(PLANS)];
-    for (const path of [OFFERS, PLANS]) reply(`GET ${path}`, ...Array.from({ length: 3 }, () => noAnswer));
+    const before = reads(PLANS);
+    reply(`GET ${PLANS}`, ...Array.from({ length: 3 }, () => noAnswer));
     await act(() => {
-      void queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "offers") });
       void queryClient.invalidateQueries({ queryKey: keys.branch(BRANCH, "plans") });
     });
     await settle(8_000);
     expect(screen.getAllByTestId("offers-stale")).toHaveLength(1);
-    expect(shown()).toContain("offers-item-");
     expect(screen.getByTestId(`shop-plans-item-${FAN}`)).toBeTruthy();
-    const failed = [reads(OFFERS), reads(PLANS)];
-    expect(failed.map((count, at) => count - (before[at] ?? 0))).toEqual([3, 3]);
+    expect(reads(PLANS)).toBe(before + 3);
     await press("offers-retry");
-    expect([reads(OFFERS), reads(PLANS)]).toEqual(failed.map((count) => count + 1));
+    expect(reads(PLANS)).toBe(before + 4);
     expect(screen.queryByTestId("offers-stale")).toBeNull();
   });
 

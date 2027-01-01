@@ -1,8 +1,8 @@
 // Espace Pro's Accueil in words (M04; docs/plans/stage-2-app-dashboard.md, docs/plans/simple-home.md),
 // for the branch's staff (vous): which of its two views a role reads, and what « À faire maintenant »
 // lists from the branch's counts, in the spec's order (KD11): the reservations to hand over, what to
-// put right (Mon Bro's question first: the shop has two days to answer it), then the requests, then the prices to
-// confirm and those asked for. A count is listed only
+// put right (Mon Bro's question first: the shop has two days to answer it), then the offers to look at again, then the prices to
+// confirm. The clients' requests themselves are under it (src/pro/requestWords.ts, ADR-108). A count is listed only
 // above zero and only for a right held now (T20), so a copy kept from before a role changed never
 // shows more than the role allows. The screens only draw what these give.
 import type { ShopCounts } from "../api/dashboard.ts";
@@ -11,7 +11,7 @@ import { grouped } from "./catalogWords.ts";
 import { hasCapability } from "./words.ts";
 
 /** What needs the branch's attention, in the order « À faire maintenant » lists it. */
-export type TodoKind = "pickups" | "questions" | "held" | "stock" | "leads" | "offers" | "prices" | "asked";
+export type TodoKind = "pickups" | "questions" | "held" | "stock" | "offers" | "prices";
 
 /** `needs`: one of these rights is enough. */
 const TODOS: readonly { kind: TodoKind; needs: readonly string[] }[] = [
@@ -19,10 +19,8 @@ const TODOS: readonly { kind: TodoKind; needs: readonly string[] }[] = [
   { kind: "questions", needs: ["manage_branches", "view_settlements"] },
   { kind: "held", needs: ["confirm_pickups"] },
   { kind: "stock", needs: ["adjust_stock"] },
-  { kind: "leads", needs: ["answer_requests"] },
   { kind: "offers", needs: ["answer_requests"] },
   { kind: "prices", needs: ["confirm_prices"] },
-  { kind: "asked", needs: ["confirm_prices"] },
 ];
 const holds = (capabilities: readonly string[], needs: readonly string[]) =>
   needs.some((need) => hasCapability(capabilities, need));
@@ -41,10 +39,10 @@ export const todosOf = (counts: ShopCounts, capabilities: readonly string[]): To
     return [{ kind, label: words.replace(" ", "\u00a0"), count: number, what: words.replace(number, "").trim() }];
   });
 
-/** What every branch counts once the right is held. Le Prix du Jour's two aren't among them: neither is sent
+/** What every branch counts once the right is held. Le Prix du Jour's isn't among them: it isn't sent
  * while the branch's prices can't reach buyers or the server doesn't count it yet, whoever reads it. Nor are Mon Bro's
  * questions, until every server counts them. */
-const COUNTED = TODOS.filter(({ kind }) => kind !== "prices" && kind !== "asked" && kind !== "questions");
+const COUNTED = TODOS.filter(({ kind }) => kind !== "prices" && kind !== "questions");
 
 /** Whether a count for a right held now isn't in this copy: one kept from before the right was given.
  * Nothing can be said of it, and never that nothing waits. */

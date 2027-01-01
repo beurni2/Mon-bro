@@ -2065,10 +2065,6 @@
     "reference": "design/reference/screens/M03-acces-refuse.png"
   },
   {
-    "id": "M03-acces-refuse-demandes",
-    "reference": "design/reference/screens/M03-acces-refuse-demandes.png"
-  },
-  {
     "id": "M03-acces-refuse-offres"
   },
   {
@@ -2085,6 +2081,15 @@
   },
   {
     "id": "M04-tableau-de-bord-complet"
+  },
+  {
+    "id": "M04-tableau-de-bord-complet-bas"
+  },
+  {
+    "id": "M04-aucune-demande"
+  },
+  {
+    "id": "M04-demandes-indisponibles"
   },
   {
     "id": "M04-prix-a-confirmer",
@@ -2127,26 +2132,6 @@
     "id": "M04-caissier-hors-ligne"
   },
   {
-    "id": "M05-aucune-demande",
-    "reference": "design/reference/screens/M05-aucune-demande.png"
-  },
-  {
-    "id": "M05-liste",
-    "reference": "design/reference/screens/M05-liste.png"
-  },
-  {
-    "id": "M05-liste-etats",
-    "reference": "design/reference/screens/M05-liste-etats.png"
-  },
-  {
-    "id": "M05-liste-etats-bas",
-    "reference": "design/reference/screens/M05-liste-etats.png"
-  },
-  {
-    "id": "M05-liste-hors-ligne",
-    "reference": "design/reference/screens/M05-liste-hors-ligne.png"
-  },
-  {
     "id": "M05-detail",
     "reference": "design/reference/screens/M05-detail.png"
   },
@@ -2168,9 +2153,6 @@
   },
   {
     "id": "M05-cherche-moins-cher"
-  },
-  {
-    "id": "M05-liste-moins-cher"
   },
   {
     "id": "M05-a-reconfirmer",
@@ -2223,8 +2205,16 @@
     "id": "M05-signalement-non-confirme"
   },
   {
-    "id": "M06-aucune-offre",
-    "reference": "design/reference/screens/M06-aucune-offre.png"
+    "id": "M06-aucun-plan"
+  },
+  {
+    "id": "M06-mes-reponses"
+  },
+  {
+    "id": "M06-mes-reponses-aucune"
+  },
+  {
+    "id": "M06-mes-reponses-hors-ligne"
   },
   {
     "id": "M06-redaction",
@@ -2291,10 +2281,6 @@
   {
     "id": "M06-offre-expiree",
     "reference": "design/reference/screens/M06-offre-expiree.png"
-  },
-  {
-    "id": "M06-offres",
-    "reference": "design/reference/screens/M06-offres.png"
   },
   {
     "id": "M06-plans-d-offre"
@@ -2581,13 +2567,6 @@
   },
   {
     "id": "M08-hors-connexion"
-  },
-  {
-    "id": "M09-prix-demandes",
-    "reference": "design/reference/screens/M09-prix-demandes.png"
-  },
-  {
-    "id": "M09-deux-produits"
   },
   {
     "id": "M09-au-client",

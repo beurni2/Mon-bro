@@ -1,4 +1,4 @@
-// Espace Pro's five tabs (spec §18; ux §01), entered from Moi and open only to a signed-in account:
+// Espace Pro's tabs (spec §18; ux §01), entered from Moi and open only to a signed-in account:
 // a guest is asked to sign in, and lands here after (T19), with B03 over it if the profile is
 // incomplete (src/prefs/gate.tsx).
 // Leaving the mode goes back to the buyer's place in Moi, and Espace Pro's screens leave the stack.

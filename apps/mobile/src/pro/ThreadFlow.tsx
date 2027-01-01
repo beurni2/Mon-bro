@@ -28,8 +28,9 @@ import { reportView, useReport } from "../requests/reportFlow.ts";
 import { openedPages, useThread, withSent, type Pages } from "../requests/ThreadFlow.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { ThreadScreen, type ThreadStopped } from "../screens/Thread.tsx";
+import { LEADS } from "./leadRoutes.ts";
 import { useProHeader } from "./header.tsx";
-import { useAnswering, useLead, useOffer, useRoutes } from "./OffersFlow.tsx";
+import { useAnswering, useLead, useOffer } from "./OffersFlow.tsx";
 import { failureOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { kindOf } from "./leadWords.ts";
 import { shopPlace } from "./place.ts";
@@ -40,7 +41,6 @@ import { leadThreadCard, proCard, proMessages, proReportWords } from "./threadWo
 export function ProThreadFlow() {
   const { context, active, branchId, allowed } = useAnswering();
   const header = useProHeader(context);
-  const routes = useRoutes();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -109,7 +109,7 @@ export function ProThreadFlow() {
   }, [goneNow, client, branchId, intentId]);
   const gate = useGate(context, "thread-waiting");
   if (gate || !active) return gate;
-  if (!here) return <Redirect href={routes.home} />;
+  if (!here) return <Redirect href={LEADS} />;
 
   async function sendMessage() {
     const body = text.trim();

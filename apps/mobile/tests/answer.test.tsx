@@ -65,7 +65,7 @@ const LIST = `${BASE}/price-inquiries`;
 const pack = (id: string, title: string): Entry => ({ ...TCL, id, title, brand: "Marque", attributes: [] });
 const RIZ = pack("var_riz", "Riz parfumé · sac de 25 kg");
 const HUILE = pack("var_huile", "Huile végétale · bidon de 5 L");
-const PAGE = `/pro/demandes/prix?id=${RIZ.id}`;
+const PAGE = `/pro/accueil/prix?id=${RIZ.id}`;
 const FIRST = `inq_${RIZ.id}_1`;
 const SECOND = `inq_${RIZ.id}_2`;
 const answersTo = (id: string) => sent("POST", `${LIST}/${id}/answers`);
@@ -128,20 +128,19 @@ function morning() {
   return askedOf(BRANCH, RIZ, [EARLY, LATER]);
 }
 
-test("Demandes: one line for the rice however many ask, above the buyers' requests, and nothing about who (A07, FQ114, T8)", async () => {
+test("Accueil: one card for the rice however many ask, among the buyers' requests, the first to answer first, and nothing about who (A07, FQ114, T8)", async () => {
   morning();
   addLead(BRANCH);
-  await open("/pro/demandes");
-  expect(screen.getAllByTestId(/^asked-var_/u)).toHaveLength(1);
-  const row = screen.getByTestId(`asked-${RIZ.id}`);
+  await open("/pro/accueil");
+  expect(screen.getAllByTestId(/^request-asked-var_[^-]+$/u)).toHaveLength(1);
+  const row = screen.getByTestId(`request-asked-${RIZ.id}`);
   expect(plain(String(row.props.accessibilityLabel))).toBe(
-    "Riz parfumé · sac de 25 kg. 2 clients demandent ce prix. Jusqu’au jeudi 10 décembre 2026 à 7 h",
+    "Riz parfumé · sac de 25 kg. 2 clients demandent votre prix. Répondre avant le jeudi 10 décembre 2026 à 7 h",
   );
-  expect(screen.getByText("Jusqu’au 10 décembre à 7 h")).toBeTruthy();
-  // The section is over the requests, whose line says what they are.
+  expect(screen.getByText("Répondre avant le 10 décembre à 7 h")).toBeTruthy();
+  // Its first buyer's day ends before the request does: it's to answer first.
   const order = JSON.stringify(screen.toJSON());
-  expect(order.indexOf(tp("asked.section"))).toBeLessThan(order.indexOf("leads-item-"));
-  expect(order.indexOf(tp("asked.section"))).toBeLessThan(order.indexOf(tp("leads.line")));
+  expect(order.indexOf('"request-asked-')).toBeLessThan(order.indexOf('"request-lead-'));
   for (const planted of Object.values(LEAD_SENTINELS)) expect(order).not.toContain(String(planted));
   await fireEvent.press(row);
   await settle();
@@ -346,7 +345,7 @@ test("the server says the time is over, or no longer names the buyer: same words
   await answerWith("13800");
   expect(says("asked-nobody-line")).toBe(plain(tp("asked.nobody")));
   await press("asked-back-list");
-  expect(screen.getByTestId("pro-requests")).toBeTruthy();
+  expect(screen.getByTestId("pro-home")).toBeTruthy();
 });
 
 test("taken back: the buyer no longer reads it, waits again, and the next answer goes at the version read", async () => {
@@ -378,7 +377,7 @@ test("a buyer whose answer is taken back keeps nobody else waiting: the next one
     void testRouter.back();
   });
   await settle();
-  await press(`asked-${RIZ.id}`);
+  await press(`request-asked-${RIZ.id}`);
   expect(says("asked-client")).toBe("Client 2 sur 2 · demandé aujourd’hui à 07:10");
 });
 
@@ -471,13 +470,13 @@ test("an answer older than the row read meanwhile never covers it (T54)", async 
   await settle();
 });
 
-test("everybody answered: the row says so in Demandes, and its page keeps the answers until they end", async () => {
+test("everybody answered: the row says so in Accueil, and its page keeps the answers until they end", async () => {
   const asked = morning();
   for (const [index, one] of asked.askers.entries())
     one.answer = { version: 1, amount: 13_800 + index * 100, answeredAt: "2026-12-09T07:30:00.000Z" };
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   expect(screen.getByText("2 réponses envoyées")).toBeTruthy();
-  await press(`asked-${RIZ.id}`);
+  await press(`request-asked-${RIZ.id}`);
   expect(screen.queryByTestId("asked-answer")).toBeNull();
   expect(screen.getAllByTestId(/^asked-mine-inq/u)).toHaveLength(2);
   expect(screen.getByTestId("asked-publish")).toBeTruthy();
@@ -485,7 +484,7 @@ test("everybody answered: the row says so in Demandes, and its page keeps the an
 
 test("publishing: a colleague's new price refuses it; the next press goes over the price now read (T54)", async () => {
   morning();
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   const line = world.prices.get(BRANCH)?.[0];
   Object.assign(line ?? {}, { version: 2, amount_xof: 14_250, confirmed_at: EARLY });
   await press("publish-send");
@@ -501,7 +500,7 @@ test("publishing: a colleague's new price refuses it; the next press goes over t
 
 test("publishing twice without an answer: what became of it is brought into view each time", async () => {
   morning();
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   const scrolls = laidOut("publish");
   for (const nth of [1, 2]) {
     reply(`POST ${BASE}/prices`, noAnswer);
@@ -548,7 +547,7 @@ test("what a press came to is brought into view each time it's said, and nothing
 
 test("publishing without an answer: the same key again, or the page closes once the line says it's done (T54)", async () => {
   morning();
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   reply(`POST ${BASE}/prices`, noAnswer);
   await press("publish-send");
   expect(says("asked-notice")).toBe(plain(tp("asked.errors.publishUnsure")));
@@ -566,7 +565,7 @@ test("publishing without an answer: the same key again, or the page closes once 
 
 test("a colleague published the same price meanwhile: it's done", async () => {
   morning();
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   Object.assign(world.prices.get(BRANCH)?.[0] ?? {}, { version: 2, confirmed_at: EARLY });
   await press("publish-send");
   expect(screen.queryByTestId("publish")).toBeNull();
@@ -588,7 +587,7 @@ test("published once the person has left the page: nothing moves under them, and
   await settle();
   expect(screen.getByTestId("asked-sent")).toBeTruthy();
   expect(says("asked-retail")).toContain("14 500 F CFA");
-  // On another tab: still there, and Demandes shows the product's page next time.
+  // On another tab: still there, and Accueil's tab shows the product's page next time.
   Object.assign(world.prices.get(BRANCH)?.[0] ?? {}, { confirmed_at: PAST });
   await act(() => queryClient.invalidateQueries());
   await settle();
@@ -597,17 +596,17 @@ test("published once the person has left the page: nothing moves under them, and
   reply(`POST ${BASE}/prices`, other.reply);
   await fireEvent.press(screen.getByTestId("publish-send"));
   await act(() => {
-    navigation.navigate("/pro/accueil");
+    navigation.navigate("/pro/ventes");
   });
   const say = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
   say.mockClear();
   await other.release();
   await settle();
-  expect(router.getPathname()).toBe("/pro/accueil");
+  expect(router.getPathname()).toBe("/pro/ventes");
   // Nor is it said over another page.
   const told = () => say.mock.calls.filter(([text]) => text.startsWith("Prix en boutique"));
   expect(told()).toHaveLength(0);
-  await press("tab-demandes");
+  await press("tab-accueil");
   expect(told()).toHaveLength(1);
   say.mockRestore();
   expect(screen.getByTestId("asked-sent")).toBeTruthy();
@@ -632,7 +631,7 @@ test("published, but the product went out of stock meanwhile: the page says buye
 
 test("the last buyer gone while a price for everyone is typed: it stays, and can be published", async () => {
   const asked = morning();
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   await type("publish-amount", "14300");
   asked.askers.length = 0;
   await act(() => queryClient.invalidateQueries());
@@ -654,7 +653,7 @@ test("the last buyer gone while a price for everyone is typed: it stays, and can
 test("prices that reach no buyer, or a product no longer followed: nothing is published, and it says why", async () => {
   morning();
   world.hiddenPrices.set(BRANCH, "prices_off");
-  await open(`/pro/demandes/publier?id=${RIZ.id}`);
+  await open(`/pro/accueil/publier?id=${RIZ.id}`);
   await press("publish-send");
   expect(says("asked-notice")).toBe(plain(tp("asked.errors.publishRefused")));
   world.hiddenPrices.clear();
@@ -694,10 +693,10 @@ test("another branch's list is never shown as this one's (T20)", async () => {
         .json()
         .then((body) => Response.json({ ...(body as object), branch: other })),
     );
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   await settle(8_000);
-  expect(screen.queryByTestId(`asked-${RIZ.id}`)).toBeNull();
-  expect(screen.getByTestId("asked-stopped")).toBeTruthy();
+  expect(screen.queryByTestId(`request-asked-${RIZ.id}`)).toBeNull();
+  expect(screen.getByTestId("requests-failed")).toBeTruthy();
 });
 
 test("more buyers than the row names: the line counts each who waits, as the server does", async () => {
@@ -710,8 +709,8 @@ test("more buyers than the row names: the line counts each who waits, as the ser
         return Response.json({ ...page, items: page.items.map((row) => ({ ...row, waiting: 57, asker_count: 60 })) });
       }),
   );
-  await open("/pro/demandes");
-  expect(screen.getByText("57 clients demandent ce prix")).toBeTruthy();
+  await open("/pro/accueil");
+  expect(screen.getByText("57 clients demandent votre prix")).toBeTruthy();
 });
 
 test("a cashier reads none of it, by a link either, and the server is never asked (T20)", async () => {
@@ -719,17 +718,17 @@ test("a cashier reads none of it, by a link either, and the server is never aske
   lossOf("cashier", ["confirm_pickups"]);
   await open();
   expect(screen.queryByTestId("asked-waiting")).toBeNull();
-  expect(screen.getByTestId("denied-requests")).toBeTruthy();
+  expect(screen.getByTestId("pro-home-counter")).toBeTruthy();
   expect(sent("GET", LIST)).toHaveLength(0);
 });
 
-test("a role with one of the two rights reads its own half of Demandes (T20)", async () => {
+test("a role with one of the two rights reads its own half of the requests (T20)", async () => {
   morning();
   addLead(BRANCH);
   lossOf("sales_clerk", ["confirm_prices"]);
-  await open("/pro/demandes");
-  expect(screen.getByTestId(`asked-${RIZ.id}`)).toBeTruthy();
-  expect(screen.queryAllByTestId(/^leads-item-/u)).toHaveLength(0);
+  await open("/pro/accueil");
+  expect(screen.getByTestId(`request-asked-${RIZ.id}`)).toBeTruthy();
+  expect(screen.queryAllByTestId(/^request-lead-[^-]+$/u)).toHaveLength(0);
   expect(sent("GET", `${BASE}/leads`)).toHaveLength(0);
 });
 
@@ -737,9 +736,9 @@ test("a role that may only answer requests reads no price asked for (T20)", asyn
   morning();
   addLead(BRANCH);
   lossOf("sales_clerk", ["answer_requests"]);
-  await open("/pro/demandes");
-  expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
-  expect(screen.queryByTestId("asked-section")).toBeNull();
+  await open("/pro/accueil");
+  expect(screen.getAllByTestId(/^request-lead-[^-]+$/u)).toHaveLength(1);
+  expect(screen.queryAllByTestId(/^request-asked-/u)).toHaveLength(0);
   expect(sent("GET", LIST)).toHaveLength(0);
 });
 
@@ -750,7 +749,7 @@ test("the right lost while answering: the page says so, and what was read of the
   await answerWith("13800");
   await settle();
   expect(screen.queryByTestId("asked-waiting")).toBeNull();
-  expect(screen.getByTestId("denied-requests")).toBeTruthy();
+  expect(screen.getByTestId("pro-home-counter")).toBeTruthy();
   const kept = queryClient.getQueryCache().findAll({ queryKey: ["branch", BRANCH, "asked"] });
   expect(kept.every((one) => one.state.data === undefined)).toBe(true);
 });
@@ -765,7 +764,7 @@ test("another branch chosen closes the page; nothing typed goes to it (T20)", as
   await press("switch-branch-brn_mer_1_2");
   await press("switch-open");
   await act(() => {
-    navigation.navigate("/pro/demandes");
+    navigation.navigate("/pro/accueil");
   });
   await settle();
   expect(screen.queryByTestId("asked-amount")).toBeNull();
@@ -787,7 +786,9 @@ test("offline: what was read stays, nothing can be sent, and none of it is kept 
   const kept = persisted();
   expect(kept).not.toContain("13800");
   expect(kept).not.toContain(FIRST);
-  expect(kept).not.toContain('"asked"');
+  // The branch's list of prices asked for: Accueil's own count of them may be there.
+  expect(kept).not.toContain(`"${BRANCH}","asked"`);
+  expect(kept).not.toContain('"askers"');
   await act(() => {
     onlineManager.setOnline(true);
   });
@@ -799,14 +800,14 @@ test("a slow list never holds the other, nor hides what's on screen (T52)", asyn
   addLead(BRANCH);
   const slow = held();
   reply(`GET ${LIST}`, slow.reply);
-  await open("/pro/demandes");
-  expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
+  await open("/pro/accueil");
+  expect(screen.getAllByTestId(/^request-lead-[^-]+$/u)).toHaveLength(1);
   expect(screen.queryByText(tp("loading"))).toBeNull();
-  expect(screen.queryByTestId("asked-section")).toBeNull();
+  expect(screen.queryAllByTestId(/^request-asked-/u)).toHaveLength(0);
   await slow.release();
   await settle();
-  expect(screen.getByTestId(`asked-${RIZ.id}`)).toBeTruthy();
-  expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
+  expect(screen.getByTestId(`request-asked-${RIZ.id}`)).toBeTruthy();
+  expect(screen.getAllByTestId(/^request-lead-[^-]+$/u)).toHaveLength(1);
 });
 
 test("no request, and the prices asked for still being read or tried again: the page says it's loading", async () => {
@@ -814,54 +815,49 @@ test("no request, and the prices asked for still being read or tried again: the 
   reply(`GET ${LIST}`, noAnswer);
   const slow = held();
   reply(`GET ${LIST}`, slow.reply);
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   await settle(3_000);
   expect(screen.getByText(tp("loading"))).toBeTruthy();
   await slow.release();
   await settle();
   expect(screen.queryByText(tp("loading"))).toBeNull();
-  expect(screen.getByTestId(`asked-${RIZ.id}`)).toBeTruthy();
+  expect(screen.getByTestId(`request-asked-${RIZ.id}`)).toBeTruthy();
 });
 
-test("the prices asked for can't be read: the requests still show, the section says so and reads again", async () => {
+test("the prices asked for can't be read: the requests still show, their part says so and reads again", async () => {
   morning();
   addLead(BRANCH);
   unread(`GET ${LIST}`);
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   await settle(8_000);
-  expect(screen.getAllByTestId(/^leads-item-/u)).toHaveLength(1);
-  expect(screen.getByTestId("asked-stopped")).toBeTruthy();
-  await press("asked-retry");
-  expect(screen.getByTestId(`asked-${RIZ.id}`)).toBeTruthy();
+  expect(screen.getAllByTestId(/^request-lead-[^-]+$/u)).toHaveLength(1);
+  expect(screen.getByTestId("requests-failed")).toBeTruthy();
+  await press("requests-retry");
+  expect(screen.getByTestId(`request-asked-${RIZ.id}`)).toBeTruthy();
 });
 
-test("nothing asked and no request: « Aucune demande », never while the prices asked for are unread", async () => {
+test("nothing asked and no request: that nothing waits, never said while the prices asked for are unread", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   unread(`GET ${LIST}`);
-  await open("/pro/demandes");
+  await open("/pro/accueil");
   await settle(8_000);
-  expect(screen.queryByTestId("pro-requests")).toBeNull();
-  await press("asked-retry");
-  expect(screen.getByTestId("pro-requests")).toBeTruthy();
+  expect(screen.queryByTestId("requests-none")).toBeNull();
+  expect(screen.queryByTestId("pro-home-none")).toBeNull();
+  await press("requests-retry");
+  expect(screen.getByTestId("pro-home-none")).toBeTruthy();
 });
 
-test("Accueil counts the products a buyer waits for, once each, and its line opens Demandes", async () => {
+test("Accueil shows each product a buyer waits for once, and one answered says so", async () => {
   const asked = morning();
   askedOf(BRANCH, HUILE, [EARLY]);
   await open("/pro/accueil");
-  expect(screen.getByTestId("pro-home-asked").props.accessibilityLabel).toBe("2\u00a0prix demandés");
-  await press("pro-home-asked");
-  await press(`asked-${HUILE.id}`);
+  expect(screen.getAllByTestId(/^request-asked-var_[^-]+$/u)).toHaveLength(2);
+  await press(`request-asked-${HUILE.id}`);
   await answerWith("5500");
   await act(() => {
     void testRouter.back();
   });
   await settle();
   expect(screen.getByText("Réponse envoyée")).toBeTruthy();
-  await act(() => {
-    navigation.navigate("/pro/accueil");
-  });
-  await settle();
-  expect(screen.getByTestId("pro-home-asked").props.accessibilityLabel).toBe("1\u00a0prix demandé");
   expect(asked.askers.every((one) => one.answer === undefined)).toBe(true);
 });

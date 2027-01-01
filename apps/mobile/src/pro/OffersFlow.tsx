@@ -14,12 +14,12 @@
 // - `OfferPageFlow`: the branch's offer by its id, read afresh, with its lead for the current
 //   revision; "Reconfirmer sans modification" and the withdrawal, each under its own key
 //   with the version read (T54).
-// - `OffersHome`: Offres, the branch's offers, or M06 / Aucune offre.
+// - `MyAnswers`: « Mes réponses », the branch's offers; `OffersHome`: Offres, its Plans d'offre, or none yet.
 // A screen opened for one branch closes when another is chosen (T20). Nothing is queued offline (T52).
 // Every answer reads the same whatever the buyer's budget (T8): an offer above it is sent, shown and
 // listed like any other.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Redirect, Stack, useLocalSearchParams, usePathname, useRouter, type Href } from "expo-router";
+import { Redirect, Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -39,6 +39,7 @@ import {
   OfferCompose,
   OfferPage,
   OfferPreview,
+  AnswersList,
   OffersList,
   type ComposeGuide,
   type OfferCardView,
@@ -81,37 +82,11 @@ import {
   serverNowOf,
 } from "./offerWords.ts";
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
-import {
-  earliest,
-  failureOf,
-  placeOf,
-  staleOf,
-  stopOf,
-  tooManyPro,
-  useGate,
-  useLost,
-  useOpenedFor,
-} from "./ProductsFlow.tsx";
+import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { SALES } from "./ReservationsFlow.tsx";
 import { NEW_PLAN_PAGE } from "./PlanEditorFlow.tsx";
-import { OFFERS } from "./planRoutes.ts";
 import { usePlanRights, useShopPlans } from "./ShopPlanFlow.tsx";
 import { hasCapability } from "./words.ts";
-
-/** Each tab keeps its own way through an offer: from Demandes, the lead it answers; from Offres,
- * the list. Back always returns where the person came from. */
-const ROUTES = {
-  demandes: { page: OFFER_FROM_LEAD, compose: REVISE_FROM_LEAD, thread: THREAD_FROM_LEAD },
-  offres: { page: "/pro/offres/offre", compose: "/pro/offres/reviser", thread: "/pro/offres/conversation" },
-} as const;
-const OFFER = ROUTES.offres.page;
-
-/** The tab an offer's screen is open in, its routes, and its home (where a screen closed for another
- * branch goes, T20). */
-export function useRoutes() {
-  const inOffers = usePathname().startsWith(OFFERS);
-  return { ...(inOffers ? ROUTES.offres : ROUTES.demandes), home: inOffers ? OFFERS : LEADS };
-}
 
 /** Goes back to `href` when it's under this screen, else takes this screen's place (Expo Router's
  * `dismissTo`), once. */
@@ -257,7 +232,6 @@ export function AnswerForm({
 export function ComposeOfferFlow() {
   const { context, active, branchId, allowed } = useAnswering();
   const header = useProHeader(context);
-  const routes = useRoutes();
   const { demande = "", offre = "" } = useLocalSearchParams<{ demande?: string; offre?: string }>();
   const opened = useOpenedFor(branchId);
   const here = allowed && opened === branchId && demande !== "" && offre !== "";
@@ -277,18 +251,18 @@ export function ComposeOfferFlow() {
   if (context.reading) return <ProWaiting header={header} testID="offer-waiting" />;
   if (allowed && opened === branchId && demande !== "" && offre === "")
     return <ReturnTo href={{ pathname: LEAD, params: { id: demande } }} />;
-  if (!here) return <Redirect href={routes.home} />;
+  if (!here) return <Redirect href={LEADS} />;
   const found = lead.data?.data;
   // A lead or an offer the branch can't read: back to the offer's page, which says so (T7).
   if (found === null || sent === null || (sent && sent.intentId !== demande))
-    return <ReturnTo href={{ pathname: routes.page, params: { id: offre } }} />;
+    return <ReturnTo href={{ pathname: OFFER_FROM_LEAD, params: { id: offre } }} />;
   if (!found || sent === undefined) {
     const stopped = stopOf(lead, () => void lead.refetch()) ?? stopOf(offer, () => void offer.refetch());
     return <ProWaiting header={header} testID="offer-waiting" stopped={stopped} />;
   }
   // A revision restates every term but its registration (OfferRevise): only the offer's own.
   const matches = found.matches.filter((one) => isOffersMatch(sent, one));
-  if (matches.length === 0) return <ReturnTo href={{ pathname: routes.page, params: { id: sent.id } }} />;
+  if (matches.length === 0) return <ReturnTo href={{ pathname: OFFER_FROM_LEAD, params: { id: sent.id } }} />;
   return (
     <ComposeForm
       key={`${branchId} ${demande} ${offre} ${String(sent.version)}`}
@@ -356,7 +330,6 @@ function ComposeForm({
   const context = useProContext();
   const header = useProHeader(context);
   const router = useRouter();
-  const routes = useRoutes();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -649,8 +622,8 @@ function ComposeForm({
       // A screen closed meanwhile (another branch chosen, T20) goes nowhere.
       if (!mounted.current) return;
       // A revision goes back to the offer's page it was opened from; a new offer takes the composer's place.
-      if (offer) router.dismissTo({ pathname: routes.page, params: { id: answer.data.id, fait: "revisee" } });
-      else router.replace({ pathname: routes.page, params: { id: answer.data.id, fait: "envoyee" } });
+      if (offer) router.dismissTo({ pathname: OFFER_FROM_LEAD, params: { id: answer.data.id, fait: "revisee" } });
+      else router.replace({ pathname: OFFER_FROM_LEAD, params: { id: answer.data.id, fait: "envoyee" } });
     } catch (error) {
       command.settle(error);
       const failure = failureOf(error);
@@ -904,7 +877,6 @@ export function OfferPageFlow() {
   const { context, active, branchId, allowed } = useAnswering();
   const header = useProHeader(context);
   const router = useRouter();
-  const routes = useRoutes();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -939,7 +911,7 @@ export function OfferPageFlow() {
   const gate = useGate(context, "offer-page-waiting");
   const view = useMemo(() => (found ? offerPageOf(found, lead.data?.data ?? null) : null), [found, lead.data]);
   if (gate || !active) return gate;
-  if (!here) return <Redirect href={routes.home} />;
+  if (!here) return <Redirect href={LEADS} />;
 
   async function run(of: "reconfirm" | "withdraw") {
     if (flying.current || !found) return;
@@ -1003,7 +975,7 @@ export function OfferPageFlow() {
       onRevise={() => {
         if (!found) return;
         setDone(null);
-        router.push({ pathname: routes.compose, params: { demande: found.intentId, offre: found.id } });
+        router.push({ pathname: REVISE_FROM_LEAD, params: { demande: found.intentId, offre: found.id } });
       }}
       onReconfirm={() => {
         // The same terms answer only the same quantity (F26): otherwise only a revision does.
@@ -1019,7 +991,7 @@ export function OfferPageFlow() {
         setAsking(false);
       }}
       onLeads={() => {
-        router.navigate(LEADS);
+        router.dismissTo(LEADS);
       }}
       onReservations={
         hasCapability(active.capabilities, "confirm_pickups")
@@ -1033,7 +1005,7 @@ export function OfferPageFlow() {
       onConversation={
         found && (found.threadId !== null || found.state !== "ended")
           ? () => {
-              router.push({ pathname: routes.thread, params: { id: found.id } });
+              router.push({ pathname: THREAD_FROM_LEAD, params: { id: found.id } });
             }
           : undefined
       }
@@ -1058,13 +1030,10 @@ function pageRefusal(failure: ReturnType<typeof failureOf>, of: "reconfirm" | "w
   return tp("offers.refusals.failedCommand");
 }
 
-/** Offres: the branch's offers for a role holding `answer_requests`, under its Plans d'offre for one that may read them
- * (Stage 6, slice 8; src/pro/ShopPlanFlow.tsx), or M06 / Aucune offre; M03 / Accès refusé for whoever has nothing to
- * read there, as Demandes (FQ104's default). */
-export function OffersHome() {
+/** « Mes réponses », from Accueil: the branch's private offers for a role holding `answer_requests`, the newest first
+ * (ADR-108); anyone else is back on Accueil. */
+export function MyAnswers() {
   const { context, active, branchId, allowed } = useAnswering();
-  const { may } = usePlanRights();
-  const own = useShopPlans();
   const header = useProHeader(context);
   const router = useRouter();
   const send = useApi();
@@ -1076,56 +1045,66 @@ export function OffersHome() {
   });
   useLost(offers.error);
   useReadOnReturn(branchId, "offers", allowed);
+  const gate = useGate(context, "answers-waiting");
+  if (gate || !active) return gate;
+  if (!allowed) return <Redirect href={LEADS} />;
+  const read = offers.data;
+  const retry = () => void offers.refetch();
+  const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
+  return (
+    <AnswersList
+      header={header}
+      items={read ? read.data.items.map((one) => offerListCardOf(one, now)) : null}
+      stopped={read ? null : stopOf(offers, retry)}
+      stale={read ? staleOf(read.at, online, [offers], retry) : null}
+      onOpen={(offerId) => {
+        router.push({ pathname: OFFER_FROM_LEAD, params: { id: offerId } });
+      }}
+      onBack={() => {
+        router.dismissTo(LEADS);
+      }}
+    />
+  );
+}
+
+/** Offres: the branch's Plans d'offre, for whoever may read them (Stage 6, slice 8; src/pro/ShopPlanFlow.tsx), or none
+ * yet; M03 / Accès refusé for whoever has nothing to read there. */
+export function OffersHome() {
+  const { may, context, active } = usePlanRights();
+  const own = useShopPlans();
+  const header = useProHeader(context);
+  const router = useRouter();
+  const online = useOnline();
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
   const noPlan = own.known && own.plans === null;
-  if (!allowed && !may && noPlan) return <Denied context={context} what="offers" />;
+  if (!may && noPlan) return <Denied context={context} what="offers" />;
   const onPlan = may
     ? () => {
         router.push(NEW_PLAN_PAGE);
       }
     : null;
-  const read = allowed ? offers.data : undefined;
-  if (noPlan && (!allowed || (read && read.data.items.length === 0 && !offers.isError)))
+  const at = own.read?.at ?? null;
+  const stale = own.read ? staleOf(at, online, [own.read], own.retry) : null;
+  // A copy nobody could read again proves no absence: the page says when it was read (T52).
+  if (noPlan && !stale)
     return (
       <ProEmpty
-        tab="offers"
         header={header}
         onBack={() => {
           router.dismissTo("/moi");
         }}
-        {...(allowed
-          ? {
-              onRequests: () => {
-                router.navigate(LEADS);
-              },
-            }
-          : {})}
         onPlan={onPlan}
       />
     );
-  // One word for the page: both are read again together, and what's shown is as old as the older of the two.
-  const retry = () => {
-    if (allowed) void offers.refetch();
-    own.retry();
-  };
-  const at = earliest(read?.at, own.read?.at);
-  const stopped = (allowed && !read ? stopOf(offers, retry) : null) ?? (own.stopped && { ...own.stopped, retry });
-  const shown = [...(read ? [offers] : []), ...(own.read ? [own.read] : [])];
-  const stale = shown.length > 0 ? staleOf(at, online, shown, retry) : null;
-  const now = read?.data.serverTime ?? read?.at ?? new Date(0).toISOString();
   return (
     <OffersList
       header={header}
       plans={own.plans}
       pending={!own.known && own.stopped === null}
-      {...(allowed ? { items: read?.data.items.map((one) => offerListCardOf(one, now)) ?? null } : {})}
-      stopped={stopped}
-      stale={stopped ? null : stale}
-      refreshing={(stopped ? stale : !stale && own.read?.aged) ? at : null}
-      onOpen={(offerId) => {
-        router.push({ pathname: OFFER, params: { id: offerId } });
-      }}
+      stopped={own.stopped}
+      stale={stale}
+      refreshing={!stale && own.read?.aged ? at : null}
       onPlan={onPlan}
       offline={!online}
     />

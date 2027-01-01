@@ -161,9 +161,9 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
 
 export type DeniedProps = {
   header: ReactNode;
-  /** What's refused: the stock (F11), the requests, the branch's offers (M06), its fiche (M20), its
+  /** What's refused: the stock (F11), the branch's Plans d'offre (M13), its fiche (M20), its
    * audience (M24), its team (M21), its sales (M12, M16), its price list (M08), its money (M18) or its cases (M19). */
-  what: "stock" | "requests" | "offers" | "storefront" | "audience" | "staff" | "sales" | "prices" | "money" | "cases";
+  what: "stock" | "offers" | "storefront" | "audience" | "staff" | "sales" | "prices" | "money" | "cases";
   onBack: () => void;
 };
 

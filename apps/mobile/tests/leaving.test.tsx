@@ -598,7 +598,7 @@ async function openOffer() {
   addMerchant("Maison Awa", [gounghin], "approved");
   registered("brn_mer_1_1", TCL, { condition: "used", availability: "available" });
   const lead = addLead("brn_mer_1_1", { condition: "used" });
-  await open(`/pro/demandes/demande?id=${lead.id}`);
+  await open(`/pro/accueil/demande?id=${lead.id}`);
   await fireEvent.changeText(screen.getByTestId("offer-unit-price"), "135000");
   return lead;
 }

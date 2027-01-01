@@ -460,7 +460,7 @@ function awaTalking() {
 
 test("M06: the branch reports the buyer's message naming itself (T20); its reports go with its access", async () => {
   const { offer, thr, mine, theirs } = awaTalking();
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   expect(screen.queryByTestId(`thread-report-${mine.id}`)).toBeNull();
   await press(`thread-report-${theirs.id}`);
   expect(screen.getByText(tp("thread.report.question"))).toBeTruthy();
@@ -488,7 +488,7 @@ test("M06: the branch reports the buyer's message naming itself (T20); its repor
 
 test("M06: a report whose answer was lost shows Espace Pro's panel and goes again under the same key; FORBIDDEN is said and the access read again", async () => {
   const { offer, thr, theirs, route } = awaTalking();
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await press(`thread-report-${theirs.id}`);
   await press("thread-report-reason-abusive");
   reply(route, (next) => {
@@ -512,7 +512,7 @@ test("M06: a report whose answer was lost shows Espace Pro's panel and goes agai
 
 test("M06: too many tries while a report is in doubt says the wait and keeps « Réessayer », the same key (T54)", async () => {
   const { offer, thr, theirs, route } = awaTalking();
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await press(`thread-report-${theirs.id}`);
   await press("thread-report-reason-spam");
   reply(route, new TypeError("Network request failed"));
@@ -535,7 +535,7 @@ test("M06: too many tries while a report is in doubt says the wait and keeps « 
 
 test("M06: a first report refused for too many tries holds nothing: its words, its send and « Annuler » stay free", async () => {
   const { offer, theirs, route } = awaTalking();
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await press(`thread-report-${theirs.id}`);
   await press("thread-report-reason-spam");
   reply(route, refusal(429, "RATE_LIMITED", { retry_after_seconds: 42 }));
@@ -549,7 +549,7 @@ test("M06: a first report refused for too many tries holds nothing: its words, i
 test("M06: the reply waits while a message is reported, and Android's Back keeps what was filled for that message (F20)", async () => {
   const { lead, offer, thr, theirs } = awaTalking();
   thr.messages.push({ ...theirs, id: `${theirs.id}9`, body: "Avez-vous un autre modèle ?" });
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   const REPLY = "Oui, la garantie est de 12 mois.";
   await fireEvent.changeText(screen.getByTestId("thread-field"), REPLY);
   await press(`thread-report-${theirs.id}`);
@@ -560,7 +560,7 @@ test("M06: the reply waits while a message is reported, and Android's Back keeps
   expect(await pressBack()).toBe(true);
   await settle();
   expect(screen.queryByTestId("thread-report-panel")).toBeNull();
-  expect(screen).toHavePathname("/pro/offres/conversation");
+  expect(screen).toHavePathname("/pro/accueil/conversation");
   expect(screen.getByTestId("thread-field").props.value).toBe(REPLY);
 
   // The same message's panel again has them; « Annuler » lets them go.
@@ -585,7 +585,7 @@ test("M06: the reply waits while a message is reported, and Android's Back keeps
 
 test("M06: FORBIDDEN says the report wasn't sent and reads the access again", async () => {
   const { offer, theirs, route } = awaTalking();
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   await press(`thread-report-${theirs.id}`);
   await press("thread-report-reason-spam");
   const accessReads = sent("GET", "/v1/me/pro").length;
@@ -601,7 +601,7 @@ test("M06: a role without answer_requests never reaches the conversation, nor it
   const access = world.pro.branches[0];
   if (!access) throw new Error("no branch");
   world.pro.branches[0] = { ...access, roles: ["cashier"], capabilities: ["confirm_pickups"] };
-  await open(`/pro/offres/conversation?id=${offer.id}`);
+  await open(`/pro/accueil/conversation?id=${offer.id}`);
   expect(screen.queryByTestId("thread")).toBeNull();
   expect(screen.queryByTestId("thread-report-panel")).toBeNull();
   expect(world.calls.filter((call) => call.path.includes(thr.id))).toEqual([]);

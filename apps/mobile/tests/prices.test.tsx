@@ -121,7 +121,7 @@ const noAnswer = () => Promise.reject<Response>(new TypeError("Network request f
 /** The page out of sight and back, as on another tab. */
 async function awayAndBack(ms = 0) {
   await act(() => {
-    navigation.navigate("/pro/demandes");
+    navigation.navigate("/pro/accueil");
   });
   await settle(ms);
   await act(() => {

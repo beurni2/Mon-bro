@@ -10,46 +10,45 @@
   },
   "tabs": {
     "home": "Accueil",
-    "requests": "Demandes",
     "offers": "Offres",
     "sales": "Ventes",
     "shop": "Boutique"
   },
   "home": {
-    "title": "À faire maintenant",
+    "title": "À faire",
     "todos": {
       "pickupsOne": "{count} réservation à remettre",
       "pickups": "{count} réservations à remettre",
-      "heldOne": "{count} réservation contestée, à ne pas remettre",
-      "held": "{count} réservations contestées, à ne pas remettre",
+      "heldOne": "{count} réservation à ne pas remettre, problème signalé",
+      "held": "{count} réservations à ne pas remettre, problème signalé",
       "stockOne": "{count} problème de stock à régler",
       "stock": "{count} problèmes de stock à régler",
-      "leadsOne": "{count} demande sans réponse",
-      "leads": "{count} demandes sans réponse",
       "offersOne": "{count} offre à reconfirmer",
       "offers": "{count} offres à reconfirmer",
       "pricesOne": "{count} prix à confirmer",
       "prices": "{count} prix à confirmer",
-      "askedOne": "{count} prix demandé",
-      "asked": "{count} prix demandés",
       "questionsOne": "{count} question de Mon Bro",
       "questions": "{count} questions de Mon Bro"
     },
     "counter": {
       "title": "Réservations à remettre",
       "more": "Voir toutes les réservations à remettre"
-    }
+    },
+    "requests": {
+      "title": "Demandes de clients",
+      "none": "Aucune demande pour le moment.",
+      "unread": "Les demandes ne se chargent pas."
+    },
+    "answers": "Mes réponses"
   },
   "back": "Revenir à mes achats",
-  "seeRequests": "Voir les demandes",
+  "backToHome": "Revenir à l’accueil",
   "scope": "{business} · {branch}",
   "empty": {
     "homeTitle": "Rien à faire pour le moment",
     "homeBody": "Les réservations à remettre, les problèmes à régler et les demandes sans réponse apparaîtront ici.",
-    "requestsTitle": "Aucune demande pour le moment",
-    "requestsBody": "Les demandes adressées à cette boutique apparaîtront ici.",
-    "offersTitle": "Aucune offre pour le moment",
-    "offersBody": "Vos offres privées et vos Plans d’offre apparaîtront ici.",
+    "offersTitle": "Aucun Plan d’offre pour le moment",
+    "offersBody": "Vos Plans d’offre apparaîtront ici.",
     "salesTitle": "Aucune vente pour le moment",
     "salesBody": "Les ventes de cette boutique apparaîtront ici."
   },
@@ -262,12 +261,10 @@
     "noCapability": "Aucune activité n’est accordée à ce rôle pour le moment.",
     "denied": {
       "stockTitle": "Accès au stock refusé",
-      "requestsTitle": "Accès aux demandes refusé",
       "heading": "Votre rôle ne permet pas cet accès",
       "stockBody": "Le stock peut être consulté et géré par un responsable disposant du droit d’inventaire.",
-      "requestsBody": "Les demandes sont traitées par les rôles qui peuvent répondre aux recherches.",
-      "offersTitle": "Accès aux offres refusé",
-      "offersBody": "Les offres sont traitées par les rôles qui peuvent répondre aux recherches.",
+      "offersTitle": "Accès aux Plans d’offre refusé",
+      "offersBody": "Les Plans d’offre sont créés par le propriétaire ou un responsable.",
       "howTitle": "Pour obtenir ce droit",
       "howBody": "Le propriétaire peut modifier votre rôle et vos droits pour cette boutique.",
       "back": "Revenir à Boutique",
@@ -600,11 +597,10 @@
     }
   },
   "asked": {
-    "section": "Prix demandés",
     "unread": "Les prix demandés ne se chargent pas.",
-    "clientsOne": "{count} client demande ce prix",
-    "clients": "{count} clients demandent ce prix",
-    "until": "Jusqu’au {date}",
+    "clientsOne": "{count} client demande votre prix",
+    "clients": "{count} clients demandent votre prix",
+    "until": "Répondre avant le {date}",
     "answeredOne": "Réponse envoyée",
     "answered": "{count} réponses envoyées",
     "title": "Prix demandé",
@@ -1137,8 +1133,6 @@
     }
   },
   "leads": {
-    "title": "Demandes",
-    "line": "Des acheteurs cherchent ces produits. Proposez votre prix.",
     "article": "{count} article",
     "articles": "{count} articles",
     "warrantyRequired": "Garantie obligatoire",
@@ -1162,6 +1156,7 @@
     },
     "atLeast": "au moins {value}",
     "atMost": "au plus {value}",
+    "answerBefore": "Répondre avant le {date}",
     "expires": "Expire le {date}",
     "expired": "Expirée le {date}",
     "alternative": "Alternative",
@@ -1202,7 +1197,7 @@
     "oldTotal": "Ancien total pour {count} articles",
     "oldTotalOne": "Ancien total pour 1 article",
     "expiredBody": "Elle n’accepte plus d’offre.",
-    "back": "Revenir aux demandes",
+    "back": "Revenir à l’accueil",
     "yourTotal": "Votre total pour {count} articles",
     "yourTotalOne": "Votre total pour 1 article",
     "offerWarranty": "Garantie",
@@ -1219,7 +1214,6 @@
     "pausedBody": "La recherche ne reçoit pas de nouvelle offre pour le moment.",
     "offerUnread": "Votre offre n’a pas pu être lue.",
     "retry": "Réessayer",
-    "toProducts": "Mes produits",
     "offerWaiting": "Lecture de votre offre…",
     "openOffer": "Ouvrir mon offre",
     "seeOffer": "Voir mon offre",
@@ -1381,9 +1375,12 @@
     },
     "list": {
       "title": "Offres",
-      "line": "Vos offres privées, les plus récentes d’abord.",
-      "open": "Voir mon offre",
       "openOn": "Voir mon offre, {title}"
+    },
+    "answers": {
+      "title": "Mes réponses",
+      "noneTitle": "Aucune réponse pour le moment",
+      "noneBody": "Vos offres envoyées aux clients apparaîtront ici."
     },
     "refusals": {
       "stale": "La demande a changé depuis votre lecture. Votre brouillon est conservé : relisez la demande avant d’envoyer.",

@@ -32,7 +32,7 @@ import {
   world,
   type FakePlan,
 } from "./fake-api.ts";
-import { phoneCopy } from "./persisted.ts";
+import { phoneText } from "./persisted.ts";
 
 let mockKeys = 0;
 jest.mock("expo-crypto", () => ({
@@ -260,7 +260,7 @@ test("nothing of the quote stays on the phone, and nothing a buyer may not read 
   await open(fan);
   await settle(3_000);
   const drawn = JSON.stringify(screen.toJSON());
-  const copy = phoneCopy("tag-ben");
+  const copy = phoneText("tag-ben");
   for (const secret of [PLAN_SENTINELS.member, String(PLAN_SENTINELS.floor), ...Object.values(LEAD_SENTINELS)]) {
     expect(drawn).not.toContain(String(secret));
     expect(copy).not.toContain(String(secret));

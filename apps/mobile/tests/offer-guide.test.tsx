@@ -115,7 +115,7 @@ async function compose({
   const lead = addLead(BRANCH, { reference: "P3VN-8JRC", ...more });
   signIn();
   world.offerGuide.on = on;
-  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${lead.id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${lead.id}` });
   await fireEvent.press(await screen.findByTestId("offer-guide-open"));
   await settle();
   return lead;
@@ -277,7 +277,7 @@ test("« Retirer » gives back what the shop had typed before asking for the gui
   const lead = addLead(BRANCH, { reference: "P3VN-8JRC" });
   signIn();
   world.offerGuide.on = true;
-  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${lead.id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${lead.id}` });
   await fireEvent.changeText(await screen.findByTestId("offer-unit-price"), "130000");
   await press("offer-guide-open");
   await prefill();
@@ -721,15 +721,15 @@ test("no session opens until « Décrire mon offre avec mes mots » asks for one
       },
     }),
   );
-  await renderRouter(app, { initialUrl: `/pro/demandes/offre?demande=${answered.id}&offre=${offer.id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/offre?demande=${answered.id}&offre=${offer.id}` });
   await settle();
   expect(screen.getByTestId("offer-compose")).toBeTruthy();
   // A revision has no way to it: its terms are the offer's.
   expect(screen.queryByTestId("offer-guide-open")).toBeNull();
-  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${kept.id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${kept.id}` });
   await settle();
   expect(screen.getByTestId("offer-unit-price").props.value).toBe("130000");
-  await renderRouter(app, { initialUrl: `/pro/demandes/demande?id=${plain.id}` });
+  await renderRouter(app, { initialUrl: `/pro/accueil/demande?id=${plain.id}` });
   await settle();
   expect(screen.getByTestId("offer-unit-price")).toBeTruthy();
   expect(screen.queryByTestId("offer-guide-note")).toBeNull();

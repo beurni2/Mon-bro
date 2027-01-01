@@ -148,7 +148,7 @@ test("withdrawing an access, changing with a draft open, a stock count and a con
   expect(screen.getByText(/Maison Awa · Marché/u)).toBeTruthy();
   await go("/pro/ventes/remise?id=pur_ready");
   expect(within(screen.getByTestId("handover")).getByText(/Maison Awa · Marché/u)).toBeTruthy();
-  await go(`/pro/demandes/conversation?demande=${lead.id}`);
+  await go(`/pro/accueil/conversation?demande=${lead.id}`);
   expect(screen.getByText(tp("thread.you", { zone: "Marché" }))).toBeTruthy();
   const forget = registerDraft(MARKET, { kind: "answer", discard: jest.fn() });
   await go("/pro/boutique/changer");

@@ -19,6 +19,9 @@
 //   status is replaced (anything else passes through, and the test fails on it). Prism refuses a
 //   request that breaks the contract with 422 and an `sl-violations` header, which an error
 //   fixture's 422 would otherwise hide: such an answer always passes through.
+// It also says it's 31 December 2026 at noon on every answer, whatever the day the tests run: Studio reads the day from the
+// API's `Date` (T1), and a date of another year shows its year (T48), so that the same pages would read otherwise from
+// 1 January 2027.
 // It listens on 127.0.0.1 only and runs only under Playwright; nothing in Studio knows it exists.
 import {
   createServer,
@@ -32,6 +35,9 @@ import { WEB_FIXTURES, type WebFixture } from "./fixtures.ts";
 
 const PORT = Number(process.argv[2] ?? "4111");
 const UPSTREAM = Number(process.argv[3] ?? "4110");
+
+/** The API's clock: in the fixtures' year, and not one of their days, which would read « Aujourd'hui ». */
+const NOW = new Date("2026-12-31T12:00:00Z").toUTCString();
 
 interface Seen {
   readonly method: string;
@@ -198,11 +204,11 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
       { host: "127.0.0.1", port: UPSTREAM, method: incoming.method, path, headers },
       (answer) => {
         if (fixture === null || answer.statusCode !== fixture.status || answer.headers["sl-violations"] !== undefined) {
-          outgoing.writeHead(answer.statusCode ?? 502, answer.headers);
+          outgoing.writeHead(answer.statusCode ?? 502, { ...answer.headers, date: NOW });
           answer.pipe(outgoing);
           return;
         }
-        // Prism took the request; the fixture answers it, with Prism's other headers (its Date).
+        // Prism took the request; the fixture answers it, with Prism's other headers.
         answer.resume();
         // A fixture can answer per id: the body named by the path's last segment; or in turn, one
         // body a request since the last reset, for each id or for any other; else its body.
@@ -218,6 +224,7 @@ function relay(incoming: IncomingMessage, outgoing: ServerResponse, path: string
         delete headers["transfer-encoding"];
         outgoing.writeHead(fixture.status, {
           ...headers,
+          date: NOW,
           "content-type": "application/json",
           "content-length": String(Buffer.byteLength(text)),
         });

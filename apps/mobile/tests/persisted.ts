@@ -7,7 +7,7 @@ import { queryClient } from "../src/api/client.ts";
 // leak check reads, because a time can hold a budget's digits by chance: at 20:19:10 UTC on
 // 13 December 2026 a query fetched at 1797193150000 held "150000" (`ci` run 49156563882, attempt 2).
 // They carry nothing but the time React Query read, so no data of the app is left out.
-const CLOCK_READINGS = new Set(["dataUpdatedAt", "errorUpdatedAt", "dehydratedAt"]);
+const CLOCK_READINGS = new Set(["dataUpdatedAt", "errorUpdatedAt", "dehydratedAt", "timestamp"]);
 
 /** What the cache would keep on the phone (T52), as text, for a leak check (T8, T9). */
 export const persisted = (): string =>
@@ -25,3 +25,8 @@ export const phoneCopy = (tag: string): string =>
       clientState: dehydrate(queryClient, persistOptions.dehydrateOptions),
     }),
   );
+
+/** The same copy as text for a leak check, without the clock's readings: on 1 January 2027, from 00:32 to 00:49 UTC, they
+ * all began 1798765, which holds a planted price, 8765 (`ci` run 53062332209). */
+export const phoneText = (tag: string): string =>
+  JSON.stringify(JSON.parse(phoneCopy(tag)), (key, value: unknown) => (CLOCK_READINGS.has(key) ? undefined : value));

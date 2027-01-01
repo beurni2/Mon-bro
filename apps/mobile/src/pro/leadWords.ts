@@ -1,4 +1,4 @@
-// Demandes in words (M05; strings/pro.json "leads"; docs/plans/stage-2-app-pro-demandes.md): what
+// A client's request in words (M05; strings/pro.json "leads"; docs/plans/stage-2-app-pro-demandes.md): what
 // the list's cards and the detail show of a lead, the branch's matched registrations and its offer,
 // and which of F17 to F21 a lead reads as. The flow (src/pro/LeadsFlow.tsx) and the Lab use the same
 // functions, so the Lab's states are the app's.
@@ -108,7 +108,7 @@ export function leadCardOf(lead: OwnLead, now: string): LeadCardView {
     needs: unsaid(lead.title, wordsWith(lead.requirements, "required")).join(" · ") || null,
     terms: quantityLine(lead),
     note: lead.cheaper ? tp("leads.cheaperShort") : null,
-    expires: expiryOf(lead, now),
+    expires: whenOf((date) => tp("leads.answerBefore", { date }), lead.expiresAt, now),
   };
 }
 

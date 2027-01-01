@@ -48,8 +48,9 @@ import {
 import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
 import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
+import { requestsOf } from "../pro/requestWords.ts";
 import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
-import { CounterDashboard, Dashboard } from "../screens/ProHome.tsx";
+import { CounterDashboard, Dashboard, type RequestsProps } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { ShopMenu, type ShopMenuProps } from "../screens/ShopMenu.tsx";
@@ -372,19 +373,10 @@ import {
   labUncovered,
 } from "../../fixtures/lab.ts";
 import { cardOf } from "../pro/ProductsFlow.tsx";
-import {
-  askedRowsOf,
-  askerLineOf,
-  heldBy,
-  minesOf,
-  retailOf,
-  sentLineOf,
-  waitingOf as askersWaiting,
-} from "../pro/askedWords.ts";
+import { askerLineOf, heldBy, minesOf, retailOf, sentLineOf, waitingOf as askersWaiting } from "../pro/askedWords.ts";
 import {
   toAdd,
   conversable,
-  leadCardOf,
   leadPageOf,
   leadReportWords,
   reportable,
@@ -394,12 +386,13 @@ import {
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
 import type { ShopReservation, TheirReservation } from "../api/reservations.ts";
-import { buyerPhotoWords, Lead, Leads, LeadsHead } from "../screens/Leads.tsx";
+import { buyerPhotoWords, Lead } from "../screens/Leads.tsx";
 import {
   CURRENCY,
   OfferCompose,
   OfferPage,
   OfferPreview,
+  AnswersList,
   OffersList,
   type ComposeGuide,
   type OfferErrors,
@@ -784,26 +777,14 @@ const labReportFlow = <R extends ReportReason | IntentReportReason>(state: LabRe
 });
 const labReport = (words: ReportWords, state: LabReport = {}) =>
   reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
-/** M05 · Demandes for Maison Awa · Gounghin (slice 5; docs/plans/simple-answer.md), from handoff 3's part
- * 2 F16 to F21, seen by a sales clerk. */
+/** M05 · a client's request at Maison Awa · Gounghin (slice 5; docs/plans/simple-answer.md), from handoff 3's part
+ * 2 F17 to F21, seen by a sales clerk; Accueil lists them (`dashboard`). */
 const vente = rolesLine(["sales_clerk"]);
 const requests = (children: ReactNode) => (
-  <WithTabs active="demandes" pro>
+  <WithTabs active="accueil" pro>
     {children}
   </WithTabs>
 );
-const leadsList = (items: readonly OwnLead[], offline = false, asked: readonly AskedPack[] = []) =>
-  requests(
-    <Leads
-      header={awaAs(vente)}
-      items={items.map((one) => leadCardOf(one, labLeads.serverTime))}
-      loading={false}
-      stale={offline ? { refreshedAt: labLeads.serverTime, onRetry: noop } : null}
-      onOpen={noop}
-      asked={asked.length > 0 ? { rows: askedRowsOf(asked, askedNow), stopped: null, onOpen: noop } : null}
-      offline={offline}
-    />,
-  );
 /** M09 · Prix demandés for Maison Awa · Gounghin, as its flow draws it (src/pro/AskedFlow.tsx). */
 const askedNow = Date.parse(labAsked.now);
 const askedPrice = (
@@ -1061,7 +1042,7 @@ const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) 
       {...more}
     />,
   );
-/** Offres with the branch's Plans d'offre over its private offers. */
+/** Offres: the branch's Plans d'offre. */
 const offersWithPlans = () => {
   const { running, soon, missed } = labShopPlans;
   const { card } = running;
@@ -1085,20 +1066,20 @@ const offersWithPlans = () => {
         onOlder: noop,
         onOpen: noop,
       }}
-      items={labOffers.list.slice(0, 1).map((one) => offerListCardOf(one, labLeads.serverTime))}
-      onOpen={noop}
       onPlan={noop}
       offline={false}
     />,
   );
 };
-const offersList = () =>
-  offersTab(
-    <OffersList
+/** « Mes réponses »: the branch's offers (ADR-108). */
+const answersList = (more: Partial<ComponentProps<typeof AnswersList>> = {}) =>
+  requests(
+    <AnswersList
       header={awaAs(vente)}
       items={labOffers.list.map((one) => offerListCardOf(one, labLeads.serverTime))}
       onOpen={noop}
-      offline={false}
+      onBack={noop}
+      {...more}
     />,
   );
 /** M07 · « Quel produit vendez-vous ? » (ADR-089): the catalog's products, one the shop sells already, or none. */
@@ -2566,12 +2547,24 @@ const homeTab = (children: ReactNode) => (
     {children}
   </WithTabs>
 );
+/** The clients' requests on it (src/pro/requestWords.ts): what each part gives. */
+const waiting = (
+  leads: readonly OwnLead[],
+  asked: readonly AskedPack[] = [],
+  failed: string | null = null,
+): RequestsProps => ({
+  cards: failed ? null : requestsOf(leads, asked, askedNow),
+  failed: failed ? { title: failed, retry: noop } : null,
+  onOpen: noop,
+  onAnswers: noop,
+});
 const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeof Dashboard>> = {}) =>
   homeTab(
     <Dashboard
       header={awaHeader}
       todos={counts ? todosOf(counts, labDashboard.owner) : null}
       all
+      requests={waiting(labLeads.list, [labAsked.two])}
       onOpen={noop}
       onBack={noop}
       {...more}
@@ -4505,22 +4498,40 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   ),
   "M04-tableau-de-bord": () => dashboard(labDashboard.drawn),
   // Every line (built from components): F19 draws three.
-  "M04-tableau-de-bord-complet": () => dashboard(labDashboard.some),
-  "M04-rien-a-traiter": () => dashboard(labDashboard.nothing),
+  "M04-tableau-de-bord-complet": () =>
+    dashboard(labDashboard.some, {
+      requests: waiting([...labLeads.states, ...labLeads.listCheaper], [labAsked.two, labAsked.oil]),
+    }),
+  "M04-tableau-de-bord-complet-bas": () =>
+    atEnd(
+      dashboard(labDashboard.some, {
+        requests: waiting([...labLeads.states, ...labLeads.listCheaper], [labAsked.two, labAsked.oil]),
+      }),
+    ),
+  "M04-aucune-demande": () => dashboard(labDashboard.some, { requests: waiting([]) }),
+  "M04-demandes-indisponibles": () =>
+    dashboard(labDashboard.drawn, { requests: waiting([], [], tp("home.requests.unread")) }),
+  "M04-rien-a-traiter": () => dashboard(labDashboard.nothing, { requests: waiting([]) }),
   "M04-boutique-a-verifier": () =>
     dashboard(labDashboard.nothing, {
       header: addedHeader,
       check: { label: tp("addressCheck.todo.to_send"), onOpen: noop },
+      requests: waiting([]),
     }),
   // Built from components: kept offline, the first read stopped or under way, and Finance's.
   "M04-hors-ligne": () => dashboard(labDashboard.some, { stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
-  "M04-indisponible": () => dashboard(null, { failed: { kind: "unavailable", retry: noop } }),
-  "M04-chargement": () => dashboard(null),
+  "M04-indisponible": () =>
+    dashboard(null, {
+      failed: { kind: "unavailable", retry: noop },
+      requests: waiting([], [], tp("home.requests.unread")),
+    }),
+  "M04-chargement": () => dashboard(null, { requests: { ...waiting([]), cards: null } }),
   "M04-finance": () =>
     dashboard(labDashboard.nothing, {
       header: awaAs(rolesLine(["finance"])),
       all: false,
       onMoney: noop,
+      requests: null,
     }),
   "M04-finance-question": () =>
     dashboard(labDashboard.payoutQuestion, {
@@ -4528,6 +4539,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       todos: todosOf(labDashboard.payoutQuestion, ["view_settlements"]),
       all: false,
       onMoney: noop,
+      requests: null,
     }),
   "M04-caissier": () => counterHome(),
   // Built from components: more wait than the page names.
@@ -4535,23 +4547,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     atEnd(counterHome({ cards: labShopReservations.several.map((one) => shopCardOf(one, shopNow)), onMore: noop })),
   "M04-caissier-rien": () => counterHome({ cards: [] }),
   "M04-caissier-hors-ligne": () => counterHome({ stale: { refreshedAt: labDashboard.keptAt, onRetry: noop } }),
-  // With slice 5's way to Mes produits, for a role that registers products.
-  "M05-aucune-demande": () => (
-    <WithTabs active="demandes" pro>
-      <ProEmpty
-        tab="requests"
-        header={awaHeader}
-        head={<LeadsHead />}
-        onBack={noop}
-        onRequests={noop}
-        onProducts={noop}
-      />
-    </WithTabs>
-  ),
-  "M05-liste": () => leadsList(labLeads.list),
-  "M05-liste-etats": () => leadsList(labLeads.states),
-  "M05-liste-etats-bas": () => atEnd(leadsList(labLeads.states)),
-  "M05-liste-hors-ligne": () => leadsList(labLeads.states.slice(0, 1), true),
+
   "M05-detail": () => answerPage(),
   "M05-detail-bas": () => atEnd(answerPage()),
   // Built from components: the buyer's photo, opened. The Lab has none to show (T71).
@@ -4577,7 +4573,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     }),
   "M05-cherche-moins-cher": () =>
     offerCompose(newFields(labLeads.cheaper.matches), {}, undefined, { lead: labLeads.cheaper }),
-  "M05-liste-moins-cher": () => leadsList(labLeads.listCheaper),
+
   "M05-a-reconfirmer": () => leadPage(labLeads.reconfirm, labLeads.offerToReconfirm),
   "M05-a-reconfirmer-bas": () => atEnd(leadPage(labLeads.reconfirm, labLeads.offerToReconfirm)),
   "M05-expiree": () => leadPage(labLeads.expired, null),
@@ -4599,11 +4595,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  "M06-aucune-offre": () => (
+  "M06-aucun-plan": () => (
     <WithTabs active="offres" pro>
-      <ProEmpty tab="offers" header={awaHeader} onBack={noop} onRequests={noop} />
+      <ProEmpty header={awaHeader} onBack={noop} onPlan={noop} />
     </WithTabs>
   ),
+  "M06-mes-reponses": () => answersList(),
+  "M06-mes-reponses-aucune": () => answersList({ items: [] }),
+  "M06-mes-reponses-hors-ligne": () => answersList({ stale: { refreshedAt: labLeads.serverTime, onRetry: noop } }),
   "M06-redaction": () => offerCompose(labOffers.fields),
   "M06-redaction-bas": () => atEnd(offerCompose(labOffers.fields)),
   "M06-photo-ou-frais": () => atEnd(offerCompose({ ...labOffers.fields, fees: "2500" }, {}, undefined, { photos: 1 })),
@@ -4623,7 +4622,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-retrait-a-confirmer": () => offerPage(labLeads.offer, labLeads.answered, { asking: true }),
   "M06-offre-retiree": () => offerPage(labOffers.withdrawn, labLeads.answered),
   "M06-offre-expiree": () => offerPage(labOffers.expired, labOffers.expiredLead),
-  "M06-offres": () => offersList(),
+
   "M06-plans-d-offre": () => offersWithPlans(),
   "M06-conversation": () => proThread(labThread.answered),
   "M06-conversation-bas": () => atEnd(proThread(labThread.answered)),
@@ -5068,9 +5067,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dashboard(labDashboard.prices, {
       header: <ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />,
     }),
-  "M09-prix-demandes": () => leadsList(labLeads.list, false, [labAsked.two]),
-  // Built from components: a second product, its buyer answered.
-  "M09-deux-produits": () => leadsList(labLeads.list, false, [labAsked.two, labAsked.oil]),
+
   "M09-au-client": () => askedPrice(labAsked.two, "inq_1", { typed: "13800" }),
   // Built from components: one buyer alone, nothing typed, and the send refused for want of an amount.
   "M09-un-client": () =>
@@ -5652,12 +5649,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M03-acces-refuse": () => shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="stock" onBack={noop} />),
-  "M03-acces-refuse-demandes": () => (
-    <WithTabs active="demandes" pro>
-      <AccessDenied header={awaAs(rolesLine(["finance"]))} what="requests" onBack={noop} />
-    </WithTabs>
-  ),
-  // Offres refused (FQ104's default), as Demandes.
+  // Offres refused (FQ104's default).
   "M03-acces-refuse-offres": () => (
     <WithTabs active="offres" pro>
       <AccessDenied header={awaAs(rolesLine(["cashier"]))} what="offers" onBack={noop} />

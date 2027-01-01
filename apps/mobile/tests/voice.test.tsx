@@ -694,6 +694,8 @@ test("only the recorder's copies are ever deleted, and sign-out's purge takes it
 
 test("Mes préférences shows the consent and withdraws it once, under its key", async () => {
   signIn({ consented: true });
+  // The consent's own year, whatever the day the tests run: a date of another one shows its year (FQ29).
+  jest.useFakeTimers({ now: Date.parse("2026-12-09T08:00:00Z") });
   await open("/moi/preferences");
   expect(screen.getByTestId("settings-voice-given")).toHaveTextContent(tb("voice.given"), { exact: false });
   expect(screen.getByText(/Donné le 2 décembre à 10/u)).toBeTruthy();

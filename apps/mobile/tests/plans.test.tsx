@@ -37,7 +37,7 @@ import {
   TCL,
   world,
 } from "./fake-api.ts";
-import { persisted, phoneCopy } from "./persisted.ts";
+import { persisted, phoneCopy, phoneText } from "./persisted.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -501,7 +501,7 @@ test("who's in, what the shop keeps and what the server adds later are neither s
   await press(`plan-${fan.id}`);
   texts.push(seen());
   await press("plan-terms");
-  texts.push(seen(), persisted(), phoneCopy("tag-ben"));
+  texts.push(seen(), persisted(), phoneText("tag-ben"));
   for (const text of texts)
     for (const secret of [
       PLAN_SENTINELS.member,

@@ -11,7 +11,7 @@
 // - The branch's offer by its state (`OfferPage`): F26 · Revoir votre offre for one to reconfirm,
 //   F25 · Offre déclinée, F24 · Révision acceptée for one the buyer reserved, and, built from
 //   components, sent, withdrawn, expired and ended.
-// - Offres (`OffersList`): the branch's offers, newest sent first.
+// - « Mes réponses » (`AnswersList`): the branch's offers, newest sent first; Offres (`OffersList`): its Plans d'offre.
 // Handoff 4's part 6 draws the form refused (F13: each refused field on the critical edge with its
 // reason, the preview held until they're put right), the offer sent, withdrawn and expired (F14, F16,
 // F17: what the shop does next in the dock), its withdrawal asked in a sheet (F15) and Offres (F18:
@@ -21,13 +21,13 @@
 // src/pro/offerWords.ts; these screens only draw it.
 import { formatAmount } from "@monbro/domain/format";
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { StyleSheet, View, type Pressable } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { aloud } from "../ui/aloud.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, Rows, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Rows, StatusCard, useStacked } from "../ui/Card.tsx";
 import { CheckRow, RadioRow } from "../ui/Choice.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -36,7 +36,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { Sheet } from "../ui/Sheet.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
-import { Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 import type { GuidedField, ProposalView } from "../pro/offerGuided.ts";
 import {
   AskCard,
@@ -53,6 +53,7 @@ import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 import { CardHead, PlainHead, type CardView } from "./Products.tsx";
 import { Offline, Problems, type Stopped } from "./Register.tsx";
 import type { ReportItemView } from "./Report.tsx";
+import { QuietPhoto } from "./SaleCard.tsx";
 import { ShopPlans, type ShopPlansProps } from "./ShopPlan.tsx";
 
 /** The composer's form, as typed: kept as a draft, never the photos nor the stock's confirmation. */
@@ -894,7 +895,7 @@ export function OfferPage(props: OfferPageProps) {
   );
 }
 
-/** One of Offres' cards. */
+/** One of « Mes réponses »' cards. */
 export type OfferListCard = {
   id: string;
   title: string;
@@ -902,76 +903,110 @@ export type OfferListCard = {
   badge: string;
   alternative: boolean;
   total: Row;
-  validUntil: When;
-  /** "Envoyée le 2 décembre à 09:20". */
-  sentAt: When;
+  /** « Valable jusqu’au 4 décembre à 18 h » while it holds, else when it was sent. */
+  when: When;
+  /** The card as one, for a screen reader. */
+  spoken: string;
 };
+
+export type AnswersListProps = {
+  header: ReactNode;
+  /** Its private offers: null until they're read. */
+  items: readonly OfferListCard[] | null;
+  stopped?: Stopped | null | undefined;
+  stale?: ProStale | null | undefined;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+};
+
+/** « Mes réponses »: the branch's private offers, the newest first (ADR-108), each card opening its own. */
+export function AnswersList(props: AnswersListProps) {
+  const stacked = useStacked();
+  return (
+    <Screen testID="answers" tabbed header={props.header}>
+      <Txt variant="title" accessibilityRole="header">
+        {tp("offers.answers.title")}
+      </Txt>
+      {props.stale ? <ProStalePanel stale={props.stale} id="answers" /> : null}
+      {props.stopped ? <Problems stopped={props.stopped} id="answers" /> : null}
+      {props.items === null && !props.stopped ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.items?.length === 0 ? (
+        <StatusCard icon="tag" title={tp("offers.answers.noneTitle")} testID="answers-none">
+          <Txt>{tp("offers.answers.noneBody")}</Txt>
+        </StatusCard>
+      ) : null}
+      {props.items?.map((offer) => (
+        <Pressable
+          key={offer.id}
+          onPress={() => {
+            props.onOpen(offer.id);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={offer.spoken}
+          style={({ pressed }) => (pressed ? styles.pressed : null)}
+          testID={`offers-open-${offer.id}`}
+        >
+          <Card testID={`offers-item-${offer.id}`}>
+            <View style={styles.answer}>
+              {stacked ? null : <QuietPhoto photo={offer.card.photo} />}
+              <View style={styles.answerWords}>
+                <Txt variant="strong">
+                  {offer.title}
+                  <Room />
+                </Txt>
+                <Txt variant="sub">{offer.total.label}</Txt>
+                <Txt variant="strong" testID={`offers-total-${offer.id}`}>
+                  {offer.total.value}
+                  <Room />
+                </Txt>
+                <Txt variant="sub" testID={`offers-when-${offer.id}`}>
+                  {offer.when.text}
+                </Txt>
+                <View style={styles.badges}>
+                  <Badge label={offer.badge} testID={`offers-badge-${offer.id}`} />
+                  {offer.alternative ? <Badge label={tp("leads.alternative")} /> : null}
+                </View>
+              </View>
+              <Icon name="forward" color={color.ink} />
+            </View>
+          </Card>
+        </Pressable>
+      ))}
+      <Button kind="text" label={tp("backToHome")} onPress={props.onBack} testID="answers-back" />
+    </Screen>
+  );
+}
 
 export type OffersListProps = {
   header: ReactNode;
-  /** The branch's Plans d'offre, over its private offers (Stage 6, slice 8); null when it has none to show. */
+  /** The branch's Plans d'offre (Stage 6, slice 8); null when it has none to show. */
   plans?: ShopPlansProps | null;
   /** They're being read: said once, over what's read already. */
   pending?: boolean;
-  /** Its private offers: null until they're read; left out for a role that has none to read. */
-  items?: readonly OfferListCard[] | null;
   stopped?: Stopped | null | undefined;
   stale?: ProStale | null | undefined;
-  /** When what's shown was read, while it's read again or when a part of the page can't be. */
+  /** When what's shown was read, while it's too old to pass for now. */
   refreshing?: string | null;
-  onOpen: (id: string) => void;
   /** « Créer un Plan d'offre » (M13), for whoever may publish. */
   onPlan?: (() => void) | null;
   offline: boolean;
 };
 
-/** Offres: the branch's offers (part 6's F18). */
+/** Offres: the branch's Plans d'offre. */
 export function OffersList(props: OffersListProps) {
   return (
     <Screen testID="offers" tabbed header={props.header}>
       <Txt variant="title" accessibilityRole="header">
         {tp("offers.list.title")}
       </Txt>
-      {/* The order of the private offers, where they're alone. */}
-      {props.plans || props.items === undefined || props.items?.length === 0 ? null : (
-        <Txt variant="sub">{tp("offers.list.line")}</Txt>
-      )}
       {props.onPlan ? (
         <Link label={tp("plans.create")} onPress={props.onPlan} chevron testID="offers-new-plan" />
       ) : null}
       {props.stale ? <ProStalePanel stale={props.stale} id="offers" /> : null}
       {props.stopped ? <Problems stopped={props.stopped} id="offers" /> : null}
       <Refreshing since={props.refreshing} id="offers" />
-      {props.pending || (props.items === null && !props.stopped) ? <Txt variant="sub">{tp("loading")}</Txt> : null}
+      {props.pending ? <Txt variant="sub">{tp("loading")}</Txt> : null}
       {props.plans ? <ShopPlans {...props.plans} /> : null}
-      {props.plans && props.items && props.items.length > 0 ? (
-        <Txt variant="section" accessibilityRole="header">
-          {tp("plans.own.private")}
-        </Txt>
-      ) : null}
-      {props.items?.map((offer) => (
-        <Card key={offer.id} testID={`offers-item-${offer.id}`}>
-          <View style={styles.badges}>
-            <Badge label={offer.badge} testID={`offers-badge-${offer.id}`} />
-            {offer.alternative ? <Badge label={tp("leads.alternative")} /> : null}
-          </View>
-          <CardHead card={offer.card} />
-          <Rows bare rows={[offer.total]} />
-          <TimeLine when={offer.validUntil} testID={`offers-valid-${offer.id}`} />
-          <Txt variant="sub" accessibilityLabel={offer.sentAt.spoken} testID={`offers-sent-${offer.id}`}>
-            {offer.sentAt.text}
-          </Txt>
-          <Button
-            kind="secondary"
-            label={tp("offers.list.open")}
-            spoken={tp("offers.list.openOn", { title: offer.title })}
-            onPress={() => {
-              props.onOpen(offer.id);
-            }}
-            testID={`offers-open-${offer.id}`}
-          />
-        </Card>
-      ))}
       <Offline offline={props.offline && !props.stale} />
     </Screen>
   );
@@ -980,6 +1015,9 @@ export function OffersList(props: OffersListProps) {
 const styles = StyleSheet.create({
   grow: { flex: 1 },
   stack: { gap: 8 },
+  pressed: { opacity: 0.7 },
+  answer: { flexDirection: "row", alignItems: "center", gap: 12 },
+  answerWords: { flex: 1, gap: 2 },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   centred: { textAlign: "center" },
   totalBox: {

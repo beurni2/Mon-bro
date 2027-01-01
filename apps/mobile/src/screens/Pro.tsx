@@ -5,7 +5,7 @@
 // "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
 // "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
 // M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17) (M04's is
-// src/screens/ProHome.tsx). M06's "Voir les demandes" opens Demandes. "Revenir à mes achats" returns to the buyer's Moi, where
+// src/screens/ProHome.tsx). "Revenir à mes achats" returns to the buyer's Moi, where
 // the mode was entered: the frames draw no way back but Android's Back, and iOS has none.
 //
 // M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
@@ -20,20 +20,11 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { FailurePanel, StatusCard, useStacked, WayCard } from "../ui/Card.tsx";
-import { Icon, type IconName } from "../ui/Icon.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
 import { HANG, Txt } from "../ui/Txt.tsx";
-
-export type ProTab = "requests" | "offers";
-
-type Key = Parameters<typeof tp>[0];
-
-const EMPTY: Record<ProTab, { icon: IconName; title: Key; body: Key; heading: Key }> = {
-  requests: { icon: "search", title: "empty.requestsTitle", body: "empty.requestsBody", heading: "tabs.requests" },
-  offers: { icon: "tag", title: "empty.offersTitle", body: "empty.offersBody", heading: "tabs.offers" },
-};
 
 export type ProHeaderProps = {
   /** The business's name; none yet, "Aucune entreprise" (or "Aucune boutique active" while read). */
@@ -273,46 +264,25 @@ export function ProWaiting({
   );
 }
 
+/** Offres with no Plan d'offre yet. */
 export function ProEmpty({
-  tab,
   onBack,
-  onRequests,
   onPlan,
-  onProducts,
   header,
-  head,
 }: {
-  tab: ProTab;
-  onBack?: () => void;
-  /** Opens Demandes (M06's "Voir les demandes"). */
-  onRequests?: () => void;
-  /** « Créer un Plan d'offre » (M13) from M06 / Aucune offre, for whoever may publish. */
+  onBack: () => void;
+  /** « Créer un Plan d'offre » (M13), for whoever may publish. */
   onPlan?: (() => void) | null;
-  /** Opens Mes produits from M05 / Aucune demande (Stage 2 slice 5): only registered products
-   * bring requests (T65). For a role that may register. */
-  onProducts?: (() => void) | undefined;
   header: ReactNode;
-  /** What stands over the panel in place of the tab's title (M05's, src/screens/Leads.tsx
-   * `LeadsHead`). */
-  head?: ReactNode;
 }) {
-  const empty = EMPTY[tab];
   return (
-    <Screen testID={`pro-${tab}`} tabbed header={header}>
-      {head ?? <Txt variant="title">{tp(empty.heading)}</Txt>}
-      <StatusCard icon={empty.icon} title={tp(empty.title)}>
-        <Txt>{tp(empty.body)}</Txt>
+    <Screen testID="pro-offers" tabbed header={header}>
+      <Txt variant="title">{tp("tabs.offers")}</Txt>
+      <StatusCard icon="tag" title={tp("empty.offersTitle")}>
+        <Txt>{tp("empty.offersBody")}</Txt>
       </StatusCard>
-      {tab === "offers" && onRequests ? (
-        <Link label={tp("seeRequests")} onPress={onRequests} chevron testID="pro-see-requests" />
-      ) : null}
-      {tab === "offers" && onPlan ? (
-        <Link label={tp("plans.create")} onPress={onPlan} chevron testID="offers-new-plan" />
-      ) : null}
-      {tab === "requests" && onProducts ? (
-        <Button kind="text" label={tp("leads.toProducts")} onPress={onProducts} testID="leads-to-products" />
-      ) : null}
-      {onBack ? <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" /> : null}
+      {onPlan ? <Link label={tp("plans.create")} onPress={onPlan} chevron testID="offers-new-plan" /> : null}
+      <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
     </Screen>
   );
 }

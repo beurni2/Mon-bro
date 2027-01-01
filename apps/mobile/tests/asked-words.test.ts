@@ -25,18 +25,18 @@ const ids = (askers: readonly { id: string }[]) => askers.map((one) => one.id);
 test("one row a pack however many ask (A07): how many wait, and until when the first of them does", () => {
   const [row, ...more] = askedRowsOf([labAsked.two], now);
   expect(more).toEqual([]);
-  expect(plain(row?.line)).toBe("2 clients demandent ce prix");
-  expect(plain(row?.until)).toBe("Jusqu’au 4 décembre à 10 h");
+  expect(plain(row?.line)).toBe("2 clients demandent votre prix");
+  expect(plain(row?.until)).toBe("Répondre avant le 4 décembre à 10 h");
   expect(plain(row?.spoken)).toBe(
-    "Riz parfumé · Marque du Marché · sac de 25 kg. 2 clients demandent ce prix. Jusqu’au vendredi 4 décembre 2026 à 10 h",
+    "Riz parfumé · Marque du Marché · sac de 25 kg. 2 clients demandent votre prix. Répondre avant le vendredi 4 décembre 2026 à 10 h",
   );
-  expect(plain(askedRowsOf([labAsked.one], now)[0]?.line)).toBe("1 client demande ce prix");
+  expect(plain(askedRowsOf([labAsked.one], now)[0]?.line)).toBe("1 client demande votre prix");
 });
 
 test("a row past its first fifty buyers counts the others who wait, and no one answered", () => {
   const askers = Array.from({ length: 50 }, (_, index) => ({ ...first, id: `inq_${String(index)}` }));
   const many: AskedPack = { ...labAsked.two, askers, count: 57, moreWaiting: 4 };
-  expect(plain(askedRowsOf([many], now)[0]?.line)).toBe("54 clients demandent ce prix");
+  expect(plain(askedRowsOf([many], now)[0]?.line)).toBe("54 clients demandent votre prix");
   expect(placeOf(many, "inq_0", now)).toEqual({ number: 1, count: 57 });
 });
 

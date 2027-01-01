@@ -137,9 +137,9 @@ const savedCache = () =>
     asAnswered({ timestamp: 0, buster: "", clientState: dehydrate(queryClient, persistOptions.dehydrateOptions) }),
   );
 
-test("M06 / Aucune offre leads to the requests alone: what a shop sells is Mes produits' (docs/plans/simple-count.md)", async () => {
+test("Offres with no plan leads to a first plan alone: what a shop sells is Mes produits' (docs/plans/simple-count.md)", async () => {
   await openAs("/pro/offres");
-  expect(await screen.findByTestId("pro-see-requests")).toBeTruthy();
+  expect(await screen.findByTestId("offers-new-plan")).toBeTruthy();
   expect(screen.queryByTestId("pro-catalog")).toBeNull();
 });
 
