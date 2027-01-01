@@ -22283,7 +22283,7 @@
       "post": {
         "operationId": "createShopRecording",
         "summary": "Get a signed URL for a shop's recording",
-        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
+        "description": "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT, and an account has its limit. It's never transcribed, and no model hears it (T68).",
         "parameters": [
           {
             "name": "branch_id",
@@ -52382,7 +52382,7 @@
       "post": {
         "operationId": "createMyUpload",
         "summary": "Get a signed upload URL for a buyer's photo",
-        "description": "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it.",
+        "description": "For the signed-in buyer: a signed URL for one of their own photos, a request's reference photo or a support case's evidence (T14, T15). As with `createUpload`, the receipt keeps the upload's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT. The worker re-encodes it and strips its metadata and location before anyone else reads it. An account has the limit of `createUpload`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -99977,7 +99977,7 @@
       "post": {
         "operationId": "createStudioProofUpload",
         "summary": "Upload a proof",
-        "description": "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, STATE_CONFLICT. Studio roles: support, finance, admin.",
+        "description": "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, or after a day, STATE_CONFLICT. Studio roles: support, finance, admin.",
         "x-studio-roles": [
           "support",
           "finance",
@@ -113540,7 +113540,7 @@
       "post": {
         "operationId": "createUpload",
         "summary": "Get a signed upload URL",
-        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
+        "description": "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, or a day after the upload was made, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not. An account may ask for 60 in ten minutes, a buyer's photos and a shop's recordings among them, and have 20 waiting for their file: past either, RATE_LIMITED with the seconds to wait; a replay is never counted.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"

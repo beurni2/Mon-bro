@@ -326,7 +326,7 @@ async function heardOne(speech: SpeechAdapter, spoken: Spoken, usages: Usage[]):
 
 /**
  * `ai.evaluate`: one run's next steps, one at a time, for EVALUATION_SLICE_MS, then due again at once behind
- * the worker's other due jobs. First, while `ai_embeddings` is on, each published text its embedding model
+ * the other due job that asks a model (./jobs.ts MODELS). First, while `ai_embeddings` is on, each published text its embedding model
  * hasn't read (`unread`), so the search by meaning has them all; then its cases; then, while `ai_voice` is on,
  * the recordings. Each is read with no transaction open around its calls (T24), in transactions of its own that keep
  * nothing: read-only, or for Le Prix du Jour's cases undone at their end, since they follow their packs in them
