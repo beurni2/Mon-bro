@@ -1788,9 +1788,15 @@ export const isReportReceipt = (value: unknown): value is ReportReceiptBody =>
 
 // Stage 2, slice 7a: reserving an offer (B22; spec §14; T1, T13, T72; FQ46, FQ47).
 
-/** Where and when to collect: the branch's address, an optional landmark, its hours. */
+const isSpot = (value: unknown) => isObject(value) && isText(value.address) && isOptionalText(value.landmark);
+
+/** Where and when to collect: the branch's address, an optional landmark, its hours, and its new address if it has
+ * one (FQ176). */
 const isPickupPlace = (value: unknown) =>
-  isObject(value) && isText(value.address) && isOptionalText(value.landmark) && isListOf(value.hours, isPeriod);
+  isObject(value) &&
+  isSpot(value) &&
+  isListOf(value.hours, isPeriod) &&
+  (value.moved_to === undefined || isSpot(value.moved_to));
 
 /** The offer's product as reserved (T72). */
 const isReservedProduct = (value: unknown) =>
@@ -3106,6 +3112,7 @@ export const isCampaignQuote = (value: unknown): value is CampaignQuoteBody => {
     isPickupPlace(pickup.place) &&
     isInstant(pickup.from) &&
     isInstant(pickup.until) &&
+    isOptional(value.address_changed, (changed) => typeof changed === "boolean") &&
     typeof value.outside_my_zones === "boolean" &&
     isInstant(value.cancel_before) &&
     isInstant(value.expires_at) &&

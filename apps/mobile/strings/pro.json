@@ -645,6 +645,7 @@
     "addBranch": "Ajouter une boutique",
     "name": "Nom",
     "addressIn": "Adresse · {zone}",
+    "plansWait": "Confirmez-la ensuite sur vos Plans d’offre : d’ici là, aucun nouvel acheteur ne peut y participer.",
     "toHours": "Modifier les horaires",
     "toPreview": "Voir comme un acheteur",
     "photo": "Photo de la boutique",
@@ -1640,11 +1641,25 @@
       "stops": {
         "units_missing": "Il vous manque des pièces promises.",
         "stopped": "Mon Bro a arrêté les nouvelles participations.",
+        "address_changed": "Votre adresse a changé : la nouvelle est à confirmer.",
         "shop_restricted": "Votre boutique est limitée pour le moment.",
         "not_open": "Les Plans d’offre sont fermés pour le moment."
       },
+      "move": {
+        "waits": "Nouvelle adresse à confirmer",
+        "someoneElse": "Un responsable de la boutique doit confirmer cette adresse.",
+        "confirm": "Confirmer cette adresse",
+        "busy": "Confirmation en cours…",
+        "offline": "Vous pourrez confirmer quand la connexion reviendra.",
+        "unknown": "On ne sait pas si l’adresse est confirmée. Réessayez.",
+        "changed": "L’adresse a changé entre-temps. Vérifiez-la, puis confirmez.",
+        "conflict": "Ce plan n’attend plus cette confirmation.",
+        "forbidden": "Vous n’avez plus le droit de confirmer cette adresse.",
+        "refused": "L’adresse n’a pas été confirmée. Réessayez."
+      },
       "checkStock": "Vérifiez votre stock.",
       "kept": "Ceux qui ont payé gardent leur place.",
+      "keptMoved": "Ceux qui ont payé gardent leur place et voient vos deux adresses.",
       "stock": "Voir le stock",
       "ended": "Ce plan est terminé",
       "verifying": "Plus personne ne peut participer.",

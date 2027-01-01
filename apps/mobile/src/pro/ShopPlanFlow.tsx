@@ -9,13 +9,21 @@
 // - « Annuler le plan »: asked in a sheet with what goes back, read again before it can be confirmed, then sent under
 //   one key. After an answer that never came, the sheet says so at once and the plan is read again, which says whether
 //   it's cancelled; a press after it sends the same. The server judges whether it still can be.
+// - « Confirmer cette adresse » (FQ176): the branch has moved, and nobody new joins until its shop says that they collect
+//   there. The address read is what's sent, under one key; another since is refused, and read again.
 // - « Refaire un plan avec ces prix » never writes over another begun for that product: that one is taken up again.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { branchPlanQuery, branchPlansQuery, cancelPlan, type ShopPlan } from "../api/branchPlans.ts";
+import {
+  branchPlanQuery,
+  branchPlansQuery,
+  cancelPlan,
+  confirmPlanAddress,
+  type ShopPlan,
+} from "../api/branchPlans.ts";
 import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -24,7 +32,7 @@ import { tp } from "../copy/index.ts";
 import { useReadAgain } from "../daily/read.ts";
 import { FOLLOW_MS, isAged, useNews } from "../plans/follow.ts";
 import { endsOfPlan, pastOfPlan } from "../plans/planWords.ts";
-import { failureOf } from "../prefs/save.ts";
+import { failureOf, isRule } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import { ShopPlanPage, type ShopPlansProps } from "../screens/ShopPlan.tsx";
@@ -171,6 +179,7 @@ function OnePlan({ planId }: { planId: string }) {
   const focused = useIsFocused();
   const here = useHere();
   const command = useCommand();
+  const moving = useCommand();
   const { cacheTag } = useSession();
   const unread = usePlansUnread(cacheTag);
   const opened = useOpenedFor(branchId);
@@ -208,6 +217,9 @@ function OnePlan({ planId }: { planId: string }) {
   /** How many presses changed nothing: each has its words said. */
   const [presses, setPresses] = useState(0);
   const flying = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const [moveTold, setMoveTold] = useState<string | null>(null);
+  const moveNotice = view?.move ? moveTold : null;
   // What a press came to goes once the plan is over: the page says what became of it.
   const notice = plan && isRunning(plan) ? told : null;
   const stage = plan && shopStageAt(plan, now, readAt);
@@ -217,6 +229,7 @@ function OnePlan({ planId }: { planId: string }) {
   // Said once it's read, and again if it changes while it's asked: someone has just paid.
   useAnnounce(asking && !checking && asked ? asked.spoken : null, asked?.spoken, focused);
   useAnnounce(notice ? String(presses) : null, notice ?? undefined, focused);
+  useAnnounce(moveNotice ? String(presses) : null, moveNotice ?? undefined, focused);
 
   const gate = useGate(context, "shop-plan-waiting");
   if (gate || !active) return gate;
@@ -237,6 +250,55 @@ function OnePlan({ planId }: { planId: string }) {
     if (still()) setChecking(false);
   }
 
+  /** Its line in Produits is read again; one read of it still out was asked before the answer. False once the page is
+   * another's. */
+  const changed = async (still: () => boolean) => {
+    await client.cancelQueries({ queryKey, exact: true });
+    if (!still()) return false;
+    void client.invalidateQueries({ queryKey: keys.branch(branchId, "plans"), exact: true });
+    return true;
+  };
+
+  async function confirmAddress() {
+    const address = view?.move?.address;
+    if (flying.current || address === undefined || !online) return;
+    const still = here();
+    flying.current = true;
+    setConfirming(true);
+    setMoveTold(null);
+    try {
+      const answer = await confirmPlanAddress(send, moving.key(`${planId} ${address}`), branchId, planId, address);
+      moving.settle();
+      if (await changed(still)) client.setQueryData<Fetched<ShopPlan | null>>(queryKey, answer);
+    } catch (error) {
+      moving.settle(error);
+      const failure = failureOf(error);
+      if (!(await changed(still))) return;
+      if (failure.kind === "forbidden") void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
+      // What the plan has become, and the branch's address now, are read behind what's said.
+      if (failure.kind !== "rateLimited") void readNow();
+      setMoveTold(
+        failure.kind === "rateLimited"
+          ? tooManyPro(failure.waitSeconds)
+          : tp(
+              retryable(error)
+                ? "plans.own.move.unknown"
+                : isRule(error, "PREVIEW_STALE")
+                  ? "plans.own.move.changed"
+                  : failure.kind === "stateConflict"
+                    ? "plans.own.move.conflict"
+                    : failure.kind === "forbidden"
+                      ? "plans.own.move.forbidden"
+                      : "plans.own.move.refused",
+            ),
+      );
+      setPresses((count) => count + 1);
+    } finally {
+      flying.current = false;
+      if (still()) setConfirming(false);
+    }
+  }
+
   async function cancel() {
     if (flying.current || !plan || !online) return;
     const still = here();
@@ -247,11 +309,9 @@ function OnePlan({ planId }: { planId: string }) {
       setTold(words);
       setPresses((count) => count + 1);
     };
-    // Its pieces are free again, or may be; one read still out was asked before the answer.
+    // Its pieces are free again, or may be.
     const moved = async () => {
-      await client.cancelQueries({ queryKey, exact: true });
-      if (!still()) return false;
-      void client.invalidateQueries({ queryKey: keys.branch(branchId, "plans"), exact: true });
+      if (!(await changed(still))) return false;
       void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock") });
       // Its product may have another plan (FQ175): what was said of it isn't true any more.
       void client.resetQueries({ queryKey: keys.branch(branchId, "plan-check") });
@@ -362,6 +422,7 @@ function OnePlan({ planId }: { planId: string }) {
           router.push({ pathname: PLAN_PIECES, params: { produit: plan.registration } });
         },
       }}
+      move={{ busy: confirming, notice: moveNotice, onConfirm: () => void confirmAddress() }}
       cancel={{
         asking,
         checking,

@@ -13,6 +13,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { campaignPublic, campaignSeenBy } from "./authz/campaigns.ts";
 import {
+  asAgreed,
   bySoonest,
   campaignCardOf,
   campaignOf,
@@ -80,7 +81,7 @@ export async function listCampaigns(deps: Deps, request: FastifyRequest, reply: 
 async function pageOf(deps: Deps, tx: Tx, id: string, seen: postgres.PendingQuery<postgres.Row[]>, first: ServerNow) {
   const { rows, now } = await campaignsAt(deps.clock, tx, first, () => tx`c.id = ${id} AND ${seen}`);
   const [row] = rows;
-  return row === undefined ? undefined : { zoneId: row.zone_id, campaign: campaignOf(row, deps, now), now };
+  return row === undefined ? undefined : { row, now };
 }
 
 /** A plan's page (getCampaign; B16, W01; public): one that has ended too (T16). No such plan, NOT_FOUND (T7). */
@@ -90,13 +91,13 @@ export async function getCampaign(deps: Deps, request: FastifyRequest, reply: Fa
     pageOf(deps, tx, id, campaignPublic(tx, tx`c.branch_id`), await deps.clock.sample(tx)),
   );
   if (page === undefined) return problem(reply, "NOT_FOUND");
-  return send(reply, 200, "everyone", "Campaign", page.campaign);
+  return send(reply, 200, "everyone", "Campaign", campaignOf(page.row, deps, page.now));
 }
 
 /**
  * The same plan for someone signed in (getMyCampaign; B16, B20, B21): with whether its shop is outside their zones (T18)
  * and their own place, or the last they had, alone (T9). Whoever has one reads the plan whatever becomes of its shop's
- * page (`campaignSeenBy`).
+ * page (`campaignSeenBy`), and where they agreed to collect (`asAgreed`).
  */
 export async function getMyCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { campaign_id: id } = request.params as { campaign_id: string };
@@ -108,10 +109,11 @@ export async function getMyCampaign(deps: Deps, request: FastifyRequest, reply: 
     const page = await pageOf(deps, tx, id, seen, who.now);
     if (page === undefined) return { refusal: "NOT_FOUND" as const };
     const place = await lastPlace(tx, id, userId, page.now);
-    const [mine] = await tx`SELECT 1 FROM app.buyer_zone WHERE user_id = ${userId} AND zone_id = ${page.zoneId}`;
+    const [mine] = await tx`SELECT 1 FROM app.buyer_zone WHERE user_id = ${userId} AND zone_id = ${page.row.zone_id}`;
+    const agreed = place === null || place.ended_because !== null ? page.row : await asAgreed(tx, page.row, place.id);
     return {
       view: {
-        campaign: page.campaign,
+        campaign: campaignOf(agreed, deps, page.now),
         ...(place === null ? {} : { participation: participationOf(place) }),
         outside_my_zones: mine === undefined,
       },

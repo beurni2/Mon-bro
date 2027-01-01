@@ -2638,7 +2638,8 @@
       "shop_restricted": "La boutique est restreinte ou suspendue, ou ne peut plus proposer de plans.",
       "not_open": "Les plans ou les paiements sont fermés pour toutes les boutiques.",
       "units_missing": "La boutique n’a plus assez de pièces en stock pour tout ce qu’elle a promis.",
-      "stopped": "C’est une décision de Mon Bro, expliquée plus bas."
+      "stopped": "C’est une décision de Mon Bro, expliquée plus bas.",
+      "address_changed": "La boutique a changé d’adresse et n’a pas encore confirmé où retirer les achats de ce plan."
     }
   }
 }

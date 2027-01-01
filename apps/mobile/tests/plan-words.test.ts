@@ -367,6 +367,32 @@ test("a plan they take part in says where they stand, never its price (B15)", ()
   expect(every(mine("confirmed", false))).not.toMatch(/\d F\b|francs/u);
 });
 
+test("its shop has moved: whoever still collects it reads the new address, then the one they joined at (FQ176; T72)", () => {
+  const { movedTo: plan } = labPlans;
+  const moved = (more: Partial<TheirPlan> = {}) => planViewOf({ ...plan, ...more }, NOW).moved;
+  expect(moved()).toEqual({
+    title: "La boutique a changé d’adresse",
+    lines: [
+      "Nouvelle adresse\u00a0: Avenue de la Liberté",
+      "Repère · À côté de la station-service",
+      "Ancienne adresse\u00a0: Rue du marché",
+    ],
+  });
+  // Nobody else has anything to collect: whoever joins next reads it as they pay.
+  const { place } = plan;
+  if (!place) throw new Error("no place");
+  for (const none of [
+    moved({ place: null }),
+    moved({ place: { ...place, state: "ended", ended: "buyer_cancelled" } }),
+    moved({ state: "successful", finalPrice: 10_000, place: { ...place, state: "counted", balance: null } }),
+    moved({ moved: null }),
+  ])
+    expect(none).toBeNull();
+  // Its price is set, and it's still to collect.
+  const toCollect = { ...place, state: "counted", balance: 7_000, pickupId: "res_ventilateur" } as const;
+  expect(moved({ state: "successful", finalPrice: 10_000, place: toCollect })).not.toBeNull();
+});
+
 test("a place that's gone has its own page: what became of it and of its money, in the partner's word (T34, T35)", () => {
   const over = (plan: TheirPlan) => planViewOf(plan, TELE).over;
   const said = (plan: TheirPlan) => {

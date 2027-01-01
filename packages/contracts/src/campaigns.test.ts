@@ -113,7 +113,8 @@ describe("who reads what (T7, T9, T10)", () => {
       ].sort(),
     );
     expect(own("getCampaign", "DailyPriceShop")).toEqual(["name", "public_id", "zone"]);
-    expect(own("getCampaign", "PickupPlace")).toEqual(["address", "hours", "landmark"]);
+    expect(own("getCampaign", "PickupPlace")).toEqual(["address", "hours", "landmark", "moved_to"]);
+    expect(own("getCampaign", "PickupMove")).toEqual(["address", "landmark"]);
     expect(own("getCampaign", "CampaignProduct")).toEqual(["catalog_version", "condition", "variant"]);
     expect(own("getCampaign", "CampaignUpfront")).toEqual(["amount_xof", "fees_xof", "kind", "total_xof"]);
     expect(own("getCampaign", "CampaignTier")).toEqual(["current", "from", "to", "unit_xof"]);

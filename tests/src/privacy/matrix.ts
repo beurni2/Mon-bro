@@ -493,6 +493,27 @@ const planCancelled =
   };
 
 /**
+ * « Confirmer cette adresse » (confirmCampaignAddress; FQ176): the address the branches of the world have, or one they
+ * don't, under a fresh key; the key its caller has just used; or none.
+ */
+const planMoved =
+  (kind: "fresh" | "replay" | "unread" | "keyless") =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { headers } = keyed(kind === "keyless");
+    const body = { address: kind === "unread" ? "Rue 14" : "Rue 12" };
+    if (kind === "replay" && role === "staff.owner") {
+      const { open, movedTwice } = planted(world).campaigns;
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${open.branch}/campaigns/${movedTwice}/address`, payload: body },
+        ...{ headers: { ...headers, authorization: `Bearer ${credentials?.access ?? ""}` } },
+        as: { role, audience: "branch" },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first confirmation answered ${first.body}`);
+    }
+    return { headers, body };
+  };
+
+/**
  * A plan's draft for the shop that's paid, with nothing wrong: ten pieces, open five days, collected from the first
  * Monday after it closes, the one day that shop opens, to the next.
  */
@@ -5903,12 +5924,14 @@ export const MATRIX: readonly Row[] = [
     // part, nor a payment.
     operationId: "getStudioCampaign",
     states: [
-      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn"] as const).map((which) => ({
-        name: `the plan: ${which}`,
-        database: "answers" as const,
-        params: buyersPlan(which),
-        cells: MONEY_CASE_CELLS(studio(200)),
-      })),
+      ...(["first", "competitor", "shown", "joined", "over", "sold", "stopped", "withdrawn", "moved"] as const).map(
+        (which) => ({
+          name: `the plan: ${which}`,
+          database: "answers" as const,
+          params: buyersPlan(which),
+          cells: MONEY_CASE_CELLS(studio(200)),
+        }),
+      ),
       {
         name: "one that isn't there",
         database: "answers",
@@ -17395,6 +17418,12 @@ export const MATRIX: readonly Row[] = [
         cells: followerCells(ofBranch(200)),
       },
       {
+        name: "one published at another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
         name: "the competitor's, asked for at the first branch",
         database: "answers",
         params: planAt("first", "competitor"),
@@ -17440,6 +17469,86 @@ export const MATRIX: readonly Row[] = [
         params: planAt("paid", which),
         cells: paidCells(ofBranch(200), ofBranch(200)),
       })),
+    ],
+  },
+  {
+    // « Confirmer cette adresse » (M14; FQ176; T7, T9, T18, T20): its branch's owner and managers, on a plan published at
+    // another address than the branch has now. The answer is the plan's page, for its shop.
+    operationId: "confirmCampaignAddress",
+    states: [
+      {
+        name: "another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a plan published at the address that shop had before",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: planAt("paid", "movedTwice"),
+        request: planMoved("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "one that's collected where its branch is",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        request: planMoved("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: planAt("unknown", "first"),
+        request: planMoved("fresh"),
+        cells: shopCells({}),
+      },
     ],
   },
   {
@@ -17575,6 +17684,12 @@ export const MATRIX: readonly Row[] = [
         cells: everyRole(everyone(200)),
       },
       {
+        name: "one published at another address than that shop has now: both",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.moved }),
+        cells: everyRole(everyone(200)),
+      },
+      {
         name: "one decided, at its final price",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
@@ -17641,6 +17756,12 @@ export const MATRIX: readonly Row[] = [
         cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
       })),
       {
+        name: "one whose shop has moved since and said so",
+        database: "answers",
+        params: buyersPlan("resettled"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
         name: "the first branch's, whose page isn't public",
         database: "answers",
         params: (world) => ({ campaign_id: planted(world).campaigns.first }),
@@ -17662,6 +17783,13 @@ export const MATRIX: readonly Row[] = [
         name: "the shop that's paid's",
         database: "answers",
         params: buyersPlan("shown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(201)),
+      },
+      {
+        name: "one whose shop has moved since and said so: the address they collect at, and that it changed",
+        database: "answers",
+        params: buyersPlan("resettled"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
         cells: ownShopCells(self(201)),
       },

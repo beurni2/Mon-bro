@@ -420,7 +420,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],
     ...PLAN_PAGE,
-    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
+    PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
   },
   self: {
@@ -467,6 +468,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "balance:CampaignBalance",
       "networks:PaymentNetwork[]",
       "pickup:CampaignPickup",
+      "address_changed",
       "outside_my_zones",
       "cancel_before",
       "expires_at",
@@ -820,7 +822,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "thread_id",
       "server_time",
     ],
-    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
+    PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
     ReservationPage: ["items:ReservationSummary[]", "next_cursor", "server_time"],
     ReservationSummary: [
@@ -1627,7 +1630,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "on_hold",
       "ended",
     ],
-    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
+    PickupMove: ["address", "landmark"],
     // The number's last two digits, and never the name it's under (T13; FQ129).
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
@@ -3394,7 +3398,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "lowered_at",
       "expires_at",
     ],
-    PickupPlace: ["address", "landmark", "hours:OpeningHours[]"],
+    PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
+    PickupMove: ["address", "landmark"],
     // S05's reported requests (spec §19; slice 8's part 4; FQ69, FQ74): a request's terms, photos and reports,
     // the buyer by their account reference alone, its offers by branch with their totals, its decisions; never
     // its budget (T8), a name or a number (T13).

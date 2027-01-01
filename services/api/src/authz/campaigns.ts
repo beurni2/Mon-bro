@@ -111,7 +111,7 @@ export const campaignSeenBy = (tx: Tx, plan: { readonly id: Column; readonly bra
   OR EXISTS (SELECT 1 FROM app.participation mine WHERE mine.campaign_id = ${plan.id} AND mine.user_id = ${userId}))`;
 
 /** The contract's order. */
-export const STOPS = ["units_missing", "stopped", "shop_restricted", "not_open"] as const;
+export const STOPS = ["units_missing", "stopped", "address_changed", "shop_restricted", "not_open"] as const;
 export type Stop = (typeof STOPS)[number];
 
 /** The switches a plan needs to take someone new: plans themselves, and paid places (T44). */
@@ -119,8 +119,9 @@ const NEEDED = ["offer_plans", "paid_joins"];
 
 /**
  * Every reason the plan `id` of `branch` (columns) takes nobody new now, in the contract's order, as a list of text;
- * `missing` says whether its line is short of units it promised (spec §9), and `stopped` that Mon Bro stopped this one
- * (FQ143). A switch at the shop or at its address is the shop's affair; one of the city or the zone, everyone's.
+ * `missing` says whether its line is short of units it promised (spec §9), `stopped` that Mon Bro stopped this one
+ * (FQ143), and `address_changed` that its branch's address isn't the one buyers are told to collect at, until its shop
+ * says it is (FQ176). A switch at the shop or at its address is the shop's affair; one of the city or the zone, everyone's.
  */
 export const campaignStops = (
   tx: Tx,
@@ -129,6 +130,7 @@ export const campaignStops = (
   (SELECT pg_catalog.array_remove(ARRAY[
      CASE WHEN ${asked.missing} THEN 'units_missing' END,
      CASE WHEN app.campaign_stopped(${asked.id}) THEN 'stopped' END,
+     CASE WHEN b.address <> (SELECT told.address FROM app.campaign_collects_at(${asked.id}) told) THEN 'address_changed' END,
      CASE WHEN v.status <> 'approved' OR NOT 'offer_plans' = ANY (v.permitted_activities)
             OR NOT app.branch_published(b.id)
             OR EXISTS (SELECT 1 FROM app.feature_switch s

@@ -1096,6 +1096,9 @@
     "reference": "design/reference/screens/B23-retrait-d-un-plan.png"
   },
   {
+    "id": "B23-retrait-nouvelle-adresse"
+  },
+  {
     "id": "B23-retrait-d-un-plan-bas",
     "reference": "design/reference/screens/B23-retrait-d-un-plan.png"
   },
@@ -1809,6 +1812,9 @@
     "id": "B17-paiement-integral"
   },
   {
+    "id": "B17-nouvelle-adresse"
+  },
+  {
     "id": "B17-avec-frais"
   },
   {
@@ -1875,6 +1881,9 @@
   {
     "id": "B20-acompte-confirme",
     "reference": "design/reference/screens/B20-acompte-confirme.png"
+  },
+  {
+    "id": "B20-nouvelle-adresse"
   },
   {
     "id": "B20-paiement-integral-confirme"
@@ -2310,6 +2319,9 @@
   },
   {
     "id": "M06-plans-d-offre"
+  },
+  {
+    "id": "M06-plans-adresse-a-confirmer"
   },
   {
     "id": "M06-conversation",
@@ -2859,6 +2871,15 @@
     "id": "M14-pieces-manquantes"
   },
   {
+    "id": "M14-adresse-a-confirmer"
+  },
+  {
+    "id": "M14-adresse-un-responsable"
+  },
+  {
+    "id": "M14-adresse-non-confirmee"
+  },
+  {
     "id": "M14-arrete"
   },
   {
@@ -3232,6 +3253,9 @@
   {
     "id": "M20-fiche",
     "reference": "design/reference/screens/M20-fiche.png"
+  },
+  {
+    "id": "M20-fiche-nouvelle-adresse"
   },
   {
     "id": "M20-fiche-a-verifier"

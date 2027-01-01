@@ -219,6 +219,10 @@
     "pickup": "Retrait du {from} au {until}",
     "pickupDay": "Retrait le {day}",
     "pickupDayUntil": "Retrait le {day}, jusqu’à {time}",
+    "address": {
+      "now": "Nouvelle adresse : {address}",
+      "before": "Ancienne adresse : {address}"
+    },
     "upfront": {
       "deposit": "Acompte : {amount}",
       "full": "À payer : {amount}"

@@ -56,6 +56,9 @@ export const moves = (plan: ShopPlan) => isRunning(plan) || (plan.result !== nul
 export const isRunning = ({ state }: Pick<ShopPlanCard, "state">) =>
   state === "scheduled" || state === "open" || state === "verifying";
 
+/** It takes buyers, or will. */
+export const takesBuyers = ({ state }: Pick<ShopPlanCard, "state">) => state === "scheduled" || state === "open";
+
 const same = (text: string): Said => ({ text, spoken: text });
 const nowOf = (now: number) => ({ now: new Date(now).toISOString() });
 /** A Plan d'offre's own prices on its page: « 12 000 F », said whole (T48). Money paid and given back keep « F CFA ». */
@@ -100,6 +103,9 @@ function firstLabel(plan: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>): stri
     return tp("plans.own.price.from", { count: grouped(minimum) });
   return tp(tiers?.at(-1)?.price === maximum ? "plans.own.price.only" : "plans.own.start");
 }
+
+/** Its branch's address changed, and its shop hasn't said yet that new buyers collect there (FQ176). */
+const hasMoved = ({ stops }: Pick<ShopPlanCard, "stops">) => stops.includes("address_changed");
 
 /** The price it has at that stage: none once its end has passed without a word from the server. */
 function priceOf(plan: ShopPlanCard, stage: PlanStage): ShopPrice | null {
@@ -164,7 +170,10 @@ export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string):
   const stage = shopStageAt(plan, now, readAt);
   const price = priceOf(plan, stage);
   const exact = exactOf(plan);
-  const state = tp(`plans.own.states.${stage === "unsuccessful" && plan.minimum === 1 ? "nobody" : stage}`);
+  const state =
+    stage === "suspended" && hasMoved(plan)
+      ? tp("plans.own.move.waits")
+      : tp(`plans.own.states.${stage === "unsuccessful" && plan.minimum === 1 ? "nobody" : stage}`);
   const progress = stage === "ended" ? null : progressOf(plan);
   const when = isLive(stage) ? (opensSaid(plan, now) ?? dated("plans.own.until", plan.closesAt, now)) : null;
   return {
@@ -195,6 +204,9 @@ export type ShopPlanView = {
   status: { icon: "info" | "clock"; title: string; spoken: string; body: string | null } | null;
   /** The branch promised pieces that its stock lacks: the way to it, for whoever counts them (T20). */
   short: boolean;
+  /** The branch has moved: its new address, which its shop confirms before anyone new joins (FQ176). `who` says that
+   * someone else does, to whoever may not (T20). */
+  move: { address: string; landmark: string | null; who: string | null } | null;
   price: ShopPrice | null;
   /** « Prix de départ », its first price, crossed out as buyers see it once the price is below it (ADR-106). */
   start: { label: string; amount: Said } | null;
@@ -246,7 +258,7 @@ function resultWords({ closesAt, resultAt }: ShopPlan): string {
 const stoppedSaid = ({ stoppedWhy }: ShopPlan): string | null =>
   stoppedWhy === null ? null : `${tp("plans.own.stops.stopped")} ${stoppedWhy}`;
 
-const STOPS = ["units_missing", "stopped", "shop_restricted", "not_open"] as const;
+const STOPS = ["units_missing", "stopped", "address_changed", "shop_restricted", "not_open"] as const;
 const isStop = (word: string): word is (typeof STOPS)[number] => (STOPS as readonly string[]).includes(word);
 
 function statusOf(plan: ShopPlan, stage: PlanStage, now: number, short: boolean): ShopPlanView["status"] {
@@ -272,7 +284,7 @@ function statusOf(plan: ShopPlan, stage: PlanStage, now: number, short: boolean)
             .filter(isStop)
             .map((stop) => (stop === "stopped" && stoppedSaid(plan)) || tp(`plans.own.stops.${stop}`)),
           ...(short ? [tp("plans.own.checkStock")] : []),
-          ...(plan.confirmed > 0 ? [tp("plans.own.kept")] : []),
+          ...(plan.confirmed > 0 ? [tp(hasMoved(plan) ? "plans.own.keptMoved" : "plans.own.kept")] : []),
         ].join(" ") || null,
       );
     case "ended":
@@ -417,6 +429,10 @@ export function shopPlanViewOf(
     },
     status: statusOf(plan, stage, now, short),
     short,
+    move:
+      stage === "suspended" && hasMoved(plan)
+        ? { ...plan.spot, who: may ? null : tp("plans.own.move.someoneElse") }
+        : null,
     price,
     start: price?.kind === "now" ? { label: tp("plans.own.start"), amount: planPrice(plan.maximum) } : null,
     progress: moving ? progressOf(plan) : null,

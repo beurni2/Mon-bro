@@ -21,7 +21,7 @@ const dates = (view: ReturnType<typeof viewOf>) => texts(view.dates.map(({ said 
 const all = (plan: ShopPlan) => plain(JSON.stringify(viewOf(plan)));
 const { running, full, reopened, early, soon, short, halted, verifying, sold, exceptions, missed, cancelled } =
   labShopPlans;
-const { several, severalNone, severalSold, nobody } = labShopPlans;
+const { several, severalNone, severalSold, nobody, moved } = labShopPlans;
 
 test("M14 / En cours: three figures apart, the price under its first one, the next one, its end by its day (T28, T37, T48)", () => {
   const view = viewOf(running);
@@ -397,4 +397,22 @@ test("what it sold: its pieces, then the buyers they went to, each with one rese
     "5 réservations remises sur 18",
   ]);
   expect(shopPlanNews(viewOf(severalSold))).toContain("30 pièces, pour 18 acheteurs");
+});
+
+test("the shop has moved: the address to confirm, for whoever may; both are read by who paid (FQ176; T20, T31)", () => {
+  const view = viewOf(moved);
+  expect(view.status?.title).toBe(tp("plans.own.stopped"));
+  expect(view.status?.body).toBe(`${tp("plans.own.stops.address_changed")} ${tp("plans.own.keptMoved")}`);
+  expect(view.move).toEqual({ ...moved.spot, who: null });
+  expect(viewOf(moved, false).move?.who).toBe(tp("plans.own.move.someoneElse"));
+  // Nobody has paid yet: nobody reads two addresses.
+  expect(viewOf({ ...moved, confirmed: 0 }).status?.body).toBe(tp("plans.own.stops.address_changed"));
+  const line = (plan: ShopPlan) => shopPlanLineOf(plan, at(plan), plan.serverTime).state;
+  expect([line(moved), line(short)]).toEqual([tp("plans.own.move.waits"), tp("plans.own.states.suspended")]);
+  // Stopped for something else, or past its end, nothing is asked.
+  for (const plan of [running, short, { ...moved, closesAt: moved.serverTime }]) expect(viewOf(plan).move).toBeNull();
+  // Something else stops it too: both are said, and the address can be confirmed already.
+  const both = viewOf({ ...moved, stops: ["units_missing", "address_changed"] });
+  expect(both.move).not.toBeNull();
+  expect(both.status?.body).toContain(tp("plans.own.stops.units_missing"));
 });

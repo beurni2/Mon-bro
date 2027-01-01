@@ -8,6 +8,7 @@ import {
   endsOf,
   fan,
   fanInFull,
+  fanMoved,
   fanSeveral,
   plan,
   productOf,
@@ -381,6 +382,10 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
       summary: "A piece broke: the branch's stock is short of it, so the plan takes nobody new",
       value: own(fan, { confirmed: 24, readAt: FRIDAY }, { beingPaid: 3, stops: ["units_missing"] }).page,
     },
+    address_changed: {
+      summary: "Its shop has moved: nobody new joins until it says that they collect at the new address (FQ176)",
+      value: own(fanMoved, { confirmed: 24, readAt: FRIDAY }, { stops: ["address_changed"] }).page,
+    },
     stopped: {
       summary: "Mon Bro stopped new places on it",
       value: own(
@@ -455,6 +460,12 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
           cancelled: { at: cancelledAt, by: "mon_bro", reason: CANCEL_REASON },
         },
       ).page,
+    },
+  },
+  confirmCampaignAddress: {
+    confirmed: {
+      summary: "New buyers collect at the new address: the plan takes them again",
+      value: own(fanMoved, { confirmed: 24, readAt: at(4, "11:02") }).page,
     },
   },
   cancelBranchCampaign: {
@@ -619,6 +630,10 @@ export const PLAN_PURCHASE_EXAMPLES: Record<string, Examples> = {
         amount_due_xof: 0,
         campaign: inFullReady.campaign,
       },
+    },
+    from_a_plan_new_address: {
+      summary: "Its shop has moved since she joined: the address she agreed to, and the new one (FQ176)",
+      value: { ...mine, pickup: fanMoved.place },
     },
     from_a_plan_late: {
       summary: "The last day has passed: it still waits, and nothing is decided about her money (FQ135)",

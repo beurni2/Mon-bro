@@ -147,6 +147,9 @@ interface ReservationRow extends PlanPart {
   readonly pickup_address: string;
   readonly pickup_landmark: string | null;
   readonly pickup_hours: Period[];
+  /** The branch's own, as they are at the read. */
+  readonly address_now: string;
+  readonly landmark_now: string | null;
   /** Its state as of the read (`readState`). */
   readonly state: ReservationState;
   readonly on_hold: boolean;
@@ -212,7 +215,7 @@ function reservationRows(tx: postgres.TransactionSql, rest: postgres.PendingQuer
            ${agreedVariant(tx)} AS variant_id, ${agreedVersion(tx)} AS catalog_version,
            r.condition, r.alternative, r.quantity, r.unit_price_xof::int4 AS unit_price_xof, r.fees,
            r.total_xof::int4 AS total_xof, ${us(tx, tx`r.deadline`)} AS deadline_us, r.pickup_address,
-           r.pickup_landmark, r.pickup_hours, ${readState(tx, at)} AS state, ${heldByCase(tx)} AS on_hold,
+           r.pickup_landmark, r.pickup_hours, b.address AS address_now, b.landmark AS landmark_now, ${readState(tx, at)} AS state, ${heldByCase(tx)} AS on_hold,
            (${readState(tx, at)} = 'reserved' AND sl.uncovered - LEAST(lu.units, sl.uncovered) > 0) AS stock_exception,
            r.version,
            ${us(tx, tx`r.created_at`)} AS created_us,
@@ -274,11 +277,33 @@ export const productOf = (
   alternative: row.alternative,
 });
 
+interface Place {
+  readonly address: string;
+  readonly landmark: string | null;
+}
+const placeOf = ({ address, landmark }: Place) => ({ address, ...(landmark === null ? {} : { landmark }) });
+
 /** The contract's PickupPlace. */
 export const pickupOf = (address: string, landmark: string | null, hours: readonly Period[]) => ({
-  address,
-  ...(landmark === null ? {} : { landmark }),
+  ...placeOf({ address, landmark }),
   hours: hours.map((period) => ({ day: period.day, opens: period.opens, closes: period.closes })),
+});
+
+/**
+ * Where what's reserved or sold is collected, as it was agreed for good (T72), and beside it the branch's address when
+ * that isn't it any more: whoever goes there reads both (FQ176).
+ */
+export const agreedPickup = (row: {
+  readonly pickup_address: string;
+  readonly pickup_landmark: string | null;
+  readonly pickup_hours: readonly Period[];
+  readonly address_now: string;
+  readonly landmark_now: string | null;
+}) => ({
+  ...pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
+  ...(row.address_now === row.pickup_address
+    ? {}
+    : { moved_to: placeOf({ address: row.address_now, landmark: row.landmark_now }) }),
 });
 
 /** The terms both the buyer and the branch read (the contract's reservedTerms). */
@@ -313,7 +338,11 @@ function reservationOf(row: ReservationRow, deps: Pick<Deps, "storage">, now: Se
     ...paymentPart(row),
     unit_price_xof: row.unit_price_xof,
     fees: row.fees.map((fee) => ({ label: fee.label, amount_xof: fee.amount_xof })),
-    pickup: pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
+    // Once it's over there's nowhere to go any more.
+    pickup:
+      row.state === "reserved"
+        ? agreedPickup(row)
+        : pickupOf(row.pickup_address, row.pickup_landmark, row.pickup_hours),
     branch_standing: row.branch_suspended ? "suspended" : "active",
     // storefront_id waits for slice 7, which decides when a branch's storefront is published (W03).
     ...(row.thread_id === null ? {} : { thread_id: row.thread_id }),

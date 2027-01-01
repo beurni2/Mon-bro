@@ -20,6 +20,7 @@ import { getBranchProduct, listBranchProducts, saveBranchProduct } from "./branc
 import { registerBranchProducts, updateBranchProducts } from "./branch-products.ts";
 import {
   cancelBranchCampaign,
+  confirmCampaignAddress,
   getBranchCampaign,
   listBranchCampaigns,
   publishBranchCampaign,
@@ -646,6 +647,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   listBranchCampaigns,
   getBranchCampaign,
   cancelBranchCampaign,
+  confirmCampaignAddress,
   listCampaigns,
   getCampaign,
   getMyCampaign,

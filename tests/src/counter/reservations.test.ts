@@ -16,7 +16,7 @@ import { Catalog, size, word } from "../catalog/published.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
 import { comparable, makeKit, type Json } from "../identity/kit.ts";
 import { logText } from "../logs.ts";
-import { shop, staff, verify, type Shop } from "../pro/shops.ts";
+import { patchBranch, shop, staff, verify, type Shop } from "../pro/shops.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -432,6 +432,24 @@ describe("createReservation (B22; spec §4, §14, §28; T13, T22, T23, T46, T54,
     const mismatch = await reserve(awa, { ...body, accepted_total_xof: TOTAL + 1 }, key);
     expect(mismatch.json<Json>()).toMatchObject({ code: "IDEMPOTENCY_MISMATCH" });
     expect(await counts(at, hisense)).toEqual({ on_hand: 2, free: 1, reserved: 1, pooled: 0 });
+  });
+
+  it("keeps the address agreed when the shop moves, and says the new one beside it, to its buyer alone (FQ176; T72)", async () => {
+    const { at, awa, offer } = await world({ stock: 1 });
+    const made = (await reserve(awa, reservation(offer))).json<Json>();
+    const agreed = made["pickup"] as Json;
+    const pickup = async (): Promise<Json> => (await read(awa, idOf(made))).json<Json>()["pickup"] as Json;
+    const moved_to = { address: "Avenue de la Liberté", landmark: "À côté de la station-service" };
+    expect((await patchBranch(kit, at.owner.access, at.branchId, moved_to)).statusCode).toBe(200);
+    expect(await pickup()).toEqual({ ...agreed, moved_to });
+    const other = { address: "Rue de la Chance" };
+    // An address said alone leaves the landmark of the one before.
+    await patchBranch(kit, at.owner.access, at.branchId, other);
+    expect(await pickup()).toEqual({ ...agreed, moved_to: other });
+    // Back where it was, with another landmark: it's the same place.
+    const { address } = agreed;
+    await patchBranch(kit, at.owner.access, at.branchId, { address, landmark: "Près de l’école" });
+    expect(await pickup()).toEqual(agreed);
   });
 
   it("previews the same terms and deadline, and holds nothing (B22's review)", async () => {

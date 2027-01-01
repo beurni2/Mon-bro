@@ -1099,7 +1099,7 @@
       "patch": {
         "operationId": "updateBranch",
         "summary": "Change a branch's details",
-        "description": "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
+        "description": "For its owner or a manager there (M20): name, address, landmark, hours, photos, and what the shop says of itself (`presentation`; ADR-099: a note, a recording, or both); and its zone, while the address is still to be judged and has made no offer, answer or reservation (STATE_CONFLICT otherwise). A new address sent without a landmark takes away the one before, which was the old address's. A branch name, address, landmark or presentation holding a phone number answers INVALID_REQUEST naming the field: they're published on the storefront, where no number may appear (T13).",
         "parameters": [
           {
             "name": "branch_id",
@@ -5270,6 +5270,126 @@
                       "server_time": "2026-12-04T11:00:00Z"
                     }
                   },
+                  "address_changed": {
+                    "summary": "Its shop has moved: nobody new joins until it says that they collect at the new address (FQ176)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [
+                        "address_changed"
+                      ],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "server_time": "2026-12-04T11:00:00Z"
+                    }
+                  },
                   "stopped": {
                     "summary": "Mon Bro stopped new places on it",
                     "value": {
@@ -6839,6 +6959,312 @@
                 "examples": {
                   "NOT_FOUND": {
                     "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "INVALID_REQUEST",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "INVALID_REQUEST": {
+                    "$ref": "#/components/examples/INVALID_REQUEST"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "RATE_LIMITED": {
+                    "$ref": "#/components/examples/RATE_LIMITED"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/branches/{branch_id}/campaigns/{campaign_id}/address": {
+      "post": {
+        "operationId": "confirmCampaignAddress",
+        "summary": "Say that new buyers collect at the branch's new address",
+        "description": "« Confirmer cette adresse » (M14; T18, T31; FQ176), for staff holding `publish_offers` there, on a plan that `address_changed` stops: new buyers collect at the branch's address as it is now, and can join again unless something else stops the plan. Nothing else of the plan changes, and whoever joined it reads both addresses already. Another address than the branch's now, PREVIEW_STALE: it changed since the page was read. A plan that takes no buyers any more, or that isn't stopped for that, STATE_CONFLICT; another branch's, NOT_FOUND (T7). Other staff there get FORBIDDEN.",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignAddress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Say that new buyers collect at the branch's new address",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchCampaign"
+                },
+                "examples": {
+                  "confirmed": {
+                    "summary": "New buyers collect at the new address: the plan takes them again",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "confirmed": 24,
+                      "being_paid": 0,
+                      "free": 6,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 12000,
+                      "maximum_xof": 13500,
+                      "starting_xof": 15000,
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "stops": [],
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "registration_id": "bpr_boutique_a_ventilateur",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": false
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": true
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "next": {
+                        "missing": 6,
+                        "unit_xof": 10000
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "if_cancelled": {
+                        "buyers": 24,
+                        "pieces": 24,
+                        "back_xof": 72000
+                      },
+                      "server_time": "2026-12-04T11:02:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "UNAUTHENTICATED": {
+                    "$ref": "#/components/examples/UNAUTHENTICATED"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "NOT_FOUND": {
+                    "$ref": "#/components/examples/NOT_FOUND"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PREVIEW_STALE",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "IDEMPOTENCY_MISMATCH": {
+                    "$ref": "#/components/examples/IDEMPOTENCY_MISMATCH"
+                  },
+                  "STATE_CONFLICT": {
+                    "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PREVIEW_STALE": {
+                    "$ref": "#/components/examples/PREVIEW_STALE"
                   }
                 }
               }
@@ -27795,6 +28221,130 @@
                       "server_time": "2026-12-03T10:00:00Z"
                     }
                   },
+                  "new_address": {
+                    "summary": "Its shop has moved since: where it said, and where it is now (FQ176)",
+                    "value": {
+                      "id": "pl_ventilateur_boutique_a",
+                      "state": "open",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "full_for_now": false,
+                      "suspended": false,
+                      "confirmed": 17,
+                      "places": 30,
+                      "max_each": 1,
+                      "minimum": 10,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "lowest_xof": 10000,
+                      "starting_xof": 15000,
+                      "upfront": {
+                        "kind": "deposit",
+                        "amount_xof": 3000,
+                        "fees_xof": 0,
+                        "total_xof": 3000
+                      },
+                      "opens_at": "2026-12-01T09:05:00Z",
+                      "closes_at": "2026-12-04T18:00:00Z",
+                      "warranty_months": 6,
+                      "tiers": [
+                        {
+                          "from": 10,
+                          "to": 19,
+                          "unit_xof": 13500,
+                          "current": true
+                        },
+                        {
+                          "from": 20,
+                          "to": 29,
+                          "unit_xof": 12000,
+                          "current": false
+                        },
+                        {
+                          "from": 30,
+                          "to": 30,
+                          "unit_xof": 10000,
+                          "current": false
+                        }
+                      ],
+                      "next": {
+                        "missing": 3,
+                        "unit_xof": 12000
+                      },
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 10500
+                      },
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "result_expected_at": "2026-12-04T18:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
                   "full_payment": {
                     "summary": "The rice, paid in full: 62 of 75",
                     "value": {
@@ -29722,6 +30272,93 @@
                               "closes": "18:00"
                             }
                           ]
+                        },
+                        "from": "2026-12-05T08:00:00Z",
+                        "until": "2026-12-11T18:00:00Z"
+                      },
+                      "outside_my_zones": false,
+                      "cancel_before": "2026-12-04T18:00:00Z",
+                      "expires_at": "2026-12-03T10:10:00Z",
+                      "server_time": "2026-12-03T10:00:00Z"
+                    }
+                  },
+                  "new_address": {
+                    "summary": "Its shop has moved, and says that new buyers collect there (FQ176)",
+                    "value": {
+                      "id": "cqt_debby_1",
+                      "campaign_id": "pl_ventilateur_boutique_a",
+                      "quantity": 1,
+                      "shop": {
+                        "public_id": "bq_3Hd8Kw6Pz1",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "terms_hash": "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20",
+                      "simulated": true,
+                      "currency": "XOF",
+                      "kind": "deposit",
+                      "due_now_xof": 3000,
+                      "fees_now_xof": 0,
+                      "total_now_xof": 3000,
+                      "provisional_xof": 13500,
+                      "maximum_xof": 13500,
+                      "balance": {
+                        "now_xof": 10500,
+                        "most_xof": 10500
+                      },
+                      "networks": [
+                        {
+                          "id": "net_a",
+                          "name": "Réseau A"
+                        },
+                        {
+                          "id": "net_b",
+                          "name": "Réseau B"
+                        }
+                      ],
+                      "pickup": {
+                        "place": {
+                          "address": "Rue du marché",
+                          "landmark": "En face de la pharmacie",
+                          "hours": [
+                            {
+                              "day": "monday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "tuesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "wednesday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "thursday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "friday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            },
+                            {
+                              "day": "saturday",
+                              "opens": "08:00",
+                              "closes": "18:00"
+                            }
+                          ],
+                          "moved_to": {
+                            "address": "Avenue de la Liberté",
+                            "landmark": "À côté de la station-service"
+                          }
                         },
                         "from": "2026-12-05T08:00:00Z",
                         "until": "2026-12-11T18:00:00Z"
@@ -44265,6 +44902,147 @@
                         },
                         "result_expected_at": "2026-12-04T18:10:00Z",
                         "server_time": "2026-12-03T10:03:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "confirmed",
+                        "quantity": 1,
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "confirmed",
+                        "paid_xof": 3000,
+                        "fees_xof": 0,
+                        "can_cancel": true,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "back_if_cancelled_xof": 3000
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
+                  "new_address": {
+                    "summary": "Its shop has moved since she joined: she reads both addresses (FQ176)",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "open",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 18,
+                        "places": 30,
+                        "max_each": 1,
+                        "minimum": 10,
+                        "provisional_xof": 13500,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": true
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": false
+                          }
+                        ],
+                        "next": {
+                          "missing": 2,
+                          "unit_xof": 12000
+                        },
+                        "balance": {
+                          "now_xof": 10500,
+                          "most_xof": 10500
+                        },
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ],
+                            "moved_to": {
+                              "address": "Avenue de la Liberté",
+                              "landmark": "À côté de la station-service"
+                            }
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "server_time": "2026-12-03T14:00:00Z"
                       },
                       "participation": {
                         "id": "ppn_debby_ventilateur",
@@ -62987,6 +63765,100 @@
                             "closes": "18:00"
                           }
                         ]
+                      },
+                      "branch_standing": "active",
+                      "storefront_id": "bq_3Hd8Kw6Pz1",
+                      "server_time": "2026-12-04T18:12:00Z"
+                    }
+                  },
+                  "from_a_plan_new_address": {
+                    "summary": "Its shop has moved since she joined: the address she agreed to, and the new one (FQ176)",
+                    "value": {
+                      "id": "res_debby_ventilateur_plan",
+                      "source": "campaign",
+                      "reference": "R7M2-5QHD",
+                      "state": "reserved",
+                      "branch": {
+                        "id": "br_boutique_a_gounghin",
+                        "merchant_id": "mer_boutique_a",
+                        "name": "Boutique A",
+                        "zone": {
+                          "id": "zone_gounghin",
+                          "name": "Gounghin"
+                        }
+                      },
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new",
+                        "alternative": false
+                      },
+                      "quantity": 1,
+                      "total_xof": 10000,
+                      "amount_due_xof": 7000,
+                      "deadline": "2026-12-11T18:00:00Z",
+                      "on_hold": false,
+                      "stock_exception": false,
+                      "campaign": {
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "final_xof": 10000,
+                        "paid_online_xof": 3000,
+                        "simulated": true,
+                        "late": false
+                      },
+                      "purchase_id": "pur_debby_ventilateur_plan",
+                      "created_at": "2026-12-04T18:07:00Z",
+                      "version": 1,
+                      "payment_id": "pay_debby_ventilateur_acompte",
+                      "unit_price_xof": 10000,
+                      "fees": [],
+                      "pickup": {
+                        "address": "Rue du marché",
+                        "landmark": "En face de la pharmacie",
+                        "hours": [
+                          {
+                            "day": "monday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "tuesday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "wednesday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "thursday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "friday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          },
+                          {
+                            "day": "saturday",
+                            "opens": "08:00",
+                            "closes": "18:00"
+                          }
+                        ],
+                        "moved_to": {
+                          "address": "Avenue de la Liberté",
+                          "landmark": "À côté de la station-service"
+                        }
                       },
                       "branch_standing": "active",
                       "storefront_id": "bq_3Hd8Kw6Pz1",
@@ -119171,6 +120043,22 @@
           }
         }
       },
+      "CampaignAddress": {
+        "description": "« Confirmer cette adresse » (M14; FQ176): the branch's address as the shop read it on the plan's page (`pickup.place.moved_to`, or the published one it went back to).",
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Where new buyers collect."
+          }
+        },
+        "additionalProperties": false
+      },
       "CampaignBalance": {
         "description": "What would be left to pay at pickup (spec §13): 0 when the whole price is paid online. On a plan, for one piece; in a quote, for all those asked. Absent once the plan is decided or cancelled: a buyer's own place then says what they owe.",
         "type": "object",
@@ -119562,7 +120450,7 @@
         }
       },
       "CampaignPickup": {
-        "description": "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing.",
+        "description": "Where and when to collect, fixed when the plan was published (FQ133): a later change of the shop's hours moves nothing. When its address has changed since, `place.moved_to` is the new one; the plan takes nobody new until the shop has said that they collect there (FQ176). A quote, and the plan as its buyer reads it once they have a place, give the address the shop had said by then.",
         "type": "object",
         "required": [
           "place",
@@ -119869,6 +120757,10 @@
           "pickup": {
             "$ref": "#/components/schemas/CampaignPickup"
           },
+          "address_changed": {
+            "type": "boolean",
+            "description": "Present, and true, when the shop has said, since it published, that they collect at another address (FQ176): « Payer » then shows the address, whatever their zones."
+          },
           "outside_my_zones": {
             "type": "boolean",
             "description": "Joining then needs `accepts_pickup_outside_my_zones`, for this plan alone, once its address was shown (T18)."
@@ -120028,11 +120920,12 @@
         ]
       },
       "CampaignStop": {
-        "description": "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
+        "description": "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; address_changed, the branch's address isn't the one buyers are told to collect at, until the shop says that it is (`confirmCampaignAddress`; FQ176); shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
         "type": "string",
         "enum": [
           "units_missing",
           "stopped",
+          "address_changed",
           "shop_restricted",
           "not_open"
         ]
@@ -130239,6 +131132,21 @@
           }
         }
       },
+      "PickupMove": {
+        "description": "The branch's address now, when it isn't the one of the place any more (FQ176): whoever collects reads both, this one first. Absent once there's nothing left to collect.",
+        "type": "object",
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "landmark": {
+            "type": "string"
+          }
+        }
+      },
       "PickupPlace": {
         "description": "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
         "type": "object",
@@ -130258,6 +131166,9 @@
             "items": {
               "$ref": "#/components/schemas/OpeningHours"
             }
+          },
+          "moved_to": {
+            "$ref": "#/components/schemas/PickupMove"
           }
         }
       },
