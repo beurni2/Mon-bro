@@ -117,7 +117,7 @@ async function say(words = WORDS) {
   await press("plan-describe-fill");
 }
 
-test("the terms said in one sentence fill the three pages, each saying what to check until the shop goes past it", async () => {
+test("the terms said in one sentence fill the two pages, each saying what to check until the shop goes past it", async () => {
   await open();
   expect(screen.getByTestId("plan-describe")).toBeTruthy();
   expect(sent("POST", GUIDE)).toHaveLength(1);
@@ -136,19 +136,17 @@ test("the terms said in one sentence fill the three pages, each saying what to c
   expect(screen.getByTestId("plan-pieces")).toBeTruthy();
   expect(valueOf("plan-places")).toBe("30");
   const first =
-    "Rempli d’après vos mots : garantie, pièces, prix, acompte, jour de fin, heure de fin et jours de retrait. À vérifier. Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.";
+    "Rempli d’après vos mots : pièces, prix, acompte, jour de fin, heure de fin, jours de retrait et garantie. À vérifier. Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.";
   expect(textOf("plan-said")).toBe(first);
   expect(announced.mock.calls.map(([words]) => plain(words))).toContain(first);
 
-  await press("plan-next");
-  expect(textOf("plan-said")).toBe("Rempli d’après vos mots : prix et acompte. À vérifier.");
   expect([1, 2, 3].map((row) => valueOf(`plan-price-${String(row)}`))).toEqual(["15 000", "13 500", "12 000"]);
   expect([2, 3].map((row) => valueOf(`plan-from-${String(row)}`))).toEqual(["10", "20"]);
   expect(valueOf("plan-deposit")).toBe("3 000");
 
   await press("plan-next");
   expect(textOf("plan-said")).toBe(
-    "Rempli d’après vos mots : jour de fin, heure de fin et jours de retrait. À vérifier.",
+    "Rempli d’après vos mots : jour de fin, heure de fin, jours de retrait et garantie. À vérifier.",
   );
   expect(valueOf("plan-end-time")).toBe("18 h");
   expect(screen.getByTestId("plan-edition")).toBeTruthy();
@@ -167,19 +165,15 @@ test("the terms said in one sentence fill the three pages, each saying what to c
 test("what the shop typed stays where its words say nothing, and what has no one value is left to it by name", async () => {
   await open({ describe: false });
   await type("plan-places", "25");
-  await press("plan-each-more");
+  await type("plan-each", "2");
   await press("plan-say");
   world.planGuide.next.push({ heard: { places: 30 }, unsure: ["tiers", "closes_on"] });
   await say("30 pièces, entre 12 000 et 15 000, ça finit la semaine prochaine");
   expect(valueOf("plan-places")).toBe("30");
-  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("2");
+  expect(valueOf("plan-each")).toBe("2");
   expect(textOf("plan-said")).toBe(
     "Rempli d’après vos mots : pièces. À vérifier. À préciser vous-même : prix et jour de fin.",
   );
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await press("plan-next");
-  expect(textOf("plan-said")).toBe("À préciser vous-même : prix.");
   expect(valueOf("plan-price-1")).toBe("");
 });
 
@@ -187,9 +181,6 @@ test("a « prix de départ » said among the prices is the first one (ADR-106)",
   await open();
   world.planGuide.next.push({ heard: { places: 30, tiers: [{ from: 1, unit_xof: 18_000 }] } });
   await say("30 pièces, prix de départ 18 000");
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await press("plan-next");
   expect(valueOf("plan-price-1").replace(/\D/gu, "")).toBe("18000");
 });
 
@@ -204,10 +195,7 @@ test("more said later goes to the same session and joins what the pages hold", a
   expect(sent("POST", GUIDE)).toHaveLength(1);
   expect(sent("POST", MESSAGES).map((one) => one.ifMatch)).toEqual(['"1"', '"2"']);
   // What the first ones filled is still to check too.
-  expect(textOf("plan-said")).toMatch(
-    /garantie, .*prix, .*jours de retrait\. À vérifier\. Ce plan n’a pas de minimum/u,
-  );
-  await press("plan-next");
+  expect(textOf("plan-said")).toMatch(/pièces, prix, .*garantie\. À vérifier\. Ce plan n’a pas de minimum/u);
   expect([1, 2, 3, 4].map((row) => valueOf(`plan-price-${String(row)}`))).toEqual([
     "15 000",
     "13 500",
@@ -540,11 +528,11 @@ test("what the words left on a page not seen yet is still said after others", as
   await press("plan-say");
   await say("garantie 6 mois");
   expect(textOf("plan-said")).toBe(
-    "Rempli d’après vos mots : garantie et pièces. À vérifier. À préciser vous-même : jour de fin.",
+    "Rempli d’après vos mots : pièces et garantie. À vérifier. À préciser vous-même : jour de fin.",
   );
   await press("plan-say");
   await say("fin le 11 décembre");
-  expect(textOf("plan-said")).toBe("Rempli d’après vos mots : garantie, pièces et jour de fin. À vérifier.");
+  expect(textOf("plan-said")).toBe("Rempli d’après vos mots : pièces, jour de fin et garantie. À vérifier.");
 });
 
 test("« Continuer » is the end of the line that said the help wasn't there", async () => {

@@ -180,9 +180,8 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // Handoff 4's part 6 (M20, F47): the fiche as typed and not saved, only for whoever may change it.
   ["fiche-typed", "manage_branches"],
   ["hours-typed", "manage_branches"],
-  // The shop's words about itself as typed and not saved, and a save nobody saw end (src/pro/PresentationFlow.tsx).
-  ["presentation-typed", "manage_branches"],
-  ["presentation-unsure", "manage_branches"],
+  // A save of the fiche nobody saw end (src/pro/FicheFlow.tsx).
+  ["fiche-unsure", "manage_branches"],
   // M07's proposal and its answer to Studio as typed and not sent (src/pro/ProposalsFlow.tsx), for whoever may propose:
   // src/pro/words.ts `CATALOG_TASKS`.
   ["proposal-typed", ["answer_requests", "confirm_prices", "publish_offers", "adjust_stock"]],

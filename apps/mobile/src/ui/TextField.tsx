@@ -51,7 +51,7 @@ type Props = {
   tall?: boolean | undefined;
   /** A multiline field in a dock: it grows to four lines, then scrolls its words. */
   bounded?: boolean | undefined;
-  /** The label is only heard: the head of its column says it (M13's prices). */
+  /** The label is only heard: the words written inside it say it (M13's prices). */
   labelHeard?: boolean | undefined;
   /** Words written before what's typed, inside the field (M13's « À partir de »). */
   prefix?: string | undefined;

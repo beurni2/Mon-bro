@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 
 import { tp } from "../copy/index.ts";
+import { useAnnounce } from "../ui/a11y.ts";
 import { StatusCard } from "../ui/Card.tsx";
 import type { IconName } from "../ui/Icon.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -18,6 +19,8 @@ import { InvitationCards, ProStalePanel, type InvitationCard, type ProStale } fr
 export type Ways = {
   /** M20 · Fiche de la boutique, with `manage_branches` at the active branch (slice 7a). */
   onFiche?: (() => void) | undefined;
+  /** The fiche was left before its last save was known to be done: said under the line that leads to it. */
+  unsure?: boolean | undefined;
   /** M18 · Argent de la boutique, with `view_settlements` at the active branch (ADR-108). */
   onMoney?: (() => void) | undefined;
   /** M24 · Mon audience, with `manage_branches` at the active branch, once buyers see the shop (ADR-100). */
@@ -43,20 +46,29 @@ export function WaysOn(ways: Ways) {
     { key: "add", icon: "plus", label: tp("storefront.addBranch"), onPress: ways.onAddBranch },
   ];
   const open = lines.flatMap(({ onPress, ...line }) => (onPress ? [{ ...line, onPress }] : []));
+  const unsure = Boolean(ways.unsure && ways.onFiche);
+  useAnnounce(unsure ? "unsure" : null, tp("storefront.unsure"));
   if (open.length === 0) return null;
   return (
-    <WaysCard testID="shop-ways">
-      {open.map((line, index) => (
-        <Way
-          key={line.key}
-          first={index === 0}
-          icon={line.icon}
-          label={line.label}
-          onPress={line.onPress}
-          testID={`shop-way-${line.key}`}
-        />
-      ))}
-    </WaysCard>
+    <>
+      <WaysCard testID="shop-ways">
+        {open.map((line, index) => (
+          <Way
+            key={line.key}
+            first={index === 0}
+            icon={line.icon}
+            label={line.label}
+            onPress={line.onPress}
+            testID={`shop-way-${line.key}`}
+          />
+        ))}
+      </WaysCard>
+      {unsure ? (
+        <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="shop-unsure">
+          {tp("storefront.unsure")}
+        </Txt>
+      ) : null}
+    </>
   );
 }
 

@@ -159,13 +159,6 @@ const NAMED_AGAIN = new Set([
   "M11-comptage-premier",
   "M11-ecart",
   "M11-reference-fusionnee",
-  "M13-conditions-et-apercu",
-  "M13-conditions-et-apercu-a-corriger",
-  "M13-conditions-et-apercu-bas",
-  "M13-conditions-et-apercu-change",
-  "M13-conditions-et-apercu-hors-connexion",
-  "M13-conditions-et-apercu-total",
-  "M13-envoi-incertain",
   "M17-ne-peut-pas-fournir",
   "M17-ne-peut-pas-fournir-sans-reponse",
   "M17-retrait-acompte",
@@ -191,6 +184,9 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
     if (screen.queryAllByTestId("pro-branch").length > 0 && !id.startsWith("M03-changer"))
       expect(all.filter((one) => /^Rôle (actif )?· /u.test(one))).toEqual([]);
     expect(screen.queryByTestId("dock-place") !== null).toBe(NAMED_AGAIN.has(id));
+    // The plan's own button names it in the line that says it can't be changed after.
+    if (/^M13-(?:conditions-et-apercu|envoi-incertain)/u.test(id))
+      expect(screen.getByTestId("plan-locked")).toHaveTextContent(/^Maison Awa · Gounghin · /u);
     // A request's reference in support alone; a reservation's on its own page, not in a list.
     if (!id.startsWith("B30")) expect(all.join("\n")).not.toMatch(/Recherche [A-Z0-9]{4}\W*-/u);
     if (/^(?:B04|B22-mes-reservations)/u.test(id)) expect(all.join("\n")).not.toMatch(/Réservation [A-Z0-9]{4}/u);
@@ -3504,13 +3500,13 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     expect(screen.queryByTestId("dock-place")).toBeNull();
   });
 
-  test("the fiche offline: why the save waits right above it, the ways as buttons (F47)", async () => {
+  test("the fiche offline: why the save waits right above it, its two pages as links (F47)", async () => {
     await show("M20-fiche-hors-connexion");
     const shown = words("fiche");
-    expect(shown.slice(-2)).toEqual([tp("stopped.offlineReason"), tp("storefront.saveFiche")]);
+    expect(shown.slice(-2)).toEqual([tp("stopped.offlineReason"), tp("storefront.save")]);
     expect(screen.getAllByText(tp("stopped.offlineReason"))).toHaveLength(1);
     for (const id of ["fiche-hours", "fiche-preview"])
-      expect(screen.getByTestId(id).props.accessibilityRole).toBe("button");
+      expect(screen.getByTestId(id).props.accessibilityRole).toBe("link");
     // What's typed stays free: only the save waits (T52).
     expect(screen.getByTestId("fiche-name").props.editable).not.toBe(false);
   });

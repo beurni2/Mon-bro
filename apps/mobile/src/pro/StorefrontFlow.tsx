@@ -1,15 +1,11 @@
-// M20 · Fiche de la boutique as a person uses it, in the Boutique tab (spec §18; ux §17;
+// M20 · The shop's hours and its page as buyers see it, in the Boutique tab (spec §18; ux §17;
 // docs/plans/stage-1-app-pro-storefront.md), for whoever holds `manage_branches` at the active branch
 // (the api lane's `branch.manage`; FQ35): anyone else gets F11's refusal and nothing is read for them.
-// - `FicheFlow` (F40): the branch read afresh by id, its name and address in the fields; "Enregistrer
-//   la fiche" sends one `PATCH /v1/branches/{id}` with only what changed, If-Match the version the
-//   form started from (moved on, quietly, when the branch saved elsewhere on this phone, the hours,
-//   still holds what the form shows). A VERSION_CONFLICT reads the branch again: if it already holds
-//   what was typed (an earlier try went through), it's saved; if what the form shows is unchanged
-//   there (another field changed), it's sent once more at the new version; else the form starts
-//   from the new version, keeping what was typed in the fields the person changed.
-//   What's typed and not saved is kept for the branch while the app runs (handoff 4's part 6, F47):
-//   back to Boutique and the fiche again shows it, or says the fiche changed meanwhile.
+// - `useSave`: one `PATCH /v1/branches/{id}` with only what changed, If-Match the version the form started from (moved on,
+//   quietly, when the branch saved elsewhere on this phone still holds what the form shows). A VERSION_CONFLICT reads the
+//   branch again: if it already holds what was typed (an earlier try went through), it's saved; if what the form shows is
+//   unchanged there (another field changed), it's sent once more at the new version; else the form starts from the new
+//   version, keeping what the person changed. The fiche's page (src/pro/FicheFlow.tsx) saves with it too.
 // - `HoursFlow` (F41): the week as cards (src/pro/hours.ts), saved alone the same way; after a
 //   conflict, the days the person changed keep what they typed and the others show the server's. What's typed
 //   and not saved is kept as the fiche's is.
@@ -36,7 +32,7 @@ import { tp } from "../copy/index.ts";
 import { useSound } from "../requests/sound.ts";
 import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
-import { StorefrontFiche, StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
+import { StorefrontHours, StorefrontPreview } from "../screens/Storefront.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
@@ -51,9 +47,8 @@ import {
   type HoursErrors,
   type Slot,
 } from "./hours.ts";
-import { isTaken, standingShops } from "./place.ts";
 import { staleOf } from "./ProductsFlow.tsx";
-import { mayManage, oneLine } from "./words.ts";
+import { mayManage } from "./words.ts";
 
 export const failureOf = (error: unknown): Failure =>
   error instanceof FailureError ? error.failure : { kind: "unavailable" };
@@ -130,18 +125,9 @@ export function useStart(branch: ReturnType<typeof useBranch>, same: (a: OwnBran
   return [start, setStart] as const;
 }
 
-/** The fiche as typed and not saved, with the fields it was typed over: in memory, under its branch
- * (src/api/cache.ts: it goes with the branch's access and at sign-out, and never reaches the phone's
- * storage). */
-type Typed = { name: string | null; address: string | null; over: { name: string; address: string } };
-export const typedKey = (branchId: string) => keys.branch(branchId, "fiche-typed");
-
 /** The week as typed and not saved, with the hours it was typed over: kept the same way. */
 type TypedWeek = { groups: Group[]; over: OwnBranch["hours"] };
 export const typedWeekKey = (branchId: string) => keys.branch(branchId, "hours-typed");
-
-/** « Photo et présentation » left before its save was known to be done, for the fiche under it to say: kept the same way. */
-export const unsureKey = (branchId: string) => keys.branch(branchId, "presentation-unsure");
 
 /** What a conflict comes to: saved already, worth sending again at the new version, or a refusal to
  * say, with the form now starting from the server's copy. */
@@ -286,157 +272,6 @@ export function useSave(
       setStopped(null);
     },
   };
-}
-
-export function FicheFlow() {
-  const context = useProContext();
-  const gate = useGate(context, "fiche-waiting");
-  if (gate || !context.active) return gate;
-  return <Fiche key={context.active.branch.id} context={context} active={context.active} />;
-}
-
-function Fiche({ context, active }: { context: ProContextState; active: BranchAccess }) {
-  const branchId = active.branch.id;
-  const header = useProHeader(context);
-  const client = useQueryClient();
-  const router = useRouter();
-  const online = useOnline();
-  const branch = useBranch(branchId);
-  const stale = useStale(branch);
-  const [start, setStart] = useStart(branch, (a, b) => a.name === b.name && a.address === b.address);
-  const [typed] = useState(() => client.getQueryData<Typed>(typedKey(branchId)));
-  const [name, setName] = useState<string | null>(typed?.name ?? null);
-  const [address, setAddress] = useState<string | null>(typed?.address ?? null);
-  const [errors, setErrors] = useState<{ name?: string | undefined; address?: string | undefined }>({});
-  /** Nothing to save. */
-  const forget = () => {
-    client.removeQueries({ queryKey: typedKey(branchId), exact: true });
-  };
-  const leave = () => {
-    router.back();
-  };
-  const { busy, stopped, refusal, save } = useSave(branchId, typedKey(branchId), leave);
-  const unsure = useQuery({ queryKey: unsureKey(branchId), queryFn: () => false, enabled: false }).data === true;
-  /** What was typed is what the fiche holds by now: an earlier save whose answer was lost. Nothing is
-   * kept or said for it. */
-  const settled =
-    typed !== undefined &&
-    start !== null &&
-    oneLine(typed.name ?? start.name) === start.name &&
-    oneLine(typed.address ?? start.address) === start.address;
-  /** Until something is typed on this visit: that is kept in its place. */
-  const asFound = name === (typed?.name ?? null) && address === (typed?.address ?? null);
-  useEffect(() => {
-    if (settled && asFound) client.removeQueries({ queryKey: typedKey(branchId), exact: true });
-  }, [settled, asFound, client, branchId]);
-  if (!start)
-    return <ProWaiting header={header} testID="fiche-waiting" stopped={stopOf(branch, () => void branch.refetch())} />;
-  const shownName = name ?? start.name;
-  const shownAddress = address ?? start.address;
-  /** Typed earlier over a fiche that has changed since: said, as after a refused save. */
-  const moved =
-    typed !== undefined && !settled && (typed.over.name !== start.name || typed.over.address !== start.address);
-
-  /** Keeps what's typed for the next visit. A field typed back to what the fiche holds is no change:
-   * it would come back over a name saved from another phone since. */
-  function keep(next: Omit<Typed, "over">) {
-    if (!start) return;
-    const over = { name: start.name, address: start.address };
-    const changed = {
-      name: next.name === over.name ? null : next.name,
-      address: next.address === over.address ? null : next.address,
-    };
-    if (changed.name === null && changed.address === null)
-      client.removeQueries({ queryKey: typedKey(branchId), exact: true });
-    else client.setQueryData<Typed>(typedKey(branchId), { ...changed, over });
-  }
-
-  function onSave() {
-    if (!start) return;
-    const next = { name: oneLine(shownName), address: oneLine(shownAddress) };
-    const { merchant_id: merchantId, zone } = active.branch;
-    const taken =
-      next.name !== start.name &&
-      isTaken(
-        next.name,
-        { id: branchId, merchantId, zone, business: context.merchant?.business_name ?? "" },
-        standingShops(context.pro),
-      );
-    const missing = {
-      ...(next.name === "" ? { name: tp("storefront.errors.name") } : {}),
-      ...(taken ? { name: tp("storefront.errors.sameName", { zone: zone.name }) } : {}),
-      ...(next.address === "" ? { address: tp("storefront.errors.address") } : {}),
-    };
-    setErrors(missing);
-    if (Object.keys(missing).length > 0) return;
-    const change: BranchChange = {
-      ...(next.name === start.name ? {} : { name: next.name }),
-      ...(next.address === start.address ? {} : { address: next.address }),
-    };
-    if (Object.keys(change).length === 0) {
-      forget();
-      leave();
-      return;
-    }
-    void save(start.version, change, {
-      conflict: (now) => {
-        // Saved already if the server holds what was typed. Sent again if what the fiche shows is
-        // unchanged there. Else start from it, keeping each field the person changed.
-        if ((change.name ?? now.name) === now.name && (change.address ?? now.address) === now.address) return "saved";
-        const untouched = now.name === start.name && now.address === start.address;
-        setStart(now);
-        if (untouched) return "again";
-        if (change.name === undefined) setName(null);
-        if (change.address === undefined) setAddress(null);
-        return { said: tp("storefront.conflict") };
-      },
-      field: (failure) => {
-        if (failure.kind !== "invalid" && failure.kind !== "rule") return false;
-        const field = failure.param?.endsWith("name") ? "name" : failure.param?.endsWith("address") ? "address" : null;
-        if (!field) return false;
-        setErrors({ [field]: tp("storefront.errors.noNumber") });
-        return true;
-      },
-    });
-  }
-
-  return (
-    <StorefrontFiche
-      header={header}
-      stale={stale}
-      name={shownName}
-      onName={(text) => {
-        setName(text);
-        keep({ name: text, address });
-        setErrors((now) => ({ ...now, name: undefined }));
-      }}
-      nameError={errors.name}
-      city={start.locality.name}
-      zone={start.zone.name}
-      address={shownAddress}
-      onAddress={(text) => {
-        setAddress(text);
-        keep({ name, address: text });
-        setErrors((now) => ({ ...now, address: undefined }));
-      }}
-      addressError={errors.address}
-      onHours={() => {
-        router.push("/pro/boutique/horaires");
-      }}
-      onPresentation={() => {
-        router.push("/pro/boutique/presentation");
-      }}
-      unsure={unsure}
-      onPreview={() => {
-        router.push("/pro/boutique/apercu");
-      }}
-      onSave={onSave}
-      busy={busy}
-      stopped={stopped ? { kind: stopped, retry: onSave } : null}
-      refusal={refusal ?? (moved ? tp("storefront.conflict") : undefined)}
-      offline={!online}
-    />
-  );
 }
 
 export function HoursFlow() {

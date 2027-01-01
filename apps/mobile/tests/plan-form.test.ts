@@ -1,4 +1,4 @@
-// A shop's Plan d'offre as its three pages hold it (src/pro/planForm.ts; Stage 6, slice 7; M13; spec §10; T1, T31, T48):
+// A shop's Plan d'offre as its two pages hold it (src/pro/planForm.ts; Stage 6, slice 7; M13; spec §10; T1, T31, T48):
 // the fields to the contract's terms, the days offered, and each of the server's refusals in words, on its own field and
 // only while that field still holds what was checked.
 import { formatAmount, formatDateTime, formatDay } from "@monbro/domain/format";
@@ -8,7 +8,6 @@ import { tp } from "../src/copy/index.ts";
 import { editionView, heldView } from "../src/pro/planEdition.ts";
 import {
   dayLabel,
-  eachOf,
   endDays,
   errorsOf,
   firstDays,
@@ -105,14 +104,7 @@ test("what's typed goes as whole numbers and one instant; what's empty is left o
     expect(termsOf({ ...fan, ...half }, NONE)).not.toHaveProperty("closes_at");
 });
 
-test("« Maximum par acheteur » goes from one up to the plan's pieces, and never above what the server allows (ADR-098)", () => {
-  const each = (more: Partial<PlanFields>) => eachOf({ ...fan, ...more }, limits);
-  expect(each({ each: "3" })).toEqual({ value: 3, most: 30 });
-  expect(each({ places: "5" }).most).toBe(5);
-  expect(each({ places: "400" }).most).toBe(50);
-  // Before its pieces are typed, the server's most is all that's known.
-  expect(each({ places: "" }).most).toBe(50);
-  expect(each({ places: "0" }).most).toBe(1);
+test("one buyer may take several only once the shop says more than one (ADR-098)", () => {
   expect([severalEach({ each: "1" }), severalEach({ each: "" }), severalEach({ each: "2" })]).toEqual([
     false,
     false,
@@ -294,10 +286,9 @@ test("a refusal goes as soon as what it was about changes, and only then", () =>
 
 test("each problem has its page, and one that no page asks about is on the last", () => {
   const on = (field: string) => pageOf(problem(field, "missing"));
-  expect(["product", "places", "max_each", "warranty_months"].map(on)).toEqual(Array(4).fill("pieces"));
-  expect(["tiers", "upfront", "deposit_xof"].map(on)).toEqual(Array(3).fill("prices"));
-  expect(["closes_at", "pickup_from", "pickup_until", "opens_at", "a_later_one"].map(on)).toEqual(
-    Array(5).fill("publish"),
+  expect(["product", "places", "max_each", "tiers", "upfront", "deposit_xof"].map(on)).toEqual(Array(6).fill("pieces"));
+  expect(["closes_at", "pickup_from", "pickup_until", "warranty_months", "opens_at", "a_later_one"].map(on)).toEqual(
+    Array(6).fill("publish"),
   );
 });
 

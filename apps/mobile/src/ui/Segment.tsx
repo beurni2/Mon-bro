@@ -1,5 +1,6 @@
 // Two views of one page, side by side, the one shown marked by its fill, its check and its label (T49), as handoff 0's
-// sheet 11 draws it: « Plans d'offre » and « Plans d'achat » (B15), « Actualités » and « Boutiques » (Mes boutiques).
+// sheet 11 draws it: « Plans d'offre » and « Plans d'achat » (B15), « Actualités » and « Boutiques » (Mes boutiques); or a
+// form's answer between two, « Un acompte » and « Tout le prix » (M13).
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { Icon } from "./Icon.tsx";
@@ -14,17 +15,25 @@ export function Segment<Of extends string>({
   chosen,
   onChoose,
   testID,
+  radio,
 }: {
   options: readonly { of: Of; label: string }[];
-  chosen: Of;
+  /** Null while nothing is: a choice of a form's, with `radio`. */
+  chosen: Of | null;
   onChoose: (of: Of) => void;
   /** Each option's is this one, then its name. */
   testID: string;
+  /** What's chosen, where it's an answer in a form rather than what the page shows. */
+  radio?: string | undefined;
 }) {
   const { width, fontScale } = useWindowDimensions();
   const stacked = width / fontScale < SIDE_BY_SIDE;
   return (
-    <View style={[styles.seg, stacked && styles.stacked]} accessibilityRole="tablist">
+    <View
+      style={[styles.seg, stacked && styles.stacked]}
+      accessibilityRole={radio === undefined ? "tablist" : "radiogroup"}
+      accessibilityLabel={radio}
+    >
       {options.map(({ of, label }) => {
         const on = of === chosen;
         return (
@@ -33,8 +42,8 @@ export function Segment<Of extends string>({
             onPress={() => {
               onChoose(of);
             }}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
+            accessibilityRole={radio === undefined ? "tab" : "radio"}
+            accessibilityState={radio === undefined ? { selected: on } : { checked: on }}
             accessibilityLabel={label}
             style={[styles.option, !stacked && styles.half, on && styles.on]}
             testID={`${testID}-${of}`}

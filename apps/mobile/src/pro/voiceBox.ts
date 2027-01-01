@@ -1,5 +1,5 @@
 // The voice's box on a page where a shop tells the buyers something in its own words: about a product (ADR-092;
-// src/pro/ProductPageFlow.tsx), or about itself (src/pro/PresentationFlow.tsx). What it shows, from the recorder
+// src/pro/ProductPageFlow.tsx), or about itself (src/pro/FicheFlow.tsx). What it shows, from the recorder
 // (src/pro/ownVoice.ts), and the recording a save sends: up at that press, never on its own (T14, T54, T63).
 import { useState } from "react";
 

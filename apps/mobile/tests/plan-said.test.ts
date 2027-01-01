@@ -154,7 +154,7 @@ test("a plan has no minimum any more: one that's said is answered on the first p
   for (const { said } of [fill({ minimum: 10 }), fillOf({ heard: {}, unsure: ["minimum"] }, NEW_PLAN)]) {
     expect([said.filled, said.left]).toEqual([[], []]);
     expect(plain(saidOn(said, "pieces"))).toBe(line);
-    expect([saidOn(said, "prices"), saidOn(said, "publish")]).toEqual([null, null]);
+    expect(saidOn(said, "publish")).toBeNull();
     expect(saidOn({ ...said, seen: ["pieces"] }, "pieces")).toBeNull();
     const later = fill({ places: 30 });
     expect(plain(saidOn(joinSaid(said, later), "pieces"))).toBe(
@@ -291,21 +291,18 @@ test("each page says what the words filled there and what they left, the first p
   };
   const { said } = fill(heard, NEW_PLAN, ["tiers", "closes_time"]);
   expect(plain(saidOn(said, "pieces"))).toBe(
-    "Rempli d’après vos mots : garantie, pièces, acompte, jour de fin et jours de retrait. À vérifier. À préciser vous-même : prix et heure de fin. Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.",
-  );
-  expect(plain(saidOn(said, "prices"))).toBe(
-    "Rempli d’après vos mots : acompte. À vérifier. À préciser vous-même : prix.",
+    "Rempli d’après vos mots : pièces, acompte, jour de fin, jours de retrait et garantie. À vérifier. À préciser vous-même : prix et heure de fin. Ce plan n’a pas de minimum : il a lieu dès la première pièce réservée.",
   );
   expect(plain(saidOn(said, "publish"))).toBe(
-    "Rempli d’après vos mots : jour de fin et jours de retrait. À vérifier. À préciser vous-même : heure de fin.",
+    "Rempli d’après vos mots : jour de fin, jours de retrait et garantie. À vérifier. À préciser vous-même : heure de fin.",
   );
   const { said: pieces } = fill({ places: 30 });
   expect(plain(saidOn(pieces, "pieces"))).toBe("Rempli d’après vos mots : pièces. À vérifier.");
-  expect(saidOn(pieces, "prices")).toBeNull();
+  expect(saidOn(pieces, "publish")).toBeNull();
   // Gone past: not said again there.
   expect(saidOn({ ...pieces, seen: ["pieces"] }, "pieces")).toBeNull();
   expect(saidOn(null, "pieces")).toBeNull();
-  expect(plain(saidOn(fill({ upfront: "full" }).said, "prices"))).toBe(
+  expect(plain(saidOn(fill({ upfront: "full" }).said, "pieces"))).toBe(
     "Rempli d’après vos mots : paiement. À vérifier.",
   );
 });
@@ -334,7 +331,7 @@ test("later words join what earlier ones did on the pages not seen yet, and only
     minimum: false,
     seen: [],
   });
-  expect(joinSaid({ ...first, seen: ["prices", "publish"] }, last)).toEqual({
+  expect(joinSaid({ ...first, seen: ["pieces", "publish"] }, last)).toEqual({
     filled: ["closes_on"],
     left: ["places"],
     minimum: false,
@@ -350,7 +347,7 @@ test("a deposit said, then « tout payé d'avance »: the line speaks of the pay
     [{ upfront: "deposit", deposit_xof: 3_000 }, []],
     [{ upfront: "deposit" }, ["deposit_xof"]],
   ] satisfies [Heard, SaidField[]][])
-    expect(plain(saidOn(joinSaid(fill(before, NEW_PLAN, unsure).said, full), "prices"))).toBe(
+    expect(plain(saidOn(joinSaid(fill(before, NEW_PLAN, unsure).said, full), "pieces"))).toBe(
       "Rempli d’après vos mots : paiement. À vérifier.",
     );
   // Nor is a deposit asked for beside it, where its field isn't.

@@ -1,7 +1,7 @@
 // M13 as a shop uses it (Stage 6, slice 7; ux §16; spec §10, §18; docs/plans/stage-6-app-editor.md), over Expo Router's
 // testing library and the fake API's plan desk (tests/fake-api.ts), which checks a plan as the contract says:
 // - who may, and why not yet; the product chosen from Offres, or already known from Mes produits;
-// - the three pages: each says what's wrong on it, on its field, and lets go of nothing wrong; the last shows the
+// - the two pages: each says what's wrong on it, on its field, and lets go of nothing wrong; the last shows the
 //   server's own reading, and « Publier » sends the hash that names it (T31, T54);
 // - what moved between the check and « Publier », the last pieces among it (T23, A09): nothing is published, and it's said;
 // - one key for every try, even after the app was closed (T54);
@@ -105,12 +105,10 @@ async function open(url: string) {
 const from = (page: string) => `/pro/produits/creer/${page}?produit=${PRODUCT}`;
 
 async function pieces() {
-  await press("plan-warranty");
-  await press("plan-warranty-12");
   await type("plan-places", "30");
-  await press("plan-next");
 }
-async function prices() {
+/** The prices and the deposit typed, on the same page. */
+async function priced() {
   // A plan starts from its first piece.
   expect(screen.getByTestId("plan-from-1")).toHaveTextContent("À partir de 1");
   expect(screen.getByTestId("plan-price-1").props.accessibilityLabel).toMatch(/^Prix à partir d’une pièce/u);
@@ -120,11 +118,16 @@ async function prices() {
   await press("plan-add-price");
   await type("plan-from-3", "30");
   await type("plan-price-3", "10000");
-  await press("plan-deposit-choice");
+  await press("plan-upfront-deposit");
   await type("plan-deposit", "3000");
+}
+async function prices() {
+  await priced();
   await press("plan-next");
 }
 async function days() {
+  await press("plan-warranty");
+  await press("plan-warranty-12");
   await press("plan-end-day");
   await press("plan-end-day-2026-12-11");
   await type("plan-end-time", "18 h");
@@ -161,7 +164,7 @@ const note = () =>
   } | null;
 const draft = () => note()?.drafts[`${BRANCH} ${PRODUCT}`];
 
-test("from Offres: the product, three pages, and the plan is published as it was read (T31, T54)", async () => {
+test("from Offres: the product, two pages, and the plan is published as it was read (T31, T54)", async () => {
   boutique();
   await open("/pro/produits?vue=plans");
   await press("offers-new-plan");
@@ -170,12 +173,10 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(says("38 libres en stock")).toBe(1);
   // One each, unless the shop says more; and no minimum is asked for any more (ADR-098).
-  expect(spoken("plan-each")).toBe("Maximum par acheteur, 1. Chaque acheteur peut en prendre 1.");
+  expect(screen.getByTestId("plan-each").props.value).toBe("1");
+  expect(screen.getByTestId("plan-each").props.accessibilityLabel).toMatch(/^Maximum par acheteur/u);
   expect(screen.queryByTestId("plan-minimum")).toBeNull();
-  // No price yet: nothing is said of made-up money.
-  expect(screen.queryByTestId("simulated")).toBeNull();
   await pieces();
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
   await prices();
   expect(screen).toHavePathname("/pro/produits/creer/publier");
   expect(screen.queryByTestId("plan-edition")).toBeNull();
@@ -188,6 +189,8 @@ test("from Offres: the product, three pages, and the plan is published as it was
   expect(says(tp("plans.publish.cancel"))).toBe(1);
   expect(says("30 pièces, 1 par acheteur")).toBe(1);
   expect(says(tp("plans.publish.atOnce"))).toBe(1);
+  // The shop it's published for, by name, over the button that can't be undone (T20, ADR-067).
+  expect(screen.getByTestId("plan-locked")).toHaveTextContent("Boutique A · Gounghin · ne se modifie plus après");
   expect(screen.getByText(/^Retrait du 12 décembre au 18 décembre à 18 h$/u)).toBeTruthy();
   expect(spoken("plan-yield")).toBe(
     "Au plus bas, 10000 francs CFA par pièce : 3000 francs CFA versés à la boutique, 7000 francs CFA au comptoir.",
@@ -220,7 +223,7 @@ test("the first price is the starting one: no other is asked for or sent (ADR-10
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "13500");
-  await press("plan-deposit-choice");
+  await press("plan-upfront-deposit");
   await type("plan-deposit", "3000");
   await press("plan-next");
   await days();
@@ -237,7 +240,6 @@ test("from Mes produits, the product is known, and its tab keeps the way through
   await press("products-plan");
   expect(screen).toHavePathname("/pro/produits/creer/pieces");
   await pieces();
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
   await prices();
   await days();
   await press("plan-send");
@@ -259,6 +261,7 @@ test("a check never carries a key, and every call names its branch (T20)", async
   boutique();
   await open(from("pieces"));
   await pieces();
+  await press("plan-next");
   const checks = sent("POST", CHECKS);
   expect(checks.length).toBeGreaterThan(0);
   for (const one of checks) expect(one.key).toBeUndefined();
@@ -298,18 +301,24 @@ test("a page says what's wrong on it once left, on each field, and doesn't let g
   expect(says(tp("plans.errors.places"))).toBe(0);
   await press("plan-next");
   expect(screen).toHavePathname("/pro/produits/creer/pieces");
-  for (const one of ["warranty", "places"] as const) expect(says(tp(`plans.errors.${one}`))).toBe(1);
+  for (const one of ["places", "upfront"] as const) expect(says(tp(`plans.errors.${one}`))).toBe(1);
+  expect(says(tp("plans.errors.price"))).toBe(2);
   await type("plan-places", "60");
   // What was said of a field goes as it changes, before the server says more.
   expect(says(tp("plans.errors.places"))).toBe(0);
   await settle();
   expect(says(tp("plans.errors.stock", { count: "38", zone: "Gounghin" }))).toBe(1);
-  await press("plan-warranty");
-  await press("plan-warranty-0");
   await type("plan-places", "38");
   // At once, without waiting for the typing to rest.
-  await press("plan-next");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  await prices();
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
+  // The last page says its own once « Publier » is pressed.
+  expect(says(tp("plans.errors.warranty"))).toBe(0);
+  await press("plan-send");
+  expect(says(tp("plans.errors.warranty"))).toBe(1);
+  await press("plan-warranty");
+  await press("plan-warranty-0");
+  expect(says(tp("plans.errors.warranty"))).toBe(0);
 });
 
 test("prices: two to four, each lower and for more pieces, and the deposit's own sums (T31; FQ131, FQ132)", async () => {
@@ -328,10 +337,10 @@ test("prices: two to four, each lower and for more pieces, and the deposit's own
   await type("plan-price-2", "15000");
   await type("plan-from-3", "10");
   await type("plan-price-3", "10000");
-  await press("plan-deposit-choice");
+  await press("plan-upfront-deposit");
   await type("plan-deposit", "2700");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(says(tp("plans.errors.notFalling", { amount: formatAmount(15_000) }))).toBe(1);
   expect(says(tp("plans.errors.notRising", { count: "20" }))).toBe(1);
   const range = tp("plans.depositRange", {
@@ -341,7 +350,7 @@ test("prices: two to four, each lower and for more pieces, and the deposit's own
   });
   expect(says(range)).toBeGreaterThan(0);
   // Paid in full instead: no deposit is asked for, nor sent.
-  await press("plan-full-choice");
+  await press("plan-upfront-full");
   expect(screen.queryByTestId("plan-deposit")).toBeNull();
   await type("plan-price-2", "13500");
   await type("plan-from-3", "30");
@@ -353,10 +362,13 @@ test("prices: two to four, each lower and for more pieces, and the deposit's own
   expect(spoken("plan-yield")).toBe("Au plus bas, 10000 francs CFA par pièce, versés à la boutique.");
 });
 
-test("made-up money says so beside the prices (T44)", async () => {
+test("made-up money says so beside the prices, and where the plan is published (T44)", async () => {
   boutique();
   await open(from("pieces"));
+  expect(screen.getByTestId("simulated")).toBeTruthy();
   await pieces();
+  await prices();
+  expect(screen.getByTestId("plan-publish")).toBeTruthy();
   expect(screen.getByTestId("simulated")).toBeTruthy();
 });
 
@@ -369,6 +381,8 @@ test("the end and the days to collect: offered from the server's day, the shop's
   await press("plan-send");
   expect(says(tp("plans.errors.endDay"))).toBe(1);
   expect(says(tp("plans.errors.endTime"))).toBe(1);
+  await press("plan-warranty");
+  await press("plan-warranty-12");
   await press("plan-end-day");
   expect(screen.queryByTestId("plan-end-day-2026-12-09")).toBeNull();
   expect(screen.queryByTestId("plan-end-day-2026-12-24")).toBeNull();
@@ -380,6 +394,10 @@ test("the end and the days to collect: offered from the server's day, the shop's
   await type("plan-end-time", "18h");
   await settle();
   expect(screen.getByTestId("plan-edition")).toBeTruthy();
+  // The days follow the end by themselves, on one line that opens their two lists.
+  expect(spoken("plan-pickup")).toBe("Retrait en boutique, Du 11 décembre au 17 décembre");
+  expect(screen.queryByTestId("plan-pickup-until")).toBeNull();
+  await press("plan-pickup");
   await press("plan-pickup-until");
   // Sunday 13: closed.
   expect(screen.queryByTestId("plan-pickup-until-2026-12-13")).toBeNull();
@@ -859,7 +877,6 @@ describe("the draft", () => {
     expect(says(tp("plans.pick.written"))).toBe(1);
     await press(`plan-product-${PRODUCT}`);
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
-    await press("plan-next");
     expect(screen.getByTestId("plan-price-1").props.value).toBe("15000");
   });
 
@@ -883,9 +900,7 @@ describe("the draft", () => {
     await keptWithMinimum("10");
     expect(says(tp("plans.said.noMinimum"))).toBe(1);
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
-    expect(screen.getByTestId("plan-each-value")).toHaveTextContent("1");
-    await press("plan-next");
-    expect(screen.queryByTestId("plan-said")).toBeNull();
+    expect(screen.getByTestId("plan-each").props.value).toBe("1");
     await press("plan-next");
     await press("plan-send");
     const [body] = sent("POST", PLANS).map((one) => one.body);
@@ -941,10 +956,10 @@ describe("the draft", () => {
     await settle();
     expect(screen.queryByTestId(`plan-product-${PRODUCT}`)).toBeNull();
     await act(() => {
-      void testRouter.push(from("prix"));
+      void testRouter.push(from("publier"));
     });
     await settle();
-    expect(screen.queryByTestId("plan-prices")).toBeNull();
+    expect(screen.queryByTestId("plan-publish")).toBeNull();
     expect(draft()?.fields.places).toBe("30");
   });
 
@@ -978,9 +993,8 @@ describe("the draft", () => {
 test("no answer to « Continuer »: the page stays as typed, says so, and « Réessayer » goes on", async () => {
   boutique();
   await open(from("pieces"));
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await type("plan-places", "30");
+  await pieces();
+  await priced();
   reply(`POST ${CHECKS}`, new Error("offline"), new Error("offline"), new Error("offline"), new Error("offline"));
   await fireEvent.press(screen.getByTestId("plan-next"));
   await settle(20_000);
@@ -988,7 +1002,7 @@ test("no answer to « Continuer »: the page stays as typed, says so, and « Ré
   expect(screen.getByTestId("plan-places").props.value).toBe("30");
   world.replies.delete(`POST ${CHECKS}`);
   await press("plan-retry");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
 });
 
 test("the server refuses a check for now: how long to wait is said", async () => {
@@ -1004,9 +1018,8 @@ test("the server refuses a check for now: how long to wait is said", async () =>
 test("an answer that failed goes as the page changes, and « Réessayer » sends what's typed now", async () => {
   boutique();
   await open(from("pieces"));
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await type("plan-places", "30");
+  await pieces();
+  await priced();
   await settle();
   reply(`POST ${CHECKS}`, ...Array.from({ length: 4 }, () => new Error("offline")));
   await type("plan-places", "31");
@@ -1017,7 +1030,7 @@ test("an answer that failed goes as the page changes, and « Réessayer » sends
   await type("plan-places", "32");
   expect(screen.queryByTestId("plan-retry")).toBeNull();
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/publier");
   expect(sent("POST", CHECKS).at(-1)?.body).toMatchObject({ terms: { places: 32 } });
 });
 
@@ -1025,9 +1038,7 @@ test("« Continuer » left behind takes nobody anywhere", async () => {
   boutique();
   await open("/pro/produits/creer");
   await press(`plan-product-${PRODUCT}`);
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await type("plan-places", "30");
+  await pieces();
   const wait = held();
   reply(`POST ${CHECKS}`, wait.reply);
   await fireEvent.press(screen.getByTestId("plan-next"));
@@ -1061,9 +1072,7 @@ test("a fourth draft says that it takes the oldest's place", async () => {
 test("a refused press puts the focus on the first field to correct, once the answer says which", async () => {
   boutique({ free: 22 });
   await open(from("pieces"));
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  await type("plan-places", "30");
+  await pieces();
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
   const wait = held();
@@ -1114,11 +1123,11 @@ test("a second price is for more than one piece: its row says so, and takes the 
   await type("plan-price-1", "15000");
   await type("plan-from-2", "1");
   await type("plan-price-2", "13500");
-  await press("plan-full-choice");
+  await press("plan-upfront-full");
   const { focus } = TextInput.prototype as unknown as { focus: jest.Mock };
   focus.mockClear();
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
   expect(says(tp("plans.errors.notRising", { count: "1" }))).toBe(1);
   expect(focus).toHaveBeenCalledTimes(1);
   await type("plan-from-2", "2");
@@ -1134,7 +1143,7 @@ test("the deposits a lowest price allows are offered for the prices typed, not f
   await type("plan-price-1", "15000");
   await type("plan-from-2", "10");
   await type("plan-price-2", "10000");
-  await press("plan-deposit-choice");
+  await press("plan-upfront-deposit");
   await settle();
   const hint = tp("plans.depositRange", {
     least: formatAmount(2_000),
@@ -1152,29 +1161,16 @@ test("the deposits a lowest price allows are offered for the prices typed, not f
 
 test("several pieces each: the shop says how many, up to its pieces, and reads what buyers will (T31; ADR-098)", async () => {
   boutique();
-  const announced = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
   await open(from("pieces"));
-  const button = (id: "less" | "more") => screen.getByTestId(`plan-each-${id}`);
-  // One at least: the button that would go below is held.
-  expect(button("less")).toBeDisabled();
-  announced.mockClear();
-  await press("plan-each-more");
-  await press("plan-each-more");
-  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("3");
-  expect(says("Chaque acheteur peut en prendre jusqu’à 3.")).toBe(1);
-  expect(announced.mock.calls.at(-1)?.[0]).toBe("3. Chaque acheteur peut en prendre jusqu’à 3.");
-  await press("plan-each-less");
-  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("2");
-  // Never more than the plan has.
-  await type("plan-places", "2");
-  expect(button("more")).toBeDisabled();
-  await type("plan-places", "30");
-  expect(button("more")).toBeEnabled();
-  await press("plan-each-more");
   await pieces();
+  // Never none: a 0 isn't taken.
+  await type("plan-each", "0");
+  expect(screen.getByTestId("plan-each").props.value).toBe("");
+  await type("plan-each", "3");
+  await settle();
   expect(draft()?.fields.each).toBe("3");
   // What one buyer pays is then said for each piece.
-  await press("plan-deposit-choice");
+  await press("plan-upfront-deposit");
   expect(says(tp("plans.prices.amountEach"))).toBe(1);
   await prices();
   await days();
@@ -1182,26 +1178,75 @@ test("several pieces each: the shop says how many, up to its pieces, and reads w
   expect(spoken("plan-upfront")).toBe("Acompte par pièce, 3000 francs CFA");
   await press("plan-send");
   expect(sent("POST", PLANS)[0]?.body).toMatchObject({ terms: { ...TERMS, max_each: 3 } });
-  announced.mockRestore();
 });
 
-test("fewer pieces than a buyer may take: said on that number, which stays as chosen until the shop changes it", async () => {
+test("the number for one buyer wiped: one each, as the last page says before anything is published", async () => {
   boutique();
   await open(from("pieces"));
-  await press("plan-warranty");
-  await press("plan-warranty-12");
-  for (let presses = 0; presses < 4; presses += 1) await press("plan-each-more");
+  await pieces();
+  await type("plan-each", "");
+  await prices();
+  await days();
+  expect(says("30 pièces, 1 par acheteur")).toBe(1);
+});
+
+test("fewer pieces than a buyer may take: said on that number, which stays as typed until the shop changes it", async () => {
+  boutique();
+  await open(from("pieces"));
+  await type("plan-each", "5");
   await type("plan-places", "3");
   await press("plan-next");
   expect(screen).toHavePathname("/pro/produits/creer/pieces");
-  expect(plain(screen.getByTestId("plan-each-error").props.children)).toBe("3 au plus : c’est le nombre de pièces.");
-  expect(screen.getByTestId("plan-each").props.accessibilityHint).toBeTruthy();
-  expect(screen.getByTestId("plan-each-value")).toHaveTextContent("5");
-  await press("plan-each-less");
+  expect(says("3 au plus : c’est le nombre de pièces.")).toBe(1);
+  expect(screen.getByTestId("plan-each").props.value).toBe("5");
+  await type("plan-each", "4");
+  await settle();
   // 4 is still one too many, by the server's new check.
-  expect(screen.getByTestId("plan-each-error")).toBeTruthy();
-  await press("plan-each-less");
-  expect(screen.queryByTestId("plan-each-error")).toBeNull();
+  expect(says("3 au plus : c’est le nombre de pièces.")).toBe(1);
+  await type("plan-each", "3");
+  await settle();
+  expect(says("3 au plus : c’est le nombre de pièces.")).toBe(0);
+});
+
+test("the whole price now: what the buyer pays and what comes back is said with the first price typed", async () => {
+  boutique();
+  await open(from("pieces"));
+  await press("plan-upfront-full");
+  expect(says(tp("plans.prices.differenceNone"))).toBe(1);
+  await type("plan-price-1", "15000");
+  expect(spoken("plan-difference")).toBe(
+    "L’acheteur paie 15000 francs CFA maintenant. Si le prix baisse, la différence lui revient.",
+  );
+  // Several for one buyer: the sum is each piece's.
+  await type("plan-each", "3");
+  expect(spoken("plan-difference")).toBe(
+    "L’acheteur paie 15000 francs CFA par pièce maintenant. Si le prix baisse, la différence lui revient.",
+  );
+});
+
+test("more for one buyer than any plan allows is refused in words, never cut to fewer", async () => {
+  boutique();
+  await open(from("pieces"));
+  await pieces();
+  await type("plan-each", "100");
+  expect(screen.getByTestId("plan-each").props.value).toBe("100");
   await press("plan-next");
-  expect(screen).toHavePathname("/pro/produits/creer/prix");
+  expect(screen).toHavePathname("/pro/produits/creer/pieces");
+  expect(says("30 au plus : c’est le nombre de pièces.")).toBe(1);
+});
+
+test("a day to collect refused opens the two lists, which stay open while it's corrected", async () => {
+  boutique();
+  await written();
+  expect(screen.queryByTestId("plan-pickup-until")).toBeNull();
+  // Too soon after the first one, as a page left before could hold it.
+  await act(() => {
+    changePlan("tag-ben", BRANCH, PRODUCT, { pickupFrom: "2026-12-12", pickupUntil: "2026-12-13" });
+  });
+  await settle();
+  expect(screen.getByTestId("plan-pickup-until-error")).toBeTruthy();
+  await press("plan-pickup-from");
+  await press("plan-pickup-from-2026-12-14");
+  expect(screen.queryByTestId("plan-pickup-until-error")).toBeNull();
+  expect(screen.getByTestId("plan-pickup-until")).toBeTruthy();
 });

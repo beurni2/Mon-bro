@@ -837,7 +837,6 @@ describe("after « Publier »", () => {
     });
     await press(`plan-product-${REGISTRATION}`);
     await press("plan-next");
-    await press("plan-next");
     await press("plan-send");
     await press("plan-see");
     expect(screen).toHavePathname("/pro/produits/plan");
@@ -861,8 +860,6 @@ describe("another plan", () => {
     // The plan it's taken from needed 10 pieces; this one goes ahead from its first (ADR-098).
     expect(example("cancelled").minimum).toBe(10);
     expect(says(tp("plans.said.noMinimum"))).toBe(1);
-    await press("plan-next");
-    expect(screen).toHavePathname("/pro/produits/creer/prix");
     // The price from the fewest pieces it needed: the new plan's first one.
     const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
     const first = tiers.filter((one) => one.from <= minimum).at(-1);

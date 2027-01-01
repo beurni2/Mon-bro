@@ -41,6 +41,7 @@ import { openSite } from "../session/site.ts";
 import { AddressCheckFlow, openCheckOf } from "./AddressCheckFlow.tsx";
 import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
+import { useUnsure } from "./FicheFlow.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
 import { PRO_TABS, type ProTab } from "../nav/tabs.ts";
 import { useAbove, useProHeader } from "./header.tsx";
@@ -223,6 +224,7 @@ export function ShopHome() {
     !merchant.data.data.branches.some((one) => one.id === active.branch.id);
   const reread = merchant.refetch;
   const activeId = active?.branch.id ?? null;
+  const unsure = useUnsure(activeId ?? "");
   /** The branch it was read again for, once that read has ended. */
   const [rereadFor, setRereadFor] = useState<string | null>(null);
   useEffect(() => {
@@ -371,7 +373,10 @@ export function ShopHome() {
   // An address added since the file was sent has its own check, shown in place of the business's until
   // it's approved. A business refused can't send one: its own page says so.
   const check = status === "rejected" ? null : openCheckOf(read.data, active.branch.id);
-  const ways = waysOf(router, active, onCases, (status === "approved" || status === "restricted") && check === null);
+  const ways = {
+    ...waysOf(router, active, onCases, (status === "approved" || status === "restricted") && check === null),
+    unsure,
+  };
   const itsCheck = check ? (
     <AddressCheckFlow
       key={active.branch.id}
@@ -454,6 +459,7 @@ function StaffMenu({ context, active }: { context: ProContextState; active: Bran
       header={header}
       lacking={[]}
       unchecked={unchecked}
+      unsure={useUnsure(active.branch.id)}
       stale={staleOf(context.answer?.at ?? null, online, [context], context.retry)}
       {...waysOf(router, active, onCases, branch !== undefined && unchecked === undefined)}
       {...waiting}
