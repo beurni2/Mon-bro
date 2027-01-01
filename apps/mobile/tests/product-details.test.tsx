@@ -88,7 +88,7 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const SAVES = `/v1/branches/${BRANCH}/product-saves`;
-const PAGE = `/pro/boutique/produits/produit?id=${TCL.id}`;
+const PAGE = `/pro/produits/produit?id=${TCL.id}`;
 const RECORDINGS = `/v1/branches/${BRANCH}/recordings`;
 /** Where the fake says a shop's voice is heard, asked at each press. */
 const heardAt = (id: string) => `https://${STORAGE}/voices/${id}.m4a?token=voice-sentinel`;
@@ -431,7 +431,7 @@ test("the page left once the save was pressed: the message and the product still
   reply(`POST ${RECORDINGS}`, slow.reply);
   await press("products-save");
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await act(slow.release);
   await settle(3_000);
@@ -446,7 +446,7 @@ test("the page left, then the save doesn't go through: Mes produits says it isn'
   reply(`POST ${SAVES}`, () => Promise.reject(new TypeError("Network request failed")));
   await press("products-save");
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await act(slow.release);
   await settle(3_000);
@@ -461,7 +461,7 @@ test("the page left, then another branch chosen, while the message goes up: noth
   reply(`POST ${RECORDINGS}`, slow.reply);
   await press("products-save");
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await settle();
   await act(() => {

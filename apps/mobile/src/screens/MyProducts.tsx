@@ -27,6 +27,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { SearchField, TextField } from "../ui/TextField.tsx";
 import { color, ground, hairline, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
+import { Way, WaysCard } from "../ui/Way.tsx";
 import { CURRENCY } from "./Offers.tsx";
 import { OwnPhotos, type OwnPhotosView } from "./OwnPhotos.tsx";
 import { OwnDetails, type OwnDetailsView } from "./OwnDetails.tsx";
@@ -82,7 +83,7 @@ export function ShelfLine({ line, onOpen }: { line: ShelfView; onOpen: ((id: str
           </Txt>
         ) : null}
         {line.price ? (
-          <Txt variant={line.price.amount ? "section" : "sub"} tone={line.price.amount ? "ink" : "forest"}>
+          <Txt variant={line.price.amount ? "section" : "sub"} tone={line.price.amount ? "ink" : "critical"}>
             {line.price.text}
             <Room />
           </Txt>
@@ -129,6 +130,10 @@ export function ShelfLine({ line, onOpen }: { line: ShelfView; onOpen: ((id: str
 
 export type MyProductsProps = {
   header: ReactNode;
+  /** The way to the branch's Plans d'offre, beside them; null for whoever reads none. */
+  views?: ReactNode;
+  /** M08 · Confirmer mes prix, for whoever gives them. */
+  onPrices?: (() => void) | null | undefined;
   /** The branch's products, those it took away left out. */
   items: readonly ShelfView[];
   /** The branch has none at all. */
@@ -146,7 +151,7 @@ export type MyProductsProps = {
   offline: boolean;
 };
 
-/** Mes produits (F02, F03 of handoff 3's part 2, redrawn). */
+/** Produits, « En boutique » (M07's F02 and F03 of handoff 3's part 2, redrawn; ADR-108). */
 export function MyProducts(props: MyProductsProps) {
   const { items, onAdd } = props;
   return (
@@ -157,12 +162,21 @@ export function MyProducts(props: MyProductsProps) {
       dock={
         onAdd ? (
           <Dock>
-            <Button label={tp("products.add")} onPress={onAdd} disabled={props.offline} testID="products-add" />
+            <Button
+              icon="plus"
+              label={tp("products.add")}
+              onPress={onAdd}
+              disabled={props.offline}
+              testID="products-add"
+            />
           </Dock>
         ) : undefined
       }
     >
-      <Txt variant="title">{tp("products.title")}</Txt>
+      <Txt variant="title" accessibilityRole="header">
+        {tp("products.title")}
+      </Txt>
+      {props.views}
       {props.stale ? <ProStalePanel stale={props.stale} id="products" /> : null}
       <News said={props.notice?.text ?? null}>
         <View style={styles.done} accessibilityRole="alert" testID="products-notice">
@@ -174,6 +188,11 @@ export function MyProducts(props: MyProductsProps) {
         <StatusCard icon="bag" title={tp("products.emptyTitle")} testID="products-empty">
           <Txt>{tp("products.emptyBody")}</Txt>
         </StatusCard>
+      ) : null}
+      {props.onPrices && !props.none ? (
+        <WaysCard testID="products-ways">
+          <Way first icon="tag" label={tp("prices.entry")} onPress={props.onPrices} testID="products-prices" />
+        </WaysCard>
       ) : null}
       {props.find ? (
         <SearchField

@@ -57,10 +57,6 @@ const Loading = () => (
   </Txt>
 );
 
-const Back = ({ onBack }: { onBack: () => void }) => (
-  <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
-);
-
 /** A client's request on Accueil: a private one, or a price asked for. */
 export type RequestCardView = {
   key: string;
@@ -199,12 +195,11 @@ export type DashboardProps = {
   onMoney?: (() => void) | null;
   /** The clients' requests; null for a role that answers none. */
   requests?: RequestsProps | null | undefined;
-  onBack: () => void;
 };
 
 /** M04 / Tableau de bord (F19), M04 / Rien à traiter (F12) and M04 / Finance. */
 export function Dashboard(props: DashboardProps) {
-  const { header, todos, all, stale, failed, onOpen, check, requests, onBack } = props;
+  const { header, todos, all, stale, failed, onOpen, check, requests } = props;
   const some = todos !== null && (todos.length > 0 || check);
   // With requests under it, a page with nothing else to do starts at them.
   const asked = requests && (requests.cards === null || requests.cards.length > 0 || requests.failed);
@@ -253,7 +248,6 @@ export function Dashboard(props: DashboardProps) {
         <Requests requests={requests} quiet={todos !== null && !some && !asked} />
       ) : null}
       <Refreshing since={props.refreshing} id="pro-home" />
-      <Back onBack={onBack} />
     </Screen>
   );
 }
@@ -270,7 +264,6 @@ export type CounterDashboardProps = {
   onSearch: () => void;
   /** More wait than the page names: Ventes has them all. */
   onMore?: (() => void) | undefined;
-  onBack: () => void;
 };
 
 /** M04 / Caissier (F01). */
@@ -305,7 +298,6 @@ export function CounterDashboard(props: CounterDashboardProps) {
         <Link label={tp("home.counter.more")} chevron onPress={props.onMore} testID="pro-home-more" />
       ) : null}
       <Refreshing since={props.refreshing} id="pro-home" />
-      <Back onBack={props.onBack} />
     </Screen>
   );
 }

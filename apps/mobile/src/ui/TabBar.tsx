@@ -5,11 +5,11 @@
 // the labels shrink together, by the one scale that fits the widest, rather than break inside a
 // word or each shrink by its own amount (Stage 0's rule, a775581); when that scale would fall below
 // WRAP_BELOW, the bar wraps instead, as handoff 2's F48 and F49 draw it at 200 % (its question 2):
-// the buyer's four in two rows of two, Espace Pro's five in three then two, each item 80 points
+// the buyer's four and Espace Pro's in two rows of two, each item 80 points
 // high and growing to fill its row, in the same order. So a slightly larger text (Android's 130 %
 // on a narrow phone, a size no frame draws) keeps one row with labels a little smaller, and 200 %
 // wraps. A label that still overflows its column shrinks the others with it. Used by Expo Router's
-// Tabs for the buyer's four tabs and Espace Pro's five (ux §01).
+// Tabs for the buyer's four tabs and Espace Pro's four (ux §01; ADR-108).
 import type { Tabs } from "expo-router";
 import { useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
@@ -19,7 +19,7 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { color, hairline, touch, type as size } from "./theme.ts";
 import { Txt } from "./Txt.tsx";
 
-type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
+export type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
 export type TabItem = { name: string; label: string; icon: IconName };
 
@@ -54,7 +54,7 @@ export function roomOf(inner: number, columns: number, count: number): number {
 
 /** How many items share a row: all of them while the widest label (at the phone's size) fits one
  * item of a single row at WRAP_BELOW of its size or more; otherwise the bar wraps into two rows,
- * two columns for four items and three for five, as handoff 2's F48 and F49 draw. */
+ * two columns for four items, as handoff 2's F48 and F49 draw. */
 export function tabColumns(count: number, inner: number, widths: readonly number[]): number {
   const widest = Math.max(0, ...widths);
   if (count < 4 || widest * WRAP_BELOW <= roomOf(inner, count, count)) return count;
@@ -73,10 +73,10 @@ function settle(next: Fit, items: readonly TabItem[]): Fit {
   return columns === next.columns ? next : { ...next, columns };
 }
 
-/** The bar, measured afresh whenever the phone's text size changes. */
+/** The bar, measured afresh whenever the phone's text size or its items change. */
 export function TabBarView(props: { items: readonly TabItem[]; active: string; onSelect: (name: string) => void }) {
   const { fontScale } = useWindowDimensions();
-  return <Bar key={fontScale} {...props} />;
+  return <Bar key={`${String(fontScale)} ${props.items.map((one) => one.name).join(" ")}`} {...props} />;
 }
 
 function Bar({
@@ -178,22 +178,25 @@ function Bar({
 }
 
 /** Adapts Expo Router's tab bar props to the view above. */
-export function makeTabBar(items: readonly TabItem[]) {
-  return function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
-    const active = state.routes[state.index]?.name ?? "";
-    return (
-      <TabBarView
-        items={items}
-        active={active}
-        onSelect={(name) => {
-          const route = state.routes.find((r) => r.name === name);
-          if (!route) return;
-          const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-          if (!event.defaultPrevented && name !== active) navigateToTab(route.key);
-        }}
-      />
-    );
-  };
+export function RoutedTabBar({
+  items,
+  state,
+  emitter,
+  navigateToTab,
+}: BottomTabBarProps & { items: readonly TabItem[] }) {
+  const active = state.routes[state.index]?.name ?? "";
+  return (
+    <TabBarView
+      items={items}
+      active={active}
+      onSelect={(name) => {
+        const route = state.routes.find((r) => r.name === name);
+        if (!route) return;
+        const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+        if (!event.defaultPrevented && name !== active) navigateToTab(route.key);
+      }}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

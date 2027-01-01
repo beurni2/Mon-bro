@@ -293,7 +293,7 @@ describe("à envoyer", () => {
     await settle();
     expect(screen.getByTestId("address-check-submitted")).toBeTruthy();
     // Its new zone is read again, for the page's header and the business's other pages.
-    expect(within(screen.getByTestId("pro-switch")).getByText("Gounghin")).toBeTruthy();
+    expect(screen.getByTestId("pro-switch")).toHaveTextContent(/ · Gounghin/u);
     const kept = queryClient.getQueryData<{ data: { branches: { id: string; zone: { name: string } }[] } }>([
       "merchant",
       "mer_1",
@@ -689,8 +689,9 @@ test("refusée: Studio's reason, and adding the shop again; nothing to send", as
   expect(within(screen.getByTestId("address-check-status")).getByText(REASON)).toBeTruthy();
   expect(screen.getByTestId("address-check-meanwhile")).toHaveTextContent(tp("addressCheck.again"));
   expect(screen.queryByTestId("verification-resend")).toBeNull();
-  expect(screen.queryByTestId("shop-way-products")).toBeNull();
-  await press("shop-way-add-branch");
+  expect(screen.queryByTestId("shop-way-fiche")).toBeNull();
+  await press("pro-switch");
+  await press("switch-add");
   expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/ajouter");
 });
 
@@ -731,7 +732,7 @@ describe("which page Boutique shows", () => {
     // Nothing to fill in or send here, and its own pages stay open.
     for (const id of ["resend", "name", "photo", "address", "zone", "hours", "document-branch_document"])
       expect(screen.queryByTestId(`verification-${id}`)).toBeNull();
-    expect(screen.getByTestId("shop-way-products")).toBeTruthy();
+    expect(screen.getByTestId("shop-way-fiche")).toBeTruthy();
     await switchTo(FIRST);
     expect(await screen.findByTestId("verification-resend")).toBeTruthy();
     expect(screen.queryByTestId("verification-answered-at")).toBeNull();
@@ -852,18 +853,6 @@ describe("whoever works there is told while it isn't verified", () => {
     expect(screen.getAllByTestId("address-check-to_send", { includeHiddenElements: true })).toHaveLength(1);
   });
 
-  test.each([
-    ["rejected", false],
-    ["submitted", true],
-  ] as const)("a manager at a shop %s: something to add there or not", async (state, adds) => {
-    business({ ...asking(), state });
-    asStaff("manager");
-    await open();
-    expect(await screen.findByTestId("shop-unchecked")).toBeTruthy();
-    expect(screen.queryByTestId("shop-add-product") !== null).toBe(adds);
-    expect(screen.getByTestId("shop-way-products")).toBeTruthy();
-  });
-
   test("a shop that was refused is said refused, not « pas encore vérifiée »", async () => {
     business({ ...asking(), state: "rejected" });
     asStaff("cashier");
@@ -978,7 +967,8 @@ test("a shop just added opens on its check", async () => {
   shop().branches = shop().branches.slice(0, 1);
   world.pro.branches = world.pro.branches.slice(0, 1);
   await open();
-  await press("shop-way-add-branch");
+  await press("pro-switch");
+  await press("switch-add");
   await settle();
   await act(() => fireEvent.changeText(screen.getByTestId("register-address"), "Rue 12.34"));
   await press("register-zone");

@@ -144,10 +144,11 @@ test("withdrawing an access, changing with a draft open, a stock count and a con
   expect(
     screen.getByText(tp("staff.askBody", { name: "Awa", business: "Maison Awa", zone: "Gounghin (Marché)" })),
   ).toBeTruthy();
-  await go(`/pro/boutique/comptage?variant=${RIZ.id}&condition=new`);
-  expect(screen.getByText(/Maison Awa · Marché/u)).toBeTruthy();
+  await go(`/pro/produits/comptage?variant=${RIZ.id}&condition=new`);
+  // In the header, and on the count itself.
+  expect(screen.getAllByText(/Maison Awa · Marché/u)).toHaveLength(2);
   await go("/pro/ventes/remise?id=pur_ready");
-  expect(within(screen.getByTestId("handover")).getByText(/Maison Awa · Marché/u)).toBeTruthy();
+  expect(within(screen.getByTestId("handover")).getAllByText(/Maison Awa · Marché/u)).toHaveLength(2);
   await go(`/pro/accueil/conversation?demande=${lead.id}`);
   expect(screen.getByText(tp("thread.you", { zone: "Marché" }))).toBeTruthy();
   const forget = registerDraft(MARKET, { kind: "answer", discard: jest.fn() });

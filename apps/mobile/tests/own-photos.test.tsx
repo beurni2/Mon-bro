@@ -55,7 +55,7 @@ afterAll(() => {
 
 const BRANCH = "brn_mer_1_1";
 const SAVES = `/v1/branches/${BRANCH}/product-saves`;
-const PAGE = `/pro/boutique/produits/produit?id=${TCL.id}`;
+const PAGE = `/pro/produits/produit?id=${TCL.id}`;
 
 const settle = (ms = 400) =>
   act(async () => {
@@ -203,7 +203,7 @@ test("the page left, its photos go; left once saved, they're sent first", async 
   await openProduct();
   await pick("face");
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await settle();
   expect(copies()).toEqual([]);
@@ -215,7 +215,7 @@ test("the page left, its photos go; left once saved, they're sent first", async 
   reply("POST /v1/uploads", slow.reply);
   await press("products-save");
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await act(slow.release);
   await settle(5_000);
@@ -295,7 +295,7 @@ test("the camera opens once the sheet is gone on iOS, at once on Android, and ne
   await press("products-own-add");
   await press("products-own-camera", 100);
   await act(() => {
-    navigation.dismissTo("/pro/boutique/produits");
+    navigation.dismissTo("/pro/produits");
   });
   await settle(1_000);
   expect(camera).toHaveBeenCalledTimes(1);

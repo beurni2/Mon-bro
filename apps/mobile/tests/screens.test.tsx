@@ -31,7 +31,7 @@ import { Me } from "../src/screens/Me.tsx";
 import { GuestZones, LeaveQuestion, type ZonesEditor } from "../src/screens/MyPreferences.tsx";
 import { ZoneBoxes } from "../src/screens/Places.tsx";
 import { InactiveStep, NameStep, ZonesStep, type ZonesStepProps } from "../src/screens/Preferences.tsx";
-import { ProEmpty, ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
+import { ProHeader, ProNoShop } from "../src/screens/Pro.tsx";
 import { Home } from "../src/screens/Home.tsx";
 import { Dashboard } from "../src/screens/ProHome.tsx";
 import { StockGap } from "../src/screens/Stock.tsx";
@@ -44,6 +44,7 @@ import { SignInNumber, type SignInNumberProps } from "../src/screens/SignInNumbe
 import { pairs } from "../src/ui/fields.ts";
 import { shownReference, spokenReference } from "../src/ui/reference.ts";
 import { fitScale, roomOf, tabColumns, TabBarView, type TabItem } from "../src/ui/TabBar.tsx";
+import { proBranch } from "./header.ts";
 import { buyerTabs, proTabs } from "../src/nav/tabs.ts";
 import { nested } from "../src/ui/Card.tsx";
 import { ICONS } from "../src/ui/Icon.tsx";
@@ -51,7 +52,6 @@ import { color, font, ground, touch, type } from "../src/ui/theme.ts";
 import { LabMark, STILL_MS } from "../src/ui/Screen.tsx";
 import { HANG, ROOM, ROOM_MARGIN } from "../src/ui/Txt.tsx";
 import { BringToTop } from "../src/ui/a11y.ts";
-import { proMode } from "./header.ts";
 import { CheckRow } from "../src/ui/Choice.tsx";
 
 const noop = () => undefined;
@@ -187,8 +187,8 @@ describe.each(STATES.map((s) => s.id))("%s", (id) => {
     const all = texts(root).map((one) => one.replace(/[\s\u200a]+/gu, " ").trim());
     expect(all.length).toBeGreaterThan(0);
     for (const text of all) expect(text).not.toMatch(/[{}]/);
-    // The role in Espace Pro's header; elsewhere only on the page that chooses among several branches.
-    if (screen.queryAllByTestId("pro-mode").length > 0 && !id.startsWith("M03-changer"))
+    // The person's role, only on the page that chooses among several branches.
+    if (screen.queryAllByTestId("pro-branch").length > 0 && !id.startsWith("M03-changer"))
       expect(all.filter((one) => /^Rôle (actif )?· /u.test(one))).toEqual([]);
     expect(screen.queryByTestId("dock-place") !== null).toBe(NAMED_AGAIN.has(id));
     // A request's reference in support alone; a reservation's on its own page, not in a list.
@@ -707,7 +707,7 @@ describe("tab bar", () => {
     "Bons plans": 116,
     Moi: 40,
     Demandes: 104,
-    Offres: 70,
+    Produits: 86,
     Ventes: 72,
     Boutique: 96,
   };
@@ -749,7 +749,7 @@ describe("tab bar", () => {
     expect(sizes(items)[0]).toBeGreaterThanOrEqual(12 * 0.85);
     expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel as string)).toEqual([
       "Accueil",
-      "Offres",
+      "Produits",
       "Ventes",
       "Boutique",
     ]);
@@ -890,23 +890,23 @@ describe("empty states", () => {
     }
     for (const id of ["M04-rien-a-traiter", "M06-aucun-plan", "M16-aucune-vente"]) {
       const { unmount } = await show(id);
-      expect(screen.getByTestId("pro-branch")).toHaveTextContent(fixtures.pro.branch);
+      expect(screen.getByTestId("pro-branch")).toHaveTextContent(new RegExp(fixtures.pro.branch, "u"));
       expect(screen.getAllByText(fixtures.pro.branch, { exact: false })).toHaveLength(1);
       await unmount();
     }
   });
 
   test("M04 with nothing waiting says so once, and what will appear there", async () => {
-    await render(<Dashboard header={null} todos={[]} all onOpen={jest.fn()} onBack={jest.fn()} />);
+    await render(<Dashboard header={null} todos={[]} all onOpen={jest.fn()} />);
     for (const key of ["home.title", "empty.homeTitle", "empty.homeBody"] as const) {
       expect(screen.getByText(tp(key))).toBeTruthy();
     }
     expect(screen.queryAllByRole("link")).toEqual([]);
-    expect(screen.getAllByRole("button").map((one) => String(one.props.testID))).toEqual(["pro-back"]);
+    expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
   test("with no branch, the header names none and says none is active", async () => {
-    await render(<ProEmpty onBack={jest.fn()} header={<ProHeader />} />);
+    await render(<ProHeader />);
     expect(screen.getByText(tp("header.noBranch"))).toBeTruthy();
     expect(screen.queryByText(/ · /)).toBeNull();
   });
@@ -939,7 +939,7 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
 
   test("M20 with no business: Aucune entreprise in the header, and Commencer l’inscription", async () => {
     await show("M20-aucune-entreprise");
-    expect(screen.getByText("Aucune entreprise")).toBeTruthy();
+    expect(proBranch()).toBe("Aucune entreprise");
     expect(screen.getByText("Aucune entreprise créée")).toBeTruthy();
     expect(screen.getByText("Commencer l’inscription")).toBeTruthy();
     expect(style(screen.getByTestId("pro-no-shop-start")).minHeight).toBeGreaterThanOrEqual(48);
@@ -955,9 +955,7 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   test("M20 for a business without a branch (D3): the owner adds one; anyone else is told none is theirs, with no action", async () => {
     await show("M20-aucune-boutique");
     expect(screen.getByText("Ajouter ma première boutique")).toBeTruthy();
-    // The header's branch ends in a hair space that hangs past the line, so a box a pixel short never
-    // breaks before its last word; a screen reader hears the words alone.
-    expect(screen.getByText("Aucune boutique").props.children).toBe("Aucune boutique\u200A");
+    expect(proBranch()).toBe("Aucune boutique");
     await render(
       <ProNoShop
         state={{ kind: "branch", business: "Maison Awa", owner: false }}
@@ -1130,19 +1128,16 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
     expect(screen.queryByTestId("verification-resend")).toBeNull();
   });
 
-  test("M20 / Ma boutique, verified (ADR-103): a line for each thing to do, one filled button, and nothing of what Mon Bro decided", async () => {
+  test("M20 / Ma boutique, verified (ADR-103): a line for each thing to do, the way back to the buyer's side (ADR-108), and nothing of what Mon Bro decided", async () => {
     await show("M20-ma-boutique");
     const lines = within(screen.getByTestId("shop-ways")).getAllByRole("link");
     expect(lines.map((one) => one.props.accessibilityLabel as string)).toEqual([
-      "Mes produits",
-      "Confirmer mes prix",
       "Fiche de la boutique",
       "Mon audience",
       "Équipe de la boutique",
-      "Ajouter une boutique",
     ]);
     for (const line of lines) expect(style(line).minHeight).toBeGreaterThanOrEqual(48);
-    expect(screen.getByText("Ajouter un produit")).toBeTruthy();
+    expect(screen.getByLabelText("Revenir à mes achats")).toBeTruthy();
     expect(screen.queryByText(/approuvée|autorisées|activation du service/u)).toBeNull();
     expect(screen.queryByTestId("shop-menu-plans")).toBeNull();
   });
@@ -1184,29 +1179,7 @@ describe("Espace Pro setup (M01, M02, M03, M20)", () => {
   test("M03 / Accès refusé (F11): what's refused, who can change it, and the way back, the role in the header", async () => {
     await show("M03-acces-refuse");
     expect(screen.getByText("Accès au stock refusé")).toBeTruthy();
-    expect(proMode()).toBe("Espace Pro · Caisse");
     expect(screen.getByText(tp("branches.denied.howBody"))).toBeTruthy();
-  });
-});
-
-describe("Espace Pro's header (docs/plans/simple-labels.md)", () => {
-  const window = Dimensions.get("window");
-  afterEach(async () => {
-    await act(() => {
-      Dimensions.set({ window });
-    });
-  });
-
-  test("the branch stands beside the names, and under them with large text, so the role's word isn't broken (T51)", async () => {
-    const row = () =>
-      (StyleSheet.flatten(screen.getByTestId("pro-mode").parent?.parent?.props.style as StyleProp<ViewStyle>) ?? {})
-        .flexDirection;
-    await show("M04-tableau-de-bord");
-    expect(row()).toBe("row");
-    await act(() => {
-      Dimensions.set({ window: { ...window, width: 320, fontScale: 2 } });
-    });
-    expect(row()).toBe("column");
   });
 });
 
@@ -1322,26 +1295,22 @@ describe("Espace Pro's setup and refusals as handoff 4's part 6 draws them (F01 
   });
 
   test.each([
-    ["M03-acces-refuse", "stock", "Caisse"],
-    ["M03-acces-refuse-equipe", "staff", "Responsable"],
-    ["M03-acces-refuse-ventes", "sales", "Vente"],
-  ])(
-    "%s (F06 to F08): the role in the header, what's refused, who can give the right beside its sign, then the way back",
-    async (id, what, role) => {
-      const { root } = await show(id);
-      const all = read(root);
-      expect(proMode()).toBe(`Espace Pro · ${role}`);
-      expect(screen.getByTestId(`denied-${what}`)).toBeTruthy();
-      // Only the owner manages the team, which its card says already: nobody else to ask (F07).
-      const how = tp("branches.denied.howTitle");
-      expect(all.includes(how)).toBe(what !== "staff");
-      if (what !== "staff") expect(holdsIcon(card(how))).toBe(true);
-      const order = [tp("branches.denied.heading"), ...(what === "staff" ? [] : [how]), "Revenir à Boutique"];
-      const at = order.map((line) => all.lastIndexOf(line));
-      expect(at).not.toContain(-1);
-      expect(at).toEqual([...at].sort((a, b) => a - b));
-    },
-  );
+    ["M03-acces-refuse", "stock"],
+    ["M03-acces-refuse-equipe", "staff"],
+    ["M03-acces-refuse-ventes", "sales"],
+  ])("%s (F06 to F08): what's refused, who can give the right beside its sign, then the way back", async (id, what) => {
+    const { root } = await show(id);
+    const all = read(root);
+    expect(screen.getByTestId(`denied-${what}`)).toBeTruthy();
+    // Only the owner manages the team, which its card says already: nobody else to ask (F07).
+    const how = tp("branches.denied.howTitle");
+    expect(all.includes(how)).toBe(what !== "staff");
+    if (what !== "staff") expect(holdsIcon(card(how))).toBe(true);
+    const order = [tp("branches.denied.heading"), ...(what === "staff" ? [] : [how]), "Revenir à Boutique"];
+    const at = order.map((line) => all.lastIndexOf(line));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
 });
 
 // « Aucun prix à confirmer » lost « confirmer » at 200 % text on Android 15 (docs/LIMITATIONS.md, 2026-12-21): the
@@ -1354,9 +1323,9 @@ test("a card's title keeps room after its words, in a status and in a failure, s
 });
 
 describe("M07 and M11 (slice 6)", () => {
+  const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const NBSP = "\u00A0";
   const NNBSP = "\u202F";
-  const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
 
   test("F12 names the category after its parent, says what Mon Bro does with it, and who sees the photo", async () => {
@@ -3292,7 +3261,7 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     expect(order(root, parts)).toEqual(parts);
     expect(style("offer-preview")).toMatchObject(primary);
     // The shop's name is in the header, not above the button: nothing here moves stock (T20).
-    expect(screen.queryByText("Maison Awa · Gounghin")).toBeNull();
+    expect(screen.queryByTestId("dock-place")).toBeNull();
     // Open, the photos and the fees; a photo picked says so on its line, never in an empty frame.
     await show("M06-photo-ou-frais");
     expect(screen.getByTestId("offer-options")).toBeTruthy();
@@ -3481,13 +3450,9 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
 });
 
 describe("the counter, the storefront and the team as handoff 4's part 6 draws them (F39 to F55, R07)", () => {
-  const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
   const style = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style as StyleProp<ViewStyle>);
   /** A screen's texts in the order drawn, a badge's or a button's hair space gone. */
   const words = (id: string) => texts(screen.getByTestId(id)).map((one) => one.trim());
-  const role = (id: "owner" | "manager") => {
-    expect(proMode()).toBe(`Espace Pro · ${tp(`roles.${id}`)}`);
-  };
 
   test("a number typed in Ventes: the reservation it finds alone, whichever view it's in; none, in words (F39, R07)", async () => {
     const first = await show("M12-ventes-numero");
@@ -3541,12 +3506,11 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
   test("another branch's or none: one way back (F44)", async () => {
     await show("M17-retrait-introuvable");
     expect(words("handover-missing").at(-1)).toBe(tp("counter.back"));
-    expect(words("handover-missing")).not.toContain(awaPlace);
+    expect(screen.queryByTestId("dock-place")).toBeNull();
   });
 
   test("the fiche offline: why the save waits right above it, the ways as buttons (F47)", async () => {
     await show("M20-fiche-hors-connexion");
-    role("manager");
     const shown = words("fiche");
     expect(shown.slice(-2)).toEqual([tp("stopped.offlineReason"), tp("storefront.saveFiche")]);
     expect(screen.getAllByText(tp("stopped.offlineReason"))).toHaveLength(1);
@@ -3558,7 +3522,6 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
 
   test("a restricted shop's preview says so in a panel with the shop's sign, the way back a button (F48)", async () => {
     await show("M20-apercu-restreint");
-    role("manager");
     expect(screen.getByTestId("preview-standing")).toHaveTextContent(tp("storefront.standing.restricted.title"), {
       exact: false,
     });
@@ -3566,10 +3529,9 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     expect(screen.getByTestId("preview-back").props.accessibilityRole).toBe("button");
   });
 
-  test("a further branch isn't one yet: « Aucune boutique » in the header, with the owner's role (F49)", async () => {
+  test("a further branch isn't one yet: « Aucune boutique » in the header (F49)", async () => {
     await show("M20-ajouter-une-boutique");
-    expect(screen.getByText(tp("header.none"))).toBeTruthy();
-    role("owner");
+    expect(proBranch()).toBe(tp("header.none"));
   });
 
   test("an invitation is a card whose whole answers a touch, heard by its words then its one way (F50)", async () => {
@@ -3588,7 +3550,6 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
 
   test("the team: « Vous », then each member with the role on a pill and one way in words; an invitation says it waits (F51)", async () => {
     await show("M21-equipe");
-    role("owner");
     expect(words("staff-owner").slice(0, 2)).toEqual([tp("staff.you"), tp("roles.owner")]);
     expect(words("staff-member-grt_salif")).toEqual([
       "Salif",
@@ -3604,7 +3565,7 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
       tp("staff.seeInvitationSpoken", { name: "Numéro finissant par 05" }),
     );
     expect(words("staff-team").at(-1)).toBe(tp("staff.invite"));
-    expect(words("staff-team")).not.toContain(awaPlace);
+    expect(screen.queryByTestId("dock-place")).toBeNull();
   });
 
   test("an invitation kept, a revocation asked, an access or an invitation ended: the page's last word is its action (F52 to F55)", async () => {
@@ -3616,7 +3577,6 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     ];
     for (const [id, page, end] of last) {
       const { unmount } = await show(id);
-      role("owner");
       expect([id, words(page).slice(-end.length)]).toEqual([id, end]);
       await unmount();
     }

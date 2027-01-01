@@ -102,7 +102,7 @@ async function open({ on = true, describe = true, zones = [gounghin] } = {}) {
   world.planGuide.on = on;
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
   world.profile = ben();
-  await renderRouter(app, { initialUrl: `/pro/offres/creer/pieces?produit=${PRODUCT}` });
+  await renderRouter(app, { initialUrl: `/pro/produits/creer/pieces?produit=${PRODUCT}` });
   await settle();
   if (describe) await press("plan-say");
 }
@@ -157,7 +157,7 @@ test("the terms said in one sentence fill the three pages, each saying what to c
 
   // Gone past, a page doesn't say it again.
   await act(async () => {
-    navigation.dismissTo(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    navigation.dismissTo(`/pro/produits/creer/pieces?produit=${PRODUCT}`);
     await jest.advanceTimersByTimeAsync(700);
   });
   expect(screen.queryByTestId("plan-said")).toBeNull();
@@ -398,7 +398,7 @@ test("M13 closed: its session is discarded once (T20), and neither the cache nor
   expect(kept).not.toContain("au début");
   expect(kept).not.toContain("aig_plan");
   await act(async () => {
-    navigation.dismissTo("/pro/offres");
+    navigation.dismissTo("/pro/produits?vue=plans");
     await jest.advanceTimersByTimeAsync(700);
   });
   expect(sent("POST", `${at()}/discard`)).toHaveLength(1);
@@ -410,7 +410,7 @@ test("a session that opens after M13 closed is discarded too", async () => {
   reply(`POST ${GUIDE}`, slow.reply);
   await fireEvent.press(screen.getByTestId("plan-say"));
   await act(async () => {
-    navigation.dismissTo("/pro/offres");
+    navigation.dismissTo("/pro/produits?vue=plans");
     await jest.advanceTimersByTimeAsync(100);
   });
   await slow.release();
@@ -456,7 +456,7 @@ test("away to another branch and back while the words are read: the page isn't l
   await switchTo("brn_mer_1_2");
   await switchTo(BRANCH);
   await act(async () => {
-    navigation.navigate(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    navigation.navigate(`/pro/produits/creer/pieces?produit=${PRODUCT}`);
     await jest.advanceTimersByTimeAsync(700);
   });
   expect(screen.queryByTestId("plan-describe-reading")).toBeNull();
@@ -495,7 +495,7 @@ test("the shop gone to another tab: the answer changes nothing there or here, an
   expect(announced.mock.calls.flat().join(" ")).not.toMatch(/vos mots/u);
   expect(SecureStore.__items.get(NOTE)).toBeUndefined();
   await act(async () => {
-    navigation.navigate(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    navigation.navigate(`/pro/produits/creer/pieces?produit=${PRODUCT}`);
     await jest.advanceTimersByTimeAsync(700);
   });
   expect(valueOf("plan-describe-words")).toBe(WORDS);
@@ -522,7 +522,7 @@ test("told the help isn't there while the shop is on another tab: it's said once
   await settle();
   expect(said()).toHaveLength(0);
   await act(async () => {
-    navigation.navigate(`/pro/offres/creer/pieces?produit=${PRODUCT}`);
+    navigation.navigate(`/pro/produits/creer/pieces?produit=${PRODUCT}`);
     await jest.advanceTimersByTimeAsync(700);
   });
   expect(textOf("plan-said")).toBe(plain(tp("plans.say.unavailable")));

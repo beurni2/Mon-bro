@@ -187,16 +187,15 @@ function withProposal(more: Partial<Proposal> = {}, zones = [gounghin]) {
   return { merchant, proposal };
 }
 
-const openProposal = (id = "cpr_tv") =>
-  renderRouter(app, { initialUrl: `/pro/boutique/produits/proposition?id=${id}` });
+const openProposal = (id = "cpr_tv") => renderRouter(app, { initialUrl: `/pro/produits/proposition?id=${id}` });
 
 test("F11's “not in the list” opens F12 with the search's words: five fields, nothing chosen for the shop, and what sending does", async () => {
-  const router = await openAs("/pro/boutique/produits/recherche");
+  const router = await openAs("/pro/produits/recherche");
   await fireEvent.changeText(await screen.findByTestId("products-search-field"), "Smart TV 50");
   await settle();
   await fireEvent.press(await screen.findByTestId("products-not-listed"));
   expect(await screen.findByTestId("propose")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
+  expect(router.getPathname()).toBe("/pro/produits/proposer");
   expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV 50");
   // The consent is what the page says before its button (cat §6.2; ADR-089).
   expect(screen.getByTestId("propose-then")).toHaveTextContent("Mon Bro le vérifie, puis l’ajoute à votre boutique.");
@@ -207,14 +206,14 @@ test("F11's “not in the list” opens F12 with the search's words: five fields
 });
 
 test("a proposal is sent with its condition and its consent; a lost answer is sent again with the same key and recorded once; F13 says it's in review", async () => {
-  const router = await openAs("/pro/boutique/produits/proposer");
+  const router = await openAs("/pro/produits/proposer");
   await fillTv();
   reply(`POST ${PROPOSALS}`, lostAfterDone);
   await fireEvent.press(screen.getByTestId("propose-send"));
   expect(await screen.findByTestId("propose-stopped")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("propose-retry"));
   expect(await screen.findByTestId("proposal-sent")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+  expect(router.getPathname()).toBe("/pro/produits/proposition");
 
   const [first, again] = sent("POST", PROPOSALS);
   expect(first?.body).toEqual(TV_BODY);
@@ -235,7 +234,7 @@ test("a proposal is sent with its condition and its consent; a lost answer is se
 });
 
 test("F12 checks the name, the category and the condition on the phone, and sends nothing until they're there; no brand is fine", async () => {
-  await openAs("/pro/boutique/produits/proposer");
+  await openAs("/pro/produits/proposer");
   await fireEvent.press(await screen.findByTestId("propose-send"));
   expect(screen.getByText(tp("proposals.errors.name"))).toBeTruthy();
   expect(screen.getByTestId("propose-category-error")).toHaveTextContent(tp("proposals.errors.category"));
@@ -260,7 +259,7 @@ test("F12 checks the name, the category and the condition on the phone, and send
 });
 
 test("the reference photo goes to the signed URL for the merchant, alone; the proposal names it by id, and a retry doesn't send it again", async () => {
-  await openAs("/pro/boutique/produits/proposer");
+  await openAs("/pro/produits/proposer");
   await fillTv();
   nextPhoto({ name: "tele.jpg" });
   await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
@@ -294,7 +293,7 @@ test("the reference photo goes to the signed URL for the merchant, alone; the pr
 });
 
 test("a photo the server refuses is said on its card and the proposal waits; one not ready yet goes again without a second upload", async () => {
-  await openAs("/pro/boutique/produits/proposer");
+  await openAs("/pro/produits/proposer");
   await fillTv();
   nextPhoto({ name: "tele.jpg" });
   await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
@@ -310,7 +309,7 @@ test("a photo the server refuses is said on its card and the proposal waits; one
 });
 
 test("a photo the server no longer has must be chosen again: nothing is sent with it", async () => {
-  await openAs("/pro/boutique/produits/proposer");
+  await openAs("/pro/produits/proposer");
   await fillTv();
   nextPhoto({ name: "tele.jpg" });
   await fireEvent.press(screen.getByTestId("propose-photo-gallery"));
@@ -322,7 +321,7 @@ test("a photo the server no longer has must be chosen again: nothing is sent wit
 });
 
 test("the server's refusals are said where they belong: a closed category, a phone number in a text", async () => {
-  await openAs("/pro/boutique/produits/proposer");
+  await openAs("/pro/produits/proposer");
   await fillTv();
   reply(`POST ${PROPOSALS}`, refusal(404, "NOT_FOUND", { param: "proposed.category_id" }));
   await fireEvent.press(screen.getByTestId("propose-send"));
@@ -340,10 +339,10 @@ test("the server's refusals are said where they belong: a closed category, a pho
 });
 
 test("Garder le brouillon keeps the form for its branch and sends nothing; it comes back filled after a restart; M03 asks about it", async () => {
-  const first = await openAs("/pro/boutique/produits");
+  const first = await openAs("/pro/produits");
   expect(await screen.findByTestId("products-none")).toBeTruthy();
   await act(() => {
-    navigation.push("/pro/boutique/produits/proposer");
+    navigation.push("/pro/produits/proposer");
   });
   await fillTv();
   await fireEvent.press(screen.getByTestId("propose-keep"));
@@ -363,7 +362,7 @@ test("Garder le brouillon keeps the form for its branch and sends nothing; it co
   // Only the form's words: never the photo.
   expect(Object.keys(note.drafts[BRANCH] ?? {}).sort()).toEqual(["brand", "category", "condition", "product"]);
   await first.unmount();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer" });
+  await renderRouter(app, { initialUrl: "/pro/produits/proposer" });
   expect((await screen.findByTestId("propose-product")).props.value).toBe(" Smart TV 50 pouces ");
   expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
   expect(checked("propose-condition-used")).toBe(true);
@@ -401,7 +400,7 @@ test.each([
         },
       }),
     );
-    await openAs("/pro/boutique/produits/proposer");
+    await openAs("/pro/produits/proposer");
     expect((await screen.findByTestId("propose-product")).props.value).toBe("Téléviseur 32 pouces");
     expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
     expect(screen.getByLabelText(`${tp("proposals.category")}, Électronique · Téléviseurs`)).toBeTruthy();
@@ -418,7 +417,7 @@ test("a role that doesn't manage branches proposes without a photo: the server t
     capabilities: ["answer_requests", "confirm_prices"],
   }));
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer" });
+  await renderRouter(app, { initialUrl: "/pro/produits/proposer" });
   expect(await screen.findByTestId("propose-product")).toBeTruthy();
   expect(screen.queryByTestId("propose-photo")).toBeNull();
 });
@@ -433,7 +432,7 @@ test("Mes produits lists this branch's proposals still waiting and the one just 
   proposalAt(here, { id: "cpr_done", status: "rejected", decided_at: daysAgo(1), reason: "Doublon", exchanges: said });
   proposalAt(there, { id: "cpr_there", status: "submitted" });
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  const router = await renderRouter(app, { initialUrl: "/pro/produits" });
   expect(await screen.findByTestId("products-pending-cpr_wait")).toBeTruthy();
   expect(screen.getByTestId("products-pending-status-cpr_asked")).toHaveTextContent(
     tp("proposals.status.needs_information"),
@@ -450,7 +449,7 @@ test("Mes produits lists this branch's proposals still waiting and the one just 
 
   await fireEvent.press(screen.getByTestId("products-pending-follow-cpr_asked"));
   expect(await screen.findByTestId("proposal-asked")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+  expect(router.getPathname()).toBe("/pro/produits/proposition");
   await act(() => {
     navigation.back();
   });
@@ -486,7 +485,7 @@ test("a proposal Studio answered stays in Mes produits thirty days by the server
   });
   proposalAt(here, { id: "cpr_back", status: "withdrawn", decided_at: daysAgo(2) });
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await renderRouter(app, { initialUrl: "/pro/produits" });
   expect(await screen.findByTestId("products-pending-cpr_recent")).toBeTruthy();
   expect(screen.getByTestId("products-pending-status-cpr_taken")).toHaveTextContent(
     tp("proposals.approved.notRegistered"),
@@ -511,7 +510,7 @@ test("a proposal Studio answered stays in Mes produits thirty days by the server
 
 test("offline, a refused proposal opens from Mes produits' copy as refused, without the reason the phone doesn't keep", async () => {
   withProposal({ status: "rejected", version: 3, decided_at: daysAgo(1), reason: "Doublon" });
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await renderRouter(app, { initialUrl: "/pro/produits" });
   expect(await screen.findByTestId("products-pending-cpr_tv")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
@@ -583,7 +582,7 @@ test("withdrawing asks first; withdrawn, “Proposer à nouveau” opens F12 fil
 
   await fireEvent.press(screen.getByTestId("proposal-again"));
   expect(await screen.findByTestId("propose")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposer");
+  expect(router.getPathname()).toBe("/pro/produits/proposer");
   expect(screen.getByTestId("propose-product").props.value).toBe("Smart TV 50 pouces");
   expect(screen.getByTestId("propose-brand").props.value).toBe("Écranor");
   expect(checked("propose-condition-new")).toBe(true);
@@ -596,7 +595,7 @@ test("the withdrawal's question closes on Android's Back, the proposal kept and 
   expect(await screen.findByTestId("proposal-withdrawing")).toBeTruthy();
   expect(await pressBack()).toBe(true);
   expect(await screen.findByTestId("proposal-view")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+  expect(router.getPathname()).toBe("/pro/produits/proposition");
   expect(writesSent()).toEqual([]);
 
   await fireEvent.press(screen.getByTestId("proposal-withdraw"));
@@ -654,7 +653,7 @@ test("too many tries judge nothing: after a try nobody knows the end of, a withd
   expect(screen.getByTestId("proposal-retry")).toBeTruthy();
 
   await act(() => {
-    navigation.replace("/pro/boutique/produits/proposer?nom=Smart%20TV");
+    navigation.replace("/pro/produits/proposer?nom=Smart%20TV");
   });
   await fireEvent.press(await screen.findByTestId("propose-condition-new"));
   await pick("propose-category", "cat_tv");
@@ -708,7 +707,7 @@ test.each([
     expect(screen.queryByTestId("proposal-withdraw")).toBeNull();
     await fireEvent.press(screen.getByTestId("proposal-products"));
     expect(await screen.findByTestId(state === "removed" ? "products-none" : "products")).toBeTruthy();
-    expect(router.getPathname()).toBe("/pro/boutique/produits");
+    expect(router.getPathname()).toBe("/pro/produits");
   },
 );
 
@@ -771,7 +770,7 @@ test("F15 not registered says why, and offers the product for the shop unless th
   expect(within(screen.getByTestId("proposal-summary")).getByText(card.title)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("proposal-choose"));
   expect(await screen.findByTestId("products-page-title")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/produits/produit");
+  expect(router.getPathname()).toBe("/pro/produits/produit");
 
   Object.assign(world.proposals[0] ?? {}, { registration: { outcome: "not_registered", reason: "not_authorized" } });
   await act(async () => {
@@ -812,7 +811,7 @@ test("the owner reading another branch's proposal sees it without a command: onl
 
 test("offline, a proposal reads from Mes produits' copy with its time, and nothing is sent (T52)", async () => {
   withProposal();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await renderRouter(app, { initialUrl: "/pro/produits" });
   expect(await screen.findByTestId("products-pending-cpr_tv")).toBeTruthy();
   await act(() => {
     onlineManager.setOnline(false);
@@ -988,7 +987,7 @@ test("the words just searched beat the branch's kept draft, which stays kept whe
       },
     }),
   );
-  await openAs("/pro/boutique/produits/proposer?nom=Smart%20TV");
+  await openAs("/pro/produits/proposer?nom=Smart%20TV");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("Smart TV");
   expect(draftKindsFor(BRANCH)?.at(-1)).toBe("proposal");
   await fireEvent.press(await screen.findByTestId("propose-condition-new"));
@@ -1008,14 +1007,14 @@ test("a kept draft is read only in the session that wrote it: another session's 
     condition: null,
   };
   SecureStore.__items.set(DRAFTS, note("tag-other", fields));
-  const first = await openAs("/pro/boutique/produits/proposer");
+  const first = await openAs("/pro/produits/proposer");
   expect((await screen.findByTestId("propose-product")).props.value).toBe("");
   expect(SecureStore.__items.has(DRAFTS)).toBe(false);
   expect(draftKindsFor(BRANCH)).toBeNull();
   await first.unmount();
 
   SecureStore.__items.set(DRAFTS, note("tag-ben", { ...fields, product: 42 }));
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits/proposer" });
+  await renderRouter(app, { initialUrl: "/pro/produits/proposer" });
   expect((await screen.findByTestId("propose-product")).props.value).toBe("");
   expect(SecureStore.__items.has(DRAFTS)).toBe(false);
 });
@@ -1039,18 +1038,18 @@ test("F02 shows the active branch's proposals: another branch chosen shows its o
   proposalAt(here, { id: "cpr_here" });
   proposalAt(there, { id: "cpr_there", status: "submitted", version: 1, exchanges: [] });
   signIn();
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await renderRouter(app, { initialUrl: "/pro/produits" });
   expect(await screen.findByTestId("products-pending-cpr_here")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
   await fireEvent.press(screen.getByTestId("switch-open"));
-  await fireEvent.press(await screen.findByTestId("shop-way-products"));
+  await fireEvent.press(await screen.findByTestId("tab-produits"));
   expect(await screen.findByTestId("products-pending-cpr_there")).toBeTruthy();
   expect(screen.queryByTestId("products-pending-cpr_here")).toBeNull();
 });
 
 describe("a proposal left as typed (T52)", () => {
-  const PRODUCTS = "/pro/boutique/produits";
+  const PRODUCTS = "/pro/produits";
   const FORM = `${PRODUCTS}/proposer`;
   const FOUND = `${FORM}?nom=Smart%20TV`;
   const kept = () =>
@@ -1190,18 +1189,18 @@ describe("a proposal left as typed (T52)", () => {
     reply(`POST ${PROPOSALS}`, slow.reply);
     await fireEvent.press(screen.getByTestId("propose-send"));
     await settle();
-    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await fireEvent.press(screen.getByTestId("tab-accueil"));
     await settle();
     const elsewhere = router.getPathname();
     expect(elsewhere).not.toBe(FORM);
     await act(slow.release);
     await settle();
     expect(router.getPathname()).toBe(elsewhere);
-    await fireEvent.press(screen.getByTestId("tab-boutique"));
+    await fireEvent.press(screen.getByTestId("tab-produits"));
     await settle();
     expect(screen.getByTestId("proposal-sent")).toBeTruthy();
     expect(screen.queryByTestId("propose")).toBeNull();
-    expect(router.getPathname()).toBe("/pro/boutique/produits/proposition");
+    expect(router.getPathname()).toBe("/pro/produits/proposition");
     expect(world.proposals).toHaveLength(1);
     // Nothing of the form is left under it.
     await back();
@@ -1484,7 +1483,7 @@ describe("a proposal left as typed (T52)", () => {
 test("an answer to Studio typed and not sent is there on return, for that request alone, in memory only; once sent it's gone (T14, T52)", async () => {
   const { proposal } = withProposal();
   const typed = "La référence est 50EX2.";
-  const view = "/pro/boutique/produits/proposition?id=cpr_tv";
+  const view = "/pro/produits/proposition?id=cpr_tv";
   await openProposal();
   await fireEvent.changeText(await screen.findByTestId("proposal-answer"), typed);
   await settle();

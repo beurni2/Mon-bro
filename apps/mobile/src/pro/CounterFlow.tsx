@@ -348,7 +348,7 @@ function Handover({
             ? () => {
                 router.push(
                   {
-                    pathname: "/pro/boutique/article",
+                    pathname: "/pro/produits/article",
                     params: { variant: purchase.variantId, condition: purchase.condition },
                   },
                   { withAnchor: true },

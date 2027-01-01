@@ -70,7 +70,7 @@ const PLANS = `/v1/branches/${BRANCH}/campaigns`;
 const FAN = "pl_ventilateur";
 const PLAN = `${PLANS}/${FAN}`;
 const CANCEL = `${PLAN}/cancellation`;
-const PAGE = `/pro/offres/plan?id=${FAN}`;
+const PAGE = `/pro/produits/plan?id=${FAN}`;
 const PRODUCT: Entry = {
   ...TCL,
   id: "var_ventilateur_sur_pied",
@@ -160,7 +160,7 @@ describe("Offres", () => {
     addOffer(addLead(BRANCH));
     const over = ["un", "deux", "trois", "quatre"].map((id) => example("unsuccessful", `pl_${id}`));
     has(example("running"), example("scheduled", "pl_tv"), ...over);
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     const order = () =>
       [...shown().matchAll(/shop-plans-item-(\w+)/gu)]
         .map(([, id]) => id)
@@ -179,27 +179,25 @@ describe("Offres", () => {
     expect(order()).toContain("pl_quatre");
     expect(screen.queryByTestId("shop-plans-older")).toBeNull();
     await press(`shop-plans-open-${FAN}`);
-    expect(screen).toHavePathname("/pro/offres/plan");
+    expect(screen).toHavePathname("/pro/produits/plan");
     expect(screen.getByTestId("shop-plan")).toBeTruthy();
   });
 
   test("a shop with a plan doesn't read « Aucun Plan d’offre »", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(screen.getByTestId(`shop-plans-item-${FAN}`)).toBeTruthy();
-    expect(screen.queryByTestId("pro-offers")).toBeNull();
+    expect(screen.queryByTestId("offers-none")).toBeNull();
   });
 
-  test("whoever only answers requests never asks for the plans, and is told why (T20)", async () => {
+  test("whoever only answers requests never asks for the plans, and has the products alone (T20)", async () => {
     boutique();
     role("sales_clerk", ["answer_requests", "confirm_prices"]);
     has(example("running"));
-    await open("/pro/offres");
-    expect(screen.getByTestId("denied-offers")).toBeTruthy();
-    // Who creates them; never that this role can't answer requests, which it does.
-    expect(screen.getByText(tp("branches.denied.offersBody"))).toBeTruthy();
-    expect(tp("branches.denied.offersBody")).not.toMatch(/recherche|demande/iu);
+    await open("/pro/produits?vue=plans");
+    expect(screen.getByTestId(/^products(-none)?$/u)).toBeTruthy();
+    expect(screen.queryByTestId("products-view-plans")).toBeNull();
     expect(reads(PLANS)).toBe(0);
   });
 
@@ -208,7 +206,7 @@ describe("Offres", () => {
     role("sales_clerk", ["answer_requests", "confirm_prices"]);
     has(example("running"));
     await open(PAGE);
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     expect(reads(PLAN)).toBe(0);
   });
 
@@ -216,7 +214,7 @@ describe("Offres", () => {
     boutique();
     role("finance", ["view_settlements"]);
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(screen.getByTestId(`shop-plans-item-${FAN}`)).toBeTruthy();
     expect(screen.queryByTestId("offers-new-plan")).toBeNull();
     expect(reads(`/v1/branches/${BRANCH}/offers`)).toBe(0);
@@ -228,7 +226,7 @@ describe("Offres", () => {
   test("the same person with no plan to read: nothing here is theirs", async () => {
     boutique();
     role("finance", ["view_settlements"]);
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(screen.queryByTestId("offers")).toBeNull();
     expect(says("Voir les demandes")).toBe(0);
   });
@@ -237,7 +235,7 @@ describe("Offres", () => {
     boutique();
     const wait = held();
     reply(`GET ${PLANS}`, () => answered(wait.reply, refusal(404, "NOT_FOUND")));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(says(tp("loading"))).toBe(1);
     await wait.release();
     await settle();
@@ -248,7 +246,7 @@ describe("Offres", () => {
   test("the plans can't be read: it's said, never that there are none", async () => {
     boutique();
     for (let i = 0; i < 4; i += 1) reply(`GET ${PLANS}`, new TypeError("Network request failed"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await settle(20_000);
     expect(says(tp("stopped.unavailableTitle")) + says(tp("stopped.offlineTitle"))).toBeGreaterThan(0);
     expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
@@ -258,7 +256,7 @@ describe("Offres", () => {
     boutique();
     role("finance", ["view_settlements"]);
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     queryClient.setQueryData(keys.branch(BRANCH, "settlements"), { data: null, at: null });
     world.pro.branches = [];
     await act(() => {
@@ -272,7 +270,7 @@ describe("Offres", () => {
   test("they can't be read again: said once, over what was read, and one press asks again (T52)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     const before = reads(PLANS);
     reply(`GET ${PLANS}`, ...Array.from({ length: 3 }, () => noAnswer));
     await act(() => {
@@ -290,7 +288,7 @@ describe("Offres", () => {
   test("while one of them runs, the plans are read again every half-minute; once none does, no more (T1)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     const first = reads(PLANS);
     world.planDesk.published[0] = example("unsuccessful");
     await settle(30_000);
@@ -304,13 +302,13 @@ describe("Offres", () => {
   test("back on Offres after a while: until it's read again, what's shown says when it was read (T52)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     expect(screen.queryByTestId("offers-refreshing")).toBeNull();
     await fireEvent.press(screen.getByTestId("tab-boutique"));
     await settle(95_000);
     const wait = held();
     reply(`GET ${PLANS}`, wait.reply);
-    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await fireEvent.press(screen.getByTestId("tab-produits"));
     await settle();
     expect(screen.getByTestId("offers-refreshing")).toBeTruthy();
     await wait.release();
@@ -380,7 +378,7 @@ describe("the plan's page", () => {
     // Its one filled button: the counter's list of what this plan has to hand over.
     expect(screen.queryByTestId("shop-plan-share")).toBeNull();
     await press("shop-plan-sales");
-    expect(screen).toHavePathname("/pro/offres/retraits");
+    expect(screen).toHavePathname("/pro/produits/retraits");
     expect(screen).toHaveSearchParams({ id: FAN });
   });
 
@@ -394,7 +392,7 @@ describe("the plan's page", () => {
     expect(reads(PLAN)).toBe(first + 1);
     expect(says("25/30")).toBe(1);
     await act(() => {
-      void testRouter.push("/pro/offres/creer");
+      void testRouter.push("/pro/produits/creer");
     });
     await settle(95_000);
     expect(reads(PLAN)).toBe(first + 1);
@@ -421,7 +419,7 @@ describe("the plan's page", () => {
     await open(PAGE);
     expect(says(tp("plans.own.stops.units_missing"))).toBe(1);
     await press("shop-plan-stock");
-    expect(screen).toHavePathname("/pro/boutique/article");
+    expect(screen).toHavePathname("/pro/produits/article");
     // The article itself, with its counts, not a page that waits for one.
     expect(says(PRODUCT.title)).toBeGreaterThan(0);
     expect(screen.getByTestId("stock-counts")).toBeTruthy();
@@ -440,7 +438,7 @@ describe("the plan's page", () => {
   test("the server answers with another plan: nothing of it is shown (T7)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     reply(`GET ${PLAN}`, ...Array.from({ length: 3 }, () => json(200, example("running", "pl_tv"))));
     await act(() => {
       void testRouter.push(PAGE);
@@ -459,7 +457,7 @@ describe("the plan's page", () => {
     await settle(95_000);
     const wait = held();
     reply(`GET ${PLAN}`, wait.reply);
-    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await fireEvent.press(screen.getByTestId("tab-produits"));
     await settle();
     expect(screen.getByTestId("shop-plan-refreshing")).toBeTruthy();
     await wait.release();
@@ -476,7 +474,7 @@ describe("the plan's page", () => {
   test("the right to read plans gone: what was read of them leaves the memory, and Offres takes the page's place (T20)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await press(`shop-plans-open-${FAN}`);
     expect([inMemory("plan", FAN), inMemory("plans")].every(Boolean)).toBe(true);
     role("sales_clerk", ["answer_requests", "confirm_prices"]);
@@ -484,7 +482,7 @@ describe("the plan's page", () => {
       void queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true });
     });
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     expect(screen.queryByTestId("shop-plan")).toBeNull();
     expect([inMemory("plan", FAN), inMemory("plans")]).toEqual([undefined, undefined]);
   });
@@ -494,7 +492,7 @@ describe("the plan's page", () => {
     await open(PAGE);
     expect(screen.getByTestId("shop-plan-gone")).toBeTruthy();
     await press("shop-plan-offers");
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
   });
 
   test("another branch chosen meanwhile: Offres takes its place (T20)", async () => {
@@ -505,9 +503,9 @@ describe("the plan's page", () => {
     await press("pro-switch");
     await press("switch-branch-brn_mer_1_2");
     await press("switch-open");
-    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await fireEvent.press(screen.getByTestId("tab-produits"));
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     expect(screen.queryByTestId("shop-plan")).toBeNull();
     expect(sent("GET", `/v1/branches/brn_mer_1_2/campaigns/${FAN}`)).toHaveLength(0);
   });
@@ -515,7 +513,7 @@ describe("the plan's page", () => {
   test("nothing of the plans is kept on the phone (T9, T52)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await press(`shop-plans-open-${FAN}`);
     const kept = JSON.stringify(dehydrate(queryClient, persistOptions.dehydrateOptions));
     expect(kept).not.toContain(FAN);
@@ -667,7 +665,7 @@ describe("« Annuler le plan »", () => {
   test("the right gone while it's sent: its answer puts nothing back (T14, T20)", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await press(`shop-plans-open-${FAN}`);
     await press("shop-plan-cancel");
     const wait = held();
@@ -678,7 +676,7 @@ describe("« Annuler le plan »", () => {
       void queryClient.invalidateQueries({ queryKey: keys.pro(), exact: true });
     });
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     role("owner", ["answer_requests", "publish_offers"]);
     await wait.release();
     await settle();
@@ -706,7 +704,7 @@ describe("« Annuler le plan »", () => {
   test("once cancelled, the list and the stock are read again: its pieces are free", async () => {
     boutique();
     has(example("running"));
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await press(`shop-plans-open-${FAN}`);
     const first = reads(PLANS);
     queryClient.setQueryData(keys.branch(BRANCH, "stock"), { data: null, at: null });
@@ -821,7 +819,7 @@ describe("« Annuler le plan »", () => {
 describe("after « Publier »", () => {
   test("« Voir le plan » opens it over Offres, once", async () => {
     boutique();
-    await open("/pro/offres");
+    await open("/pro/produits?vue=plans");
     await press("offers-new-plan");
     await act(() => {
       changePlan("tag-ben", BRANCH, REGISTRATION, {
@@ -842,11 +840,11 @@ describe("after « Publier »", () => {
     await press("plan-next");
     await press("plan-send");
     await press("plan-see");
-    expect(screen).toHavePathname("/pro/offres/plan");
+    expect(screen).toHavePathname("/pro/produits/plan");
     expect(says("0/30")).toBe(1);
     expect(await pressBack()).toBe(true);
     await settle();
-    expect(screen).toHavePathname("/pro/offres");
+    expect(screen).toHavePathname("/pro/produits");
     expect(screen.getByTestId("shop-plans-item-pl_shop_1")).toBeTruthy();
     expect(screen.queryByTestId("plan-published")).toBeNull();
   });
@@ -858,19 +856,19 @@ describe("another plan", () => {
     has(example("cancelled"));
     await open(PAGE);
     await press("shop-plan-again");
-    expect(screen).toHavePathname("/pro/offres/creer/pieces");
+    expect(screen).toHavePathname("/pro/produits/creer/pieces");
     expect(screen.getByTestId("plan-places").props.value).toBe("30");
     // The plan it's taken from needed 10 pieces; this one goes ahead from its first (ADR-098).
     expect(example("cancelled").minimum).toBe(10);
     expect(says(tp("plans.said.noMinimum"))).toBe(1);
     await press("plan-next");
-    expect(screen).toHavePathname("/pro/offres/creer/prix");
+    expect(screen).toHavePathname("/pro/produits/creer/prix");
     // The price from the fewest pieces it needed: the new plan's first one.
     const { tiers, minimum } = example("cancelled") as { tiers: { from: number; unit_xof: number }[]; minimum: number };
     const first = tiers.filter((one) => one.from <= minimum).at(-1);
     expect(plain(screen.getByTestId("plan-price-1").props.value)).toBe(String(first?.unit_xof));
     await press("plan-next");
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
     expect(screen.queryByTestId("plan-edition")).toBeNull();
   });
 
@@ -895,7 +893,7 @@ describe("another plan", () => {
     await press("shop-plan-again");
     expect(await pressBack()).toBe(true);
     await settle();
-    expect(screen).toHavePathname("/pro/offres/plan");
+    expect(screen).toHavePathname("/pro/produits/plan");
     expect(says(tp("plans.own.again"))).toBeGreaterThan(0);
     expect(says(tp("plans.own.resume"))).toBe(0);
   });
@@ -923,6 +921,6 @@ describe("another plan", () => {
     });
     expect(says(tp("plans.own.resume"))).toBeGreaterThan(0);
     await press("shop-plan-again");
-    expect(screen).toHavePathname("/pro/offres/creer/publier");
+    expect(screen).toHavePathname("/pro/produits/creer/publier");
   });
 });

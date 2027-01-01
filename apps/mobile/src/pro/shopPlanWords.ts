@@ -92,7 +92,7 @@ const exactOf = ({ card, condition, maxEach }: ShopPlanCard, warranty: string | 
 type ShopPrice = { kind: "now" | "first" | "final"; label: string; amount: Said };
 
 /** What its first price is. An older plan may need several pieces: until they're reserved, it's named by them, by its own
- * steps; or have one price alone. Offres' line has no steps, and one published before ADR-085 may have a higher maximum:
+ * steps; or have one price alone. Produits' line has no steps, and one published before ADR-085 may have a higher maximum:
  * neither is said there. */
 function firstLabel(plan: ShopPlanCard & Partial<Pick<ShopPlan, "tiers">>): string {
   const { confirmed, minimum, price, maximum, tiers } = plan;
@@ -159,7 +159,7 @@ export type ShopPlanLine = {
   spoken: string;
 };
 
-/** One of Offres' plans. */
+/** One of Produits' plans. */
 export function shopPlanLineOf(plan: ShopPlanCard, now: number, readAt: string): ShopPlanLine {
   const stage = shopStageAt(plan, now, readAt);
   const price = priceOf(plan, stage);

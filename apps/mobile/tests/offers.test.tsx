@@ -889,7 +889,7 @@ test("« Mes réponses » with no offer says so, and leads back to Accueil", asy
   awa();
   await open("/pro/accueil/reponses");
   expect(await screen.findByText(tp("offers.answers.noneTitle"))).toBeTruthy();
-  await fireEvent.press(screen.getByTestId("answers-back"));
+  await fireEvent.press(screen.getByTestId("pro-header-back"));
   expect(await screen.findByTestId("pro-home")).toBeTruthy();
 });
 
@@ -1223,10 +1223,10 @@ test("another branch chosen closes the composer; its answer arriving afterwards 
   await fireEvent.press(await screen.findByTestId("offer-send"));
   await toPissy();
   await fireEvent.press(await screen.findByTestId("switch-keep-draft"));
-  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
   await hold.release();
   await rest();
-  expect(screen).toHavePathname("/pro/boutique");
+  expect(screen).toHavePathname("/pro/accueil");
   expect(screen.queryByTestId("offer-page")).toBeNull();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/branches/brn_mer_1_2/offers"))).toEqual([]);
 });
@@ -1249,7 +1249,7 @@ test("M03 counts the branch's offers' drafts and 'Supprimer et changer' deletes 
     screen.getByText(tp("branches.keepBodyMany", { count: 2, business: "Maison Awa", zone: "Gounghin" })),
   ).toBeTruthy();
   await fireEvent.press(screen.getByTestId("switch-drop-draft"));
-  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
   await rest();
   expect(draftsNote()).toBeNull();
   expect(draftKindsFor(BRANCH)).toBeNull();

@@ -7,7 +7,7 @@
 // - anyone else sees no link, and a link typed by hand reads nothing; offline, nothing is sent (T52).
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
@@ -325,7 +325,7 @@ describe("who sees it", () => {
     await renderRouter(app, { initialUrl: "/pro/boutique" });
     expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(screen.queryByTestId("shop-way-fiche")).toBeNull();
-    expect(screen.queryByTestId("shop-way-add-branch")).toBeNull();
+    expect(screen.queryByTestId("pro-switch")).toBeNull();
     // Boutique itself reads the branch, for whether it's verified (FQ146).
     const reads = sent("GET", PATH).length;
     await act(() => {
@@ -349,7 +349,7 @@ describe("who sees it", () => {
     await renderRouter(app, { initialUrl: "/pro/boutique" });
     await fireEvent.press(await screen.findByTestId("shop-way-fiche"));
     expect(await screen.findByText(tp("storefront.ficheTitle"))).toBeTruthy();
-    expect(screen.queryByTestId("shop-way-add-branch")).toBeNull();
+    expect(screen.queryByTestId("pro-switch")).toBeNull();
   });
 });
 
@@ -471,7 +471,8 @@ describe("a further branch", () => {
   test("the owner adds one with F22's form, once; it becomes the active branch", async () => {
     await openAs("/pro/boutique");
     world.openZones = [gounghin, pissy];
-    await fireEvent.press(await screen.findByTestId("shop-way-add-branch"));
+    await fireEvent.press(await screen.findByTestId("pro-switch"));
+    await fireEvent.press(await screen.findByTestId("switch-add"));
     expect(await screen.findByText(tp("storefront.addBranch"))).toBeTruthy();
     expect(screen.queryByTestId("register-submit")).toBeNull();
     await fireEvent.press(await screen.findByLabelText(tp("register.cityField", { city: "Ouagadougou" })));
@@ -489,7 +490,7 @@ describe("a further branch", () => {
     const posts = sent("POST", "/v1/merchants/mer_1/branches");
     expect(posts).toHaveLength(1);
     expect(posts[0]?.body).toMatchObject({ name: "Awa Pissy", address: "Rue de Pissy", zone_id: pissy.id });
-    expect(within(screen.getByTestId("pro-switch")).getByText("Pissy")).toBeTruthy();
+    expect(screen.getByTestId("pro-switch")).toHaveTextContent(/ · Pissy/u);
   });
 
   test("a manager who types its address is sent back to Boutique, and nothing is read or sent", async () => {

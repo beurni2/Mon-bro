@@ -14,13 +14,13 @@
 // - `OfferPageFlow`: the branch's offer by its id, read afresh, with its lead for the current
 //   revision; "Reconfirmer sans modification" and the withdrawal, each under its own key
 //   with the version read (T54).
-// - `MyAnswers`: « Mes réponses », the branch's offers; `OffersHome`: Offres, its Plans d'offre, or none yet.
+// - `MyAnswers`: « Mes réponses », the branch's offers; `PlansHome`: Produits' « Plans d'offre », or none yet.
 // A screen opened for one branch closes when another is chosen (T20). Nothing is queued offline (T52).
 // Every answer reads the same whatever the buyer's budget (T8): an offer above it is sent, shown and
 // listed like any other.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useLocalSearchParams, useRouter, type Href } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { lineQuery } from "../api/catalog.ts";
@@ -46,12 +46,11 @@ import {
   type OfferErrors,
   type OfferFields,
 } from "../screens/Offers.tsx";
-import { ProEmpty, ProWaiting } from "../screens/Pro.tsx";
+import { ProWaiting } from "../screens/Pro.tsx";
 import type { Stopped } from "../screens/Register.tsx";
 import type { ReportItemView } from "../screens/Report.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useProContext } from "./context.tsx";
-import { Denied } from "./DeniedFlow.tsx";
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { LEAD, LEADS, OFFER_FROM_LEAD, REVISE_FROM_LEAD, THREAD_FROM_LEAD } from "./leadRoutes.ts";
@@ -84,7 +83,7 @@ import {
 import { forgetPicked, pickPhoto, type PickResult } from "./picked.ts";
 import { failureOf, placeOf, staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
 import { SALES } from "./ReservationsFlow.tsx";
-import { NEW_PLAN_PAGE } from "./PlanEditorFlow.tsx";
+import { NEW_PLAN_PAGE } from "./planRoutes.ts";
 import { usePlanRights, useShopPlans } from "./ShopPlanFlow.tsx";
 import { hasCapability } from "./words.ts";
 
@@ -1060,16 +1059,13 @@ export function MyAnswers() {
       onOpen={(offerId) => {
         router.push({ pathname: OFFER_FROM_LEAD, params: { id: offerId } });
       }}
-      onBack={() => {
-        router.dismissTo(LEADS);
-      }}
     />
   );
 }
 
-/** Offres: the branch's Plans d'offre, for whoever may read them (Stage 6, slice 8; src/pro/ShopPlanFlow.tsx), or none
- * yet; M03 / Accès refusé for whoever has nothing to read there. */
-export function OffersHome() {
+/** Produits' « Plans d'offre »: the branch's, for whoever may read them (Stage 6, slice 8; src/pro/ShopPlanFlow.tsx), or none
+ * yet. `views`: the way to its products (src/pro/ShelfFlow.tsx). */
+export function PlansHome({ views }: { views: ReactNode }) {
   const { may, context, active } = usePlanRights();
   const own = useShopPlans();
   const header = useProHeader(context);
@@ -1077,35 +1073,26 @@ export function OffersHome() {
   const online = useOnline();
   const gate = useGate(context, "offers-waiting");
   if (gate || !active) return gate;
-  const noPlan = own.known && own.plans === null;
-  if (!may && noPlan) return <Denied context={context} what="offers" />;
-  const onPlan = may
-    ? () => {
-        router.push(NEW_PLAN_PAGE);
-      }
-    : null;
   const at = own.read?.at ?? null;
   const stale = own.read ? staleOf(at, online, [own.read], own.retry) : null;
-  // A copy nobody could read again proves no absence: the page says when it was read (T52).
-  if (noPlan && !stale)
-    return (
-      <ProEmpty
-        header={header}
-        onBack={() => {
-          router.dismissTo("/moi");
-        }}
-        onPlan={onPlan}
-      />
-    );
   return (
     <OffersList
       header={header}
+      views={views}
       plans={own.plans}
+      // A copy nobody could read again proves no absence: the page says when it was read (T52).
+      none={own.known && own.plans === null && !stale}
       pending={!own.known && own.stopped === null}
       stopped={own.stopped}
       stale={stale}
       refreshing={!stale && own.read?.aged ? at : null}
-      onPlan={onPlan}
+      onPlan={
+        may
+          ? () => {
+              router.push(NEW_PLAN_PAGE);
+            }
+          : null
+      }
       offline={!online}
     />
   );

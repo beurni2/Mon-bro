@@ -40,7 +40,7 @@ import {
   world,
   type Merchant,
 } from "./fake-api.ts";
-import { proBranch, proMode } from "./header.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -107,7 +107,6 @@ describe("the team (F19)", () => {
     expect(mine.getByText(tp("staff.you"))).toBeTruthy();
     expect(screen.queryByText("Ben")).toBeNull();
     expect(proBranch()).toBe("Gounghin");
-    expect(proMode()).toBe("Espace Pro · Propriétaire");
     expect(screen.getByTestId("staff-owner")).toHaveTextContent(tp("staff.alone"), { exact: false });
     expect(screen.getByTestId("staff-alone")).toHaveTextContent(tp("staff.aloneBody"));
     expect(lists()).toHaveLength(1);
@@ -169,7 +168,6 @@ describe("the team (F19)", () => {
     await open("/pro/boutique/equipe");
     expect(await screen.findByTestId("denied-staff")).toBeTruthy();
     expect(screen.getByText(tp("branches.denied.staffTitle"))).toBeTruthy();
-    expect(screen.getByTestId("pro-mode")).toHaveTextContent(`Espace Pro · ${tp("roles.manager")}`);
     // Only the owner manages the team: no role change would give it, so no "Pour obtenir ce droit".
     expect(screen.queryByText(tp("branches.denied.howTitle"))).toBeNull();
     expect(lists()).toHaveLength(0);

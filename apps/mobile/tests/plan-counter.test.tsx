@@ -432,7 +432,7 @@ describe("Whoever publishes plans, without the counter", () => {
   test("reads one a plan made, types no code, and may say it can't be supplied (T20, FQ140)", async () => {
     manager();
     sale({ deadline: PASSED });
-    await open("/pro/offres/retrait?id=pur_plan");
+    await open("/pro/produits/retrait?id=pur_plan");
     expect(screen.getByTestId("handover-to-read")).toBeTruthy();
     expect(screen.queryByTestId("handover-code")).toBeNull();
     expect(screen.queryByTestId("handover-confirm")).toBeNull();
@@ -440,20 +440,20 @@ describe("Whoever publishes plans, without the counter", () => {
     expect(screen.getByTestId("handover-order-online")).toHaveTextContent(formatAmount(3_000), { exact: false });
     expect(screen.getByTestId("handover-late")).toBeTruthy();
     await press("handover-cannot");
-    expect(screen).toHavePathname("/pro/offres/impossible");
+    expect(screen).toHavePathname("/pro/produits/impossible");
     await type("cannot-reason", "Perdu");
     await press("cannot-confirm");
-    expect(screen).toHavePathname("/pro/offres/retrait");
+    expect(screen).toHavePathname("/pro/produits/retrait");
     expect(screen.getByTestId("handover-over")).toBeTruthy();
     expect(screen.getByTestId("handover-over-stock")).toBeTruthy();
     await press("handover-back");
-    expect(screen).toHavePathname("/pro/offres/retraits");
+    expect(screen).toHavePathname("/pro/produits/retraits");
   });
 
   test("another purchase of the branch is missing to them, like one that never was (T7)", async () => {
     manager();
     sale(ORDINARY);
-    await open("/pro/offres/retrait?id=pur_plan");
+    await open("/pro/produits/retrait?id=pur_plan");
     expect(screen.getByTestId("handover-missing")).toBeTruthy();
     expect(shown()).not.toContain("Hisense");
   });
@@ -483,7 +483,7 @@ describe("Whoever publishes plans, without the counter", () => {
   test("the context read again takes nothing from under them", async () => {
     manager();
     sale();
-    await open("/pro/offres/impossible?id=pur_plan");
+    await open("/pro/produits/impossible?id=pur_plan");
     await type("cannot-reason", "Cassé");
     const before = sent("GET", SALE).length;
     await act(async () => {
@@ -509,22 +509,22 @@ describe("What's left to hand over of one plan", () => {
     sale({ on_hold: true }, "pur_held");
     sale({ state: "collected" }, "pur_done");
     sale(planned(12_000, 12_000, { campaign_id: "cmp_2" }), "pur_other");
-    await open(`/pro/offres/retraits?id=${PLAN}`);
+    await open(`/pro/produits/retraits?id=${PLAN}`);
     expect(screen.getByTestId("plan-sales")).toBeTruthy();
     expect(sent("GET", BOARD).every((call) => call.query.includes(`campaign_id=${PLAN}`))).toBe(true);
     const order = [...shown().matchAll(/sale-(pur_\w+)-open/gu)].map(([, id]) => id);
     expect([...new Set(order)]).toEqual(["pur_plan", "pur_held"]);
     await press("sale-pur_plan-open");
-    expect(screen).toHavePathname("/pro/offres/retrait");
+    expect(screen).toHavePathname("/pro/produits/retrait");
     await press("handover-back");
-    expect(screen).toHavePathname("/pro/offres/retraits");
+    expect(screen).toHavePathname("/pro/produits/retraits");
   });
 
   test("one handed over isn't listed any more on the way back", async () => {
     owner();
     sale();
     sale({}, "pur_next");
-    await open(`/pro/offres/retraits?id=${PLAN}`);
+    await open(`/pro/produits/retraits?id=${PLAN}`);
     await press("sale-pur_plan-open");
     await type("handover-code", PICKUP_CODE);
     await type("handover-receipt", "A-3220");
@@ -548,12 +548,12 @@ describe("What's left to hand over of one plan", () => {
     const other = world.pro.branches[1];
     if (!own || !other) throw new Error("two branches");
     world.pro.branches[1] = { ...other, roles: own.roles, capabilities: own.capabilities };
-    await open(`/pro/offres/retraits?id=${PLAN}`);
+    await open(`/pro/produits/retraits?id=${PLAN}`);
     expect(screen.getByTestId("plan-sales")).toBeTruthy();
     await press("pro-switch");
     await press("switch-branch-brn_mer_1_2");
     await press("switch-open");
-    await fireEvent.press(screen.getByTestId("tab-offres"));
+    await fireEvent.press(screen.getByTestId("tab-produits"));
     await settle();
     expect(screen.queryByTestId("plan-sales")).toBeNull();
     expect(
@@ -566,7 +566,7 @@ describe("What's left to hand over of one plan", () => {
     reply(`GET ${BOARD}`, noAnswer);
     reply(`GET ${BOARD}`, noAnswer);
     reply(`GET ${BOARD}`, noAnswer);
-    await open(`/pro/offres/retraits?id=${PLAN}`);
+    await open(`/pro/produits/retraits?id=${PLAN}`);
     await settle(10_000);
     expect(screen.getByTestId("plan-sales-waiting")).toBeTruthy();
     await press("pro-retry");
@@ -576,7 +576,7 @@ describe("What's left to hand over of one plan", () => {
   test("a stock clerk's link asks nothing (T20)", async () => {
     as(["stock_clerk"], ["adjust_stock"]);
     sale();
-    await open(`/pro/offres/retraits?id=${PLAN}`);
+    await open(`/pro/produits/retraits?id=${PLAN}`);
     expect(screen.queryByTestId("plan-sales")).toBeNull();
     expect(sent("GET", BOARD)).toHaveLength(0);
   });
@@ -633,7 +633,7 @@ describe("The simulated partner's money (T44)", () => {
     await open("/pro/ventes");
     seen.board = labels();
     for (const [name, url] of [
-      ["ofPlan", `/pro/offres/retraits?id=${PLAN}`],
+      ["ofPlan", `/pro/produits/retraits?id=${PLAN}`],
       ["handover", "/pro/ventes/remise?id=pur_plan"],
       ["suspended", "/pro/ventes/remise?id=pur_held"],
       ["receipt", "/pro/ventes/remise?id=pur_done"],

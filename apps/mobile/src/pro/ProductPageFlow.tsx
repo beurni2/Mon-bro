@@ -57,6 +57,7 @@ import {
   useLost,
   useOpenedFor,
 } from "./ProductsFlow.tsx";
+import { PLAN_PIECES } from "./planRoutes.ts";
 import { useOwnPhotos } from "./ownPhotos.ts";
 import { conditionWord, exactLine } from "./productWords.ts";
 import { countHint, isOut, noPriceWords, priceHint } from "./shelfWords.ts";
@@ -499,7 +500,7 @@ function Item({
           ? () => {
               away.current = besides();
               router.push({
-                pathname: "/pro/boutique/article",
+                pathname: "/pro/produits/article",
                 // Counted back here, unless this page takes no count.
                 params: { variant: variantId, condition: line.condition, ...(closed ? {} : { retour: "produit" }) },
               });
@@ -509,7 +510,7 @@ function Item({
       onPlan={
         registration && !closed && hasCapability(active.capabilities, "publish_offers")
           ? () => {
-              router.push({ pathname: "/pro/boutique/produits/creer/pieces", params: { produit: registration.id } });
+              router.push({ pathname: PLAN_PIECES, params: { produit: registration.id } });
             }
           : null
       }
@@ -520,7 +521,7 @@ function Item({
                 archived ? "products.page.remove" : paused ? "products.page.manageAgain" : "products.page.manage",
               ),
               onPress: () => {
-                router.push({ pathname: "/pro/boutique/produits/gerer", params: { id: registration.id } });
+                router.push({ pathname: "/pro/produits/gerer", params: { id: registration.id } });
               },
             }
           : null

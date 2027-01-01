@@ -239,7 +239,7 @@ export async function publishPlan(
   };
 }
 
-/** One of the branch's plans, as its line in Offres has it. */
+/** One of the branch's plans, as its line in Produits has it. */
 export type ShopPlanCard = {
   id: string;
   state: BranchCampaignBody["state"];

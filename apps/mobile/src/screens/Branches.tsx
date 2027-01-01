@@ -19,6 +19,7 @@ import type { DraftKind } from "../pro/drafts.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, Notice, Rows, StatusCard } from "../ui/Card.tsx";
 import { RadioRow } from "../ui/Choice.tsx";
+import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
@@ -57,12 +58,14 @@ export type SwitchProps = {
   /** "Ouvrir Maison Awa · Gounghin": the branch picked. */
   target: { business: string; zone: string };
   onOpen: () => void;
+  /** A further branch of theirs (M20), for the business's owner (ADR-108). */
+  onAdd?: (() => void) | null | undefined;
   /** F31, over the list. */
   question?: KeepQuestion | null | undefined;
 };
 
 /** How many drafts of each kind, in the order M03 names them (F05). */
-const DRAFT_ORDER = ["answer", "proposal"] as const satisfies readonly DraftKind[];
+const DRAFT_ORDER = ["answer", "proposal", "plan"] as const satisfies readonly DraftKind[];
 const draftRows = (drafts: readonly DraftKind[]) =>
   DRAFT_ORDER.map((kind) => ({ kind, count: drafts.filter((one) => one === kind).length }))
     .filter(({ count }) => count > 0)
@@ -73,7 +76,7 @@ const draftRows = (drafts: readonly DraftKind[]) =>
     }));
 
 /** F30 · Changer de boutique, and F31 over it. */
-export function SwitchBranch({ header, businesses, picked, onPick, target, onOpen, question }: SwitchProps) {
+export function SwitchBranch({ header, businesses, picked, onPick, target, onOpen, onAdd, question }: SwitchProps) {
   const several = question && question.drafts.length > 1 ? question.drafts : null;
   return (
     <Screen
@@ -152,6 +155,7 @@ export function SwitchBranch({ header, businesses, picked, onPick, target, onOpe
               </View>
             </Card>
           ))}
+          {onAdd ? <Link label={tp("storefront.addBranch")} onPress={onAdd} chevron testID="switch-add" /> : null}
           <Notice>{tp("branches.notice")}</Notice>
         </>
       )}

@@ -112,7 +112,7 @@ describe("Mon audience (M24)", () => {
 
   test("whoever may not manage the branch has no row for it", async () => {
     await openAs("/pro/boutique", { capabilities: ["answer_requests", "confirm_prices"] });
-    await screen.findByTestId("shop-way-prices");
+    await screen.findByTestId("shop-menu");
     expect(screen.queryByTestId("shop-way-audience")).toBeNull();
   });
 

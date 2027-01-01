@@ -1,12 +1,8 @@
-// Espace Pro before Stage 2 (spec §18; ux §01, §16): its header names the mode with the person's role,
-// the business and the active branch by its zone with its pin, as handoffs 0 to 2 draw it, once for
-// every page (ADR-067) (pressable to M03 / Changer de
-// boutique when the person works at more than one branch); during M01's first step it says
-// "Première boutique" (F21), with a business and no branch "Aucune boutique" (F18), with neither
-// "Aucune entreprise". Each tab says honestly that nothing is there yet, as handoff 2 draws it:
-// M05 / Aucune demande (F13), M06 / Aucune offre (F14) and M16 / Aucune vente (F17) (M04's is
-// src/screens/ProHome.tsx). "Revenir à mes achats" returns to the buyer's Moi, where
-// the mode was entered: the frames draw no way back but Android's Back, and iOS has none.
+// Espace Pro's header and its states before a shop (spec §18; ux §01, §16; ADR-108). The header says « Maison Awa ·
+// Gounghin », the business and the active branch by its zone, once for every page, pressable to M03 / Changer de boutique
+// where there's another to choose or to add, with an arrow back on every page over a tab's first; during M01's first step
+// it says « Première boutique » (F21), with a business and no branch « Aucune boutique » (F18), with neither « Aucune
+// entreprise ». « Revenir à mes achats » returns to the buyer's Moi.
 //
 // M20 / Aucune boutique is worded by state (handoff 2's D3, F18): no business yet, "Aucune entreprise
 // créée" and "Commencer l'inscription"; M01's first step kept on this phone, F18's own card with
@@ -19,45 +15,45 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tp } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
-import { FailurePanel, StatusCard, useStacked, WayCard } from "../ui/Card.tsx";
+import { FailurePanel, StatusCard, WayCard } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, touch } from "../ui/theme.ts";
-import { HANG, Txt } from "../ui/Txt.tsx";
+import { Room, Txt } from "../ui/Txt.tsx";
 
 export type ProHeaderProps = {
   /** The business's name; none yet, "Aucune entreprise" (or "Aucune boutique active" while read). */
   business?: string | undefined;
   /** The active branch's zone, or what stands in its place ("Première boutique", "Aucune boutique"). */
   branch?: string | undefined;
-  /** The person's roles at the active branch (« Vente »), said here once for every page (ADR-067). */
-  role?: string | undefined;
-  /** Opens M03 / Changer de boutique: only for someone who works at more than one branch. */
+  /** Opens M03 / Changer de boutique. */
   onSwitch?: (() => void) | undefined;
+  /** Back to the page this one was opened from. */
+  onBack?: (() => void) | undefined;
 };
 
-export function ProHeader({ business, branch, role, onSwitch }: ProHeaderProps) {
-  const scope = branch ? (
-    <>
-      <Icon name="pin" color={color.forest} />
-      <Txt variant="strong" tone="forest" style={styles.shrink} testID="pro-branch">
-        {branch + HANG}
-      </Txt>
-    </>
-  ) : null;
-  const stacked = useStacked();
+/** « Maison Awa · Gounghin », on one line (ADR-108). */
+export function ProHeader({ business, branch, onSwitch, onBack }: ProHeaderProps) {
+  const name = (
+    <Txt variant="strong" tone="forest" style={styles.shrink} testID="pro-branch">
+      {business && branch ? tp("scope", { business, branch }) : (business ?? tp("header.noBranch"))}
+      <Room />
+    </Txt>
+  );
   return (
-    <View style={[styles.top, stacked && styles.topStacked]}>
-      <View style={!stacked && styles.names}>
-        <Txt variant="fine" testID="pro-mode">
-          {role ? tp("header.modeRole", { role }) : tp("header.mode")}
-        </Txt>
-        <Txt variant="strong" tone="forest">
-          {business ?? tp("header.noBranch")}
-        </Txt>
-      </View>
-      {scope && onSwitch && business && branch ? (
+    <View style={styles.top}>
+      {onBack ? (
+        <Pressable
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel={tp("header.back")}
+          testID="pro-header-back"
+          style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        >
+          <Icon name="back" color={color.forest} />
+        </Pressable>
+      ) : null}
+      {onSwitch && business && branch ? (
         <Pressable
           onPress={onSwitch}
           accessibilityRole="button"
@@ -65,11 +61,14 @@ export function ProHeader({ business, branch, role, onSwitch }: ProHeaderProps) 
           testID="pro-switch"
           style={({ pressed }) => [styles.scope, pressed && styles.pressed]}
         >
-          {scope}
+          {name}
+          <View style={styles.down}>
+            <Icon name="forward" color={color.forest} size={16} />
+          </View>
         </Pressable>
-      ) : scope ? (
-        <View style={styles.scope}>{scope}</View>
-      ) : null}
+      ) : (
+        <View style={styles.scope}>{name}</View>
+      )}
     </View>
   );
 }
@@ -264,29 +263,6 @@ export function ProWaiting({
   );
 }
 
-/** Offres with no Plan d'offre yet. */
-export function ProEmpty({
-  onBack,
-  onPlan,
-  header,
-}: {
-  onBack: () => void;
-  /** « Créer un Plan d'offre » (M13), for whoever may publish. */
-  onPlan?: (() => void) | null;
-  header: ReactNode;
-}) {
-  return (
-    <Screen testID="pro-offers" tabbed header={header}>
-      <Txt variant="title">{tp("tabs.offers")}</Txt>
-      <StatusCard icon="tag" title={tp("empty.offersTitle")}>
-        <Txt>{tp("empty.offersBody")}</Txt>
-      </StatusCard>
-      {onPlan ? <Link label={tp("plans.create")} onPress={onPlan} chevron testID="offers-new-plan" /> : null}
-      <Button kind="text" label={tp("back")} onPress={onBack} testID="pro-back" />
-    </Screen>
-  );
-}
-
 const styles = StyleSheet.create({
   top: {
     minHeight: 56,
@@ -297,14 +273,11 @@ const styles = StyleSheet.create({
     borderBottomColor: hairline.bar,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
   },
-  // The names take what the scope leaves; neither wraps onto a line of its own. With large text the
-  // branch goes under them, so the role's word is never broken.
-  names: { gap: 4, flex: 1 },
-  topStacked: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
-  scope: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch, maxWidth: "60%" },
+  scope: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch, flex: 1 },
+  /** Its icon stands where the page's text starts, its press a full target. */
+  arrow: { width: touch, height: touch, marginLeft: -12, alignItems: "center", justifyContent: "center" },
+  down: { transform: [{ rotate: "90deg" }] },
   shrink: { flexShrink: 1 },
   pressed: { opacity: 0.7 },
   dock: { gap: 4 },

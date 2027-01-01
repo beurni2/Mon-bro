@@ -41,7 +41,7 @@ import {
   world,
 } from "./fake-api.ts";
 import { CACHE, filesLeft, nextDocument, nextPhoto, putFile, refuseCamera } from "./files.ts";
-import { proBranch, proMode } from "./header.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -131,10 +131,10 @@ test("someone with no business opens Espace Pro on Boutique's M20, worded for no
   expect(await screen.findByTestId("pro-no-shop-none")).toBeTruthy();
   expect(router.getPathname()).toBe("/pro/boutique");
   expect(screen.getByText(tp("noShop.noneTitle"))).toBeTruthy();
-  expect(screen.getByText(tp("header.noBusiness"))).toBeTruthy();
+  expect(proBranch()).toBe(tp("header.noBusiness"));
   await fireEvent.press(screen.getByTestId("pro-no-shop-start"));
   expect(await screen.findByTestId("register-business")).toBeTruthy();
-  expect(screen.getByText(tp("header.firstBranch"))).toBeTruthy();
+  expect(proBranch()).toBe(tp("header.firstBranch"));
   for (const category of CATEGORIES.filter((one) => one.parent_id === undefined))
     expect(screen.getByTestId(`register-category-${category.id}`)).toBeTruthy();
   // A business names what it sells broadly: the catalog's top categories only.
@@ -230,7 +230,7 @@ test("step 2 sends one POST /v1/merchants with the business and its first branch
   // F23's rows name the business and the branch's zone; the header carries the same two.
   expect(screen.getByLabelText(`${tp("file.business")}, Maison Awa`)).toBeTruthy();
   expect(screen.getByLabelText(`${tp("file.branch")}, Gounghin`)).toBeTruthy();
-  expect(screen.getAllByText("Maison Awa")).toHaveLength(2);
+  expect(screen.getAllByText("Maison Awa")).toHaveLength(1);
 });
 
 test("Soumettre le dossier with nothing missing lands on M02 / En examen, the Plans d'offre apart", async () => {
@@ -555,7 +555,7 @@ test.each(statuses)(
   },
 );
 
-test("staff never read the merchant: Boutique shows their role at the branch, without settlements", async () => {
+test("staff never read the merchant: Boutique and the tabs hold what their role opens, and nothing more", async () => {
   world.pro = {
     merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
     branches: [
@@ -569,56 +569,51 @@ test("staff never read the merchant: Boutique shows their role at the branch, wi
   };
   await openBoutique();
   expect(await screen.findByTestId("shop-menu")).toBeTruthy();
-  expect(proMode()).toBe("Espace Pro · Caisse");
   // The lines their role opens, and nothing of what it doesn't (ADR-103).
-  expect(screen.getByTestId("shop-way-products")).toBeTruthy();
-  for (const way of ["prices", "fiche", "audience", "team", "add-branch"])
-    expect([way, screen.queryByTestId(`shop-way-${way}`)]).toEqual([way, null]);
-  expect(screen.queryByTestId("shop-add-product")).toBeNull();
+  expect(screen.queryAllByTestId(/^shop-way-/u)).toEqual([]);
+  // Nor a tab: nothing in Produits is theirs to do (FQ104, ADR-108), and there's no other shop to change to.
+  expect(screen.getAllByTestId(/^tab-(?!bar)/u).map((one) => one.props.testID as string)).toEqual(
+    ["accueil", "ventes", "boutique"].map((tab) => `tab-${tab}`),
+  );
+  expect(screen.queryByTestId("pro-switch")).toBeNull();
   expect(world.calls.filter((call) => call.path.startsWith("/v1/merchants"))).toEqual([]);
 });
 
-test("a role without the right to answer sees Offres refused, with its role, reads no request, and goes back to Boutique", async () => {
+/** Someone at Maison Awa · Gounghin who holds this alone. */
+function onlyWith(role: string, capabilities: string[]) {
   world.pro = {
     merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
     branches: [
       {
         branch: { id: "brn_awa", merchant_id: "mer_awa", name: "Maison Awa", zone: gounghin },
-        roles: ["finance"],
-        capabilities: ["view_settlements"],
+        roles: [role],
+        capabilities,
       },
     ],
     invitations: [],
   };
   signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/accueil" });
-  expect(await screen.findByTestId("pro-home")).toBeTruthy();
-  expect(screen.queryByText(tp("home.requests.title"))).toBeNull();
-  expect(screen.getByTestId("pro-mode")).toHaveTextContent(`Espace Pro · ${tp("roles.finance")}`);
-  // Offres (FQ104's default): the tab stays, and never says that there's no offer.
-  await fireEvent.press(screen.getByTestId("tab-offres"));
-  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
-  expect(screen.queryByText(tp("empty.offersTitle"))).toBeNull();
-  expect(world.calls.filter((call) => /\/(offers|leads)$/u.test(call.path))).toEqual([]);
-  await fireEvent.press(screen.getByTestId("denied-back"));
-  expect(router.getPathname()).toBe("/pro/boutique");
+}
+
+test.each([
+  ["sales_clerk", ["answer_requests", "confirm_prices"], ["accueil", "produits", "boutique"]],
+  ["cashier", ["confirm_pickups"], ["accueil", "ventes", "boutique"]],
+  ["finance", ["view_settlements"], ["accueil", "produits", "boutique"]],
+])("%s has the tabs that lead somewhere for them (FQ104, ADR-108)", async (role, capabilities, tabs) => {
+  onlyWith(role, capabilities);
+  await renderRouter(app, { initialUrl: "/pro/accueil" });
+  expect(await screen.findByTestId("pro-branch")).toBeTruthy();
+  await waitFor(() => {
+    expect(screen.getAllByTestId(/^tab-(?!bar)/u).map((one) => one.props.testID as string)).toEqual(
+      tabs.map((tab) => `tab-${tab}`),
+    );
+  });
 });
 
-test("Android's Back on a refusal leads to Boutique, as its button does (handoff 4's part 6, F06)", async () => {
-  world.pro = {
-    merchants: [{ id: "mer_awa", business_name: "Maison Awa" }],
-    branches: [
-      {
-        branch: { id: "brn_awa", merchant_id: "mer_awa", name: "Maison Awa", zone: gounghin },
-        roles: ["finance"],
-        capabilities: ["view_settlements"],
-      },
-    ],
-    invitations: [],
-  };
-  signIn();
-  const router = await renderRouter(app, { initialUrl: "/pro/offres" });
-  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
+test("Android's Back on a refusal leads to Boutique, as its button and the header's arrow do (handoff 4's part 6, F06)", async () => {
+  onlyWith("finance", ["view_settlements"]);
+  const router = await renderRouter(app, { initialUrl: "/pro/ventes/remise?id=pur_1" });
+  expect(await screen.findByTestId("denied-sales")).toBeTruthy();
   // Another tab in view: the refusal kept behind it leaves Android's Back alone.
   await act(() => {
     navigation.navigate("/pro/accueil");
@@ -627,11 +622,34 @@ test("Android's Back on a refusal leads to Boutique, as its button does (handoff
   await pressBack();
   expect(router.getPathname()).not.toBe("/pro/boutique");
   await act(() => {
-    navigation.navigate("/pro/offres");
+    navigation.navigate("/pro/ventes/remise?id=pur_1");
   });
-  expect(await screen.findByTestId("denied-offers")).toBeTruthy();
-  expect(await pressBack()).toBe(true);
+  expect(await screen.findByTestId("denied-sales")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("pro-header-back"));
   expect(router.getPathname()).toBe("/pro/boutique");
+});
+
+test("the header's arrow stands on a page opened over a tab's first alone, and leads back to it (ADR-108)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  await openBoutique();
+  expect(await screen.findByTestId("shop-menu")).toBeTruthy();
+  expect(screen.queryByTestId("pro-header-back")).toBeNull();
+  await fireEvent.press(screen.getByTestId("shop-way-team"));
+  await fireEvent.press(await screen.findByTestId("pro-header-back"));
+  expect(screen).toHavePathname("/pro/boutique");
+});
+
+test("Produits holds the shop's products and its Plans d'offre, one press apart (ADR-108)", async () => {
+  addMerchant("Maison Awa", [gounghin], "approved");
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/produits" });
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-view-plans"));
+  expect(screen.queryByTestId("products-none")).toBeNull();
+  expect(screen.getByTestId("offers-new-plan")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("products-view-shop"));
+  expect(await screen.findByTestId("products-none")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/produits");
 });
 
 function twoBusinesses() {
@@ -660,7 +678,7 @@ test.each([
     await openBoutique();
     expect(await screen.findByTestId("shop-menu")).toBeTruthy();
     expect(screen.getAllByTestId(/^shop-way-/u).map((one) => one.props.testID as string)).toEqual(
-      ["products", "prices", "fiche", "money", "audience", "team", "add-branch"].map((way) => `shop-way-${way}`),
+      ["fiche", "money", "audience", "team"].map((way) => `shop-way-${way}`),
     );
     expect(screen.queryByTestId("verification-status")).toBeNull();
     expect(screen.queryByTestId("shop-menu-activities")).toBeNull();
@@ -690,7 +708,7 @@ test("an approved shop reads which activity Mon Bro left out, and nothing of tho
   expect(within(screen.getByTestId("shop-menu-plans")).getByText(tp("verification.plansBody.suspended"))).toBeTruthy();
 });
 
-test("offline, the menu shows what was read with its time, and adds nothing", async () => {
+test("offline, the menu shows what was read with its time", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
   await openBoutique();
   expect(await screen.findByTestId("shop-menu")).toBeTruthy();
@@ -698,27 +716,22 @@ test("offline, the menu shows what was read with its time, and adds nothing", as
     onlineManager.setOnline(false);
   });
   expect(await screen.findByTestId("shop-menu-stale")).toBeTruthy();
-  expect(screen.getByTestId("shop-way-products")).toBeTruthy();
-  const add = screen.getByTestId("shop-add-product");
-  expect(add.props.accessibilityState).toMatchObject({ disabled: true });
-  await fireEvent.press(add);
-  expect(screen).toHavePathname("/pro/boutique");
+  expect(screen.getByTestId("shop-way-fiche")).toBeTruthy();
 });
 
-test("« Ajouter un produit » pressed twice opens the search once, and again once back on Boutique", async () => {
+test("« Ajouter un produit » pressed twice opens the search once, and again once back on Produits", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  await openBoutique();
-  const add = await screen.findByTestId("shop-add-product");
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/produits" });
+  const add = await screen.findByTestId("products-add");
   for (let visit = 0; visit < 2; visit += 1) {
     await fireEvent.press(add);
     await fireEvent.press(add);
-    expect(screen).toHavePathname("/pro/boutique/produits/recherche");
-    for (const page of ["/pro/boutique/produits", "/pro/boutique"]) {
-      await act(() => {
-        navigation.back();
-      });
-      expect(screen).toHavePathname(page);
-    }
+    expect(screen).toHavePathname("/pro/produits/recherche");
+    await act(() => {
+      navigation.back();
+    });
+    expect(screen).toHavePathname("/pro/produits");
   }
 });
 
@@ -726,27 +739,84 @@ test("the shop that's shown already, chosen on Changer de boutique, is the page 
   twoBusinesses();
   signIn();
   const router = await renderRouter(app, { initialUrl: "/pro/boutique" });
-  await fireEvent.press(await screen.findByTestId("shop-way-products"));
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  await fireEvent.press(await screen.findByTestId("tab-produits"));
+  expect(router.getPathname()).toBe("/pro/produits");
   await fireEvent.press(await screen.findByTestId("pro-switch"));
   await fireEvent.press(await screen.findByTestId("switch-open"));
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  expect(router.getPathname()).toBe("/pro/produits");
 });
 
-test("« Ajouter un produit » on Boutique opens the catalogue's search at once; back is Mes produits, then Boutique", async () => {
+test("a page left open in Boutique is still there after « Changer de boutique », closed or answered with the same shop", async () => {
+  twoBusinesses();
+  world.pro.branches.reverse();
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/boutique/dossier" });
+  await screen.findByTestId("pro-switch");
+  // Closed with the arrow.
+  await fireEvent.press(screen.getByTestId("pro-switch"));
+  expect(screen).toHavePathname("/pro/boutique/changer");
+  await fireEvent.press(await screen.findByTestId("pro-header-back"));
+  expect(screen).toHavePathname("/pro/boutique/dossier");
+  // Opened from another tab, and the shop shown chosen.
+  await fireEvent.press(screen.getByTestId("tab-accueil"));
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-open"));
+  expect(screen).toHavePathname("/pro/accueil");
+  await fireEvent.press(screen.getByTestId("tab-boutique"));
+  expect(screen).toHavePathname("/pro/boutique/dossier");
+});
+
+test("another shop chosen from a tab their role there doesn't have leads to Accueil", async () => {
+  twoBusinesses();
+  // A clerk at Pissy, a cashier at Gounghin.
+  const there = world.pro.branches[1];
+  if (!there) throw new Error("no branch");
+  world.pro.branches[1] = { ...there, roles: ["cashier"], capabilities: ["confirm_pickups"] };
+  signIn();
+  await renderRouter(app, { initialUrl: "/pro/produits" });
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_1"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/accueil");
+  // And back, from Ventes, which the clerk doesn't have.
+  await fireEvent.press(screen.getByTestId("tab-ventes"));
+  await fireEvent.press(await screen.findByTestId("pro-switch"));
+  await fireEvent.press(await screen.findByTestId("switch-branch-brn_wend"));
+  await fireEvent.press(screen.getByTestId("switch-open"));
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
+  expect(screen).toHavePathname("/pro/accueil");
+});
+
+test.each(["submitted", "needs_information", "restricted", "suspended", "rejected", "approved"])(
+  "Boutique has the way back to one's purchases, the shop %s (iOS has no Back key)",
+  async (status) => {
+    addMerchant("Maison Awa", [gounghin], status);
+    await openBoutique();
+    await fireEvent.press(await screen.findByTestId("pro-back"));
+    expect(screen).toHavePathname("/moi");
+  },
+);
+
+test("« Ajouter une boutique » has its arrow back; a business still writing its file isn't offered it", async () => {
   addMerchant("Maison Awa", [gounghin], "approved");
-  await openBoutique();
-  await fireEvent.press(await screen.findByTestId("shop-add-product"));
-  expect(await screen.findByTestId("products-search-field")).toBeTruthy();
-  expect(screen).toHavePathname("/pro/boutique/produits/recherche");
-  await act(() => {
-    navigation.back();
+  signIn();
+  const view = await renderRouter(app, { initialUrl: "/pro/boutique/changer" });
+  await fireEvent.press(await screen.findByTestId("switch-add"));
+  expect(screen).toHavePathname("/pro/boutique/ajouter");
+  await fireEvent.press(await screen.findByTestId("pro-header-back"));
+  expect(screen).toHavePathname("/pro/boutique/changer");
+  await view.unmount();
+  queryClient.clear();
+  const [merchant] = world.merchants.values();
+  if (!merchant) throw new Error("no business");
+  merchant.verification.status = "draft";
+  await renderRouter(app, { initialUrl: "/pro/boutique/changer" });
+  expect(await screen.findByTestId("switch")).toBeTruthy();
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(400);
   });
-  expect(screen).toHavePathname("/pro/boutique/produits");
-  await act(() => {
-    navigation.back();
-  });
-  expect(screen).toHavePathname("/pro/boutique");
+  expect(screen.queryByTestId("switch-add")).toBeNull();
 });
 
 test("switching branch lists each business's branches with the role there, sends nothing, and the next screen names the new branch", async () => {
@@ -756,7 +826,7 @@ test("switching branch lists each business's branches with the role there, sends
   await router.unmount();
   await renderRouter(app, { initialUrl: "/pro/accueil" });
   // Wend Électronique · Pissy is listed first: the active branch until another is chosen.
-  expect(await screen.findByText("Wend Électronique")).toBeTruthy();
+  expect(await screen.findByTestId("pro-switch")).toHaveTextContent(/^Wend Électronique · Pissy/u);
   await fireEvent.press(await screen.findByTestId("pro-switch"));
   expect(await screen.findByTestId("switch")).toBeTruthy();
   expect(screen.getByText(tp("branches.business", { business: "Wend Électronique" }))).toBeTruthy();
@@ -769,9 +839,8 @@ test("switching branch lists each business's branches with the role there, sends
   expect(screen.getByText(tp("branches.open", { business: "Maison Awa", zone: "Gounghin" }))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("switch-open"));
 
-  expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
+  expect(await screen.findByTestId("pro-home")).toBeTruthy();
   expect(proBranch()).toBe("Gounghin");
-  expect(proMode()).toBe("Espace Pro · Propriétaire");
   expect(note("mb.pro.branch.v1")).toEqual({ tag: TAG, branch_id: "brn_mer_1_1" });
   expect(writesSent()).toEqual([]);
 });
@@ -876,7 +945,7 @@ test("a branch the context no longer lists is never active: the first listed is"
   SecureStore.__items.set("mb.pro.branch.v1", JSON.stringify({ tag: TAG, branch_id: "brn_closed" }));
   await openBoutique();
   expect(await screen.findByTestId("verification-submitted")).toBeTruthy();
-  expect(screen.getAllByText("Gounghin").length).toBeGreaterThan(0);
+  expect(proBranch()).toBe("Gounghin");
   expect(world.calls.some((call) => call.path.includes("brn_closed"))).toBe(false);
 });
 

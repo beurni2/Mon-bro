@@ -49,7 +49,7 @@ import {
   fillCatalog,
   type Entry,
 } from "./fake-api.ts";
-import { proBranch, proMode } from "./header.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -69,8 +69,8 @@ afterAll(() => {
 });
 
 const BRANCH = "brn_mer_1_1";
-const HOME = "/pro/boutique/produits";
-const SEARCH = "/pro/boutique/produits/recherche";
+const HOME = "/pro/produits";
+const SEARCH = "/pro/produits/recherche";
 const PRODUCTS = `/v1/branches/${BRANCH}/products`;
 const SAVES = `/v1/branches/${BRANCH}/product-saves`;
 const CHANGES = `/v1/branches/${BRANCH}/product-changes`;
@@ -146,15 +146,14 @@ const pageReady = () => screen.findByTestId("products-page-title");
 
 // Mes produits
 
-test("Boutique opens Mes produits; with nothing sold yet it says so, and « Ajouter un produit » opens the catalog, which registers nothing", async () => {
-  const router = await openAs("/pro/boutique");
-  await fireEvent.press(await screen.findByTestId("shop-way-products"));
+test("Produits, with nothing sold yet it says so, and « Ajouter un produit » opens the catalog, which registers nothing", async () => {
+  const router = await openAs("/pro/accueil");
+  await fireEvent.press(await screen.findByTestId("tab-produits"));
   expect(await screen.findByTestId("products-none")).toBeTruthy();
   expect(router.getPathname()).toBe(HOME);
   expect(screen.getByText(tp("products.emptyTitle"))).toBeTruthy();
-  // The branch and the person's role there, once, in the header.
+  // The branch, once, in the header.
   expect(proBranch()).toBe("Gounghin");
-  expect(proMode()).toBe("Espace Pro · Propriétaire");
 
   await press("products-add");
   expect(await screen.findByTestId("products-search")).toBeTruthy();
@@ -166,9 +165,9 @@ test("Boutique opens Mes produits; with nothing sold yet it says so, and « Ajou
   expect(writesSent()).toEqual([]);
 });
 
-test("added from Boutique: the search, its page, then Mes produits with the product, and back is Boutique (ADR-103)", async () => {
-  const router = await openAs("/pro/boutique");
-  await fireEvent.press(await screen.findByTestId("shop-add-product"));
+test("added: the search, its page, then Produits with the product, and nothing left over it", async () => {
+  const router = await openAs("/pro/produits");
+  await fireEvent.press(await screen.findByTestId("products-add"));
   await fireEvent.changeText(await screen.findByTestId("products-search-field"), "hisense");
   await settle();
   await fireEvent.press(await screen.findByTestId(`products-item-${HISENSE.id}`));
@@ -185,8 +184,8 @@ test("added from Boutique: the search, its page, then Mes produits with the prod
   await act(() => {
     navigation.back();
   });
-  expect(router.getPathname()).toBe("/pro/boutique");
-  expect(screen.getByTestId("shop-menu")).toBeTruthy();
+  expect(router.getPathname()).toBe("/pro/accueil");
+  expect(screen.getByTestId("pro-home")).toBeTruthy();
 });
 
 test("each product says its price while buyers see it, what's to do once they don't, and how many are left", async () => {
@@ -992,7 +991,7 @@ test("a product's page leads to its stock's history, once it's counted and for w
   await pageReady();
   await press("products-history");
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
-  expect(router.getPathname()).toBe("/pro/boutique/article");
+  expect(router.getPathname()).toBe("/pro/produits/article");
   await screen.unmount();
   queryClient.clear();
   staff("sales_clerk", CLERK);
@@ -1084,7 +1083,7 @@ test("a paused product is counted from its history, whose count comes back there
   await press("products-history");
   await fireEvent.press(await screen.findByTestId("stock-count"));
   await fireEvent.changeText(await screen.findByTestId("stock-counted"), "4");
-  expect(router.getPathname()).toBe("/pro/boutique/comptage");
+  expect(router.getPathname()).toBe("/pro/produits/comptage");
   await press("stock-count-save");
   expect(await screen.findByTestId("stock-history")).toBeTruthy();
   await screen.unmount();
@@ -1309,6 +1308,10 @@ test("another branch chosen closes the page: what was typed was for the first on
   await fireEvent.press(await screen.findByTestId("switch-branch-brn_mer_1_2"));
   if (screen.queryByTestId("switch-open")) await press("switch-open");
   await settle();
+  // Back in the tab, the page left there has closed.
+  await press("tab-produits");
+  await settle();
+  expect(screen).toHavePathname(HOME);
   await act(() => {
     navigation.push(pageOf(POLO_M));
   });

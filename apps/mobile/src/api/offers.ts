@@ -5,7 +5,7 @@
 //   version that restates every term against the request's current revision (`reviseOffer`, which
 //   also reconfirms an offer marked to reconfirm), and the withdrawal (`withdrawOffer`), the last two
 //   with the version read in a quoted `If-Match`;
-// - the branch's offers (Offres), every page.
+// - the branch's offers (Produits), every page.
 // An offer is the shop's private answer: its price stays in memory, never on the phone (src/api/keys.ts),
 // as slice 5 keeps the offer M05 shows. The server answers an offer above the buyer's budget exactly
 // as any other (T8), and so does every screen here: nothing on the phone could tell them apart. An
@@ -92,7 +92,7 @@ export async function withdrawOffer(send: Send, key: string, branchId: string, o
   return ownAnswer(answer, branchId, offerId);
 }
 
-/** One of the branch's offers as Offres lists it: memory only. */
+/** One of the branch's offers as Produits lists it: memory only. */
 export type OfferSummary = {
   id: string;
   version: number;

@@ -41,7 +41,7 @@ import {
   TV_FAMILY,
   world,
 } from "./fake-api.ts";
-import { proBranch, proMode } from "./header.ts";
+import { proBranch } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 type Audio = { permission: { granted: boolean; canAskAgain: boolean }; size: number; duration: number | null };
@@ -68,7 +68,7 @@ afterAll(() => {
 });
 
 const BRANCH = "brn_mer_1_1";
-const SEARCH = "/pro/boutique/produits/recherche";
+const SEARCH = "/pro/produits/recherche";
 const CREATE = `/v1/branches/${BRANCH}/product-guidance`;
 const SESSION = `${CREATE}/aig_sel_1`;
 const MESSAGES = `${SESSION}/messages`;
@@ -141,7 +141,6 @@ test("the catalogue is there at once, its field ready to type in; what's typed i
   expect(screen.getByTestId("products-search")).toBeTruthy();
   expect(screen.queryByTestId("products-guided")).toBeNull();
   expect(screen.getByTestId("products-search-field").props.autoFocus).toBe(true);
-  expect(proMode()).toBe("Espace Pro · Propriétaire");
   for (const entry of [HISENSE, TCL]) expect(screen.getByTestId(`products-item-${entry.id}`)).toBeTruthy();
   // One session for the branch, for the microphone alone.
   expect(sent("POST", CREATE)).toHaveLength(1);
@@ -191,7 +190,7 @@ test("a role without a catalog task never reaches the search, and opens no sessi
   world.selection.on = true;
   const router = await renderRouter(app, { initialUrl: SEARCH });
   await settle();
-  expect(router.getPathname()).toBe("/pro/boutique/produits");
+  expect(router.getPathname()).toBe("/pro/produits");
   expect(world.calls.filter((call) => call.path.includes("/product-guidance"))).toHaveLength(0);
 });
 
@@ -353,7 +352,7 @@ test("offline at the opening, M07 is today's search without the line, and opens 
   addMerchant("Maison Awa", [gounghin], "approved");
   signIn();
   world.selection.on = true;
-  await renderRouter(app, { initialUrl: "/pro/boutique/produits" });
+  await renderRouter(app, { initialUrl: "/pro/produits" });
   await settle();
   onlineManager.setOnline(false);
   await act(() => {
@@ -487,7 +486,7 @@ test("leaving M07's search discards the session once; nothing of it reaches the 
   expect(stored).not.toContain("aig_sel_1");
   expect(stored).not.toContain("télé hisense");
   await act(() => {
-    navigation.replace("/pro/boutique/produits");
+    navigation.replace("/pro/produits");
   });
   await settle();
   expect(sent("POST", DISCARD)).toHaveLength(1);
@@ -778,6 +777,8 @@ test("a branch switch discards the old branch's session once, and opens one for 
   await fireEvent.press(screen.getByTestId("switch-open"));
   await settle();
   expect(sent("POST", DISCARD)).toHaveLength(1);
+  await fireEvent.press(screen.getByTestId("tab-produits"));
+  await settle();
   await act(() => {
     navigation.push(SEARCH);
   });

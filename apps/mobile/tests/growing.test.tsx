@@ -233,9 +233,9 @@ describe("a shop with many products", () => {
   });
 
   it.each([
-    ["Mes produits", "/pro/boutique/produits", "products"],
-    ["Confirmer mes prix", "/pro/boutique/prix", "prices"],
-    ["Stock à régler", "/pro/boutique/stock", "stock-list"],
+    ["Mes produits", "/pro/produits", "products"],
+    ["Confirmer mes prix", "/pro/produits/prix", "prices"],
+    ["Stock à régler", "/pro/produits/stock", "stock-list"],
   ])("opens %s on its first cards, and the others come as it's scrolled", async (_, url, page) => {
     await renderRouter(app, { initialUrl: url });
     await act(async () => {
@@ -248,7 +248,7 @@ describe("a shop with many products", () => {
   });
 
   it("keeps a price open far down the list once its search is emptied", async () => {
-    await renderRouter(app, { initialUrl: "/pro/boutique/prix" });
+    await renderRouter(app, { initialUrl: "/pro/produits/prix" });
     await act(async () => {
       await jest.advanceTimersByTimeAsync(2000);
     });

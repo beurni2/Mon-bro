@@ -42,7 +42,6 @@ import {
   type FakeReservation,
 } from "./fake-api.ts";
 import { persisted } from "./persisted.ts";
-import { proMode } from "./header.ts";
 
 const SecureStore = jest.requireMock<{ __items: Map<string, string> }>("expo-secure-store");
 
@@ -182,12 +181,12 @@ test("each line opens where it's handled: Ventes at « À remettre », the stock
   expect(screen.getByTestId("sales-view-done").props.accessibilityState).toMatchObject({ selected: true });
   await go("/pro/accueil");
   await press("pro-home-stock");
-  expect(screen).toHavePathname("/pro/boutique/stock");
+  expect(screen).toHavePathname("/pro/produits/stock");
   await go("/pro/accueil");
   await press("pro-home-offers");
   expect(screen).toHavePathname("/pro/accueil/reponses");
   expect(screen.getByTestId("offers-item-off_int_c")).toBeTruthy();
-  await press("answers-back");
+  await press("pro-header-back");
   expect(screen).toHavePathname("/pro/accueil");
   await press("request-lead-int_a");
   expect(screen).toHavePathname("/pro/accueil/demande");
@@ -234,14 +233,14 @@ test("a line opens its list as it is now, not as an earlier visit left it: « Me
   awa();
   await open("/pro/accueil/reponses");
   expect(screen.getByText(tp("offers.answers.noneTitle"))).toBeTruthy();
-  await go("/pro/boutique/stock");
+  await go("/pro/produits/stock");
   expect(screen.getByTestId("stock-settled")).toBeTruthy();
   // Within the lists' stale time: only the line pressed reads them again.
   busy();
   await go("/pro/accueil");
   await press("pro-home-offers");
   expect(screen.queryByText(tp("offers.answers.noneTitle"))).toBeNull();
-  await press("answers-back");
+  await press("pro-header-back");
   await press("pro-home-stock");
   expect(screen.queryByTestId("stock-settled")).toBeNull();
   expect(screen.getByTestId("stock-list")).toBeTruthy();
@@ -399,7 +398,6 @@ test("the cashier reads « Réservations à remettre »: the next ones and the s
   busy();
   await open();
   expect(await screen.findByTestId("pro-home-counter")).toBeTruthy();
-  expect(proMode()).toBe("Espace Pro · Caisse");
   expect(screen.getAllByRole("header").map((one) => String(one.props.children))).toEqual([tp("home.counter.title")]);
   // The nearest deadline first; the one a case holds isn't to hand over.
   const cards = screen.getAllByTestId(/^sale-res_\d+$/u).map((one) => String(one.props.testID));

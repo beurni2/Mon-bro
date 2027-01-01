@@ -1,6 +1,6 @@
 // M06 in words (strings/pro.json "offers"; docs/plans/stage-2-app-offers.md, part 6a): the composer's
 // checks and the terms it sends, its validity and warranty choices, and what the preview, the offer's
-// page and Offres show. The flow (src/pro/OffersFlow.tsx) and the Lab use the same functions, so the
+// page and Produits show. The flow (src/pro/OffersFlow.tsx) and the Lab use the same functions, so the
 // Lab's states are the app's. Nothing here takes a budget, and nothing says whether the buyer sees an
 // offer (T8): an offer above the buyer's budget reads exactly like any other.
 import { formatAmount, formatDateTime, formatFullDateTime, spokenAmount } from "@monbro/domain/format";

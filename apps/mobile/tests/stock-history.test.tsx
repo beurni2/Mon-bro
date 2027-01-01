@@ -86,7 +86,7 @@ async function openHistory(movements: Movement[]) {
   world.movements.push(...movements);
   SecureStore.__items.set("mb.session", JSON.stringify({ ...session, cache_tag: "tag-ben" }));
   world.profile = ben();
-  await renderRouter(app, { initialUrl: `/pro/boutique/article?variant=${TV.id}` });
+  await renderRouter(app, { initialUrl: `/pro/produits/article?variant=${TV.id}` });
   await screen.findByText(tp("stock.movements"));
   await settle();
 }

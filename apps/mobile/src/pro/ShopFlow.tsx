@@ -13,8 +13,8 @@
 // - `FileView`: the application as saved, read only.
 // Offline, what was read before shows with the time of its last answer (T52).
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Redirect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -35,24 +35,25 @@ import { useAndroidBack } from "../nav/back.ts";
 import { SwitchBranch, type BusinessBranches, type Unchecked } from "../screens/Branches.tsx";
 import { ProNoShop, ProWaiting } from "../screens/Pro.tsx";
 import { File, type FileRow } from "../screens/Register.tsx";
-import { ShopMenu, type Lacking, type ShopMenuProps, type Ways } from "../screens/ShopMenu.tsx";
+import { ShopMenu, type Lacking, type Ways } from "../screens/ShopMenu.tsx";
 import { PLANS_ICON, Verification } from "../screens/Verification.tsx";
 import { openSite } from "../session/site.ts";
 import { AddressCheckFlow, openCheckOf } from "./AddressCheckFlow.tsx";
 import { useWaysToCases } from "./CasesFlow.tsx";
 import { useProContext, type BranchAccess, type ProContextState } from "./context.tsx";
 import { discardDraft, draftKindsFor } from "./drafts.ts";
-import { useProHeader } from "./header.tsx";
+import { PRO_TABS, type ProTab } from "../nav/tabs.ts";
+import { useAbove, useProHeader } from "./header.tsx";
 import { MONEY } from "./MoneyFlow.tsx";
 import { shopIn, shopPlace } from "./place.ts";
-import { FIND, HOME as PRODUCTS, mayRegister, staleOf } from "./ProductsFlow.tsx";
+import { staleOf } from "./ProductsFlow.tsx";
+import { tabOpens } from "./ProTabBar.tsx";
 import { Resend } from "./ResendFlow.tsx";
 import { documentsAsked } from "./sending.ts";
 import {
   activityWord,
   hasCapability,
   hoursLine,
-  mayConfirmPrices,
   mayManage,
   mayManageStaff,
   plansBody,
@@ -149,38 +150,15 @@ function waysOf(router: Router, active: BranchAccess, onCases: Ways["onCases"], 
     router.push(path);
   };
   return {
-    onProducts: to(PRODUCTS),
-    onPrices: mayConfirmPrices(active) ? to("/pro/boutique/prix") : undefined,
     onFiche: mayManage(active) ? to("/pro/boutique/fiche") : undefined,
     onMoney: hasCapability(active.capabilities, "view_settlements") ? to(MONEY) : undefined,
     onAudience: seen && mayManage(active) ? to("/pro/boutique/audience") : undefined,
     onTeam: mayManageStaff(active) ? to("/pro/boutique/equipe") : undefined,
     onCases,
-    onAddBranch: active.roles.includes("owner") ? to("/pro/boutique/ajouter") : undefined,
+    onLeave: () => {
+      router.dismissTo("/moi");
+    },
   };
-}
-
-/** « Ma boutique » and its « Ajouter un produit »: the catalogue's search at once. Mes produits stands under it, where the
- * shop goes back to and where the product shows once it's added (src/pro/ProductsFlow.tsx `useLeaving`). A second press
- * before the page has changed opens nothing more. */
-function Menu({ active, ...menu }: { active: BranchAccess } & Omit<ShopMenuProps, "onAdd" | "offline">) {
-  const router = useRouter();
-  const online = useOnline();
-  const going = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      going.current = false;
-    }, []),
-  );
-  // An address refused is on no page buyers see: nothing more to add there (its owner has the same, ADR-103).
-  const adds = mayRegister(active) && menu.unchecked !== "refused";
-  const onAdd = () => {
-    if (going.current) return;
-    going.current = true;
-    router.push(PRODUCTS);
-    router.push(FIND);
-  };
-  return <ShopMenu {...menu} offline={!online} onAdd={adds ? onAdd : null} />;
 }
 
 /** What an approved shop still can't do, for its owner: an activity Studio left out, whose pages would only stay empty,
@@ -407,6 +385,9 @@ export function ShopHome() {
         openSite("aide");
       }}
       {...ways}
+      onAddBranch={() => {
+        router.push("/pro/boutique/ajouter");
+      }}
       {...waiting}
     />
   ) : null;
@@ -432,7 +413,7 @@ export function ShopHome() {
     );
   if (itsCheck) return itsCheck;
   if (status === "approved")
-    return <Menu active={active} header={header} lacking={lackingOf(read.data)} stale={stale} {...ways} {...waiting} />;
+    return <ShopMenu header={header} lacking={lackingOf(read.data)} stale={stale} {...ways} {...waiting} />;
   return (
     <Verification
       header={header}
@@ -469,8 +450,7 @@ function StaffMenu({ context, active }: { context: ProContextState; active: Bran
   const branch = useBranch(active.branch.id, true).data;
   const unchecked = uncheckedOf(branch?.data.check_state);
   return (
-    <Menu
-      active={active}
+    <ShopMenu
       header={header}
       lacking={[]}
       unchecked={unchecked}
@@ -504,6 +484,27 @@ export function groupsOf(context: ProContextState): BusinessBranches[] {
 
 export function SwitchFlow() {
   const context = useProContext();
+  const { de } = useLocalSearchParams<{ de?: string }>();
+  const tabs = useNavigation<{ navigate: (tab: ProTab) => void }>("/pro");
+  const above = useAbove();
+  // A business still writing its file finishes its first shop before it adds one.
+  const status = useMerchant(context, context.owner).data?.data.verification.status;
+  const mayAdd = context.owner && status !== undefined && status !== "draft";
+  const from = PRO_TABS.find((one) => one === de) ?? "boutique";
+  /** The same shop still: this page alone closes, whatever Boutique had open stays, and the tab they came from is as they
+   * left it. */
+  const leave = () => {
+    if (above()) router.back();
+    else router.dismissTo("/pro/boutique");
+    if (from !== "boutique") tabs.navigate(from);
+  };
+  /** Another shop: Boutique from its first page, and the tab they came from, whose own pages of the shop before close
+   * themselves (T20); Accueil when their role there has no such tab. */
+  const change = (to: BranchAccess) => {
+    context.choose(to.branch.id);
+    router.dismissTo("/pro/boutique");
+    if (from !== "boutique") tabs.navigate(tabOpens(from, to) ? from : "accueil");
+  };
   const header = useProHeader(context);
   const router = useRouter();
   const [picked, setPicked] = useState<string | null>(null);
@@ -518,7 +519,7 @@ export function SwitchFlow() {
   // or for a later draft.
   if (asking && !drafts) setAsking(false);
   // Android's Back closes the question and stays at the branch (F31's and F05's annotation).
-  useAndroidBack(asking && drafts ? stay : null);
+  useAndroidBack(asking && drafts ? stay : from !== "boutique" ? leave : null);
   if (pro && !context.reading && !active) return <Redirect href="/pro/boutique" />;
   if (!pro || !active) return <ProWaiting header={header} testID="pro-switch-waiting" />;
   const target = pro.branches.find((one) => one.branch.id === picked) ?? active;
@@ -527,11 +528,9 @@ export function SwitchFlow() {
   const activeBusiness = context.merchant?.business_name ?? active.branch.name;
 
   const open = () => {
-    context.choose(target.branch.id);
     setAsking(false);
-    // The shop that's shown already: back to the page they came from.
-    if (target.branch.id === active.branch.id && router.canGoBack()) router.back();
-    else router.dismissTo("/pro/boutique");
+    if (target.branch.id === active.branch.id) leave();
+    else change(target);
   };
 
   return (
@@ -545,6 +544,13 @@ export function SwitchFlow() {
         if (target.branch.id !== active.branch.id && drafts) setAsking(true);
         else open();
       }}
+      onAdd={
+        mayAdd
+          ? () => {
+              router.push("/pro/boutique/ajouter");
+            }
+          : null
+      }
       question={
         asking && drafts
           ? {

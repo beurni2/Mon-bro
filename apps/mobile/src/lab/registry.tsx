@@ -49,12 +49,14 @@ import { AddressCheck, type OpenCheck } from "../screens/AddressCheck.tsx";
 import { Audience, QrCode, type AudienceProps } from "../screens/Audience.tsx";
 import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branches.tsx";
 import { requestsOf } from "../pro/requestWords.ts";
-import { ProEmpty, ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
+import { ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard, type RequestsProps } from "../screens/ProHome.tsx";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { ShopMenu, type ShopMenuProps } from "../screens/ShopMenu.tsx";
 import { Verification, type ResendProps } from "../screens/Verification.tsx";
+import type { BranchAccess } from "../pro/context.tsx";
+import { tabOpens } from "../pro/ProTabBar.tsx";
 import { capabilityWords, hoursLine, memberName, notGrantedWords, periodsFor, rolesLine } from "../pro/words.ts";
 import { Searches, type SearchesProps } from "../screens/Searches.tsx";
 import {
@@ -311,6 +313,7 @@ import { SignInCode, type SignInCodeProps } from "../screens/SignInCode.tsx";
 import { SignInNumber, type SignInNumberProps } from "../screens/SignInNumber.tsx";
 import { Welcome } from "../screens/Welcome.tsx";
 import { OpensAtAnchor, OpensAtEnd } from "../ui/Screen.tsx";
+import { Segment } from "../ui/Segment.tsx";
 import { TabBarView } from "../ui/TabBar.tsx";
 import { OpenPhoto } from "../ui/CatalogPhotos.tsx";
 import { WholePhoto } from "../ui/PrivatePhoto.tsx";
@@ -446,11 +449,26 @@ const noop = () => undefined;
 /** The fixtures' "now" (2 December at 08:40), as the time of a failed try ("Dernier essai"). */
 const triedAt = Date.parse(labServerTime);
 
-function WithTabs({ children, active, pro }: { children: ReactNode; active: string; pro?: boolean }) {
+/** `as`: what the person holds at the shop, for a page only their tabs lead to; else all of them. */
+function WithTabs({
+  children,
+  active,
+  pro,
+  as,
+}: {
+  children: ReactNode;
+  active: string;
+  pro?: boolean;
+  as?: BranchAccess["capabilities"];
+}) {
   return (
     <View style={{ flex: 1 }}>
       {children}
-      <TabBarView items={pro ? proTabs() : buyerTabs()} active={active} onSelect={noop} />
+      <TabBarView
+        items={pro ? proTabs((tab) => tabOpens(tab, as ? { capabilities: as } : null)) : buyerTabs()}
+        active={active}
+        onSelect={noop}
+      />
     </View>
   );
 }
@@ -593,11 +611,20 @@ const overview = (props: Partial<OverviewProps>) => (
   </WithTabs>
 );
 
-/** Maison Awa · Gounghin's header, under the role its person holds there. */
-const awaAs = (role: string) => <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} role={role} />;
-const awaHeader = awaAs(rolesLine(["manager"]));
-const ownerRole = rolesLine(["owner"]);
-const ownerHeader = awaAs(ownerRole);
+/** Maison Awa · Gounghin's header: on a tab's first page, and on one opened over it. */
+const awaTop = <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} />;
+const awaHeader = <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} onBack={noop} />;
+/** Its owner's, who adds another shop from there. */
+const ownerTop = <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} onSwitch={noop} />;
+const ownerHeader = (
+  <ProHeader business={fixtures.pro.business} branch={fixtures.pro.branch} onSwitch={noop} onBack={noop} />
+);
+/** A page of the Produits tab. */
+const shelf = (children: ReactNode) => (
+  <WithTabs active="produits" pro>
+    {children}
+  </WithTabs>
+);
 const shop = (children: ReactNode) => (
   <WithTabs active="boutique" pro>
     {children}
@@ -609,11 +636,25 @@ const shop = (children: ReactNode) => (
 const awaPlace = tp("scope", { business: fixtures.pro.business, branch: fixtures.pro.branch });
 const shelfNow = Date.parse(labProducts.now);
 const mine3 = labProducts.registered.map((one) => shelfLine(one, shelfNow));
-/** M07 · Mes produits (ADR-089): `more` puts the list in another of its states. */
+/** Produits' two views (src/pro/ShelfFlow.tsx). */
+const shelfViews = (chosen: "shop" | "plans") => (
+  <Segment
+    options={[
+      { of: "shop", label: tp("products.views.shop") },
+      { of: "plans", label: tp("products.views.plans") },
+    ]}
+    chosen={chosen}
+    onChoose={noop}
+    testID="products-view"
+  />
+);
+/** Produits, « En boutique » (ADR-089, ADR-108): `more` puts the list in another of its states. */
 const products = (more: Partial<MyProductsProps> = {}) =>
-  shop(
+  shelf(
     <MyProducts
-      header={awaHeader}
+      header={awaTop}
+      views={shelfViews("shop")}
+      onPrices={noop}
       items={mine3}
       none={false}
       find={null}
@@ -647,7 +688,7 @@ const planPage = (fields: PlanFields, problems: readonly PlanProblem[] = [], dep
   said: null,
 });
 const planWaits = (why: PlanWaitsProps["why"]) =>
-  shop(
+  shelf(
     <PlanWaits
       header={ownerHeader}
       why={why}
@@ -663,7 +704,7 @@ const planPieces = (
   free = labEditor.free,
   more: Partial<PlanPiecesProps> = {},
 ) =>
-  shop(
+  shelf(
     <PlanPieces
       full={false}
       {...planPage(fields, problems)}
@@ -683,7 +724,7 @@ const planPieces = (
 /** What the shop's words filled (slice 12), and what they left it to write. */
 const planFilled = fillOf(labEditor.said, NEW_PLAN);
 const planDescribe = (more: Partial<PlanDescribeProps> = {}) =>
-  shop(
+  shelf(
     <PlanDescribe
       header={ownerHeader}
       title={labEditor.card.title}
@@ -698,7 +739,7 @@ const planDescribe = (more: Partial<PlanDescribeProps> = {}) =>
     />,
   );
 const planPrices = (fields: PlanFields, problems: readonly PlanProblem[], deposit: NonNullable<PlanCheck["deposit"]>) =>
-  shop(
+  shelf(
     <PlanPrices
       {...planPage(fields, problems, deposit)}
       simulated
@@ -722,7 +763,7 @@ const labEditorView = (edition: PlanEdition) =>
 const planPublish = (more: Partial<PlanPublishProps> = {}) => {
   const { fields, limits, now } = labEditor;
   const { from, until } = pickupOf(fields, limits, null);
-  return shop(
+  return shelf(
     <PlanPublish
       {...planPage(fields)}
       place={awaPlace}
@@ -779,7 +820,7 @@ const labReport = (words: ReportWords, state: LabReport = {}) =>
   reportView(labReportFlow(state), words, true, state.failures ?? {}, noop, noop);
 /** M05 · a client's request at Maison Awa · Gounghin (slice 5; docs/plans/simple-answer.md), from handoff 3's part
  * 2 F17 to F21, seen by a sales clerk; Accueil lists them (`dashboard`). */
-const vente = rolesLine(["sales_clerk"]);
+
 const requests = (children: ReactNode) => (
   <WithTabs active="accueil" pro>
     {children}
@@ -813,7 +854,7 @@ const askedPrice = (
           : { kind: "over" as const };
   return requests(
     <AskedPrice
-      header={awaAs(vente)}
+      header={awaHeader}
       card={pack ? shortCardOf(pack.variant) : null}
       turn={turn}
       onNext={pack && (!waits || asker.answer) && askersWaiting(pack, now).some((one) => one.id !== id) ? noop : null}
@@ -833,7 +874,7 @@ const askedPrice = (
 const publishPrice = (amount: string, notice: AskedNotice | null = null) =>
   requests(
     <PublishPrice
-      header={awaAs(vente)}
+      header={awaHeader}
       card={shortCardOf(labAsked.two.variant)}
       field={{ value: amount, onChange: noop, attempt: 0 }}
       notice={notice}
@@ -855,7 +896,7 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
   requests(
     <Lead
       report={leadReport(lead)}
-      header={awaAs(vente)}
+      header={awaHeader}
       view={leadPageOf(lead, offer)}
       onList={noop}
       // The dock and the link as LeadPage gives them (src/pro/LeadsFlow.tsx).
@@ -867,11 +908,6 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
 /** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), from handoff 3's part 2 F22, F23,
  * F25 and F26, seen by a sales clerk; its other states built from components. The answer on two pages
  * (docs/plans/simple-answer.md): the form under what the buyer wants, then what they will read. */
-const offersTab = (children: ReactNode) => (
-  <WithTabs active="offres" pro>
-    {children}
-  </WithTabs>
-);
 const labNow = Date.parse(labLeads.open.serverTime);
 const offerCompose = (
   fields: OfferFields,
@@ -886,7 +922,7 @@ const offerCompose = (
 ) =>
   requests(
     <OfferCompose
-      header={awaAs(vente)}
+      header={awaHeader}
       view={composeOf(
         lead,
         labLeads.registrations,
@@ -925,7 +961,7 @@ function offerPreview() {
   if (!terms || !match) throw new Error("The Lab's F22 form doesn't pass its checks.");
   return requests(
     <OfferPreview
-      header={awaAs(vente)}
+      header={awaHeader}
       card={previewCardOf(match, terms, awaPlace, labLeads.open.serverTime)}
       photos={0}
       busy={false}
@@ -942,7 +978,7 @@ function offerPreview() {
 const offerDescribe = () =>
   requests(
     <OfferDescribe
-      header={awaAs(vente)}
+      header={awaHeader}
       card={describeCardOf(labLeads.open)}
       words={labOfferGuide.words}
       onWords={noop}
@@ -988,16 +1024,16 @@ const offerUnguided = () =>
 function offerExplain() {
   const wifi = labLeads.open.requirements.find((one) => one.key === "wifi");
   if (!wifi) throw new Error("The Lab's lead states no Wi-Fi.");
-  return requests(<OfferExplain header={awaAs(vente)} view={explainOf(wifi)} onBack={noop} offline={false} />);
+  return requests(<OfferExplain header={awaHeader} view={explainOf(wifi)} onBack={noop} offline={false} />);
 }
 const offerPage = (
   offer: OwnOffer,
   lead: LeadDetail | null,
   more: { done?: string; asking?: boolean; fromLead?: boolean } = {},
 ) =>
-  (more.fromLead ? requests : offersTab)(
+  (more.fromLead ? requests : shelf)(
     <OfferPage
-      header={awaAs(vente)}
+      header={awaHeader}
       view={offerPageOf(offer, lead)}
       gone={false}
       done={more.done ?? null}
@@ -1025,7 +1061,7 @@ const noCancel = {
 };
 /** M14 and M15: a plan's page for its shop, as the server says it at its own time. */
 const shopPlan = (plan: ShopPlan | null, more: Partial<ShopPlanPageProps> = {}) =>
-  offersTab(
+  shelf(
     <ShopPlanPage
       header={ownerHeader}
       view={plan && shopPlanViewOf(plan, Date.parse(plan.serverTime), { may: true, counts: true })}
@@ -1049,9 +1085,10 @@ const offersWithPlans = () => {
   const now = running.serverTime;
   const other = (plan: ShopPlan, id: string, title: string) =>
     shopPlanLineOf({ ...plan, id, card: { ...card, id: `var_${id}`, title } }, Date.parse(now), now);
-  return offersTab(
+  return shelf(
     <OffersList
-      header={ownerHeader}
+      header={ownerTop}
+      views={shelfViews("plans")}
       plans={{
         items: [
           shopPlanLineOf(running, Date.parse(now), now),
@@ -1075,16 +1112,15 @@ const offersWithPlans = () => {
 const answersList = (more: Partial<ComponentProps<typeof AnswersList>> = {}) =>
   requests(
     <AnswersList
-      header={awaAs(vente)}
+      header={awaHeader}
       items={labOffers.list.map((one) => offerListCardOf(one, labLeads.serverTime))}
       onOpen={noop}
-      onBack={noop}
       {...more}
     />,
   );
 /** M07 · « Quel produit vendez-vous ? » (ADR-089): the catalog's products, one the shop sells already, or none. */
 const findProduct = (none: boolean, unguided = false, voice?: VoiceSlot, lost = false) =>
-  shop(
+  shelf(
     <FindProduct
       autoFocus={!none && !unguided && !lost && voice?.mic?.kind !== "held"}
       voice={voice}
@@ -1147,7 +1183,7 @@ const ownMessage = (more: Partial<VoiceNoteView> = {}): VoiceNoteView => ({
 });
 /** M07 · a product's own page, to add it: both conditions, nothing chosen for the shop but what's typed. */
 const productPage = (more: Partial<ProductPageProps> = {}) =>
-  shop(
+  shelf(
     <ProductPage
       header={awaHeader}
       card={{ ...cardOf(tcl), exact: exactLine(tcl), photos: [] }}
@@ -1189,7 +1225,7 @@ const productHeld = (more: Partial<ProductPageProps> = {}) =>
     manage: { label: tp("products.page.manage"), onPress: noop },
     ...more,
   });
-const productChange = shop(
+const productChange = shelf(
   <ProductChange
     header={awaHeader}
     name={tp("products.withCondition", { title: tcl.title, condition: conditionWord("new") })}
@@ -1204,7 +1240,7 @@ const productChange = shop(
 );
 /** M07's proposal of a missing product (slice 3b), as handoff 3's part 2 F12 to F15 draw it, in the
  * Boutique tab. */
-const proposalForm = shop(
+const proposalForm = shelf(
   <ProposalForm
     header={awaHeader}
     categories={labProposals.categories}
@@ -1232,7 +1268,7 @@ const proposalView = (
   shown?: RegistrationShown,
   became?: VariantShown,
 ) =>
-  shop(
+  shelf(
     <ProposalView
       header={awaHeader}
       {...proposalTimes(proposal)}
@@ -1276,9 +1312,9 @@ const prices = (
     };
   });
   const id = (more.open?.last ? views.at(0) : views.at(-1))?.id ?? "";
-  return shop(
+  return shelf(
     <Prices
-      header={<ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />}
+      header={<ProHeader business={labPrices.business} branch={labPrices.zone} onBack={noop} />}
       lines={views}
       none={list.length === 0}
       find={list.length > LONG ? { value: "", onChange: noop } : null}
@@ -1311,10 +1347,10 @@ const prices = (
   );
 };
 const stock = (lines: readonly StockLineItem[]) =>
-  shop(<StockList header={awaHeader} lines={lines} onLine={noop} onProducts={noop} />);
+  shelf(<StockList header={awaHeader} lines={lines} onLine={noop} onProducts={noop} />);
 /** The TV's new line. */
 const history = (offline: boolean) =>
-  shop(
+  shelf(
     <StockHistory
       header={awaHeader}
       label={labCatalog.tv.label}
@@ -1333,7 +1369,7 @@ const history = (offline: boolean) =>
 /** A line a Plan d'offre moved, and the way to older movements: read down to what was set aside for its buyers, or to
  * some of them only. */
 const historyPlan = (movements: readonly (typeof labPlanStock.movements)[number][]) =>
-  shop(
+  shelf(
     <StockHistory
       header={awaHeader}
       label={labCatalog.tv.label}
@@ -1349,7 +1385,7 @@ const historyPlan = (movements: readonly (typeof labPlanStock.movements)[number]
     />,
   );
 /** Part 6's F34: that line with two reserved units missing. */
-const historyShort = shop(
+const historyShort = shelf(
   <StockHistory
     header={awaHeader}
     label={labCatalog.tv.label}
@@ -1374,7 +1410,7 @@ const awaScope = tp("branches.scope", { business: fixtures.pro.business, zone: f
 const salif = memberName({ display_name: "Salif", phone_suffix: "42" });
 const team = (members: Parameters<typeof StaffTeam>[0]["members"]) =>
   shop(<StaffTeam header={ownerHeader} owner members={members} onMember={noop} onInvite={noop} />);
-const noBusinessHeader = <ProHeader business={tp("header.noBusiness")} branch={tp("header.none")} />;
+const noBusinessHeader = <ProHeader business={tp("header.noBusiness")} />;
 
 /** M01 for Maison Awa, as handoff 1's F21 and F22 draw it. */
 const [electronique, electromenager] = [fixtures.categories[2], fixtures.categories[1]];
@@ -1531,7 +1567,7 @@ const preview = (
 const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendProps, onCases?: () => void) =>
   shop(
     <Verification
-      header={ownerHeader}
+      header={ownerTop}
       merchant={merchant as Parameters<typeof Verification>[0]["merchant"]}
       now={labServerTime}
       onFile={noop}
@@ -1544,16 +1580,12 @@ const verification = (merchant: ReturnType<typeof labMerchant>, resend?: ResendP
 const shopMenu = (props: Partial<ShopMenuProps> = {}) =>
   shop(
     <ShopMenu
-      header={ownerHeader}
-      onAdd={noop}
-      offline={false}
+      header={ownerTop}
+      onLeave={noop}
       lacking={[]}
-      onProducts={noop}
-      onPrices={noop}
       onFiche={noop}
       onAudience={noop}
       onTeam={noop}
-      onAddBranch={noop}
       {...props}
     />,
   );
@@ -1588,7 +1620,7 @@ const businessFields: ResendProps = {
 };
 
 /** A shop added since the business's file was sent (FQ146): Boutique Awa at Pissy, for its owner. */
-const addedHeader = <ProHeader business="Boutique Awa" branch="Pissy" role={ownerRole} onSwitch={noop} />;
+const addedHeader = <ProHeader business="Boutique Awa" branch="Pissy" onSwitch={noop} />;
 const addedShop = (
   check: Partial<OpenCheck> & Pick<OpenCheck, "state">,
   answers?: ResendProps,
@@ -1613,9 +1645,6 @@ const addedShop = (
       onSupport={noop}
       onFiche={noop}
       onTeam={noop}
-      onAddBranch={noop}
-      onProducts={noop}
-      onPrices={noop}
       {...more}
     />,
   );
@@ -1666,7 +1695,7 @@ const addedAsked = addedShop(
 );
 
 /** M03 for someone at Wend Électronique · Pissy and Maison Awa · Gounghin (handoff 1's F30 to F32). */
-const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" role={vente} onSwitch={noop} />;
+const wendHeader = <ProHeader business="Wend Électronique" branch="Pissy" onSwitch={noop} onBack={noop} />;
 const switchBranch = (question: KeepQuestion | null) =>
   shop(
     <SwitchBranch
@@ -1763,7 +1792,7 @@ const voiceStep = (view: FindVoiceProps["view"]) => (
  * handoff 4's part 1 F21: the question of a preference above the two televisions, nothing ticked;
  * or, `unconfirmed`, the values understood that wait for the shop above the Hisense (FQ99). */
 const proGuided = (unconfirmed = false) =>
-  shop(
+  shelf(
     <ProGuidedSearch
       header={awaHeader}
       words={labGuide.proWords}
@@ -1786,7 +1815,7 @@ const proGuided = (unconfirmed = false) =>
   );
 /** M07's voice steps (slice 5), in vous, as F22 to F24 draw them. */
 const proVoiceStep = (view: FindVoiceProps["view"]) =>
-  shop(
+  shelf(
     <FindVoice
       view={view}
       words={labGuide.proWords}
@@ -2335,7 +2364,7 @@ const myReservations = (
 /** M12 · Réservations (slice 7c) for Maison Awa · Gounghin, as handoff 3's part 2 F28 and F29 draw
  * them: the list seen by a cashier, the release by a manager, inside Ventes. */
 const sales = (children: ReactNode) => (
-  <WithTabs active="ventes" pro>
+  <WithTabs active="ventes" pro as={["confirm_pickups"]}>
     {children}
   </WithTabs>
 );
@@ -2349,7 +2378,7 @@ const salesPage = (
   const shown = salesOf(items ?? [], shopNow, view);
   return sales(
     <Sales
-      header={awaAs(rolesLine(["cashier"]))}
+      header={awaTop}
       views={shown.views}
       view={view}
       onView={noop}
@@ -2389,7 +2418,7 @@ const shopReleased = () =>
 const counterNow = Date.parse(labCounter.now);
 /** M18 · the shop's money (Stage 4, slice 4) for Boutique A · Gounghin's owner, as handoff 7's F08 and F09 draw it,
  * inside Boutique. */
-const moneyHeader = <ProHeader {...labMoney.shop} role={ownerRole} />;
+const moneyHeader = <ProHeader {...labMoney.shop} onBack={noop} />;
 const money = (read: ShopMoney | null, more: Partial<ComponentProps<typeof MoneyPage>> = {}) =>
   shop(
     <MoneyPage
@@ -2542,8 +2571,8 @@ const newCase = (view: NewCaseView | null, more: Partial<ComponentProps<typeof N
 const askedOfSale = caseAnswering({ kind: "new", text: labShopCases.words });
 /** M04 · Accueil (slice 8d) for Maison Awa · Gounghin: its owner's, as handoff 0's F19 and handoff 2's
  * F12 draw it, and the cashier's, as handoff 3's part 2 F01 does. */
-const homeTab = (children: ReactNode) => (
-  <WithTabs active="accueil" pro>
+const homeTab = (children: ReactNode, as?: BranchAccess["capabilities"]) => (
+  <WithTabs active="accueil" pro {...(as ? { as } : {})}>
     {children}
   </WithTabs>
 );
@@ -2561,30 +2590,29 @@ const waiting = (
 const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeof Dashboard>> = {}) =>
   homeTab(
     <Dashboard
-      header={awaHeader}
+      header={awaTop}
       todos={counts ? todosOf(counts, labDashboard.owner) : null}
       all
       requests={waiting(labLeads.list, [labAsked.two])}
       onOpen={noop}
-      onBack={noop}
       {...more}
     />,
   );
 const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}) =>
   homeTab(
     <CounterDashboard
-      header={awaAs(rolesLine(["cashier"]))}
+      header={awaTop}
       cards={labShopReservations.several.slice(0, 1).map((one) => shopCardOf(one, shopNow))}
       onOpen={noop}
       onSearch={noop}
-      onBack={noop}
       {...more}
     />,
+    ["confirm_pickups"],
   );
 const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
   sales(
     <HandoverForm
-      header={awaAs(rolesLine(["cashier"]))}
+      header={awaHeader}
       view={handoverOf(labCounter.ready, counterNow)}
       code={labCounter.enteredCode}
       onCode={noop}
@@ -2604,9 +2632,7 @@ const handover = (more: Partial<ComponentProps<typeof HandoverForm>> = {}) =>
 const handoverReceipt = (done: boolean) => {
   const receipt = receiptOf(labCounter.collected, counterNow);
   if (!receipt) throw new Error("the Lab's handed-over purchase has its receipt");
-  return sales(
-    <HandoverReceipt header={awaAs(rolesLine(["cashier"]))} done={done} receipt={receipt} met={!done} onBack={noop} />,
-  );
+  return sales(<HandoverReceipt header={awaHeader} done={done} receipt={receipt} met={!done} onBack={noop} />);
 };
 /** One a Plan d'offre made (Stage 6, slice 9), at Boutique A · Gounghin's counter as handoff 8's F17 draws it: its owner,
  * who may also say that it can't be supplied. */
@@ -3438,11 +3464,11 @@ const buyerThread = (
 /** M06 · Conversation privée (slice 6c), as handoff 3's part 2 F27 draws it, seen by a sales clerk;
  * the thread read only built from components. */
 const proThread = (lines: readonly ThreadLine[], closed = false, report?: LabReport, byLead = false) =>
-  (byLead ? requests : offersTab)(
+  (byLead ? requests : shelf)(
     <ThreadScreen
       audience="pro"
       title={tp("thread.title")}
-      header={awaAs(vente)}
+      header={awaHeader}
       card={byLead ? leadThreadCard(labThread.leadOpened) : proCard(labThread.leadOffer, labThread.lead)}
       messages={proMessages(lines, fixtures.pro.branch, labThread.now)}
       closed={closed ? { title: tp("thread.readOnlyTitle"), body: tp("thread.readOnlyBody") } : null}
@@ -4528,14 +4554,14 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M04-chargement": () => dashboard(null, { requests: { ...waiting([]), cards: null } }),
   "M04-finance": () =>
     dashboard(labDashboard.nothing, {
-      header: awaAs(rolesLine(["finance"])),
+      header: awaHeader,
       all: false,
       onMoney: noop,
       requests: null,
     }),
   "M04-finance-question": () =>
     dashboard(labDashboard.payoutQuestion, {
-      header: awaAs(rolesLine(["finance"])),
+      header: awaHeader,
       todos: todosOf(labDashboard.payoutQuestion, ["view_settlements"]),
       all: false,
       onMoney: noop,
@@ -4595,11 +4621,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         failures: { proStopped: { kind: "unavailable", retry: noop } },
       }),
     ),
-  "M06-aucun-plan": () => (
-    <WithTabs active="offres" pro>
-      <ProEmpty header={awaHeader} onBack={noop} onPlan={noop} />
-    </WithTabs>
-  ),
+  "M06-aucun-plan": () =>
+    shelf(<OffersList header={ownerTop} views={shelfViews("plans")} none onPlan={noop} offline={false} />),
   "M06-mes-reponses": () => answersList(),
   "M06-mes-reponses-aucune": () => answersList({ items: [] }),
   "M06-mes-reponses-hors-ligne": () => answersList({ stale: { refreshedAt: labLeads.serverTime, onRetry: noop } }),
@@ -4762,7 +4785,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-produit-propose": () => proposalForm,
   "M07-produit-propose-bas": () => atEnd(proposalForm),
   "M07-en-revue": () =>
-    shop(
+    shelf(
       <ProposalSent
         header={awaHeader}
         product={proposalCard(labProposals.submitted, polosName)}
@@ -4772,7 +4795,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M07-informations-demandees": () =>
-    shop(
+    shelf(
       <ProposalAsked
         header={awaHeader}
         product={proposedName(labProposals.asked.proposed)}
@@ -4804,7 +4827,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-proposition-rejetee": () => proposalView(labProposals.rejected, { onAgain: noop }),
   "M07-proposition-retiree": () => proposalView(labProposals.withdrawn, { onAgain: noop }),
   "M07-retirer-proposition": () =>
-    shop(
+    shelf(
       <ProposalWithdraw
         header={awaHeader}
         product={proposedName(labProposals.submitted.proposed)}
@@ -4813,7 +4836,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M07-retirer-proposition-sans-reponse": () =>
-    shop(
+    shelf(
       <ProposalWithdraw
         header={awaHeader}
         product={proposedName(labProposals.submitted.proposed)}
@@ -5065,7 +5088,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B11-ajoute-aux-favoris": () => dayPrices(labDay.several, { heart: heart(true, { added: true }) }),
   "M04-prix-a-confirmer": () =>
     dashboard(labDashboard.prices, {
-      header: <ProHeader business={labPrices.business} branch={labPrices.zone} role={rolesLine(["manager"])} />,
+      header: <ProHeader business={labPrices.business} branch={labPrices.zone} onBack={noop} />,
     }),
 
   "M09-au-client": () => askedPrice(labAsked.two, "inq_1", { typed: "13800" }),
@@ -5113,7 +5136,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M11-historique-plan": () => historyPlan(labPlanStock.movements),
   "M11-historique-plan-partie": () => historyPlan(labPlanStock.movements.slice(0, 3)),
   "M11-comptage": () =>
-    shop(
+    shelf(
       <StockCount
         header={awaHeader}
         label={labCatalog.tv.label}
@@ -5128,7 +5151,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M11-comptage-premier": () =>
-    shop(
+    shelf(
       <StockCount
         header={awaHeader}
         label={labProducts.cards.hisense.title}
@@ -5143,7 +5166,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M11-ecart": () =>
-    shop(
+    shelf(
       <StockGap
         header={awaHeader}
         label={labCatalog.tv.label}
@@ -5162,7 +5185,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // A count refused because Studio merged its reference meanwhile: the reference it became, and the
   // way to it (src/pro/StockFlow.tsx `successorOf`; part 6's F31).
   "M11-reference-fusionnee": () =>
-    shop(
+    shelf(
       <StockCount
         header={awaHeader}
         label={labCatalog.tv.label}
@@ -5183,7 +5206,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M11-allocation-refusee": () =>
-    shop(
+    shelf(
       <AllocationRefused
         header={awaHeader}
         label={labCatalog.tv.label}
@@ -5196,7 +5219,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       />,
     ),
   "M13-quel-produit": () =>
-    shop(
+    shelf(
       <PlanProducts
         header={ownerHeader}
         items={mine3.slice(0, 3).map(({ line_id, title, says }, index) => ({
@@ -5215,9 +5238,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M13-plus-en-vente": () => planWaits("sold"),
   "M13-adresse-en-verification": () => planWaits("address"),
   "M13-suspendu": () => planWaits("suspended"),
-  "M13-chargement": () => shop(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
+  "M13-chargement": () => shelf(<ProWaiting header={ownerHeader} testID="plan-waiting" />),
   "M13-echec": () =>
-    shop(<ProWaiting header={ownerHeader} testID="plan-waiting" stopped={{ kind: "unavailable", retry: noop }} />),
+    shelf(<ProWaiting header={ownerHeader} testID="plan-waiting" stopped={{ kind: "unavailable", retry: noop }} />),
   "M13-trois-brouillons": () => planPieces(NEW_PLAN, [], labEditor.free, { full: true }),
   "M13-produit-et-stock": () => planPieces(labEditor.fields),
   "M13-dire-mes-conditions": () => planDescribe(),
@@ -5246,7 +5269,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       edition: null,
     }),
   "M13-publie": () =>
-    shop(
+    shelf(
       <PlanPublished
         header={ownerHeader}
         view={publishedView(labEditor.published)}
@@ -5281,7 +5304,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M15-termine-sans-paiement": () => shopPlan(labShopPlans.nobody),
   "M15-exceptions": () => shopPlan(labShopPlans.exceptions),
   "M15-a-remettre": () =>
-    offersTab(
+    shelf(
       <PlanSalesList
         header={moneyHeader}
         cards={planCardsOf(labPlanSales.lateBoard, Date.parse(labPlanSales.late.serverTime))}
@@ -5317,7 +5340,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     account(labAccount.none, { onChange: null, reason: tp("account.errors.shop") }),
   "M18-compte-lecture-seule": () =>
     account(labAccount.verified, {
-      header: <ProHeader {...labMoney.shop} role={rolesLine(["finance"])} />,
+      header: <ProHeader {...labMoney.shop} onBack={noop} />,
       several: true,
       onChange: null,
     }),
@@ -5427,10 +5450,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M19-dossier-indisponible": () => shopCasePage(null, { gone: true }),
   "M19-dossier-chargement": () => shopCasePage(null),
   "M19-dossier-erreur": () => shopCasePage(null, { failed: { offline: false, onRetry: noop } }),
-  "M03-acces-refuse-assistance": () =>
-    shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="cases" onBack={noop} />),
-  "M03-acces-refuse-argent": () =>
-    shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="money" onBack={noop} />),
+  "M03-acces-refuse-assistance": () => shop(<AccessDenied header={awaHeader} what="cases" onBack={noop} />),
+  "M03-acces-refuse-argent": () => shop(<AccessDenied header={awaHeader} what="money" onBack={noop} />),
   "M17-retrait-acquittement": () => handover(),
   // F33 and F34 read word for word the same (T25): one sentence whatever made the code fail.
   "M17-retrait-code-invalide": () =>
@@ -5442,7 +5463,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M17-retrait-remise-non-confirmee": () =>
     sales(
       <HandoverUnconfirmed
-        header={awaAs(rolesLine(["cashier"]))}
+        header={awaHeader}
         order={orderOf(labCounter.ready)}
         last={lastTryOf(Date.parse(labCounter.lastTry))}
         checking={false}
@@ -5469,9 +5490,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     return sales(<HandoverReceipt header={moneyHeader} done receipt={receipt} met={false} onBack={noop} />);
   },
   "M17-reservation-a-remettre": () =>
-    offersTab(
+    shelf(
       <HandoverToRead
-        header={<ProHeader {...labMoney.shop} role={rolesLine(["manager"])} />}
+        header={<ProHeader {...labMoney.shop} onBack={noop} />}
         order={orderOf(labPlanSales.deposit)}
         late={null}
         onCannot={noop}
@@ -5485,12 +5506,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M17-ne-peut-pas-fournir-sans-reponse": () =>
     cannot({ reason: labPlanSales.reason, notice: tp("counter.cannot.unknown") }),
   "M17-retrait-remise-suspendue": () =>
-    sales(<HandoverSuspended header={awaAs(rolesLine(["cashier"]))} order={orderOf(labCounter.held)} onBack={noop} />),
+    sales(<HandoverSuspended header={awaHeader} order={orderOf(labCounter.held)} onBack={noop} />),
   // Too many tries (RATE_LIMITED): the wait the server gave; the code forgotten, the tick kept.
   "M17-retrait-trop-d-essais": () =>
     handover({ code: "", ready: false, waiting: true, notice: tooManyOf(labCounter.waitSeconds) }),
   // Another branch's, or gone (NOT_FOUND, T7): nothing of it shown.
-  "M17-retrait-introuvable": () => sales(<HandoverMissing header={awaAs(rolesLine(["cashier"]))} onBack={noop} />),
+  "M17-retrait-introuvable": () => sales(<HandoverMissing header={awaHeader} onBack={noop} />),
   "M12-ventes-dossier-et-ecart": () => salesPage(labShopReservations.exceptions),
   "M12-ventes-terminees": () => salesPage(labShopReservations.all, "done"),
   "M12-ventes-terminees-bas": () => atEnd(salesPage(labShopReservations.all, "done")),
@@ -5507,10 +5528,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M12-ventes-echec": () => salesPage(null, "ready", { failed: { offline: false, onRetry: noop } }),
   "M12-liberee": () => shopReleased(),
   "M12-liberee-bas": () => atEnd(shopReleased()),
-  "M12-introuvable": () =>
-    sales(<ReleasedReservation header={awaAs(rolesLine(["cashier"]))} released={null} onBack={noop} />),
-  "M03-acces-refuse-ventes": () =>
-    sales(<AccessDenied header={awaAs(rolesLine(["sales_clerk"]))} what="sales" onBack={noop} />),
+  "M12-introuvable": () => sales(<ReleasedReservation header={awaHeader} released={null} onBack={noop} />),
+  "M03-acces-refuse-ventes": () => sales(<AccessDenied header={awaHeader} what="sales" onBack={noop} />),
   "M01-entreprise": () => (
     <BusinessStep
       header={<ProHeader business={fixtures.pro.business} branch={tp("header.firstBranch")} />}
@@ -5578,11 +5597,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onFile={noop}
         onSupport={noop}
         answeredAt={`${fixtures.pro.business} · Gounghin`}
-        onProducts={noop}
-        onPrices={noop}
         onFiche={noop}
         onTeam={noop}
-        onAddBranch={noop}
       />,
     ),
   "M02-boutique-ajoutee": () => toSend,
@@ -5636,9 +5652,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
           {
             business: fixtures.pro.business,
             branches: [
-              { id: "br_1", zone: "Gounghin", roles: ownerRole, active: true },
-              { id: "br_2", zone: "Pissy", roles: ownerRole, active: false, unchecked: "refused" },
-              { id: "br_3", zone: "Pissy", roles: ownerRole, active: false, unchecked: "waiting" },
+              { id: "br_1", zone: "Gounghin", roles: rolesLine(["owner"]), active: true },
+              { id: "br_2", zone: "Pissy", roles: rolesLine(["owner"]), active: false, unchecked: "refused" },
+              { id: "br_3", zone: "Pissy", roles: rolesLine(["owner"]), active: false, unchecked: "waiting" },
             ],
           },
         ]}
@@ -5648,11 +5664,11 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         onOpen={noop}
       />,
     ),
-  "M03-acces-refuse": () => shop(<AccessDenied header={awaAs(rolesLine(["cashier"]))} what="stock" onBack={noop} />),
+  "M03-acces-refuse": () => shop(<AccessDenied header={awaHeader} what="stock" onBack={noop} />),
   // Offres refused (FQ104's default).
   "M03-acces-refuse-offres": () => (
-    <WithTabs active="offres" pro>
-      <AccessDenied header={awaAs(rolesLine(["cashier"]))} what="offers" onBack={noop} />
+    <WithTabs active="produits" pro>
+      <AccessDenied header={awaHeader} what="offers" onBack={noop} />
     </WithTabs>
   ),
   "M20-aucune-boutique": () =>
@@ -5660,8 +5676,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       { kind: "branch", business: fixtures.pro.business, owner: true },
       <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
     ),
-  "M20-aucune-entreprise": () =>
-    noShop({ kind: "none" }, <ProHeader business={tp("header.noBusiness")} branch={tp("header.none")} />),
+  "M20-aucune-entreprise": () => noShop({ kind: "none" }, <ProHeader business={tp("header.noBusiness")} />),
   "M20-entreprise-sur-ce-telephone": () =>
     noShop(
       { kind: "kept", business: fixtures.pro.business },
@@ -5687,27 +5702,23 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         }),
       ),
     }),
-  "M20-ma-boutique-hors-ligne": () => shopMenu({ offline: true, stale: { refreshedAt: labServerTime, onRetry: noop } }),
-  "M20-ma-boutique-responsable": () => shopMenu({ header: awaHeader, onTeam: undefined, onAddBranch: undefined }),
+  "M20-ma-boutique-hors-ligne": () => shopMenu({ stale: { refreshedAt: labServerTime, onRetry: noop } }),
+  "M20-ma-boutique-responsable": () => shopMenu({ header: awaTop, onTeam: undefined }),
   "M20-ma-boutique-non-verifiee": () =>
     shopMenu({
-      header: awaAs(rolesLine(["sales_clerk"])),
+      header: awaTop,
       unchecked: "waiting",
       onFiche: undefined,
       onAudience: undefined,
       onTeam: undefined,
-      onAddBranch: undefined,
     }),
   "M20-ma-boutique-refusee": () =>
     shopMenu({
-      header: awaAs(rolesLine(["cashier"])),
-      onAdd: null,
+      header: awaTop,
       unchecked: "refused",
-      onPrices: undefined,
       onFiche: undefined,
       onAudience: undefined,
       onTeam: undefined,
-      onAddBranch: undefined,
     }),
   "M20-fiche": () => shop(fiche()),
   "M20-fiche-photo-a-verifier": () => shop(fiche({ unsure: true })),
@@ -5757,7 +5768,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M20-ajouter-une-boutique": () =>
     shop(
       branchStepWith({
-        header: <ProHeader business={fixtures.pro.business} branch={tp("header.none")} role={ownerRole} />,
+        header: <ProHeader business={fixtures.pro.business} branch={tp("header.none")} />,
         further: true,
         name: "Maison Awa",
         photo: photoCard("none"),

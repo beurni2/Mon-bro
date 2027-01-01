@@ -207,7 +207,7 @@ test("a request sent to a category's shops: why it came, and the way to add the 
 
   await fireEvent.press(screen.getByTestId("lead-add"));
   await settle();
-  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/produits/recherche");
+  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/produits/recherche");
   // Added there with its price; back on the request, it's read again, and the branch may answer.
   lead.matches = [matchOf(world.products.get(BRANCH)?.[0])];
   await backToLead();
@@ -239,7 +239,7 @@ test("a request in the buyer's own words: the shop says which of its products an
   const reads = sent("GET", `${LEADS}/${lead.id}`).length;
   await fireEvent.press(screen.getByTestId("lead-add"));
   await settle();
-  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/boutique/produits/recherche");
+  expect((screen as unknown as { getPathname(): string }).getPathname()).toBe("/pro/produits/recherche");
   const added = {
     ...mine,
     registration_id: "bpr_moulin",

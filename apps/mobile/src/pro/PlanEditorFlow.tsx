@@ -1,6 +1,6 @@
 // M13 as a shop goes through it (Stage 6, slice 7; ux §16; spec §10, §18; T1, T20, T22, T23, T31, T44, T52, T54;
 // docs/plans/stage-6-app-editor.md):
-// - `PlanProductFlow`, which product, from Offres; `PlanPiecesFlow`, `PlanPricesFlow` and `PlanPublishFlow`, the three
+// - `PlanProductFlow`, which product, from Produits; `PlanPiecesFlow`, `PlanPricesFlow` and `PlanPublishFlow`, the three
 //   pages (`?produit=` a registration of the branch), from there or from the product in Mes produits. Each tab keeps its
 //   own way through them, and Back goes to the page before.
 // - The pages share one draft (src/pro/planDrafts.ts). While one is in front, the server checks the terms once the
@@ -12,7 +12,7 @@
 // - Who may is the role's (`publish_offers`, T20) and the shop's own standing, by the server's word. Another branch
 //   chosen meanwhile closes the pages.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Redirect, Stack, useIsFocused, useLocalSearchParams, usePathname, useRouter } from "expo-router";
+import { Redirect, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
@@ -80,7 +80,7 @@ import {
   type PlanPage,
 } from "./planForm.ts";
 import { usePlanGuide } from "./planGuide.ts";
-import { OFFERS, PLAN_FROM_OFFERS, SHOP_PLAN } from "./planRoutes.ts";
+import { OFFERS, PLAN_PIECES, PLAN_PRICES, PLAN_PUBLISH, SHOP_PLAN } from "./planRoutes.ts";
 import { fillOf, saidOn } from "./planSaid.ts";
 import { conditionWord } from "./productWords.ts";
 import {
@@ -99,26 +99,7 @@ import {
 import { ToHome } from "./ToHome.tsx";
 import { hasCapability } from "./words.ts";
 
-/** Which product, from Offres. */
-export const NEW_PLAN_PAGE = "/pro/offres/creer";
-const ROUTES = {
-  offres: {
-    home: OFFERS,
-    pieces: PLAN_FROM_OFFERS,
-    prices: "/pro/offres/creer/prix",
-    publish: "/pro/offres/creer/publier",
-  },
-  boutique: {
-    home: PRODUCTS,
-    pieces: "/pro/boutique/produits/creer/pieces",
-    prices: "/pro/boutique/produits/creer/prix",
-    publish: "/pro/boutique/produits/creer/publier",
-  },
-} as const;
-/** From a product in Mes produits. */
-export const PLAN_OF_PRODUCT = ROUTES.boutique.pieces;
-
-const useRoutes = () => (usePathname().startsWith(OFFERS) ? ROUTES.offres : ROUTES.boutique);
+const ROUTES = { pieces: PLAN_PIECES, prices: PLAN_PRICES, publish: PLAN_PUBLISH } as const;
 
 type EarlierPage = Exclude<PlanPage, "publish">;
 
@@ -162,7 +143,7 @@ function Waits({ mine, why }: { mine: ReturnType<typeof useMayPublish>; why: Pla
       onProducts={
         why === "sold"
           ? () => {
-              router.navigate(PRODUCTS);
+              router.dismissTo(PRODUCTS);
             }
           : null
       }
@@ -179,7 +160,7 @@ function useUnread(header: ReactNode): ReactNode {
   return <ProWaiting header={header} testID="plan-waiting" stopped={{ kind: "unavailable", retry }} />;
 }
 
-/** Offres' « Créer un Plan d'offre »: which product. */
+/** Produits' « Créer un Plan d'offre »: which product. */
 export function PlanProductFlow() {
   const mine = useMayPublish();
   const { context, header, active, branchId, allowed, readiness } = mine;
@@ -218,10 +199,10 @@ export function PlanProductFlow() {
           };
         })}
       onPick={(produit) => {
-        router.push({ pathname: ROUTES.offres.pieces, params: { produit } });
+        router.push({ pathname: PLAN_PIECES, params: { produit } });
       }}
       onProducts={() => {
-        router.navigate(PRODUCTS);
+        router.dismissTo(PRODUCTS);
       }}
       offline={!online}
     />
@@ -233,7 +214,6 @@ function useEditor(page: PlanPage, over = false) {
   const mine = useMayPublish();
   const { context, header, active, branchId, allowed, readiness } = mine;
   const { produit = "", revoir } = useLocalSearchParams<{ produit?: string; revoir?: string }>();
-  const routes = useRoutes();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -313,16 +293,12 @@ function useEditor(page: PlanPage, over = false) {
     if (gate || !active) return gate;
     if (context.reading) return waiting();
     if (!allowed) return <Denied context={context} what="offers" />;
-    if (!here) return <Redirect href={routes.home} />;
+    if (!here) return <Redirect href={OFFERS} />;
     if (unread) return unread;
     // A publication whose fate isn't known is settled first, on the page that sent it. Back from there, to a page that led
     // there, leaves the plan.
     if (sent && page !== "publish")
-      return pressed ? (
-        <ToHome home={routes.home} />
-      ) : (
-        <Redirect href={{ pathname: routes.publish, params: { produit } }} />
-      );
+      return pressed ? <ToHome home={OFFERS} /> : <Redirect href={{ pathname: PLAN_PUBLISH, params: { produit } }} />;
     if (sent) return null;
     const ready = readiness.data?.data;
     if (!ready) return waiting(stopOf(readiness, () => void readiness.refetch()));
@@ -339,7 +315,6 @@ function useEditor(page: PlanPage, over = false) {
   return {
     ...mine,
     produit,
-    routes,
     focused,
     cacheTag,
     typed,
@@ -384,7 +359,7 @@ function useEditor(page: PlanPage, over = false) {
 type Editor = ReturnType<typeof useEditor>;
 
 /** « Continuer »: the next page once the server finds nothing wrong on this one. */
-function useNext(editor: Editor, page: EarlierPage, to: Exclude<keyof typeof ROUTES.offres, "home">) {
+function useNext(editor: Editor, page: EarlierPage, to: keyof typeof ROUTES) {
   const router = useRouter();
   const inFront = useInFront(editor.focused);
   const flying = useRef(false);
@@ -402,7 +377,7 @@ function useNext(editor: Editor, page: EarlierPage, to: Exclude<keyof typeof ROU
       if (data.problems.some((one) => pageOf(one) === page)) editor.refuse();
       else if (inFront()) {
         pastSaid(editor.branchId, editor.produit, page);
-        router.push({ pathname: editor.routes[to], params: { produit: editor.produit } });
+        router.push({ pathname: ROUTES[to], params: { produit: editor.produit } });
       }
     } catch (error) {
       const failure = failureOf(error);
@@ -556,7 +531,7 @@ const SAYS_NOTHING = ["forbidden", "missing"];
 export function PlanPublishFlow() {
   const [done, setDone] = useState<Done | null>(null);
   const editor = useEditor("publish", done !== null);
-  const { active, branchId, produit, routes, client, cacheTag, fields, sent, limits, hours, pickup } = editor;
+  const { active, branchId, produit, client, cacheTag, fields, sent, limits, hours, pickup } = editor;
   const { answer, current, problems, now } = editor;
   const router = useRouter();
   const send = useApi();
@@ -588,10 +563,10 @@ export function PlanPublishFlow() {
 
   const toPage = (page: EarlierPage) => {
     // Its own word each time, so the page reads it as a new visit; it says nothing and is kept nowhere.
-    router.dismissTo({ pathname: routes[page], params: { produit, revoir: newCommand().key } });
+    router.dismissTo({ pathname: ROUTES[page], params: { produit, revoir: newCommand().key } });
   };
   const leave = () => {
-    router.dismissTo(routes.home);
+    router.dismissTo(OFFERS);
   };
   // On its way, the page waits for its answer; published, there's no way back through the pages.
   useAndroidBack(over ? leave : busy ? () => undefined : null);
@@ -730,7 +705,7 @@ export function PlanPublishFlow() {
         onSee={() => {
           router.push(
             {
-              pathname: "/pro/boutique/article",
+              pathname: "/pro/produits/article",
               params: { variant: answer?.card.id ?? "", condition: answer?.condition ?? "new" },
             },
             { withAnchor: true },
