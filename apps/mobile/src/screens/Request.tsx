@@ -217,9 +217,10 @@ export function Request({
   const offline = stopped?.kind === "offline";
   const held = commandWaits(manage, offline);
   const notice = manage?.notice ?? null;
-  // « Aucune boutique ne peut répondre maintenant » reads under the status (F18); every other
-  // result or stop of a command above the title (F14, F15, F19, F20).
-  const noticeAbove = notice !== null && notice.kind !== "noneNow";
+  // « Aucune boutique ne peut répondre maintenant » reads under the status (F18), and so does « Tu as déjà 10
+  // recherches ouvertes »; every other result or stop of a command above the title (F14, F15, F19, F20).
+  const noticeUnder = notice?.kind === "noneNow" || notice?.kind === "openLimit";
+  const noticeAbove = notice !== null && !noticeUnder;
   // F24's "Rouvrir ma recherche", or a fulfilled request's "Rouvrir pour un autre article".
   const reopen =
     manage?.onReopen && (state === "expired" || state === "fulfilled") ? (

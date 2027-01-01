@@ -169,7 +169,7 @@ export class Planning {
         AND c.closes_at > ${this.now()}
         AND NOT EXISTS (SELECT FROM app.campaign_end e WHERE e.campaign_id = c.id)`;
     if (running === undefined) return at;
-    const another = await this.photographed();
+    const another = await this.photographed(this.fanPhoto);
     const [registered] = await this.daily.register(at, [idOf(another)]);
     await this.move(at, another, { reason: "received", quantity: places });
     return { ...at, sells: idOf(registered ?? {}) };

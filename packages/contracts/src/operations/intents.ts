@@ -41,11 +41,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents",
     summary: "Publish a request",
     description:
-      "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
+      "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. An account publishes ten requests in twenty-four hours, closed ones counted, and keeps ten open at a time, a reserved one among them: INTENT_LIMIT, with `retry_after_seconds` when it's the day's (FQ173). Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
     idempotent: true,
     body: i.IntentCreate,
     ok: { status: 201, json: i.Intent },
-    errors: ["NO_ELIGIBLE_BRANCH", "ZONE_NOT_ACTIVE", "MEDIA_NOT_READY"],
+    errors: ["NO_ELIGIBLE_BRANCH", "ZONE_NOT_ACTIVE", "MEDIA_NOT_READY", "INTENT_LIMIT"],
   },
   {
     id: "getIntent",
@@ -83,11 +83,11 @@ export const INTENT_OPERATIONS: Operation[] = [
     path: "/v1/intents/{intent_id}/renewal",
     summary: "Extend a request",
     description:
-      "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+      "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. An expired or fulfilled one needs room among the ten an account keeps open at a time, else INTENT_LIMIT (FQ173); an open one is extended whatever their number. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
     idempotent: true,
     versioned: true,
     ok: { status: 201, json: i.Intent },
-    errors: ["NO_ELIGIBLE_BRANCH", "STATE_CONFLICT"],
+    errors: ["NO_ELIGIBLE_BRANCH", "STATE_CONFLICT", "INTENT_LIMIT"],
   },
   {
     id: "closeIntent",

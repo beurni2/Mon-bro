@@ -942,13 +942,13 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
     expect(answers.map((answer) => answer.statusCode).sort()).toEqual([200, 409]);
   });
 
-  it("saves Mes zones while a publication naming the account holds its key (no cycle with the geography's lock)", async () => {
+  it("saves Mes zones while another write naming the account holds its key, and while one publishes (no cycle with the geography's lock)", async () => {
     const zone = await area();
     const awa = await shopper([zone]);
     const me = await call(kit, "GET", "/v1/me", awa.access);
     const version = me.json<Json>()["version"] as number;
     const saved = await kit.sql.begin(async (tx) => {
-      // What a publication's insert of the request takes on its buyer's account (`intent.user_id`).
+      // What the insert of a row that names the account takes on it.
       await tx`SELECT 1 FROM app.app_user WHERE id = ${awa.id} FOR KEY SHARE`;
       return Promise.race([
         call(kit, "PUT", "/v1/me/zones", awa.access, {
@@ -963,6 +963,16 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
       ]);
     });
     expect(saved === "waited" ? saved : saved.statusCode).toBe(200);
+    // A publication takes the geography's lock and then the account's, as the save does.
+    await seller(zone, [[hisense, "new"]]);
+    const both = await Promise.all([
+      create(awa),
+      call(kit, "PUT", "/v1/me/zones", awa.access, {
+        payload: { locality_id: city.id, zone_ids: [zone] },
+        headers: { "if-match": `"${String(version + 1)}"` },
+      }),
+    ]);
+    expect(both.map((answer) => answer.statusCode)).toEqual([201, 200]);
   });
 });
 
@@ -1093,6 +1103,159 @@ describe("renewIntent and closeIntent (spec §4; T1, T26, T54)", () => {
     const reserved = (await published(awa))["id"] as string;
     await plantState(reserved, "reserved");
     expect((await close(awa, reserved, 2)).json<Json>()).toMatchObject({ code: "STATE_CONFLICT" });
+  });
+});
+
+describe("how many requests one account sends, and keeps open (FQ173; T1, T24, T54)", () => {
+  /** Does `act` so many times, one after the other. */
+  const times = async (many: number, act: (place: number) => Promise<unknown>): Promise<void> => {
+    for (let place = 0; place < many; place += 1) await act(place);
+  };
+  /** A buyer with one shop to ask in their zone. */
+  async function asking(): Promise<Buyer> {
+    const zone = await area();
+    await seller(zone, [[hisense, "new"]]);
+    return shopper([zone]);
+  }
+  const limited = (answer: LightMyRequestResponse) => {
+    expect(answer.statusCode, answer.body).toBe(409);
+    expect(answer.json<Json>()).toMatchObject({ code: "INTENT_LIMIT" });
+    return answer.json<Json>()["retry_after_seconds"];
+  };
+  const count = async (who: Buyer) => {
+    const [row] = await kit.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM app.intent WHERE user_id = ${who.id}`;
+    return row?.n;
+  };
+
+  it("sends ten in twenty-four hours, closed ones counted, and the next once the first of them is a day old", async () => {
+    let awa = await asking();
+    const zone = await area();
+    // A try that reaches nobody publishes nothing, and counts for nothing.
+    const nobody = await shopper([zone]);
+    await times(10, async () => {
+      expect((await create(nobody)).json<Json>()).toMatchObject({ code: "NO_ELIGIBLE_BRANCH" });
+    });
+    await seller(zone, [[hisense, "new"]]);
+    expect((await create(nobody)).statusCode).toBe(201);
+
+    const first = await published(awa);
+    kit.clock.advance(60_000);
+    await close(awa, first["id"] as string, 1);
+    const key = randomUUID();
+    await times(8, async (place) => {
+      const one = await published(awa);
+      if (place % 2 === 0) await close(awa, one["id"] as string, 1);
+    });
+    const tenth = await create(awa, publication(), key);
+    expect(tenth.statusCode).toBe(201);
+    // The eleventh waits for the first to be a day old: a minute has passed since.
+    expect(limited(await create(awa))).toBe(86_400 - 60);
+    expect(await count(awa)).toBe(10);
+    // The tenth's own retry isn't one more.
+    expect((await create(awa, publication(), key)).body).toBe(tenth.body);
+    kit.clock.advance(DAY_MS - 60_001);
+    awa = await again(awa);
+    // Five are open, and the first isn't a day old yet.
+    expect(limited(await create(awa))).toBe(1);
+    kit.clock.advance(1);
+    expect((await create(awa)).statusCode).toBe(201);
+    // The others were sent a minute after the first.
+    expect(limited(await create(awa))).toBe(60);
+    admin = await operator(kit, "admin");
+  });
+
+  it("keeps ten open, a reserved one among them, never an expired, a closed or a fulfilled one", async () => {
+    let awa = await asking();
+    const old = (await published(awa))["id"] as string;
+    kit.clock.advance(6 * DAY_MS);
+    awa = await again(awa);
+    const open: string[] = [];
+    await times(9, async () => open.push((await published(awa))["id"] as string));
+    kit.clock.advance(DAY_MS - 1);
+    awa = await again(awa);
+    // Ten open: the day's nine and the one of last week, a millisecond before it ends. A day isn't over for the nine.
+    expect(limited(await create(awa))).toBeUndefined();
+    kit.clock.advance(1);
+    // It has expired: room for one, sent now that the nine are a day old.
+    const last = (await published(awa))["id"] as string;
+    expect(limited(await create(awa))).toBeUndefined();
+    await plantState(open[0] ?? "", "reserved");
+    expect(limited(await create(awa))).toBeUndefined();
+    // Extending one that's open needs no room; the expired one does.
+    expect((await renew(awa, last, 1)).statusCode).toBe(201);
+    const refused = await renew(awa, old, 1);
+    expect(limited(refused)).toBeUndefined();
+    expect((await read(awa, old)).json<Json>()).toMatchObject({ state: "expired", version: 1 });
+    await plantState(open[1] ?? "", "fulfilled");
+    expect((await renew(awa, old, 1)).statusCode).toBe(201);
+    // Nor can the fulfilled one open again while ten are.
+    expect(limited(await renew(awa, open[1] ?? "", 2))).toBeUndefined();
+    await close(awa, open[2] ?? "", 1);
+    expect((await renew(awa, open[1] ?? "", 2)).statusCode).toBe(201);
+    admin = await operator(kit, "admin");
+  });
+
+  it("closes any request whatever their number: an open one, an expired one, a fulfilled one", async () => {
+    let awa = await asking();
+    const old = (await published(awa))["id"] as string;
+    const done = (await published(awa))["id"] as string;
+    kit.clock.advance(7 * DAY_MS);
+    awa = await again(awa);
+    await plantState(done, "fulfilled");
+    let one = "";
+    await times(10, async () => (one = (await published(awa))["id"] as string));
+    for (const [id, version] of [
+      [old, 1],
+      [done, 2],
+      [one, 1],
+    ] as const)
+      expect((await close(awa, id, version)).json<Json>()).toMatchObject({ state: "closed" });
+    admin = await operator(kit, "admin");
+  });
+
+  it("an edit sends nothing new: no room asked, and a shop told once stays told once (T26, T46)", async () => {
+    const zone = await area();
+    const at = await seller(zone, [
+      [hisense, "new"],
+      [hisense, "used"],
+    ]);
+    const awa = await shopper([zone]);
+    let one = "";
+    await times(10, async () => (one = (await published(awa))["id"] as string));
+    expect((await edit(awa, one, { condition: "used" }, 1)).statusCode).toBe(200);
+    expect((await edit(awa, one, { condition: "either" }, 2)).statusCode).toBe(200);
+    expect((await told(one)).map((row) => row.branch_id)).toEqual([at.branchId]);
+  });
+
+  it("gives the last open place to one of two at once, a publication or a request opened again (T24)", async () => {
+    let awa = await asking();
+    const old = (await published(awa))["id"] as string;
+    const older = (await published(awa))["id"] as string;
+    kit.clock.advance(7 * DAY_MS);
+    awa = await again(awa);
+    admin = await operator(kit, "admin");
+    await times(9, () => published(awa));
+    // Nine are open: one place, for a publication or for the one opened again.
+    const last = await Promise.all([create(awa), renew(awa, old, 1)]);
+    expect(last.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
+    // Each waits for the account, so the second counts what the first wrote.
+    const held = (tx: TransactionSql) => tx`SELECT 1 FROM app.app_user WHERE id = ${awa.id} FOR NO KEY UPDATE`;
+    for (const again of [() => create(awa), () => renew(awa, older, 1)]) {
+      limited(await whileHolding(held, again, () => undefined));
+    }
+  });
+
+  it("gives the day's last place to one of two sent at once, and counts nobody else's (T24)", async () => {
+    const awa = await asking();
+    await times(9, () => published(awa));
+    const answers = await Promise.all([create(awa), create(awa)]);
+    expect(answers.map((answer) => answer.statusCode).sort()).toEqual([201, 409]);
+    expect(await count(awa)).toBe(10);
+    const zone = (
+      await kit.sql<{ zone_id: string }[]>`
+      SELECT z.zone_id FROM app.intent_zone z JOIN app.intent i ON i.id = z.intent_id WHERE i.user_id = ${awa.id}`
+    )[0]?.zone_id as string;
+    expect((await create(await shopper([zone]))).statusCode).toBe(201);
   });
 });
 

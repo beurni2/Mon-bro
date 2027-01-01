@@ -66,6 +66,7 @@ function noticeOf(error: unknown): { notice: ManageNotice; readAgain: boolean } 
     return { notice: { kind: "changed" }, readAgain: true };
   if (failure.kind === "rateLimited")
     return { notice: { kind: "rateLimited", wait: failure.waitSeconds }, readAgain: false };
+  if (failure.kind === "intentLimit") return { notice: { kind: "openLimit" }, readAgain: false };
   if (failure.kind === "invalid" && failure.param === "extra_zone_ids")
     return { notice: { kind: "tooMany" }, readAgain: false };
   if (failure.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH")
@@ -185,8 +186,8 @@ export function useManage(found: IntentBody | null | undefined) {
         failed.notice.kind === "rateLimited" && again ? { ...failed.notice, held: true } : failed.notice,
         sent.version,
       );
-      // The question no longer fits a request that changed, or that no shop can answer now.
-      if (failed.readAgain || failed.notice.kind === "noneNow") setAsk(null);
+      // The question no longer fits a request that changed, that no shop can answer now, or that has no room to open.
+      if (failed.readAgain || failed.notice.kind === "noneNow" || failed.notice.kind === "openLimit") setAsk(null);
     } finally {
       sending.current = false;
       if (mounted.current) setBusy(null);

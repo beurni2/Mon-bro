@@ -35,16 +35,19 @@ export async function lockPlanOf(tx: Tx, orders: Rest): Promise<void> {
 
 /**
  * Whether money the partner took at `takenAt` may still give its place to the buyer of this order, its plan's lock held.
- * The plan hasn't ended (T36), and the partner took it before the close (T3). And the place is still theirs: its five minutes run, or ran at the close
- * (F15). Once they're over it isn't lost by that alone (T35): it's theirs again while the plan takes new buyers and has
- * all of its pieces free, and never someone else's (F05). An order that isn't a plan's has no place to wait for.
+ * The plan hasn't ended (T36), and the partner took it before the close (T3). And the place is still theirs: its five
+ * minutes run, or ran at the close (F15), or the partner's word of it reached us while they ran and waited to be applied
+ * (ADR-109), its pieces having gone to nobody meanwhile. Once they're over it isn't lost by that alone (T35): it's theirs
+ * again while the plan takes new buyers and has all of its pieces free, and never someone else's (F05). An order that isn't
+ * a plan's has no place to wait for.
  */
 export async function mayAdmit(tx: Tx, orderId: string, takenAt: bigint, now: ServerNow): Promise<boolean> {
   const [place] = await tx<
-    { campaign_id: string; quantity: number; ended: boolean; held_us: string; closes_us: string }[]
+    { campaign_id: string; quantity: number; ended: boolean; held_us: string; closes_us: string; in_time: boolean }[]
   >`
     SELECT r.campaign_id, r.quantity, r.ended_at IS NOT NULL OR e.campaign_id IS NOT NULL AS ended,
-           ${us(tx, tx`r.held_until`)} AS held_us, ${us(tx, tx`c.closes_at`)} AS closes_us
+           ${us(tx, tx`r.held_until`)} AS held_us, ${us(tx, tx`c.closes_at`)} AS closes_us,
+           COALESCE(app.proof_waiting(r.order_id) < r.held_until, false) AS in_time
     FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id
     LEFT JOIN app.campaign_end e ON e.campaign_id = c.id WHERE r.order_id = ${orderId}`;
   if (place === undefined) return true;
@@ -52,7 +55,10 @@ export async function mayAdmit(tx: Tx, orderId: string, takenAt: bigint, now: Se
   if (place.ended || takenAt >= closes) return false;
   if (held > (at < closes ? at : closes)) return true;
   const [plan] = await campaignRows(tx, tx`c.id = ${place.campaign_id}`, now);
-  return plan?.state === "open" && plan.stops.length === 0 && piecesLeft(plan) >= place.quantity;
+  if (plan === undefined) return false;
+  // Its own pieces are among those being paid: they're short only when a « Payer » came before this message was written.
+  if (place.in_time) return plan.confirmed + plan.being_paid <= plan.places;
+  return plan.state === "open" && plan.stops.length === 0 && piecesLeft(plan) >= place.quantity;
 }
 
 /** Who ends a place by their own word: its buyer leaves (F06), or its shop can't supply what they bought (F12). */
@@ -189,6 +195,8 @@ async function changePlace(
   await tx`
     UPDATE app.participation SET ${tx({
       ...(to === "confirmed" ? { confirmed_at: at } : { ended_at: at, ended_because: to }),
+      // Said of one that ends first by something else, too: a payment taken back is heard in any order (spec §12).
+      ...(its.confirmed ? {} : { proven_at: await provenAt(tx, orderId, now) }),
       version,
       updated_at: at,
     })} WHERE id = ${its.id}`;
@@ -205,6 +213,16 @@ async function changePlace(
   });
   await lookAtOnce(tx, its, now);
   if (to !== "confirmed") await nothingLeftToCollect(tx, orderId, now);
+}
+
+/** When the partner's word that it was paid reached us, if it waits and came in the five minutes: the plan's list's moment. */
+async function provenAt(tx: Tx, orderId: string, now: ServerNow): Promise<string | null> {
+  const [its] = await tx<{ proven_us: string | null }[]>`
+    SELECT ${us(tx, tx`w.proven_at`)} AS proven_us
+    FROM app.participation r CROSS JOIN LATERAL (SELECT app.proof_waiting(r.order_id) AS proven_at) w
+    WHERE r.order_id = ${orderId} AND w.proven_at >= r.taken_at AND w.proven_at < r.held_until
+      AND w.proven_at <= ${pgInstant(now.epochMicroseconds)}`;
+  return its?.proven_us == null ? null : pgInstant(BigInt(its.proven_us));
 }
 
 /**

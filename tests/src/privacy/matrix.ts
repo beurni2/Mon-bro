@@ -559,7 +559,7 @@ const quoting = (pieces: number) => () =>
 /**
  * « Payer » in the plan `which` (joinCampaign; B17), as each who signed in to the app sends what they were just quoted
  * there, for one piece or `pieces`: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
- * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote.
+ * they weren't told. Whoever has a place there already isn't quoted, and sends an old quote; so does who works there.
  */
 function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "keyless" | "untold", pieces?: number) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
@@ -592,7 +592,8 @@ function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "ke
         ...{ method: "POST", url: `${url}/participations`, headers: { ...authorization, ...headers }, payload: body },
         as: { role, audience: "self" },
       });
-      if (first.statusCode !== 202) throw new Error(`privacy: ${role}'s first « Payer » answered ${first.body}`);
+      if (first.statusCode !== (PLANS_SHOP.includes(role) ? 403 : 202))
+        throw new Error(`privacy: ${role}'s first « Payer » answered ${first.body}`);
       if (kind === "mismatch") body = { ...body, accepts_maximum_xof: 2 };
     }
     return { body, headers };
@@ -602,6 +603,12 @@ function joining(which: PlantedPlan, kind: "fresh" | "replay" | "mismatch" | "ke
 const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
   ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
   ...{ "buyer.owner": placed, "buyer.other": placed },
+});
+/** Who works at the shop those plans are of: nobody joins their own shop's (FQ174). */
+const PLANS_SHOP: readonly Role[] = ["staff.owner", "staff.finance"];
+const ownShopCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
+  ...joinerCells(people, placed),
+  ...Object.fromEntries(PLANS_SHOP.map((role) => [role, self(403, "FORBIDDEN")])),
 });
 /** A place in a plan (B20), and the cells of `whose` it is: to anyone else signed in to the app it isn't there (T7). */
 const placeAt = (which: keyof PlantedWorld["campaigns"]["places"]) => (world: World) => ({
@@ -1855,7 +1862,8 @@ const listedSearch = (
  * requests place, with a fresh photo of the caller's own; the same key and body sent just before (a
  * replay), or the same key with another description; reaching only the world's shared zone, where no
  * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
- * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
+ * that isn't a role; without a key; or with every request it has open, more than ten for the owning buyer (`full`, FQ173),
+ * when each other kind starts from none. Its budget, description and photo are the caller's alone (T8).
  */
 function publication(
   kind:
@@ -1869,7 +1877,8 @@ function publication(
     | "guided"
     | "shopGuided"
     | "priceGuided"
-    | "words",
+    | "words"
+    | "full",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
@@ -1905,6 +1914,8 @@ function publication(
       ...(kind === "shopGuided" ? { guidance_id: w.shopGuidance.read } : {}),
       ...(kind === "priceGuided" ? { guidance_id: w.priceGuidance.read } : {}),
     });
+    if (kind === "full") await w.reopened();
+    else if (isPerson(role)) await w.roomToOpen(role);
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
       const first =
@@ -12883,6 +12894,14 @@ export const MATRIX: readonly Row[] = [
         request: publication("priceGuided"),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
+      {
+        // An account keeps ten requests open at most (FQ173): told to it alone, and nothing published. This state
+        // opens the earlier ones again, for the rows that follow.
+        name: "past the ten an account keeps open",
+        database: "answers",
+        request: publication("full"),
+        cells: { ...byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED), "buyer.owner": self(409, "INTENT_LIMIT") },
+      },
     ],
   },
   {
@@ -13054,7 +13073,11 @@ export const MATRIX: readonly Row[] = [
         name: "a request past its expiry",
         database: "answers",
         params: intentAt("lapsed"),
-        request: intentCommand("renewal", "lapsed", "fresh"),
+        request: async (context) => {
+          // Its account keeps more than ten open, and a renewed one counts again (FQ173); closeIntent opens them again.
+          await planted(context.world).roomToOpen("buyer.owner");
+          return intentCommand("renewal", "lapsed", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {
@@ -13160,7 +13183,10 @@ export const MATRIX: readonly Row[] = [
         name: "an active request",
         database: "answers",
         params: intentAt("closing"),
-        request: intentCommand("closure", "closing", "fresh"),
+        request: async (context) => {
+          await planted(context.world).reopened();
+          return intentCommand("closure", "closing", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {
@@ -17635,7 +17661,7 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("shown"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(201)),
+        cells: ownShopCells(self(201)),
       },
       {
         name: "no Idempotency-Key",
@@ -17648,21 +17674,21 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("joined"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(201), self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(201), self(409, "STATE_CONFLICT")),
       },
       {
         name: "several pieces, where each may take three",
         database: "answers",
         params: buyersPlan("several"),
         request: quoting(3),
-        cells: joinerCells(self(201)),
+        cells: ownShopCells(self(201)),
       },
       {
         name: "more pieces than each may take",
         database: "answers",
         params: buyersPlan("several"),
         request: quoting(4),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
       },
       {
         // It says how many are left, one here, and nothing of who has the others (T24, T9).
@@ -17670,14 +17696,14 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyersPlan("joined"),
         request: quoting(2),
-        cells: joinerCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
       },
       {
         name: "one that shop cancelled",
         database: "answers",
         params: buyersPlan("ended"),
         request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
       },
       {
         name: "the first branch's, whose page isn't public",
@@ -17693,6 +17719,16 @@ export const MATRIX: readonly Row[] = [
         request: () => Promise.resolve({ headers: keyed(false).headers }),
         cells: joinerCells(NOT_FOUND_SELF),
       },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
     ],
   },
   {
@@ -17704,8 +17740,12 @@ export const MATRIX: readonly Row[] = [
         name: "terms accepted at a price they weren't told",
         database: "answers",
         params: buyersPlan("shown"),
-        request: joining("shown", "untold"),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
+        request: async (context) => {
+          // createCampaignQuote's last state left each account at the limit « Payer » shares.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "campaign_places");
+          return joining("shown", "untold")(context);
+        },
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
       },
       {
         name: "no Idempotency-Key",
@@ -17723,49 +17763,57 @@ export const MATRIX: readonly Row[] = [
             body: lostQuote(planted(world).campaigns.strangersQuote),
             headers: keyed(false).headers,
           }),
-        cells: joinerCells(self(409, "QUOTE_STALE")),
-      },
-      {
-        name: "as they were quoted",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "fresh"),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "as they were quoted for several pieces",
-        database: "answers",
-        params: buyersPlan("several"),
-        request: joining("several", "fresh", 3),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "the same key and body again",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "replay"),
-        cells: joinerCells(self(202)),
-      },
-      {
-        name: "the same key with another body",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "mismatch"),
-        cells: joinerCells(self(409, "IDEMPOTENCY_MISMATCH")),
+        cells: ownShopCells(self(409, "QUOTE_STALE")),
       },
       {
         name: "an old quote, where both buyers have a place",
         database: "answers",
         params: buyersPlan("joined"),
         request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
-        cells: joinerCells(self(409, "QUOTE_STALE"), self(202)),
+        cells: ownShopCells(self(409, "QUOTE_STALE"), self(202)),
+      },
+      {
+        name: "as they were quoted",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "fresh"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        // The other buyer pays for two places already, here and in the one both have a place in: no third (FQ174).
+        name: "as they were quoted for several pieces",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: joining("several", "fresh", 3),
+        cells: { ...ownShopCells(self(202)), "buyer.other": self(409, "PLACE_LIMIT") },
+      },
+      {
+        name: "a third place, while two others wait for their money",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: joining("shown", "fresh"),
+        cells: ownShopCells(self(409, "PLACE_LIMIT")),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "replay"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "mismatch"),
+        cells: ownShopCells(self(409, "IDEMPOTENCY_MISMATCH")),
       },
       {
         name: "one that shop cancelled",
         database: "answers",
         params: buyersPlan("ended"),
         request: joining("ended", "fresh"),
-        cells: joinerCells(self(409, "STATE_CONFLICT")),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
       },
       {
         name: "the first branch's, whose page isn't public",
@@ -17780,6 +17828,16 @@ export const MATRIX: readonly Row[] = [
         params: buyersPlan("unknown"),
         request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
         cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { body: lostQuote(unknownId("cqt")), headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
       },
     ],
   },

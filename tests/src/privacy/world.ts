@@ -502,8 +502,16 @@ export interface PlantedWorld extends World {
       | "intent_reports"
       | "guidance_sessions"
       | "price_inquiries"
-      | "details_reports",
+      | "details_reports"
+      | "campaign_places",
   ): Promise<void>;
+  /**
+   * Room for the role's account to open a request (FQ173): every request it keeps open expires, until `reopened`. The
+   * owning buyer is planted with more than the ten an account may keep open, and each state that publishes adds one.
+   */
+  roomToOpen(role: PersonRole): Promise<void>;
+  /** Opens again every request `roomToOpen` had expired. */
+  reopened(): Promise<void>;
   /**
    * Keeps attempts at the handover of the purchase (slice 6), by the first branch's cashier, now, until it
    * has `count` in the last 15 minutes: a purchase at its limit (./purchases.ts `PURCHASE_ATTEMPTS`).
@@ -9063,6 +9071,17 @@ export async function plantWorld(
   });
 
   /** A person role's account. */
+  /** The requests `roomToOpen` had expired. */
+  const outOfTheWay = new Set<string>();
+  /** Writes a request's expiry, which its trigger only ever lets go later (db/migrations/0023). */
+  const expiring = (write: (tx: TransactionSql) => PendingQuery<{ id: string }[]>) =>
+    sql.begin(async (tx) => {
+      await tx`ALTER TABLE app.intent DISABLE TRIGGER intent_terms`;
+      const rows = await write(tx);
+      await tx`ALTER TABLE app.intent ENABLE TRIGGER intent_terms`;
+      return rows;
+    });
+
   function personId(role: PersonRole): string {
     if (role === "buyer.owner") return owner;
     if (role === "buyer.other") return other;
@@ -9184,6 +9203,23 @@ export async function plantWorld(
         VALUES (${personId(role)}, ${scope}, pg_catalog.clock_timestamp(), ${reads})
         ON CONFLICT (user_id, scope)
         DO UPDATE SET window_started_at = EXCLUDED.window_started_at, reads = EXCLUDED.reads`;
+    },
+    async roomToOpen(role) {
+      const lapsed = await expiring(
+        (tx) => tx`
+          UPDATE app.intent SET expires_at = pg_catalog.clock_timestamp()
+          WHERE user_id = ${personId(role)} AND state = 'active' AND expires_at > pg_catalog.clock_timestamp()
+          RETURNING id`,
+      );
+      for (const { id } of lapsed) outOfTheWay.add(id);
+    },
+    async reopened() {
+      await expiring(
+        (tx) => tx`
+          UPDATE app.intent SET expires_at = pg_catalog.clock_timestamp() + interval '7 days'
+          WHERE id = ANY (${[...outOfTheWay]}) AND state = 'active' RETURNING id`,
+      );
+      outOfTheWay.clear();
     },
     shops: {
       merchant,

@@ -230,7 +230,12 @@ export function usePublish(gone: () => void): Publishing {
       }
       // An answer on its merits: nothing was sent, and the next try is a new command.
       await hold(null);
-      if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") {
+      if (failure?.kind === "intentLimit") {
+        // As many as one may send in a day, or keep open (FQ173): the draft stays for when there's room again.
+        setStopped(
+          failure.waitSeconds === null ? { kind: "openLimit" } : { kind: "dayLimit", wait: failure.waitSeconds },
+        );
+      } else if (failure?.kind === "rule" && failure.code === "NO_ELIGIBLE_BRANCH") {
         // The shops it would have reached are counted again: the page says who may be asked now, and only a new press on
         // « Envoyer ma demande », under those words, asks them (T65).
         setStopped({ kind: "none" });
