@@ -443,8 +443,8 @@ export type PlanLineView = {
   progress: ProgressView;
   /** « Complet pour le moment », « Ce plan ne prend plus… »: why nobody new can join now. */
   held: string | null;
-  /** « Fin le 4 déc. », « Ouvre le … ». */
-  when: string;
+  /** « Fin le 4 déc. », « Ouvre le … »; by ear, with its day and hour in full (T4). */
+  when: Said;
   /** The whole card, as a screen reader hears it. */
   spoken: string;
 };
@@ -468,7 +468,7 @@ export function planLineOf(plan: PlanCard, now: number, readAt: string, named = 
     price,
     progress,
     held,
-    when: when.text,
+    when,
     spoken: [plan.entry.title, exact, shop, priceSpoken(price), progress.spoken, held, when.spoken]
       .filter(Boolean)
       .join(". "),
@@ -838,7 +838,8 @@ function outcomeOf(plan: TheirPlan, now: number): OutcomeView | null {
             },
           ]
         : []),
-      ...(counted && paid !== null
+      // Collected, and the partner took the money back since: nothing is paid any more, and the note says it (T34).
+      ...(counted && paid !== null && settled !== "reversed"
         ? [
             {
               id: "paid" as const,
@@ -1023,9 +1024,15 @@ export function planTermsOf(plan: TheirPlan, now: number): PlanTerm[] | null {
       const left =
         upfront.kind === "full"
           ? tb("plan.terms.balance.none")
-          : tb(plan.lowest !== null && plan.lowest < price ? "plan.terms.balance.body" : "plan.terms.balance.only", {
-              most: eachSaid(plan, amount(balance.most)),
-            });
+          : // The sum is the one at the first price (ADR-106): less than that is what any price under it leaves.
+            tb(
+              plan.lowest !== null && plan.lowest < plan.maximum
+                ? "plan.terms.balance.body"
+                : "plan.terms.balance.only",
+              {
+                most: eachSaid(plan, amount(balance.most)),
+              },
+            );
       return `${left} ${tb("plan.terms.balance.when", { from: when(from), until: when(until) })}`;
     }),
     term(

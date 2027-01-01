@@ -835,6 +835,35 @@ describe("who may, and why not yet (T20; spec §18)", () => {
     expect(screen.queryByTestId("plan-places")).toBeNull();
   });
 
+  test("a product one of its plans sells already says so, and leads to the shop's plans (FQ175)", async () => {
+    boutique();
+    await written();
+    await press("plan-send");
+    await press("plan-see");
+    await screen.unmount();
+    await open(from("pieces"));
+    expect(screen.getByTestId("plan-waits-planned")).toBeTruthy();
+    expect(says(tp("plans.waits.plannedTitle"))).toBe(1);
+    expect(screen.queryByTestId("plan-places")).toBeNull();
+    await press("plan-to-plans");
+    expect(screen).toHavePathname("/pro/produits");
+  });
+
+  test("a first price above the shop's own of the day is said under it, and goes as it's corrected (FQ175)", async () => {
+    boutique();
+    world.planDesk.dayPrice = 14_000;
+    await open(from("pieces"));
+    await pieces();
+    await prices();
+    const words = tp("plans.errors.aboveDay", { amount: formatAmount(14_000) });
+    expect(says(words)).toBe(1);
+    expect(screen.getByTestId("plan-pieces")).toBeTruthy();
+    await type("plan-price-1", "14000");
+    expect(says(words)).toBe(0);
+    await press("plan-next");
+    expect(screen.queryByTestId("plan-pieces")).toBeNull();
+  });
+
   test("a product that isn't the branch's any more", async () => {
     boutique();
     const [row] = world.products.get(BRANCH) ?? [];

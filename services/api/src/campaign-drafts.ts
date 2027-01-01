@@ -12,6 +12,7 @@ import type postgres from "postgres";
 import { attainable } from "@monbro/domain/money";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
+import { dayPrice } from "./authz/prices.ts";
 import { judged, LIMITS, unreadable, type Draft, type Facts, type Problem, type Terms } from "./campaign-terms.ts";
 import { tiersOf, upfrontOf } from "./campaign-view.ts";
 import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
@@ -25,7 +26,7 @@ import { pickupPlace, type Place } from "./reservation-making.ts";
 import { send } from "./respond.ts";
 import type { Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant } from "./time/instants.ts";
+import { contractInstant, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -79,16 +80,26 @@ export interface Sold {
   readonly standing: Facts["product"];
   /** The branch's free units of it, in that condition, with those a reservation past its deadline gives back (T1). */
   readonly free: number;
+  /** What the branch sells it for today, new; null when it says no price (T2; FQ175). */
+  readonly dayPriceXof: number | null;
 }
 
 /**
  * The product a registration of this branch names, or null when it never had one. The branch sells it while the
  * registration is active and the shop hasn't said it's out of it, and the catalogue still has it, in that condition
- * (T64, T65: `app.matching_registrations` asks the same of a registration).
+ * (T64, T65: `app.matching_registrations` asks the same of a registration). One plan at a time sells it there: until the
+ * last one closes or is cancelled, there's no other (FQ175). A publication asks under the line's lock, so two at once
+ * never both find none.
  */
 export async function soldBy(tx: Tx, branchId: string, registrationId: string, now: ServerNow): Promise<Sold | null> {
-  const [row] = await tx<{ variant_id: string; condition: Condition; sold: boolean; version: VersionJson | null }[]>`
+  const [row] = await tx<
+    { variant_id: string; condition: Condition; sold: boolean; planned: boolean; version: VersionJson | null }[]
+  >`
     SELECT p.variant_id, p.condition, published.version,
+           EXISTS (SELECT FROM app.campaign c
+                   WHERE c.branch_id = p.branch_id AND c.variant_id = p.variant_id AND c.condition = p.condition
+                     AND c.closes_at > ${pgInstant(now.epochMicroseconds)}
+                     AND NOT EXISTS (SELECT FROM app.campaign_end e WHERE e.campaign_id = c.id)) AS planned,
            p.state = 'active' AND p.availability <> 'unavailable' AND e.archived_at IS NULL AND v.status = 'active'
              AS sold
     FROM app.branch_product p
@@ -100,13 +111,15 @@ export async function soldBy(tx: Tx, branchId: string, registrationId: string, n
   if (row === undefined) return null;
   if (row.version === null) throw new Error("campaign-drafts: a registered variant without a published version");
   const sold = row.sold && (row.version.conditions ?? []).includes(row.condition);
+  const photo = mainImage(row.version) !== null;
   return {
     registrationId,
     variantId: row.variant_id,
     condition: row.condition,
     version: row.version,
-    standing: !sold ? "not_sold" : mainImage(row.version) === null ? "no_photo" : "ready",
+    standing: !sold ? "not_sold" : row.planned ? "already_planned" : photo ? "ready" : "no_photo",
     free: await freeOn(tx, { branchId, variantId: row.variant_id, condition: row.condition }, now),
+    dayPriceXof: row.condition === "new" ? await dayPrice(tx, branchId, row.variant_id, now) : null,
   };
 }
 
@@ -172,6 +185,7 @@ export function previewOf(
     hours: place.hours,
     free: sold.free,
     product: sold.standing,
+    dayPriceXof: sold.dayPriceXof,
     mostAtOnceXof: mostAtOnce(deps.partner),
   });
   const simulated = deps.partner?.simulated ?? false;

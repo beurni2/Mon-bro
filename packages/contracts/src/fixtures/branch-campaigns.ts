@@ -345,6 +345,17 @@ export const BRANCH_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         ],
       },
     },
+    above_day_price: {
+      summary: "A first price of 15 000, and the shop sells it for 12 500 today in Le Prix du Jour (FQ175)",
+      value: refused([{ field: "tiers", row: 1, problem: "above_day_price", most: 12_500 }]),
+    },
+    already_planned: {
+      summary: "Another plan of the branch's sells the product, and hasn't closed yet (FQ175)",
+      value: {
+        ...without(preview, "will_say", "terms_hash"),
+        problems: [{ field: "product", problem: "already_planned" }],
+      },
+    },
     no_photo: {
       summary: "Mon Bro hasn't approved a photo of the product yet (FQ67)",
       value: { ...without(preview, "will_say", "terms_hash"), problems: [{ field: "product", problem: "no_photo" }] },

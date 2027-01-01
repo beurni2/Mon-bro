@@ -288,12 +288,23 @@ export function ReservationReview(props: ReviewProps) {
     accept?.ticked === false;
   const cutOff = props.offline && review !== null && !stock && !refused;
   useAnnounce(cutOff ? "offline" : null, `${tb("reserve.offlineTitle")}. ${tb("reserve.offlineBody")}`);
+  // The boxes it waits for, which can be under the bar: said over « Réserver ».
+  const unticked = [changed?.ticked, accept?.ticked].filter((one) => one === false).length;
+  const waits =
+    unticked === 0 || props.offline || props.busy || props.waiting === true
+      ? null
+      : tb(unticked === 1 ? "reserve.tickFirst" : "reserve.tickBoth");
   const onward = props.onward ?? tb(refused ? "reserve.backOffers" : "reserve.others");
   const dock =
     refused || stock ? (
       <Button label={onward} onPress={props.onOthers} testID="reserve-others" />
     ) : review ? (
       <>
+        {waits ? (
+          <Txt variant="sub" style={styles.waits} testID="reserve-waits">
+            {waits}
+          </Txt>
+        ) : null}
         <Button
           kind={props.unconfirmed ? "secondary" : "primary"}
           label={props.unconfirmed ? tb("reserve.retry") : tb("reserve.action")}
@@ -301,6 +312,7 @@ export function ReservationReview(props: ReviewProps) {
           busy={props.busy}
           busyLabel={tb("reserve.reserving")}
           disabled={held}
+          {...(waits ? { hint: waits } : {})}
           testID="reserve-confirm"
         />
         {changed ? (
@@ -720,5 +732,6 @@ const styles = StyleSheet.create({
   pay: { backgroundColor: ground.panel, borderRadius: radius.control, padding: 14, gap: 4 },
   product: { flexDirection: "row", alignItems: "center", gap: 12 },
   centred: { textAlign: "center" },
+  waits: { textAlign: "center" },
   pressed: { opacity: 0.7 },
 });

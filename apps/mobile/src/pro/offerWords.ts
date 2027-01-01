@@ -506,6 +506,11 @@ export function offerPageOf(offer: OwnOffer, lead: LeadDetail | null): OfferPage
             ],
           },
           sameQuantity: lead.quantity === offer.quantity && open,
+          adjust: !open
+            ? null
+            : lead.quantity === offer.quantity
+              ? tp("offers.page.adjustSame")
+              : tp(lead.quantity === 1 ? "offers.page.adjustOne" : "offers.page.adjust", { count: lead.quantity }),
         }
       : null;
   const taken = offer.state === "reserved";

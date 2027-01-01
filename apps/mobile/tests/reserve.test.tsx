@@ -383,10 +383,14 @@ test("an offer changed since B09: the old total beside the new, nothing sent unt
   expect(screen.getByText(newTotalLabel(1))).toBeTruthy();
   expect(screen.getByText(tb("reserve.nothingYet"))).toBeTruthy();
   expect(screen.getByTestId("reserve-confirm").props.accessibilityState).toMatchObject({ disabled: true });
+  // What it waits for is said over the button, and with it (ux §04).
+  expect(screen.getByTestId("reserve-waits")).toHaveTextContent(tb("reserve.tickFirst"));
+  expect(screen.getByTestId("reserve-confirm").props.accessibilityHint).toBe(tb("reserve.tickFirst"));
   await press("reserve-confirm");
   expect(sent("POST", "/v1/reservations")).toHaveLength(0);
   expect(screen.getByText(tickLabel(135_000).text)).toBeTruthy();
   await press("reserve-tick");
+  expect(screen.queryByTestId("reserve-waits")).toBeNull();
   await press("reserve-confirm");
   expect(sent("POST", "/v1/reservations").at(-1)?.body).toMatchObject({
     source: { offer_version: 2 },

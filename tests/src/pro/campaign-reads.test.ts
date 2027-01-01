@@ -185,7 +185,8 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
       expect((plan["tiers"] as Json[])[0]).toMatchObject({ unit_xof: 13_000, current: true });
     expect(reads.slice(0, 3).map((plan) => plan["maximum_xof"])).toEqual([13_000, 13_000, 13_000]);
     // And the two published today say the same.
-    const said = (plan: Json | undefined) => ({ ...plan, ...{ id: "", opens_at: "", server_time: "" } });
+    const own = { id: "", product: "", images: "", opens_at: "", server_time: "" };
+    const said = (plan: Json | undefined) => ({ ...plan, ...own });
     expect(said(reads[0])).toEqual(said(reads[1]));
   });
 
@@ -228,7 +229,8 @@ describe("a plan's page (getCampaign; B16, W01)", () => {
   it("stays for good, and says how it ended with no price, no balance and no reason (T16, T36, T37)", async () => {
     const at = await alone();
     const [closing, leaving] = [idOf(await planning.published(at)), idOf(await planning.published(at))];
-    const { closes_at: closes, product } = await open(closing);
+    const { closes_at: closes } = await open(closing);
+    const { product } = await open(leaving);
     await cancel(at, leaving);
     const cancelled = await open(leaving);
     expect(cancelled).toMatchObject({

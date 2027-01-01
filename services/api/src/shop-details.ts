@@ -34,7 +34,16 @@ import { PRIVATE_BUCKET } from "./storage/buckets.ts";
 import { accountTurn } from "./threads.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
-import { checkedPath, issue, issuedAgain, sendTicket, uploadAt, type Ticket } from "./uploads.ts";
+import {
+  checkedPath,
+  issue,
+  issuedAgain,
+  lockUploader,
+  roomForUpload,
+  sendTicket,
+  uploadAt,
+  type Ticket,
+} from "./uploads.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -49,8 +58,8 @@ function callerId(request: FastifyRequest): string {
 
 /**
  * Where to put a recording for a product the branch sells (createShopRecording), for whoever may list one there: a
- * prepared command, as `createUpload`: the receipt keeps the recording's id, never the address, and a replay signs a new
- * one until the file arrives.
+ * prepared command, as `createUpload`, within the account's same room: the receipt keeps the recording's id, never the
+ * address, and a replay signs a new one until the file arrives.
  */
 export async function createShopRecording(
   deps: Deps,
@@ -81,8 +90,11 @@ export async function createShopRecording(
     deps,
     receipt,
     async (tx): Promise<Prepared<Ticket>> => {
+      await lockUploader(tx, receipt.callerId);
       const who = await may(tx);
       if ("refusal" in who) return who;
+      const full = await roomForUpload(tx, who.person.userId, who.now);
+      if (full) return full;
       return issue(tx, who.person.userId, who.merchantId, { ...body, purpose: "product_voice" }, who.now, branchId);
     },
     (tx, kept) => issuedAgain(deps, tx, kept, receipt.callerId),

@@ -84,8 +84,14 @@ export const quantityIn = (typed: string): number | null => {
   return count !== null && count >= 1 && count <= MOST_AT_A_PRICE ? count : null;
 };
 
-/** « Quantité »: `left`, how many the shop has when that's fewer than asked. */
-export const priceQuantity = (typed: string, onChange: (text: string) => void, left: number | null): QuantityField => ({
+/** « Quantité »: `left`, how many the shop has when that's fewer than asked; `over`, more were asked for on the page before
+ * than one reservation holds, so the field opens at the most and says why (FQ115). */
+export const priceQuantity = (
+  typed: string,
+  onChange: (text: string) => void,
+  left: number | null,
+  over = false,
+): QuantityField => ({
   value: typed,
   onChange,
   error:
@@ -94,7 +100,7 @@ export const priceQuantity = (typed: string, onChange: (text: string) => void, l
       : typed !== "" && quantityIn(typed) === null
         ? tb("reserve.quantityError", { most: MOST_AT_A_PRICE })
         : undefined,
-  hint: tb("reserve.quantityHint", { most: MOST_AT_A_PRICE }),
+  hint: tb(over ? "reserve.quantityMost" : "reserve.quantityHint", { most: MOST_AT_A_PRICE }),
 });
 
 /** F37's review at a price, for that many: no warranty and no fee, which a day's price doesn't say. */
@@ -188,10 +194,11 @@ type ReviewProps = {
   onPrices: () => void;
   onward: string;
   /** How many the buyer already asked for. */
-  start?: number;
+  wants?: number;
 };
 
-function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPrices, onward, start = 1 }: ReviewProps) {
+function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPrices, onward, wants = 1 }: ReviewProps) {
+  const start = Math.min(wants, MOST_AT_A_PRICE);
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
@@ -284,12 +291,9 @@ function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPri
         setAccepted((was) => (was === zoneId ? null : zoneId));
       })
     : null;
-  const ready =
-    wanted !== null &&
-    chosen.data !== undefined &&
-    fewer === null &&
-    (changed === null || changed.ticked) &&
-    (accept === null || accept.ticked);
+  /** The server took that quantity at that price: only the boxes, when there are any, are left to tick. */
+  const judgedFine = wanted !== null && chosen.data !== undefined && fewer === null;
+  const ready = judgedFine && (changed === null || changed.ticked) && (accept === null || accept.ticked);
   const limited = [lastSent, ...refusals].find((one) => one?.kind === "rateLimited");
   const tooMany = limited?.kind === "rateLimited" ? tooManyTitle(limited.waitSeconds) : null;
   const notice = unconfirmed
@@ -358,9 +362,10 @@ function PriceReview({ slot, seen, price, stopped, now, readAgain, onBack, onPri
                 setSent(null);
               },
               fewer,
+              wants > MOST_AT_A_PRICE,
             )
       }
-      waiting={!held && !ready}
+      waiting={!held && !judgedFine}
       onReserve={() => {
         void reserve(
           ready && review && preview && quantity !== null
@@ -407,7 +412,7 @@ function PriceAt({
   waiting,
   onPrices,
   onward,
-  start,
+  wants,
 }: {
   variantId: string;
   priceId: string;
@@ -421,7 +426,8 @@ function PriceAt({
   waiting: ReviewStopped | null;
   onPrices: () => void;
   onward: string;
-  start?: number;
+  /** How many were asked for on the page it was opened from. */
+  wants?: number;
 }) {
   const router = useRouter();
   const send = useApi();
@@ -476,7 +482,7 @@ function PriceAt({
       }}
       onPrices={onPrices}
       onward={onward}
-      {...(start === undefined ? {} : { start })}
+      {...(wants === undefined ? {} : { wants })}
     />
   );
 }
@@ -570,7 +576,7 @@ function ReserveAt({ from, onward }: { from: Href; onward: string }) {
       priceId={priceId}
       zoneIds={zoneId}
       queryKey={keys.listedPrices(variantId, zoneId)}
-      start={Math.min(piecesIn(text(params.nombre)), MOST_AT_A_PRICE)}
+      wants={piecesIn(text(params.nombre))}
       mine={mine.kind === "ready" ? mine.defaults : mine.kind === "none" ? [] : null}
       waiting={zonesWait(mine)}
       onPrices={() => {

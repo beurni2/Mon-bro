@@ -303,6 +303,7 @@ describe("a draft's check (M13; T31; spec §10.2)", () => {
       too_low: "least",
       too_high: "most",
       not_enough_stock: "most",
+      above_day_price: "most",
       too_early: "earliest",
       too_late: "latest",
     };

@@ -62,7 +62,11 @@ export type Failure =
   | { kind: "idempotencyMismatch" }
   | { kind: "stateConflict" }
   | { kind: "stockConflict"; available: number | null }
+  /** Places taken in Plans d'offre without paying: three in one, with the wait, or two at once in others, with none (FQ174). */
+  | { kind: "placeLimit"; waitSeconds: number | null }
   | { kind: "rateLimited"; waitSeconds: number | null }
+  /** As many requests as an account may: sent today, with the wait until the next, or open at a time, with none (FQ173). */
+  | { kind: "intentLimit"; waitSeconds: number | null }
   | { kind: "invalid"; param: string | null }
   | { kind: "rule"; code: RuleCode; param: string | null; missing: string[]; attemptsLeft: number | null };
 
@@ -91,8 +95,12 @@ export function failureOf(answer: Exclude<Answer, { kind: "ok" }>): Failure {
       return { kind: "stateConflict" };
     case "STOCK_CONFLICT":
       return { kind: "stockConflict", available: whole(facts.available, 0) };
+    case "PLACE_LIMIT":
+      return { kind: "placeLimit", waitSeconds: whole(facts.retry_after_seconds, 1) };
     case "RATE_LIMITED":
       return { kind: "rateLimited", waitSeconds: whole(facts.retry_after_seconds, 1) ?? answer.retryAfter };
+    case "INTENT_LIMIT":
+      return { kind: "intentLimit", waitSeconds: whole(facts.retry_after_seconds, 1) };
     case "INVALID_REQUEST":
       return { kind: "invalid", param: text(facts.param) };
     default:

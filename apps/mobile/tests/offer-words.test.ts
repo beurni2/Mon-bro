@@ -298,12 +298,22 @@ test("a revision restates the offer's fee lines and note as read when its fees a
 test("an offer to reconfirm says the new quantity only when that's what changed", () => {
   const body = (quantity: number) =>
     offerPageOf(offer({ state: "to_reconfirm", quantity: 1 }), lead({ revision: 2, quantity })).status?.body;
-  expect(body(2)).toBe("L’acheteur demande maintenant 2 articles. Votre brouillon est conservé.");
+  expect(body(2)).toBe("L’acheteur demande maintenant 2 articles. Votre offre précédente est conservée.");
   // The condition changed, say: nothing false about the quantity.
-  expect(body(1)).toBe("La demande a changé depuis votre offre. Votre brouillon est conservé.");
+  expect(body(1)).toBe("La demande a changé depuis votre offre. Votre offre précédente est conservée.");
   expect(
     offerPageOf(offer({ state: "to_reconfirm", quantity: 2 }), lead({ revision: 2, quantity: 1 })).status?.body,
-  ).toBe("L’acheteur demande maintenant 1 article. Votre brouillon est conservé.");
+  ).toBe("L’acheteur demande maintenant 1 article. Votre offre précédente est conservée.");
+});
+
+test("an offer to reconfirm says what to do about it, in the singular and the plural; nothing once its request is over", () => {
+  const adjust = (quantity: number, more: Parameters<typeof lead>[0] = {}) =>
+    offerPageOf(offer({ state: "to_reconfirm", quantity: 2 }), lead({ revision: 2, quantity, ...more })).reconfirm
+      ?.adjust ?? null;
+  expect(adjust(3)).toBe("L’acheteur veut maintenant 3 articles : révisez votre prix.".replace(" :", "\u00a0:"));
+  expect(adjust(1)).toBe("L’acheteur veut maintenant 1 article : révisez votre prix.".replace(" :", "\u00a0:"));
+  expect(adjust(2)).toBe("Vérifiez votre prix et votre stock, puis reconfirmez votre offre ou révisez-la.");
+  expect(adjust(3, { state: "ended" })).toBeNull();
 });
 
 test("an offer to reconfirm whose lead can't be read says only that the request changed, never a guessed version", () => {

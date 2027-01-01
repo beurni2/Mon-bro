@@ -165,7 +165,7 @@ export const PRO_OPERATIONS: Operation[] = [
     path: "/v1/uploads",
     summary: "Get a signed upload URL",
     description:
-      "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not.",
+      "Issues a signed URL for one pending object, for the caller and that merchant only (ADR-010; T15). The worker then checks the file's type and size and strips its metadata before anyone else can read it (T14). The receipt keeps the upload's id, never the URL: a replay with the same key checks again and signs a fresh URL for the same pending upload; once its file has arrived, or a day after the upload was made, a replay answers STATE_CONFLICT (read it with `GET /v1/uploads/{upload_id}`). A merchant the caller may not make that upload for answers NOT_FOUND or FORBIDDEN, as it can see the merchant or not. An account may ask for 60 in ten minutes, a buyer's photos and a shop's recordings among them, and have 20 waiting for their file: past either, RATE_LIMITED with the seconds to wait; a replay is never counted.",
     idempotent: true,
     body: UploadCreate,
     ok: { status: 201, json: UploadTicket },

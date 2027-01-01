@@ -4098,6 +4098,8 @@ export type FakePlan = {
   /** What was decided or done; without it, its times say. */
   ended?: "successful" | "unsuccessful" | "cancelled";
   full: boolean;
+  /** Why this buyer may not take a place now (FQ174): it's of the shop they work at, or too many of theirs aren't paid. */
+  refuses?: { status: 403; code: "FORBIDDEN" } | { status: 409; code: "PLACE_LIMIT"; wait?: number };
   suspended: boolean;
   confirmed: number;
   /** Pieces it needs; 1 in one published since ADR-095. */
@@ -4266,8 +4268,13 @@ function planBody(plan: FakePlan) {
 
 const TERMS_HASH = "5f2b8c0d9e7a4136b1c4d8e2f7a90b3c6d5e8f1a2b4c7d9e0f3a6b8c1d4e7f20";
 const leftIn = (plan: FakePlan) => plan.left ?? (plan.places ?? plan.steps.at(-1)?.[0] ?? 0) - plan.confirmed;
-/** Why that many can't be taken now: more than the plan lets one take, or than are left. */
+/** Why that many can't be taken now: this buyer may take none, or more than the plan lets one take, or than are left. */
 function tooMany(plan: FakePlan, quantity: number): Response | null {
+  if (plan.refuses) {
+    const { status, code } = plan.refuses;
+    const wait = "wait" in plan.refuses ? { retry_after_seconds: plan.refuses.wait } : {};
+    return refusal(status, code, wait);
+  }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (plan.maxEach ?? 1))
     return refusal(422, "INVALID_REQUEST", { param: "quantity" });
   const available = leftIn(plan);
@@ -6922,6 +6929,8 @@ export type FakePlanDesk = {
   check?: "submitted" | "approved";
   /** Entries Mon Bro has no approved photo of (FQ67). */
   noPhoto: string[];
+  /** What the branch sells its products for today in Le Prix du Jour; null while it says no price (FQ175). */
+  dayPrice: number | null;
   /** The partner's money is made up (T44). */
   simulated: boolean;
   fees: number;
@@ -6936,6 +6945,7 @@ function openDesk(): FakePlanDesk {
     status: "eligible",
     missing: [],
     noPhoto: [],
+    dayPrice: null,
     simulated: true,
     fees: 0,
     revision: 1,
@@ -6996,6 +7006,9 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     // The first price is the one from the minimum (ADR-085).
     else if (row > 1 && minimum < most && from <= minimum) say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
+    const { dayPrice } = world.planDesk;
+    if (row === 1 && dayPrice !== null && (unit_xof ?? 0) > dayPrice)
+      say("tiers", "above_day_price", { row, most: dayPrice });
   });
   const highest = tiers[0]?.unit_xof;
   if (highest && terms.starting_xof !== undefined) {
@@ -7051,9 +7064,14 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
   const problems = [
     ...(row.state !== "active"
       ? [{ field: "product", problem: "not_sold" }]
-      : desk.noPhoto.includes(String(row.variant.id))
-        ? [{ field: "product", problem: "no_photo" }]
-        : []),
+      : // One plan at a time for a product at an address (FQ175).
+        desk.published.some(
+            (one) => one.registration_id === registrationId && ["scheduled", "open"].includes(String(one.state)),
+          )
+        ? [{ field: "product", problem: "already_planned" }]
+        : desk.noPhoto.includes(String(row.variant.id))
+          ? [{ field: "product", problem: "no_photo" }]
+          : []),
     ...found,
   ];
   const tiers = terms.tiers ?? [];

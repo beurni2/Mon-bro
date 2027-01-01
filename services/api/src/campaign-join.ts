@@ -7,13 +7,15 @@
 // nothing here confirms anything: the partner's word alone gives the place for good (T34).
 //
 // Whoever has a place, or a payment not settled for one they had, is told so before anything else: they may have paid,
-// and must never read that nothing was taken (T35).
+// and must never read that nothing was taken (T35). Nobody joins a plan of the shop they work at, and an account that
+// takes places without paying waits before the next (`placeLimit`; FQ174).
 
 import { CAMPAIGN_QUOTE_LIFETIME, PLACE_LIFETIME } from "@monbro/domain/time";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { campaignSeenBy } from "./authz/campaigns.ts";
+import { worksAt } from "./authz/decide.ts";
 import { lockCampaign } from "./campaign-end.ts";
 import {
   balanceOf,
@@ -31,6 +33,7 @@ import {
   lockGeography,
   lockSwitches,
   outbox,
+  receiptKept,
   requestHash,
   runCommand,
   type Outcome,
@@ -44,7 +47,8 @@ import type { PartnerAdapter } from "./money/partner.ts";
 import { startPayment } from "./money/payments.ts";
 import { lastPlace, participationOf } from "./participations.ts";
 import { allowed, type Refused } from "./pro.ts";
-import { callerId } from "./reservations.ts";
+import { secondsLeft, takeRead } from "./read-limits.ts";
+import { callerId, us } from "./reservations.ts";
 import type { Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -57,23 +61,41 @@ const FEES_XOF = 0;
 const CONFLICT: Refused = { refusal: "STATE_CONFLICT" };
 const STALE: Refused = { refusal: "QUOTE_STALE" };
 const FULL: Refused = { refusal: "CAMPAIGN_FULL" };
+const OWN_SHOP: Refused = { refusal: "FORBIDDEN" };
 const invalid = (param: string): Refused => ({ refusal: "INVALID_REQUEST", facts: { param } });
 
+/** Someone signed in who asks about a plan: who they are, and whether they work at its shop. */
+interface Joiner {
+  readonly userId: string;
+  readonly ofItsShop: boolean;
+  readonly now: ServerNow;
+}
+
 /** Who asks about the plan the path names: anyone signed in who may read it (T6). To anyone else it isn't there (T7). */
-async function joiner(
-  deps: Deps,
-  tx: Tx,
-  request: FastifyRequest,
-): Promise<{ readonly userId: string; readonly now: ServerNow } | Refused> {
+async function joiner(deps: Deps, tx: Tx, request: FastifyRequest): Promise<Joiner | Refused> {
   const { campaign_id: id } = request.params as { campaign_id: string };
   const who = await allowed(deps, tx, request, { action: "app.call" }, false);
   if ("refusal" in who) return who;
-  const { userId } = who.person;
-  const [plan] = await tx`
-    SELECT 1 FROM app.campaign c
+  const { userId, grants } = who.person;
+  const [plan] = await tx<{ merchant_id: string }[]>`
+    SELECT c.merchant_id FROM app.campaign c
     WHERE c.id = ${id} AND ${campaignSeenBy(tx, { id: tx`c.id`, branch: tx`c.branch_id` }, userId)}`;
-  return plan === undefined ? { refusal: "NOT_FOUND" } : { userId, now: who.now };
+  if (plan === undefined) return { refusal: "NOT_FOUND" };
+  return { userId, ofItsShop: worksAt(grants, plan.merchant_id, who.now), now: who.now };
 }
+
+/**
+ * The account's turn at asking to join (`campaign_places`), in a transaction of its own, before anything is looked up. A
+ * key whose answer is kept takes none (./read-limits.ts).
+ */
+const joiningTurn = (deps: Deps, request: FastifyRequest, receipt: Receipt): Promise<Refusing> =>
+  deps.sql.begin(async (tx) => {
+    const who = await allowed(deps, tx, request, { action: "app.call" }, false);
+    if ("refusal" in who) return who;
+    if (await receiptKept(tx, receipt)) return undefined;
+    const turn = await takeRead(deps, tx, who.person.userId, "campaign_places");
+    return "refusal" in turn ? turn : undefined;
+  });
 
 /** Runs one of the two commands under its key (T54); without one, the policy's refusal comes before the header's (T7). */
 async function command(
@@ -104,6 +126,8 @@ async function command(
     ),
     mayReplay,
   };
+  const turn = await joiningTurn(deps, request, receipt);
+  if (turn) return problem(reply, turn.refusal, turn.facts);
   return runCommand(deps, reply, receipt, body);
 }
 
@@ -113,6 +137,50 @@ async function unsettled(tx: Tx, campaignId: string, userId: string): Promise<bo
     SELECT 1 FROM app.participation r JOIN app.payment p ON p.order_id = r.order_id
     WHERE r.campaign_id = ${campaignId} AND r.user_id = ${userId} AND p.state IN ('pending', 'to_verify') LIMIT 1`;
   return payment !== undefined;
+}
+
+/**
+ * How often an account may take a place without paying (the founder's rule of 1 January 2027; FQ174): three times in one
+ * plan, then not for an hour; and two places at once that aren't paid, over all plans.
+ */
+const TRIES = 3;
+const WAIT_MS = 60 * 60_000;
+const AT_ONCE = 2;
+
+/**
+ * Whether the account may take one more place in the plan at `now`, having none there. A try is a place that ended unpaid:
+ * the payment refused or never made in its five minutes, or given back before it was paid. Once it has made three with less
+ * than an hour between one's end and the next, the plan's pieces are for others until an hour after the last, which
+ * `retry_after_seconds` says. Without it, two places of other plans wait for its money now: neither those the partner told
+ * us were paid, nor those of a plan that has ended since.
+ */
+async function placeLimit(tx: Tx, campaignId: string, userId: string, now: ServerNow): Promise<Refused | null> {
+  const tries = await tx<{ taken_us: string; ended_us: string }[]>`
+    SELECT ${us(tx, tx`r.taken_at`)} AS taken_us, ${us(tx, tx`r.ended_at`)} AS ended_us
+    FROM app.participation r JOIN app.payment p ON p.order_id = r.order_id AND p.repeats IS NULL
+    WHERE r.campaign_id = ${campaignId} AND r.user_id = ${userId} AND r.confirmed_at IS NULL
+      AND r.ended_because IN ('payment_failed', 'buyer_cancelled') AND NOT p.for_another_shop
+    ORDER BY r.ended_at DESC, r.taken_at DESC LIMIT ${TRIES}`;
+  const wait = BigInt(WAIT_MS) * 1000n;
+  const [last] = tries;
+  const inARow = tries.every(
+    (each, at) => at === 0 || BigInt(tries[at - 1]?.taken_us ?? 0) < BigInt(each.ended_us) + wait,
+  );
+  if (last !== undefined && tries.length === TRIES && inARow) {
+    const until = BigInt(last.ended_us) + wait;
+    if (now.epochMicroseconds < until)
+      return {
+        refusal: "PLACE_LIMIT",
+        facts: { retry_after_seconds: secondsLeft(until, now.epochMicroseconds, WAIT_MS) },
+      };
+  }
+  const [held] = await tx<{ places: number }[]>`
+    SELECT count(*)::int4 AS places FROM app.participation r JOIN app.campaign c ON c.id = r.campaign_id
+    WHERE r.user_id = ${userId} AND r.confirmed_at IS NULL AND r.ended_at IS NULL
+      AND LEAST(r.held_until, c.closes_at) > ${pgInstant(now.epochMicroseconds)}
+      AND NOT EXISTS (SELECT 1 FROM app.campaign_end e WHERE e.campaign_id = c.id)
+      AND app.proof_waiting(r.order_id) IS NULL`;
+  return (held?.places ?? 0) >= AT_ONCE ? { refusal: "PLACE_LIMIT" } : null;
 }
 
 /** The plan as it stands at `now`, which its reader was allowed to see. */
@@ -151,8 +219,9 @@ async function outsideZones(tx: Tx, userId: string, zoneId: string): Promise<boo
 /**
  * What joining commits to now, for the pieces asked, one without a number (createCampaignQuote; B17; T33; ADR-095), kept
  * ten minutes, or until the plan's close if that's sooner. It holds no place, so it takes none of the locks « Payer »
- * takes, and never waits for one. In turn: a place or a payment not settled, or a plan that takes nobody, STATE_CONFLICT;
- * more pieces than it lets one buyer take, INVALID_REQUEST; fewer free now than asked, or none (`lacks`).
+ * takes, and never waits for one. In turn: a place or a payment not settled, STATE_CONFLICT; someone of the shop's,
+ * FORBIDDEN; a plan that takes nobody, STATE_CONFLICT; too many places not paid (`placeLimit`), PLACE_LIMIT; more pieces
+ * than it lets one buyer take, INVALID_REQUEST; fewer free now than asked, or none (`lacks`).
  */
 export async function createCampaignQuote(
   deps: Deps,
@@ -168,9 +237,12 @@ export async function createCampaignQuote(
     const last = await lastPlace(tx, campaignId, userId, now);
     if (last !== null && last.ended_because === null) return CONFLICT;
     if (await unsettled(tx, campaignId, userId)) return CONFLICT;
+    if (who.ofItsShop) return OWN_SHOP;
     const plan = await planAt(tx, campaignId, now);
     const partner = partnerFor(deps, plan);
     if (partner === undefined) return CONFLICT;
+    const limit = await placeLimit(tx, campaignId, userId, now);
+    if (limit !== null) return limit;
     if (quantity > plan.max_each) return invalid("quantity");
     const short = lacks(plan, quantity);
     if (short !== null) return short;
@@ -288,10 +360,11 @@ async function consentOf(
 
 /**
  * « Payer » (joinCampaign; B17; T32 to T34). The policy; the locks in T24's order: the zones and the switches, shared,
- * the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after them (T1).
- * Then, in turn: the place they already have, with its payment, as it is (F01); a payment not settled, or a plan that
- * takes nobody, STATE_CONFLICT; what they accepted (`consentOf`); fewer pieces free than it's for, or none (F02;
- * `lacks`). The place is held from that clock with all of them, its order at the plan's terms and its payment (T33).
+ * the account, the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after
+ * them (T1). Then, in turn: the place they already have, with its payment, as it is (F01); a payment not settled,
+ * STATE_CONFLICT; someone of the shop's, a plan that takes nobody, and too many places not paid, as for a quote; what
+ * they accepted (`consentOf`); fewer pieces free than it's for, or none (F02; `lacks`). The place is held from that
+ * clock with all of them, its order at the plan's terms and its payment (T33).
  */
 export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { campaign_id: campaignId } = request.params as { campaign_id: string };
@@ -301,6 +374,8 @@ export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: F
     if ("refusal" in first) return first;
     await lockGeography(tx, "shared");
     await lockSwitches(tx, "shared");
+    // The account before the plan (T24): two « Payer » of its own are counted one after the other, whatever their plans.
+    await tx`SELECT 1 FROM app.app_user WHERE id = ${first.userId} FOR NO KEY UPDATE`;
     await lockCampaign(tx, campaignId);
     await lockSide(tx, campaignId);
     const who = await joiner(deps, tx, request);
@@ -320,9 +395,12 @@ export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: F
     const last = await lastPlace(tx, campaignId, userId, now);
     if (last !== null && last.ended_because === null) return joined(true);
     if (await unsettled(tx, campaignId, userId)) return CONFLICT;
+    if (who.ofItsShop) return OWN_SHOP;
     const plan = await planAt(tx, campaignId, now);
     const partner = partnerFor(deps, plan);
     if (partner === undefined) return CONFLICT;
+    const limit = await placeLimit(tx, campaignId, userId, now);
+    if (limit !== null) return limit;
     const consent = await consentOf(tx, body, { userId, plan, partner }, now);
     if ("refusal" in consent) return consent;
     const { quantity, maximumXof, dueNowXof } = consent;

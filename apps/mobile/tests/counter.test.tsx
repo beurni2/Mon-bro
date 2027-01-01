@@ -156,11 +156,18 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
 
   // The branch that hands the goods over, right above the button (T20).
   expect(screen.getByTestId("dock-place")).toHaveTextContent("Maison Awa · Gounghin");
-  // Held until all three are there: a press sends nothing.
+  // Held until all three are there, and says so over the button: a press sends nothing.
+  const waits = (words: string) => {
+    expect(screen.getByTestId("handover-waits")).toHaveTextContent(words);
+    expect(screen.getByTestId("handover-confirm").props.accessibilityHint).toBe(words);
+  };
+  waits("Saisissez le code et le numéro du reçu, puis cochez la case.");
   await press("handover-confirm");
   await type("handover-code", PICKUP_CODE);
+  waits("Saisissez le numéro du reçu, puis cochez la case.");
   await press("handover-confirm");
   await type("handover-receipt", "A-3218");
+  waits("Cochez la case.");
   await press("handover-confirm");
   expect(redeemed("pur_ready")).toHaveLength(0);
 
@@ -168,6 +175,7 @@ test("« Ouvrir cette réservation » opens M17, which waits for six digits, the
   await type("handover-code", "58 31 04");
   expect(screen.getByTestId("handover-code").props.value).toBe(PICKUP_CODE);
   await press("handover-ack");
+  expect(screen.queryByTestId("handover-waits")).toBeNull();
   // Two presses at once send one handover.
   const button = screen.getByTestId("handover-confirm");
   await act(async () => {
@@ -224,6 +232,8 @@ test("a wrong code reads the same whatever its cause, names no other order, and 
   await press("handover-confirm");
   expect(redeemed("pur_ready")).toHaveLength(1);
   expect(screen.getByText(tp("counter.handover.codeRefused"))).toBeTruthy();
+  // Said at its field, and nothing else is asked for again.
+  expect(screen.queryByTestId("handover-waits")).toBeNull();
   expect(screen.getByTestId("handover-code").props.value).toBe(WRONG);
   expect(JSON.stringify(screen.toJSON())).not.toContain(elsewhere.reference);
   expect(screen.getByText(tp("counter.handover.ack", { amount: formatAmount(125_000) }))).toBeTruthy();

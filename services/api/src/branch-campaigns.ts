@@ -107,9 +107,10 @@ export async function keyless(deps: Deps, reply: FastifyReply, mayReplay: MayRep
  * switches, shared, whose locks come before any row's; the product, whose lock holds its version too (ADR-051), its
  * registration, its line, its photo, the shop's file and its address; then the policy again, at the clock after them
  * (T1). Nothing the plan is published from moves until it's written, but the shop's payout account: a change of it
- * counts as made just after, and holds the shop's payouts by itself (FQ129). In turn: a shop or an address that may not publish, STATE_CONFLICT;
- * fewer free units than places, with those of lapsed reservations given back, STOCK_CONFLICT (A09); terms with any
- * other problem, or that no longer say what the hash names, PREVIEW_STALE.
+ * counts as made just after, and holds the shop's payouts by itself (FQ129). In turn: a shop or an address that may not
+ * publish, STATE_CONFLICT; a product that a plan published there meanwhile sells already, PREVIEW_STALE (FQ175); fewer
+ * free units than places, with those of lapsed reservations given back, STOCK_CONFLICT (A09); terms with any other
+ * problem, or that no longer say what the hash names, PREVIEW_STALE.
  */
 export async function publishBranchCampaign(
   deps: Deps,
@@ -148,6 +149,8 @@ export async function publishBranchCampaign(
     // Merged while this waited: its units are on another line, and the shop read another product (T64). Its registration
     // names the product kept, or none at all when the shop sold both.
     if (product?.status === "merged" || sold?.variantId !== sells.variantId) return { refusal: "PREVIEW_STALE" };
+    // Another of the address's plans sells it, published since this shop read its own (FQ175): said before any count.
+    if (sold.standing === "already_planned") return { refusal: "PREVIEW_STALE" };
     const line = await releaseLapsed(tx, locked, now);
     if (draft.places !== undefined && draft.places > line.free) {
       return { refusal: "STOCK_CONFLICT", facts: { available: line.free } };

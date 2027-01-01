@@ -5,9 +5,9 @@
 // - Only someone who may confirm this branch's prices (`confirm_prices`) opens it; anyone else reads
 //   F11's refusal. The server decides again (T20). Another branch chosen is another page: nothing ticked
 //   or typed for one goes to the other.
-// - Every line that confirming again settles is ticked as the page opens (ADR-108), but for those unticked
-//   or confirmed the same day, which the app remembers while it runs. A tick holds for the line as it was
-//   read: once its price changes under the person's eyes, a colleague's or the server's, the tick is gone
+// - Every line that confirming again settles is ticked as the page opens (ADR-108), but for a price of more
+//   than seven days, which the shop ticks itself (FQ172), and those unticked or confirmed the same day, which
+//   the app remembers while it runs. A tick holds for the line as it was read: once its price changes under the person's eyes, a colleague's or the server's, the tick is gone
 //   (T2). Only the lines the list holds go: what a search leaves out doesn't, and the button counts the
 //   rest. A line opened for its price goes at the version it was opened at: one changed meanwhile is
 //   refused by the server, never written over.
@@ -17,8 +17,9 @@
 //   a retry after a lost answer is never a second confirmation. Each row is answered on its own: a
 //   refused one shows as it is now, and the others stand. After no answer the list is read again: once it
 //   says what was sent, that's the outcome; once a line has moved otherwise, « Pas de réponse » goes.
-// - The lines keep the place they had when the page showed: what's confirmed doesn't move under the
-//   finger. The tab keeps the page, so each visit, and each new day, places them again and forgets what the
+// - The lines keep the place they had when the page showed: nothing moves under the finger. After a
+//   confirmation, those still ticked, past fifty or left out by a search, come to the top, where the next
+//   press confirms what's in sight. The tab keeps the page, so each visit, and each new day, places them again and forgets what the
 //   last confirmation did.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useIsFocused, useRouter } from "expo-router";
@@ -359,14 +360,15 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       return;
     }
     const sent = new Set(toSend.map(({ price }) => price.variant.id));
-    // What fifty couldn't hold, or a search left out, is next.
-    setTicks(
-      preselected(
-        prices.filter((one) => !sent.has(one.variant.id)),
-        decided,
-        now,
-      ),
+    // What fifty couldn't hold, or a search left out, is next: at the top, so the next press confirms what's in sight.
+    const next = preselected(
+      prices.filter((one) => !sent.has(one.variant.id)),
+      decided,
+      now,
+      ticks,
     );
+    setTicks(next);
+    setVisit((was) => was && { ...was, order: [...next.keys(), ...was.order.filter((id) => !next.has(id))] });
     setResult(resultWords(said.done, said.toCheck.length, said.gone));
   }
 

@@ -67,7 +67,7 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
       ...["published_at", "warranty_months", "tiers", "upfront", "cancel_before", "pickup", "next"],
       ...["result_expected_at", "stock", "close", "pickups", "if_cancelled", "back_xof", "back_buyers", "cancelled"],
       ...["decisions"],
-      ...["unsettled", "your_part"],
+      ...["unsettled", "left_late", "your_part"],
       ...["at", "by", "act", "reason", "server_time"],
     ];
     expect(own("listStudioCampaigns", "StudioCampaignSummary")).toEqual([...line].sort());

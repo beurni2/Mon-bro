@@ -166,7 +166,10 @@ function refundBody(lead: TheirRefund): string | null {
 
 function paymentBody(one: TheirPayment): string | null {
   if (isBeingChecked(one)) return tb(one.payUrl === null ? "payments.leave" : "payments.unopened");
-  return one.state === "failed" || one.state === "reversed" ? tb("payments.notIn") : null;
+  // Taken back after the plan's final price: the product may have been collected, so the plan's page alone says where the
+  // buyer stands (T34, T36).
+  const over = one.state === "reversed" && one.finalPrice !== null;
+  return (one.state === "failed" || one.state === "reversed") && !over ? tb("payments.notIn") : null;
 }
 
 /** What a refund waits for, or why it goes back, where nothing else on the page says it (Mon reçu). Once confirmed, the

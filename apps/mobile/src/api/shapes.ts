@@ -3023,7 +3023,8 @@ export const PLACE_ENDS = [
   "dispute",
 ] as const;
 
-/** A buyer's own place (T32). One that counts has its money by the partner's word (T34). */
+/** A buyer's own place (T32). One that counts has its money by the partner's word, unless the partner took it back once
+ * the product was collected: nothing is paid then, and the place still counts (T34, T36). */
 export const isParticipation = (value: unknown): value is ParticipationBody =>
   isObject(value) &&
   isText(value.id) &&
@@ -3039,7 +3040,11 @@ export const isParticipation = (value: unknown): value is ParticipationBody =>
   isOptional(value.back_if_cancelled_xof, (one) => isWhole(one, 1)) &&
   isOptional(value.refund_state, isText) &&
   (!oneOf("confirmed", "counted")(value.state) ||
-    (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1))) &&
+    (oneOf("confirmed", "to_verify")(value.payment_state) && isWhole(value.paid_xof, 1)) ||
+    (value.state === "counted" &&
+      value.payment_state === "reversed" &&
+      value.paid_xof === 0 &&
+      value.pickup_balance_xof === undefined)) &&
   isWhole(value.refund_owed_xof, 0) &&
   isWhole(value.refunded_xof, 0) &&
   isOptional(value.pickup_balance_xof, (one) => isWhole(one, 0)) &&

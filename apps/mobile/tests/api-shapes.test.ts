@@ -2835,6 +2835,13 @@ test("a place is a participant's only with its money confirmed; what isn't known
     { refund_owed_xof: -1 },
   ])
     expect([bad, isMyCampaign(with_(bad))]).toEqual([bad, false]);
+  // Collected, then its payment taken back by the partner: the place still counts, with nothing paid (T34, T36). Before
+  // that, or with a sum still said to be paid, it's no answer.
+  const reversed = { payment_state: "reversed", paid_xof: 0 };
+  expect(isMyCampaign(with_({ ...reversed, state: "counted" }))).toBe(true);
+  expect(isMyCampaign(with_({ ...reversed, state: "counted", pickup_balance_xof: 11_000 }))).toBe(false);
+  expect(isMyCampaign(with_({ ...reversed, state: "confirmed" }))).toBe(false);
+  expect(isMyCampaign(with_({ ...reversed, state: "counted", paid_xof: 3_000 }))).toBe(false);
   // As many pieces as one buyer may take there, and paid for each of them: what's left is worked out from how many
   // (ADR-095, T38).
   const plan = mine.campaign as Body;

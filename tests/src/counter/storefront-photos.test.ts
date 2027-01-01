@@ -366,6 +366,40 @@ describe("the branch_photo.derive job (ADR-056)", () => {
     },
   );
 
+  it("has its copy removed by its next try, when its removal ran before the put landed and its second file failed", async () => {
+    const zone = await counter.area();
+    const at = await counter.seller(zone.id, 0);
+    const photo = await photoOf(at);
+    await photos(at, at.branchId, [photo]);
+    await onlyFor(photo);
+    let step = 0;
+    // As the large file is put: the shop takes the photo off, and its withdrawal runs to the end beside the derive.
+    // Then the large file lands, and Storage fails for the small one.
+    kit.storage.beforeCall = async () => {
+      const last = kit.storage.calls.at(-1)?.operation;
+      if (step === 0 && last === "read") {
+        step = 1;
+        await photos(at, at.branchId, []);
+        await workOnce(deps, { log, random: () => 0 });
+      } else if (step === 1 && last === "put") {
+        step = 2;
+        kit.storage.failNext("put", "unavailable");
+      }
+    };
+    await workOnce(deps, { log, random: () => 0 });
+    kit.storage.beforeCall = undefined;
+    const key = (await copyOf(photo))?.key ?? "none";
+    expect(publicNames(key)).toEqual([`${PUBLIC}/${branchPhotoPath(key, 1)}`]);
+    expect((await jobsOf(photo)).map((job) => `${job.kind} ${job.state}`)).toEqual([
+      "branch_photo.derive queued",
+      "branch_photo.withdraw done",
+    ]);
+    kit.clock.advance(20_000);
+    await drain();
+    expect(publicNames(key)).toEqual([]);
+    expect((await jobsOf(photo)).filter((job) => job.state !== "done")).toEqual([]);
+  });
+
   it("never records a copy that a removal running meanwhile takes away, and makes the photo's copy afresh", async () => {
     const zone = await counter.area();
     const at = await counter.seller(zone.id, 0);

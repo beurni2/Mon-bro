@@ -313,6 +313,8 @@ function OnePlan({ planId }: { planId: string }) {
     const moved = async () => {
       if (!(await changed(still))) return false;
       void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock") });
+      // Its product may have another plan (FQ175): what was said of it isn't true any more.
+      void client.resetQueries({ queryKey: keys.branch(branchId, "plan-check") });
       return true;
     };
     try {

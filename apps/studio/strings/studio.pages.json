@@ -2263,6 +2263,7 @@
       "lateSince": "Il devait être connu le {when}, même si des paiements restent sans réponse.",
       "lateTell": "Signalez-le à la personne qui s’occupe de la technique.",
       "unsettled": "Acheteurs en cours de traitement",
+      "leftLate": "Pièces annulées par des acheteurs dans l’heure avant la limite",
       "unsettledTitle": "Des acheteurs attendent peut-être",
       "unsettledOne": "Il manque peut-être un achat ou un remboursement à un acheteur.",
       "unsettledMany": "Il manque peut-être un achat ou un remboursement à {n} acheteurs.",

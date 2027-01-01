@@ -3338,6 +3338,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "back_xof",
       "back_buyers",
       "unsettled",
+      "left_late",
       "cancelled:StudioCampaign.cancelled",
       "decisions:StudioCampaign.decisions[]",
       "your_part",
