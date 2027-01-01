@@ -176,21 +176,24 @@ export function QrCode({ header, stale, shop, zone, code, onPrint, onShare, lost
       <View style={styles.poster}>
         <Wordmark width={104} />
         {lost ? (
-          <FailurePanel
-            look="notice"
-            tone="stopped"
-            icon="warning"
-            title={tp("audience.qrFailed")}
-            retry={{
-              label: tp("stopped.retry"),
-              onPress: () => {
-                setLost(false);
-                setTurn(turn + 1);
-              },
-              testID: "qr-retry",
-            }}
-            testID="qr-failed"
-          />
+          // As wide as the card: in a centred box, a panel only as wide as its words cuts them.
+          <View style={styles.wide}>
+            <FailurePanel
+              look="notice"
+              tone="stopped"
+              icon="warning"
+              title={tp("audience.qrFailed")}
+              retry={{
+                label: tp("stopped.retry"),
+                onPress: () => {
+                  setLost(false);
+                  setTurn(turn + 1);
+                },
+                testID: "qr-retry",
+              }}
+              testID="qr-failed"
+            />
+          </View>
         ) : (
           <Image
             key={turn}

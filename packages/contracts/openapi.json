@@ -46967,6 +46967,137 @@
                       "outside_my_zones": false
                     }
                   },
+                  "collected_taken_back": {
+                    "summary": "Collected, then the partner took her payment back: nothing is paid, and her place still counts (T34, T36)",
+                    "value": {
+                      "campaign": {
+                        "id": "pl_ventilateur_boutique_a",
+                        "state": "successful",
+                        "simulated": true,
+                        "currency": "XOF",
+                        "product": {
+                          "variant": {
+                            "id": "var_ventilateur_sur_pied",
+                            "title": "Ventilateur sur pied 16 pouces",
+                            "generic": true,
+                            "pack": {
+                              "count": 1
+                            },
+                            "attributes": []
+                          },
+                          "catalog_version": 1,
+                          "condition": "new"
+                        },
+                        "shop": {
+                          "public_id": "bq_3Hd8Kw6Pz1",
+                          "name": "Boutique A",
+                          "zone": {
+                            "id": "zone_gounghin",
+                            "name": "Gounghin"
+                          }
+                        },
+                        "full_for_now": false,
+                        "suspended": false,
+                        "confirmed": 30,
+                        "places": 30,
+                        "max_each": 1,
+                        "minimum": 10,
+                        "maximum_xof": 13500,
+                        "lowest_xof": 10000,
+                        "starting_xof": 15000,
+                        "final_xof": 10000,
+                        "upfront": {
+                          "kind": "deposit",
+                          "amount_xof": 3000,
+                          "fees_xof": 0,
+                          "total_xof": 3000
+                        },
+                        "opens_at": "2026-12-01T09:05:00Z",
+                        "closes_at": "2026-12-04T18:00:00Z",
+                        "warranty_months": 6,
+                        "tiers": [
+                          {
+                            "from": 10,
+                            "to": 19,
+                            "unit_xof": 13500,
+                            "current": false
+                          },
+                          {
+                            "from": 20,
+                            "to": 29,
+                            "unit_xof": 12000,
+                            "current": false
+                          },
+                          {
+                            "from": 30,
+                            "to": 30,
+                            "unit_xof": 10000,
+                            "current": true
+                          }
+                        ],
+                        "cancel_before": "2026-12-04T18:00:00Z",
+                        "pickup": {
+                          "place": {
+                            "address": "Rue du marché",
+                            "landmark": "En face de la pharmacie",
+                            "hours": [
+                              {
+                                "day": "monday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "tuesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "wednesday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "thursday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "friday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              },
+                              {
+                                "day": "saturday",
+                                "opens": "08:00",
+                                "closes": "18:00"
+                              }
+                            ]
+                          },
+                          "from": "2026-12-05T08:00:00Z",
+                          "until": "2026-12-11T18:00:00Z"
+                        },
+                        "result_expected_at": "2026-12-04T18:10:00Z",
+                        "decided_at": "2026-12-04T18:06:00Z",
+                        "server_time": "2026-12-06T09:30:00Z"
+                      },
+                      "participation": {
+                        "id": "ppn_debby_ventilateur",
+                        "campaign_id": "pl_ventilateur_boutique_a",
+                        "state": "counted",
+                        "quantity": 1,
+                        "payment_id": "pay_debby_ventilateur_acompte",
+                        "payment_state": "reversed",
+                        "paid_xof": 0,
+                        "fees_xof": 0,
+                        "can_cancel": false,
+                        "refund_owed_xof": 0,
+                        "refunded_xof": 0,
+                        "reservation_id": "res_debby_ventilateur_plan",
+                        "purchase_id": "pur_debby_ventilateur_plan"
+                      },
+                      "outside_my_zones": false
+                    }
+                  },
                   "counted_full": {
                     "summary": "The rice at 12 000, paid 12 500: 500 on their way back, nothing left at the shop",
                     "value": {

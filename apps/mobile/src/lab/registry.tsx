@@ -279,7 +279,16 @@ import { BlockedPage, MoneyPage } from "../screens/Money.tsx";
 import { CasesPage, NewCasePage, ShopCasePage, type AnsweringProps } from "../screens/ShopCases.tsx";
 import { AccountCode, AccountNumber, AccountPage } from "../screens/PayoutAccount.tsx";
 import { Prices, type PriceLineView } from "../screens/Prices.tsx";
-import { confirmWord, hiddenTitle, mayTick, priceLineOf, resultWords, untilWords, wayOf } from "../pro/priceWords.ts";
+import {
+  confirmWord,
+  hiddenTitle,
+  mayTick,
+  preselected,
+  priceLineOf,
+  resultWords,
+  untilWords,
+  wayOf,
+} from "../pro/priceWords.ts";
 import {
   AllocationRefused,
   StockCount,
@@ -388,7 +397,7 @@ import {
 } from "../pro/leadWords.ts";
 import { AskedPrice, PublishPrice, type AskedNotice } from "../screens/AskedPrices.tsx";
 import type { IntentReportReason, LeadDetail, OwnLead, OwnOffer } from "../api/leads.ts";
-import type { ShopReservation, TheirReservation } from "../api/reservations.ts";
+import { MOST_AT_A_PRICE, type ShopReservation, type TheirReservation } from "../api/reservations.ts";
 import { buyerPhotoWords, Lead } from "../screens/Leads.tsx";
 import {
   CURRENCY,
@@ -1292,11 +1301,12 @@ const prices = (
   const now = Date.parse(labPrices.now);
   const hidden = more.hidden !== undefined;
   const ticked = more.ticked ?? list.length;
+  const own = preselected(list, new Map(), now);
   const views = list.map((one, index): PriceLineView => {
     const line = priceLineOf(one, now, hidden);
     return {
       ...line,
-      ticked: !hidden && mayTick(line.state) ? index < ticked : null,
+      ticked: !hidden && mayTick(line.state) ? index < ticked && own.has(line.id) : null,
       ...(more.problem && index === 0 ? { problem: tp("prices.changed") } : {}),
       way: hidden ? null : wayOf(line.state),
     };
@@ -2120,6 +2130,7 @@ const listedOne = (
         shop: { name: price.shop.name, zone: price.shop.zone },
         told: saidBy("det_listed", `${price.shop.name} · ${price.shop.zone}`, {}, { photos }) ?? null,
         reservable,
+        most: quantity > MOST_AT_A_PRICE ? tb("reserve.quantityMost", { most: MOST_AT_A_PRICE }) : null,
       }}
       stopped={null}
       onShop={noop}
@@ -3462,6 +3473,7 @@ const addZones = (props: Partial<AddZonesProps>) => (
     <AddZones
       onBack={noop}
       title={labMine.intent.product.title}
+      category={null}
       zones={labMine.intent.zones}
       picked={labPublish.added}
       others={labPublish.others}
@@ -3484,6 +3496,7 @@ const ask = (which: "close" | "reopen") => (
         id: labMine.intent.product.entry_id,
         title: labMine.intent.product.title,
       }}
+      category={null}
       onBack={noop}
       onConfirm={noop}
       busy={false}
@@ -3658,6 +3671,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-un-produit-bas": () => atEnd(listedOne()),
   "B05-un-produit-chez-la-boutique": () => atEnd(listedOne({ reservable: false })),
   "B05-un-produit-pour-deux": () => listedOne({ quantity: 2, before: labListed.price - 5_000 }),
+  "B05-un-produit-cinq-au-plus": () => listedOne({ quantity: 8 }),
   "B05-un-produit-hors-ligne": () => atEnd(listedOne({}, false)),
   "B05-prix-parti": () => (
     <ListedOne
@@ -3941,6 +3955,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-fermer": () => ask("close"),
   "B08-rouvrir-terminee": () => ask("reopen"),
   "B08-ajouter-des-zones": () => addZones({ picked: [] }),
+  "B08-ajouter-des-zones-rayon": () => addZones({ picked: [], category: "Électronique" }),
   "B08-zones-ajoutees": () =>
     addZones({ done: { zones: [...labMine.intent.zones, ...labPublish.added].map((zone) => zone.name) } }),
   "B08-recherche-changee": () =>
@@ -4526,6 +4541,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
       }),
     ),
   "M04-aucune-demande": () => dashboard(labDashboard.some, { requests: waiting([]) }),
+  "M04-offre-expiree": () => dashboard(labDashboard.some, { requests: waiting(labLeads.lapsed) }),
   "M04-demandes-indisponibles": () =>
     dashboard(labDashboard.drawn, { requests: waiting([], [], tp("home.requests.unread")) }),
   "M04-rien-a-traiter": () => dashboard(labDashboard.nothing, { requests: waiting([]) }),
@@ -5120,6 +5136,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M08-confirmer-mes-prix": () => prices(labPrices.morning),
   // Two ticked: the button counts them (handoff 6's brief gives its words, no frame draws it).
   "M08-prix-coches": () => prices(labPrices.morning, { ticked: 2 }),
+  "M08-prix-anciens": () => prices(labPrices.old),
+  "M08-prix-tous-anciens": () => prices(labPrices.allOld),
   "M08-modifier-un-prix": () => prices(labPrices.morning, { open: { amount: grouped(14_300), last: true } }),
   // Built from components: a first price refused empty, why a price isn't seen, one line refused of two,
   // a long list, none followed, none of the shop's prices shown, and offline.

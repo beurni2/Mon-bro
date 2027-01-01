@@ -93,6 +93,12 @@ function News({ one, onOpen }: { one: NewsView; onOpen: (one: NewsView) => void 
                 {one.price}
                 <Room />
               </Txt>
+              {one.beside ? (
+                <Txt variant="sub">
+                  {one.beside}
+                  <Room />
+                </Txt>
+              ) : null}
               {one.before ? (
                 <Txt variant="sub" style={styles.before}>
                   {one.before}
@@ -100,6 +106,7 @@ function News({ one, onOpen }: { one: NewsView; onOpen: (one: NewsView) => void 
               ) : null}
             </View>
           ) : null}
+          {one.apart ? <Txt variant="sub">{one.apart}</Txt> : null}
           {one.line ? <Txt variant="sub">{one.line}</Txt> : null}
         </View>
       </View>

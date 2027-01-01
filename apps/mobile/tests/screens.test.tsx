@@ -1983,8 +1983,8 @@ describe("B08's edit rebuilt from handoff 4's part 4 (slice 8.4b)", () => {
       textDecorationLine: "line-through",
     });
     expect(screen.getByTestId("edit-description")).toBeTruthy();
-    // The budget on one line, for the articles asked together.
-    expect(plainText("private-budget-amount")).toBe("Ton budget pour 2 articles : 150 000 F CFA");
+    // The highest price on one line, for the articles asked together.
+    expect(plainText("private-budget-amount")).toBe("Ton prix pour 2 articles : 150 000 F CFA maximum");
   });
 
   test("a lower budget: the budget before struck, then the new one, and the lock note (F25)", async () => {

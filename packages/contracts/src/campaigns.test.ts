@@ -244,8 +244,11 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
       if (state === "counted") expect("pickup_balance_xof" in value || "purchase_id" in value, where).toBe(true);
       if (["paying", "checking"].includes(state)) expect(["pending", "to_verify"], where).toContain(payment);
       // Paid is what the partner confirmed of the sum asked, and has kept: never a guess (T34). A confirmed place keeps
-      // it while its payment is looked at again.
-      if (["confirmed", "counted"].includes(state)) expect(paid, where).toBeGreaterThan(0);
+      // it while its payment is looked at again; one collected has nothing paid once the partner took it back.
+      if (["confirmed", "counted"].includes(state))
+        if (payment === "reversed")
+          expect([state, paid, "pickup_balance_xof" in value], where).toEqual(["counted", 0, false]);
+        else expect(paid, where).toBeGreaterThan(0);
       if (paid > 0) expect(["confirmed", "to_verify"], where).toContain(payment);
       else expect(xof(value, "fees_xof"), where).toBe(0);
       // Money the partner has and that bought nothing goes back, and nothing else does.
@@ -258,7 +261,7 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
     }
   });
 
-  it("is held for five minutes at most, and is over once its payment failed or was taken back", () => {
+  it("is held for five minutes at most, and is over once its payment failed or was taken back before the pickup", () => {
     for (const { where, value } of objects(["getMyCampaign", "joinCampaign"], "participation")) {
       const place = value.participation as JsonObject;
       const now = ((value.campaign as JsonObject | undefined) ?? value).server_time as string;
@@ -266,8 +269,11 @@ describe("every place the mock shows (T32 to T35, T39)", () => {
         const left = Date.parse(place.held_until as string) - Date.parse(now);
         expect(left > 0 && left <= 300_000, where).toBe(true);
       }
-      // A payment that failed or was taken back leaves no place.
-      if (["failed", "reversed"].includes(place.payment_state as string)) expect(place.state, where).toBe("ended");
+      // A payment that failed or was taken back leaves no place. Once the product is collected, the number of buyers and
+      // the final price no longer change, whatever becomes of the money (T36).
+      const collected = place.state === "counted" && "purchase_id" in place && !("pickup_balance_xof" in place);
+      if (place.payment_state === "failed" || (place.payment_state === "reversed" && !collected))
+        expect(place.state, where).toBe("ended");
     }
   });
 

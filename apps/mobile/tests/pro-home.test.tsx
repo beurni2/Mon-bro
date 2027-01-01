@@ -192,6 +192,21 @@ test("each line opens where it's handled: Ventes at « À remettre », the stock
   expect(screen).toHavePathname("/pro/accueil/demande");
 });
 
+test("a request still open whose answer ran out stays on Accueil, after those to answer, and says the offer expired (ux §16)", async () => {
+  awa();
+  const lapsed = addLead(BRANCH, { id: "int_lapsed", expires_at: "2026-12-10T10:00:00.000Z" });
+  addOffer(lapsed, { state: "expired", valid_until: "2026-12-09T07:00:00.000Z" });
+  addLead(BRANCH, { id: "int_new", expires_at: "2026-12-12T10:00:00.000Z" });
+  const answered = addLead(BRANCH, { id: "int_answered" });
+  addOffer(answered, {});
+  const paused = addLead(BRANCH, { id: "int_paused", state: "paused" });
+  addOffer(paused, { state: "expired", valid_until: "2026-12-09T07:00:00.000Z" });
+  await open();
+  const cards = screen.getAllByTestId(/^request-lead-int_[a-z]+$/u).map((one) => one.props.testID as string);
+  expect(cards).toEqual(["request-lead-int_new", "request-lead-int_lapsed"]);
+  expect(screen.getByTestId("request-lead-int_lapsed")).toHaveTextContent(/Offre expirée/u);
+});
+
 test("a purchase left open in Ventes doesn't stand in for the list a line asks for, and Back returns to it", async () => {
   awa();
   busy();

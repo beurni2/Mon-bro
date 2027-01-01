@@ -254,6 +254,11 @@ function Outcome({ result, refusal, most }: Pick<PricesProps, "result" | "refusa
 
 export function Prices(props: PricesProps) {
   const { lines, form, confirm, hidden } = props;
+  // None ticked for the shop, while some have expired: those of more than seven days, or unticked today (FQ172).
+  const waits =
+    confirm.count === 0 && !props.offline && lines.some((line) => line.state === "expired" && line.ticked === false)
+      ? tp("prices.tick")
+      : null;
   const dock = props.none ? (
     <Dock>
       <Button label={tp("prices.products")} onPress={props.onProducts} testID="prices-products" />
@@ -264,6 +269,10 @@ export function Prices(props: PricesProps) {
         <Txt variant="sub" style={styles.dockLine} testID="prices-until">
           {tp("prices.day")}
         </Txt>
+      ) : waits ? (
+        <Txt variant="sub" style={styles.dockLine} testID="prices-waits">
+          {waits}
+        </Txt>
       ) : null}
       <Outcome result={props.result} refusal={props.refusal} most={props.most} />
       <Button
@@ -272,6 +281,7 @@ export function Prices(props: PricesProps) {
         busy={confirm.busy}
         busyLabel={tp("prices.busy")}
         disabled={confirm.count === 0 || props.offline}
+        {...(waits ? { hint: waits } : {})}
         testID="prices-confirm"
       />
     </Dock>

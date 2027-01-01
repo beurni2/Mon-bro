@@ -92,8 +92,8 @@ export async function keepAnswer(client: QueryClient, answer: Fetched<IntentBody
 }
 
 /** A notice's words for a screen reader, said once as it appears (its key changes). */
-function useSayNotice(key: string | null, notice: ManageNotice | null) {
-  const words = notice ? noticeWords(notice) : null;
+function useSayNotice(key: string | null, notice: ManageNotice | null, category: string | null) {
+  const words = notice ? noticeWords(notice, category) : null;
   useAnnounce(key, words ? `${words.title}. ${words.body}` : "");
 }
 
@@ -221,7 +221,7 @@ export function useManage(found: IntentBody | null | undefined) {
   const shownReopened = reopened && version === reopened.version ? reopened : null;
   const asking = ask !== null && Boolean(found);
   const shown = asking ? (said?.notice ?? null) : notice;
-  useSayNotice(shown && said ? `${shown.kind}:${String(said.turn)}` : null, shown);
+  useSayNotice(shown && said ? `${shown.kind}:${String(said.turn)}` : null, shown, found?.category?.name ?? null);
   useAnnounce(
     shownReopened ? `reopened:${String(shownReopened.version)}` : null,
     `${tb("manage.reopenedTitle")}. ${tb("manage.reopenedBody")}`,
@@ -320,8 +320,9 @@ export function AddZonesScreen() {
   const blocked: ManageNotice | null =
     state === null || state === "active" ? null : state === "expired" ? { kind: "expiredNow" } : { kind: "noZones" };
   const notice = shownDone ? null : (said?.notice ?? blocked);
-  useSayNotice(notice ? `${notice.kind}:${String(said?.turn ?? 0)}` : null, notice);
-  useAnnounce(shownDone ? "done" : null, `${tb("manage.zonesAddedTitle")}. ${tb("manage.zonesAddedBody")}`);
+  const category = found?.category?.name ?? null;
+  useSayNotice(notice ? `${notice.kind}:${String(said?.turn ?? 0)}` : null, notice, category);
+  useSayNotice(shownDone ? "done" : null, shownDone ? { kind: "zonesAdded" } : null, category);
 
   const back = () => {
     if (router.canGoBack()) router.back();
@@ -436,6 +437,7 @@ export function AddZonesScreen() {
     <AddZones
       onBack={back}
       title={found.product.title}
+      category={category}
       zones={own}
       picked={pending}
       others={others}

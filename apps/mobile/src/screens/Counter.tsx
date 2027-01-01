@@ -60,10 +60,21 @@ export type HandoverFormProps = {
 const Cannot = ({ onCannot }: { onCannot?: (() => void) | null | undefined }) =>
   onCannot ? <Link label={tp("counter.cannot.open")} chevron onPress={onCannot} testID="handover-cannot" /> : null;
 
+/** What's still to do before « Confirmer la remise », and nothing else; a code refused is said at its field (T25). */
+function waitsOf({ view, code, codeError, receipt, acked }: HandoverFormProps): string | null {
+  const noCode = code.length < 6 && !codeError;
+  const noReceipt = view.needsReceipt && receipt.trim() === "";
+  const what = noCode ? (noReceipt ? "both" : "code") : noReceipt ? "receipt" : null;
+  if (what === null) return acked ? null : tp("counter.handover.waits.tick");
+  return tp(`counter.handover.waits.${acked ? "only" : "then"}`, { what: tp(`counter.handover.waits.${what}`) });
+}
+
 /** M17 / Acquittement (F21, F37), Code invalide (F33), Mauvaise boutique (F34); handoff 4's part 6,
  * Remise impossible (F41) and Trop d'essais (F43). */
 export function HandoverForm(props: HandoverFormProps) {
   const view = props.view;
+  // What the button waits for, over it: the fields and the box can be under the bar.
+  const waits = props.ready || props.busy || props.waiting || props.offline ? null : waitsOf(props);
   return (
     <Screen
       testID="handover"
@@ -71,8 +82,14 @@ export function HandoverForm(props: HandoverFormProps) {
       header={props.header}
       dock={
         <Dock place={props.place}>
+          {waits ? (
+            <Txt variant="sub" style={styles.waits} testID="handover-waits">
+              {waits}
+            </Txt>
+          ) : null}
           <Button
             label={tp("counter.handover.confirm")}
+            {...(waits ? { hint: waits } : {})}
             onPress={props.onConfirm}
             disabled={!props.ready || props.busy}
             busy={props.busy}
@@ -520,4 +537,5 @@ const styles = StyleSheet.create({
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-start", marginBottom: 4 },
   rule: { borderTopWidth: 1, borderTopColor: hairline.row },
   due: { backgroundColor: color.forest, borderRadius: radius.card, padding: 16, gap: 4 },
+  waits: { textAlign: "center" },
 });
