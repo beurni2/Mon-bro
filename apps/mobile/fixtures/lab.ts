@@ -3954,6 +3954,8 @@ export const labEditor = {
   /** Fewer pieces than each buyer may take. */
   tooMany: { ...editorFields, places: "2" } satisfies PlanFields,
   tooManyEach: [editorProblem("max_each", "too_high", { most: 2 })],
+  /** The shop sells it for less today than the plan's first price. */
+  aboveDay: [editorProblem("tiers", "above_day_price", { row: 1, most: 14_000 })],
   /** Its terms in the shop's own words (slice 12), and what the server hears of them: the day has no one value. */
   words:
     "30 pièces, garantie 6 mois, 15 000 au début, 13 500 à partir de 10, acompte 3 000, ça finit la semaine prochaine",

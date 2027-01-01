@@ -993,3 +993,8 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** checkout keeps « Prix maximum », « Reste à payer au maximum » and « J'accepte de payer … au maximum », and the page of someone who takes part « Reste à payer au maximum »; nothing else says it.
     - The other reading: « prix de départ » there too, « J'accepte de payer … ou moins ».
     - Needed by: the pilot.
+- **FQ175. How many Plans d'offre a shop runs for one product, and how high the first price may be.**
+    - Decided by the founder on 1 January 2027 (« Repair everything, these rules », on a card): **one plan at a time for one product at one address, and a plan's first price never above the shop's own price that day.**
+    - How it's read: « at a time » lasts until the plan closes or is cancelled, so the next one can be published while the last payments are checked. New and used are two products here, as they are in the shop's stock. « The shop's own price that day » is the one it confirmed for that product at that address, while it counts in Le Prix du Jour (24 hours, T2), also when every piece it has is set aside. A shop that says no price that day has no such limit: nothing asks it to say one. The price is read when the plan is checked and again when it's published, never after: a shop that lowers its price later changes nothing in a plan people joined (T31).
+    - Plans already published stay as they are, two of the same product included.
+    - Needed by: nothing more; the rule stands in `services/api/src/campaign-drafts.ts` and `campaign-terms.ts`.

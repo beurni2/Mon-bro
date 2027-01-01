@@ -511,6 +511,11 @@ export interface PlantedWorld extends World {
   pickupAttempts(purchaseId: string, count: number): Promise<void>;
   /** A new open zone no buyer chose, in a locality of its own, for a Studio change to act on. */
   freshZone(): Promise<string>;
+  /**
+   * A product the shop that's paid sells and none of its plans does, new each time: its registration, for a draft its
+   * owner could publish (one plan at a time for a product, FQ175).
+   */
+  unplanned(): Promise<string>;
   /** A live preview of a fresh zone's archive, made by an operator who isn't one of the world's. */
   foreignPreview(): Promise<string>;
   /** A live preview of closing requests at a fresh zone, made by an operator who isn't one of the world's (S14). */
@@ -9155,6 +9160,23 @@ export async function plantWorld(
                  pg_catalog.clock_timestamp()
           FROM app.purchase p JOIN app.reservation r ON r.id = p.reservation_id WHERE p.id = ${purchaseId}`;
       }
+    },
+    async unplanned() {
+      const registration = random("bpr");
+      const { target: pack } = await plantPair();
+      const [owner] = await sql<{ id: string }[]>`
+        SELECT id FROM app.staff_grant WHERE merchant_id = ${paid.merchant} AND user_id = ${staffUsers["staff.owner"]}`;
+      if (owner === undefined) throw new Error("privacy: the shop that's paid has no owner");
+      await sql.begin(async (tx) => {
+        await nextVersion(tx, pack, { by: random("usr"), at: AT, imageId: images.approved });
+        await tx`
+          INSERT INTO app.branch_product (id, branch_id, variant_id, condition, state, availability, confirmed_at,
+                                          registered_at, updated_at, version)
+          VALUES (${registration}, ${paid.branch}, ${pack}, 'new', 'active', 'available', ${AT}, ${AT}, ${AT}, 1)`;
+        const keeper = { user: staffUsers["staff.owner"], grant: owner.id, branch: paid.branch };
+        await record(tx, keeper, pack, "received", 10, null, AT);
+      });
+      return registration;
     },
     async readLimit(role, reads, scope = "catalog_counts") {
       await sql`

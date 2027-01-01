@@ -158,8 +158,26 @@ export class Planning {
     return answered(await this.preview(at.branchId, at.owner, at.sells, { ...FAN, ...change }));
   }
 
+  /**
+   * `at`, selling a product no plan of its address sells now: the one it has, or one more like it, with as many units as
+   * the plan asks for. An address has one plan at a time for a product (FQ175), and a file many plans at one shop.
+   */
+  private async unplanned(at: Ready, { places = FAN["places"] }: Json): Promise<Ready> {
+    const [running] = await this.counter.kit.sql`
+      SELECT 1 FROM app.campaign c JOIN app.branch_product p ON p.id = ${at.sells}
+      WHERE c.branch_id = p.branch_id AND c.variant_id = p.variant_id AND c.condition = p.condition
+        AND c.closes_at > ${this.now()}
+        AND NOT EXISTS (SELECT FROM app.campaign_end e WHERE e.campaign_id = c.id)`;
+    if (running === undefined) return at;
+    const another = await this.photographed();
+    const [registered] = await this.daily.register(at, [idOf(another)]);
+    await this.move(at, another, { reason: "received", quantity: places });
+    return { ...at, sells: idOf(registered ?? {}) };
+  }
+
   /** What M13 sends once its shop has read the preview: the same draft, and the hash of what it read. */
-  async read(at: Ready, change: Json = {}): Promise<Json> {
+  async read(shop: Ready, change: Json = {}): Promise<Json> {
+    const at = await this.unplanned(shop, change);
     const { terms_hash: hash, problems } = await this.previewed(at, change);
     if (hash === undefined) throw new Error(`planning: the draft has problems, ${JSON.stringify(problems)}`);
     return { registration_id: at.sells, terms: { ...FAN, ...change }, terms_hash: hash };

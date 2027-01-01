@@ -3545,6 +3545,90 @@
                       ]
                     }
                   },
+                  "above_day_price": {
+                    "summary": "A first price of 15 000, and the shop sells it for 12 500 today in Le Prix du Jour (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "tiers",
+                          "row": 1,
+                          "problem": "above_day_price",
+                          "most": 12500
+                        }
+                      ],
+                      "yields": []
+                    }
+                  },
+                  "already_planned": {
+                    "summary": "Another plan of the branch's sells the product, and hasn't closed yet (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "product",
+                          "problem": "already_planned"
+                        }
+                      ],
+                      "deposit": {
+                        "least_xof": 2000,
+                        "most_xof": 3000,
+                        "step_xof": 500
+                      },
+                      "yields": [
+                        {
+                          "from": 10,
+                          "unit_xof": 13500,
+                          "online_xof": 3000,
+                          "counter_xof": 10500
+                        },
+                        {
+                          "from": 20,
+                          "unit_xof": 12000,
+                          "online_xof": 3000,
+                          "counter_xof": 9000
+                        },
+                        {
+                          "from": 30,
+                          "unit_xof": 10000,
+                          "online_xof": 3000,
+                          "counter_xof": 7000
+                        }
+                      ]
+                    }
+                  },
                   "no_photo": {
                     "summary": "Mon Bro hasn't approved a photo of the product yet (FQ67)",
                     "value": {
@@ -4009,7 +4093,7 @@
       "post": {
         "operationId": "publishBranchCampaign",
         "summary": "Publish a plan",
-        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key publishes another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
+        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; a product another of the branch's plans sells and hasn't closed, PREVIEW_STALE (one at a time, FQ175); too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key asks for another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -120081,7 +120165,7 @@
         ]
       },
       "CampaignTermsProblem": {
-        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. above_day_price, on the first price: it's more than the branch sells the product for today in Le Prix du Jour, which `most` gives (FQ175). On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now; already_planned, another of the branch's plans sells it and hasn't closed yet, one at a time (FQ175).",
         "type": "object",
         "required": [
           "field",
@@ -120111,7 +120195,9 @@
               "not_enough_stock",
               "shop_closed",
               "no_photo",
-              "not_sold"
+              "not_sold",
+              "already_planned",
+              "above_day_price"
             ]
           },
           "least": {
@@ -120122,7 +120208,7 @@
           "most": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `too_high` and `not_enough_stock`, the same."
+            "description": "With `too_high`, `not_enough_stock` and `above_day_price`, the same."
           },
           "earliest": {
             "type": "string",

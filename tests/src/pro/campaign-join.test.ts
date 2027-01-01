@@ -321,15 +321,16 @@ describe("« Payer » (joinCampaign; B17; T32 to T34)", () => {
 
     // The order keeps what they accepted (T59, T72), and its payment is the partner's to be asked for.
     const [order] = await kit.sql<Json[]>`
-      SELECT o.source, o.state, o.user_id, o.branch_id, o.variant_id, o.payment_model, o.maximum_xof::int, o.due_now_xof::int,
+      SELECT o.source, o.state, o.user_id, o.branch_id, o.variant_id = c.variant_id AS its_product, o.payment_model, o.maximum_xof::int, o.due_now_xof::int,
              o.buyer_fees_xof::int, r.quote_id, r.network
-      FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id WHERE r.id = ${idOf(own)}`;
+      FROM app.participation r JOIN app.paid_order o ON o.id = r.order_id JOIN app.campaign c ON c.id = r.campaign_id
+      WHERE r.id = ${idOf(own)}`;
     expect(order).toEqual({
       source: "campaign",
       state: "open",
       user_id: awa().id,
       branch_id: at.branchId,
-      variant_id: idOf(planning.fan),
+      its_product: true,
       payment_model: "deposit",
       maximum_xof: 13_000,
       due_now_xof: 3_000,

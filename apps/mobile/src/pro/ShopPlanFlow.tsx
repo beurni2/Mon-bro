@@ -253,6 +253,8 @@ function OnePlan({ planId }: { planId: string }) {
       if (!still()) return false;
       void client.invalidateQueries({ queryKey: keys.branch(branchId, "plans"), exact: true });
       void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock") });
+      // Its product may have another plan (FQ175): what was said of it isn't true any more.
+      void client.resetQueries({ queryKey: keys.branch(branchId, "plan-check") });
       return true;
     };
     try {

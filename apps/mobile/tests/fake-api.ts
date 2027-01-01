@@ -6913,6 +6913,8 @@ export type FakePlanDesk = {
   check?: "submitted" | "approved";
   /** Entries Mon Bro has no approved photo of (FQ67). */
   noPhoto: string[];
+  /** What the branch sells its products for today in Le Prix du Jour; null while it says no price (FQ175). */
+  dayPrice: number | null;
   /** The partner's money is made up (T44). */
   simulated: boolean;
   fees: number;
@@ -6927,6 +6929,7 @@ function openDesk(): FakePlanDesk {
     status: "eligible",
     missing: [],
     noPhoto: [],
+    dayPrice: null,
     simulated: true,
     fees: 0,
     revision: 1,
@@ -6987,6 +6990,9 @@ function planProblems(terms: SentPlan, free: number, hours: readonly { day: stri
     // The first price is the one from the minimum (ADR-085).
     else if (row > 1 && minimum < most && from <= minimum) say("tiers", "too_low", { row, least: minimum + 1 });
     if (unit_xof && before?.unit_xof && unit_xof >= before.unit_xof) say("tiers", "not_falling", { row });
+    const { dayPrice } = world.planDesk;
+    if (row === 1 && dayPrice !== null && (unit_xof ?? 0) > dayPrice)
+      say("tiers", "above_day_price", { row, most: dayPrice });
   });
   const highest = tiers[0]?.unit_xof;
   if (highest && terms.starting_xof !== undefined) {
@@ -7042,9 +7048,14 @@ function planPreview(branchId: string, registrationId: string, terms: SentPlan) 
   const problems = [
     ...(row.state !== "active"
       ? [{ field: "product", problem: "not_sold" }]
-      : desk.noPhoto.includes(String(row.variant.id))
-        ? [{ field: "product", problem: "no_photo" }]
-        : []),
+      : // One plan at a time for a product at an address (FQ175).
+        desk.published.some(
+            (one) => one.registration_id === registrationId && ["scheduled", "open"].includes(String(one.state)),
+          )
+        ? [{ field: "product", problem: "already_planned" }]
+        : desk.noPhoto.includes(String(row.variant.id))
+          ? [{ field: "product", problem: "no_photo" }]
+          : []),
     ...found,
   ];
   const tiers = terms.tiers ?? [];

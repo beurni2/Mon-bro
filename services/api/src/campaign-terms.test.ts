@@ -16,7 +16,10 @@ const HOURS: OpeningPeriod[] = DAYS.flatMap((day, at) => {
 });
 /** Tuesday 1 December 2026, 09:03. */
 const NOW = us("2026-12-01T09:03:00Z");
-const FACTS: Facts = { now: NOW, hours: HOURS, free: 38, product: "ready", mostAtOnceXof: null };
+const FACTS: Facts = {
+  ...{ now: NOW, hours: HOURS, free: 38, product: "ready", mostAtOnceXof: null },
+  dayPriceXof: null,
+};
 /** With a minimum, as the app of before ADR-095 asks it. Ten pieces at least: 13 000, 12 000 from 20, 10 000 at 30; 3 000 paid online (spec §10.1; ADR-085). */
 const FAN = {
   places: 30,
@@ -99,8 +102,8 @@ describe("a draft", () => {
     expect(judged(without("deposit_xof"), FACTS).problems).toEqual([{ field: "deposit_xof", problem: "missing" }]);
   });
 
-  it("says what's wrong with its product first: not sold there now, or without an approved photo (T65, FQ67)", () => {
-    for (const product of ["not_sold", "no_photo"] as const) {
+  it("says what's wrong with its product first: not sold there now, in another plan, or without a photo (T65, FQ67, FQ175)", () => {
+    for (const product of ["not_sold", "already_planned", "no_photo"] as const) {
       const { problems, terms, yields } = judged(FAN, { ...FACTS, product });
       expect(problems).toEqual([{ field: "product", problem: product }]);
       expect(terms).toBeUndefined();
@@ -268,6 +271,23 @@ describe("the prices (T31; FQ131)", () => {
     expect(pricesOf({ tiers: [tier(1, 15_000), tier(1, 15_000)] })).toEqual([
       { field: "tiers", row: 2, problem: "not_rising" },
       { field: "tiers", row: 2, problem: "not_falling" },
+    ]);
+  });
+
+  it("start no higher than what the shop sells the product for that day, when it says a price (FQ175)", () => {
+    const above = { field: "tiers", row: 1, problem: "above_day_price", most: 13_000 };
+    const tiers = [tier(1, 13_001), tier(10, 12_000)];
+    expect(problemsOf({ minimum: 1, tiers }, { dayPriceXof: 13_000 })).toEqual([above]);
+    expect(problemsOf({ minimum: 1, tiers }, { dayPriceXof: 13_001 })).toEqual([]);
+    expect(problemsOf({ minimum: 1, tiers })).toEqual([]);
+    // Beside what's wrong on the next one; half typed, the first says what's missing and no more.
+    const wrong = [tier(1, 14_000), tier(10, 14_000)];
+    expect(problemsOf({ minimum: 1, tiers: wrong }, { dayPriceXof: 13_000 })).toEqual([
+      above,
+      { field: "tiers", row: 2, problem: "not_falling" },
+    ]);
+    expect(problemsOf({ minimum: 1, tiers: [{ from: 1 }, tier(10, 12_000)] }, { dayPriceXof: 13_000 })).toEqual([
+      { field: "tiers", row: 1, problem: "missing" },
     ]);
   });
 
