@@ -3545,6 +3545,90 @@
                       ]
                     }
                   },
+                  "above_day_price": {
+                    "summary": "A first price of 15 000, and the shop sells it for 12 500 today in Le Prix du Jour (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "tiers",
+                          "row": 1,
+                          "problem": "above_day_price",
+                          "most": 12500
+                        }
+                      ],
+                      "yields": []
+                    }
+                  },
+                  "already_planned": {
+                    "summary": "Another plan of the branch's sells the product, and hasn't closed yet (FQ175)",
+                    "value": {
+                      "product": {
+                        "variant": {
+                          "id": "var_ventilateur_sur_pied",
+                          "title": "Ventilateur sur pied 16 pouces",
+                          "generic": true,
+                          "pack": {
+                            "count": 1
+                          },
+                          "attributes": []
+                        },
+                        "catalog_version": 1,
+                        "condition": "new"
+                      },
+                      "simulated": true,
+                      "currency": "XOF",
+                      "free_units": 38,
+                      "server_time": "2026-12-01T09:03:00Z",
+                      "problems": [
+                        {
+                          "field": "product",
+                          "problem": "already_planned"
+                        }
+                      ],
+                      "deposit": {
+                        "least_xof": 2000,
+                        "most_xof": 3000,
+                        "step_xof": 500
+                      },
+                      "yields": [
+                        {
+                          "from": 10,
+                          "unit_xof": 13500,
+                          "online_xof": 3000,
+                          "counter_xof": 10500
+                        },
+                        {
+                          "from": 20,
+                          "unit_xof": 12000,
+                          "online_xof": 3000,
+                          "counter_xof": 9000
+                        },
+                        {
+                          "from": 30,
+                          "unit_xof": 10000,
+                          "online_xof": 3000,
+                          "counter_xof": 7000
+                        }
+                      ]
+                    }
+                  },
                   "no_photo": {
                     "summary": "Mon Bro hasn't approved a photo of the product yet (FQ67)",
                     "value": {
@@ -4009,7 +4093,7 @@
       "post": {
         "operationId": "publishBranchCampaign",
         "summary": "Publish a plan",
-        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key publishes another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
+        "description": "« Publier » (M13; spec §10, §30; T22, T23, T31), for staff holding `publish_offers` there: the terms are fixed for good (FQ136), and as many units as places leave the branch's free stock for the plan. In this order: a shop or an address that may not publish now (`can_publish` is false: `getBranchCampaignReadiness` says why), STATE_CONFLICT; a product another of the branch's plans sells and hasn't closed, PREVIEW_STALE (one at a time, FQ175); too few free units, STOCK_CONFLICT with how many there are (A09); terms with any other problem, or that no longer say what the hash names, because the product, the address or the hours changed since, PREVIEW_STALE. A product the branch never registered, INVALID_REQUEST naming `registration_id`, before all of these. Nothing is written on any error. A retry with the same key answers the plan it published; another key asks for another plan, so the phone keeps the key with the draft until it has an answer. Other staff there get FORBIDDEN.",
         "parameters": [
           {
             "name": "branch_id",
@@ -29048,7 +29132,7 @@
       "post": {
         "operationId": "joinCampaign",
         "summary": "Join a Plan d'offre and start its payment",
-        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE and CAMPAIGN_FULL say that nothing was taken.",
+        "description": "« Payer » (B17; spec §11; T32 to T34): one place for five minutes with all of the quote's pieces, or none, what the buyer accepted, and one payment, which the partner is then asked for. 202: nothing is confirmed. A buyer who has a place that hasn't ended gets it back with its payment, from any phone and with any key, `resumed` (F01): a second payment never starts while the first is `pending` or `to_verify`, even once its place is gone: STATE_CONFLICT (T35). A quote that expired, or terms that aren't the plan's, QUOTE_STALE: ask for another. No piece free, CAMPAIGN_FULL (F02); fewer than the quote's, STOCK_CONFLICT with how many this buyer could take, which asks for another quote. A plan closed, suspended or cancelled, STATE_CONFLICT. Someone of the shop's, FORBIDDEN, and too many places not paid, PLACE_LIMIT, as for a quote (FQ174). The buyer's own place, then their unsettled payment, are looked at before the rest, since QUOTE_STALE, PLACE_LIMIT and CAMPAIGN_FULL say that nothing was taken. It takes one of the account's turns, as a quote does.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29153,6 +29237,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29174,7 +29278,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, QUOTE_STALE, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29194,6 +29298,9 @@
                   },
                   "QUOTE_STALE": {
                     "$ref": "#/components/examples/QUOTE_STALE"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -29255,7 +29362,7 @@
       "post": {
         "operationId": "createCampaignQuote",
         "summary": "Quote a place in a Plan d'offre",
-        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled.",
+        "description": "What joining commits to now, for one piece or as many as the plan lets one buyer take (B17; T33; ADR-095). It holds nothing. Another quantity is another quote. More pieces than `max_each`, INVALID_REQUEST. With a place that hasn't ended, with a payment for this plan still `pending` or `to_verify`, even one whose place is gone (T35), or with a plan that takes nobody new, STATE_CONFLICT; for someone who works at the plan's shop, FORBIDDEN (FQ174). With three places taken in this plan and not paid, each within an hour of the last, or two places of other plans held now and not paid, PLACE_LIMIT, with `retry_after_seconds` for the first (FQ174); with no piece free now, CAMPAIGN_FULL; with fewer than asked, STOCK_CONFLICT with how many this buyer could take (`available`). The buyer's own place and payment are looked at first: CAMPAIGN_FULL says nothing was taken, and is never the answer to someone whose payment isn't settled. Each quote and each « Payer » takes one of the account's 60 turns in 10 minutes, all plans together (RATE_LIMITED, nothing kept); a retry under a key already answered takes none.",
         "parameters": [
           {
             "name": "campaign_id",
@@ -29732,6 +29839,26 @@
               }
             }
           },
+          "403": {
+            "description": "FORBIDDEN",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "FORBIDDEN": {
+                    "$ref": "#/components/examples/FORBIDDEN"
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "description": "NOT_FOUND",
             "headers": {
@@ -29753,7 +29880,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, CAMPAIGN_FULL, STOCK_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, STATE_CONFLICT, PLACE_LIMIT, CAMPAIGN_FULL, STOCK_CONFLICT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -29770,6 +29897,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "PLACE_LIMIT": {
+                    "$ref": "#/components/examples/PLACE_LIMIT"
                   },
                   "CAMPAIGN_FULL": {
                     "$ref": "#/components/examples/CAMPAIGN_FULL"
@@ -39873,7 +40003,7 @@
       "post": {
         "operationId": "createIntent",
         "summary": "Publish a request",
-        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
+        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. An account publishes ten requests in twenty-four hours, closed ones counted, and keeps ten open at a time, a reserved one among them: INTENT_LIMIT, with `retry_after_seconds` when it's the day's (FQ173). Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -40181,7 +40311,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY",
+            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -40201,6 +40331,9 @@
                   },
                   "MEDIA_NOT_READY": {
                     "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -41793,7 +41926,7 @@
       "post": {
         "operationId": "renewIntent",
         "summary": "Extend a request",
-        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. An expired or fulfilled one needs room among the ten an account keeps open at a time, else INTENT_LIMIT (FQ173); an open one is extended whatever their number. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
         "parameters": [
           {
             "name": "intent_id",
@@ -41963,7 +42096,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -41986,6 +42119,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -120081,7 +120217,7 @@
         ]
       },
       "CampaignTermsProblem": {
-        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now.",
+        "description": "One reason these terms can't be published (T31; spec §10.2). missing: nothing given yet; with a `row`, its pieces or its price, 0 included. too_low and too_high: `least` or `most` says how far it may go; with a `row`, its number of pieces. too_low with a `row` says one thing: this price is for no more pieces than `minimum`, so it's the plan's first price, and those before it, which nobody could pay, go (ADR-085). too_early and too_late: `earliest` or `latest` does. not_rising: this price needs no more pieces than the one before it. not_falling: it isn't lower. wrong_step: a deposit that isn't one of the round sums `deposit` allows. full_only: no deposit is possible at so low a price (FQ132), so the plan is paid in full. not_enough_stock: more pieces than the branch has free, which `most` gives (A09). shop_closed: the shop doesn't open that day. above_day_price, on the first price: it's more than the branch sells the product for today in Le Prix du Jour, which `most` gives (FQ175). On `product`: no_photo, Mon Bro hasn't approved a photo of it yet (FQ67); not_sold, the branch doesn't sell it now; already_planned, another of the branch's plans sells it and hasn't closed yet, one at a time (FQ175).",
         "type": "object",
         "required": [
           "field",
@@ -120111,7 +120247,9 @@
               "not_enough_stock",
               "shop_closed",
               "no_photo",
-              "not_sold"
+              "not_sold",
+              "already_planned",
+              "above_day_price"
             ]
           },
           "least": {
@@ -120122,7 +120260,7 @@
           "most": {
             "type": "integer",
             "minimum": 0,
-            "description": "With `too_high` and `not_enough_stock`, the same."
+            "description": "With `too_high`, `not_enough_stock` and `above_day_price`, the same."
           },
           "earliest": {
             "type": "string",
@@ -124550,7 +124688,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 86400,
-            "description": "With RATE_LIMITED: the seconds to wait."
+            "description": "With RATE_LIMITED, INTENT_LIMIT for a day's requests and PLACE_LIMIT for the tries in one plan: the seconds to wait."
           },
           "available": {
             "type": "integer",
@@ -124595,6 +124733,7 @@
           "CATALOG_CHECKS_FAILED",
           "MATERIAL_CHANGE",
           "NO_ELIGIBLE_BRANCH",
+          "INTENT_LIMIT",
           "INTENT_EXPIRED",
           "OFFER_STALE",
           "PRICE_STALE",
@@ -124602,6 +124741,7 @@
           "NOT_FOLLOWED",
           "QUOTE_STALE",
           "CAMPAIGN_FULL",
+          "PLACE_LIMIT",
           "PICKUP_CODE_REFUSED",
           "BALANCE_CHANGED",
           "PURCHASE_ON_HOLD",
@@ -146569,6 +146709,14 @@
           "request_id": "req_mock_0001"
         }
       },
+      "INTENT_LIMIT": {
+        "summary": "The account sent as many requests as it may in twenty-four hours, and `retry_after_seconds` says how long until the next; or, without it, it has as many open as it may at a time (FQ173): one closed makes room. Nothing was published or extended.",
+        "value": {
+          "code": "INTENT_LIMIT",
+          "message": "Trop de recherches envoyées ou ouvertes. En fermer une ou attendre avant de continuer.",
+          "request_id": "req_mock_0001"
+        }
+      },
       "INTENT_EXPIRED": {
         "summary": "The buyer's request expired (spec §4; T1): renew it before changing it. Nothing was written. A shop answering an expired lead gets STATE_CONFLICT, as for any lead that ended.",
         "value": {
@@ -146623,6 +146771,14 @@
         "value": {
           "code": "CAMPAIGN_FULL",
           "message": "Toutes les places sont prises pour le moment. Rien n’a été débité.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "PLACE_LIMIT": {
+        "summary": "The account takes places in Plans d'offre without paying for them as often as one may (FQ174): nothing was held or charged. With `retry_after_seconds`, it took three in this plan and may take another then. Without it, two places of other plans wait for its payment now: paid, given back or past their five minutes, they make room.",
+        "value": {
+          "code": "PLACE_LIMIT",
+          "message": "Trop de participations commencées sans paiement. Attendre un peu avant de continuer. Aucun nouveau paiement n’a commencé.",
           "request_id": "req_mock_0001"
         }
       },

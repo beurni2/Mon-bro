@@ -86,10 +86,11 @@ describe("a plan's operations for buyers and guests (spec §30)", () => {
     expect(body.properties.accepts_pickup_outside_my_zones).toMatchObject({ const: true });
   });
 
-  it("say when a quote is over and when no place is free, each in its own words, only where it can happen", () => {
+  it("say when a quote is over, when no place is free and when one account took too many, only where it can happen", () => {
     const having = (code: string) => OPERATIONS.filter((op) => errorsOf(op).includes(code as never)).map((op) => op.id);
     expect(having("QUOTE_STALE")).toEqual(["joinCampaign"]);
     expect(having("CAMPAIGN_FULL")).toEqual(["createCampaignQuote", "joinCampaign"]);
+    expect(having("PLACE_LIMIT")).toEqual(["createCampaignQuote", "joinCampaign"]);
   });
 });
 

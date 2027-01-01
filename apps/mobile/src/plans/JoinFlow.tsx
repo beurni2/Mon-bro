@@ -34,7 +34,16 @@ import { useHere } from "../session/here.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";
-import { agreedOf, alreadySaid, factsOf, joinViewOf, leavesAt, leftSaid, withAmountsOf } from "./joinWords.ts";
+import {
+  agreedOf,
+  alreadySaid,
+  factsOf,
+  joinViewOf,
+  leavesAt,
+  leftSaid,
+  unpaidSaid,
+  withAmountsOf,
+} from "./joinWords.ts";
 import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
@@ -55,6 +64,8 @@ function endedBy(error: unknown): string | null {
   const failure = failureOf(error);
   if (failure.kind === "missing") return tb("plan.gone");
   if (failure.kind === "stateConflict") return tb("join.closed");
+  if (failure.kind === "forbidden") return tb("join.ownShop");
+  if (failure.kind === "placeLimit") return unpaidSaid(failure.waitSeconds);
   if (failure.kind === "stockConflict" && (failure.available ?? 0) < 1) return tb("join.full");
   return failure.kind === "rule" && failure.code === "CAMPAIGN_FULL" ? tb("join.full") : null;
 }
@@ -296,7 +307,9 @@ export function JoinScreen() {
       }
       setSent(null);
       setLost(false);
-      if (endedBy(error) !== null) {
+      const failure = failureOf(error);
+      // FORBIDDEN is how any other right they lack would read: after a lost answer, it says nothing of the first try (T34).
+      if (endedBy(error) !== null && !(lost && failure.kind === "forbidden")) {
         setRefused(error);
         return;
       }
@@ -311,7 +324,6 @@ export function JoinScreen() {
       }
       // After a lost answer, a refusal says nothing of that first try: it may have begun (T34, T35). Terms that moved do,
       // since the server judges them only for a payment that never began.
-      const failure = failureOf(error);
       tell(toldOf(error, lost && !(failure.kind === "rule" && failure.code === "QUOTE_STALE")));
       // What was read no longer holds: nothing of it is offered again.
       void client.resetQueries({ queryKey, exact: true });

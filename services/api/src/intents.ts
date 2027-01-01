@@ -28,9 +28,12 @@
 // Expiry is seven days from the server's clock after the locks (FQ25; T1), read at every read: an
 // active request at or past it reads `expired`, which is never stored.
 //
+// An account sends ten requests in twenty-four hours and keeps ten open at a time (FQ173): `roomFor` counts
+// them under the account's lock, for a publication and for a renewal that opens a request again.
+//
 // Locks (T24, ADR-042): the receipt; the geography's and the switches' locks shared (the predicate reads
-// both, so a zone closed or a switch turned off is either seen or waited for); the request FOR NO KEY
-// UPDATE; the buyer's uploads; then the clock. The catalog's published versions are read without a lock
+// both, so a zone closed or a switch turned off is either seen or waited for); the account, for those two;
+// the request FOR NO KEY UPDATE; the buyer's uploads; then the clock. The catalog's published versions are read without a lock
 // (ADR-051): one never changes once published, and an archive committed meanwhile is read by the
 // predicate. The policy is asked first holding nothing, so no one else's call takes the request's lock.
 
@@ -81,7 +84,7 @@ import {
 } from "./intent-terms.ts";
 import { listedDearer } from "./listed-products.ts";
 import { allowed, type Refused } from "./pro.ts";
-import { takeRead } from "./read-limits.ts";
+import { secondsLeft, takeRead } from "./read-limits.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
@@ -658,6 +661,50 @@ async function predicateTurn(
   });
 }
 
+/**
+ * How many requests an account sends in twenty-four hours, and keeps open at a time (FQ173: ten and ten, the
+ * founder's rule of 1 January 2027).
+ */
+const MOST_IN_A_DAY = 10;
+const MOST_OPEN = 10;
+const DAY_US = 86_400_000_000n;
+
+/**
+ * Locks the account after the shared locks and before any other row (T24, ADR-042), so two commands of its requests
+ * at once are counted one after the other.
+ */
+const lockBuyer = (tx: postgres.TransactionSql, userId: string) => tx`
+  SELECT 1 FROM app.app_user WHERE id = ${userId} FOR NO KEY UPDATE`;
+
+/**
+ * Whether the account, locked, has room for one more open request at `now`, and for one more sent when it's a
+ * publication (`sending`): every request counts from its publication, whatever became of it, and an open one while
+ * shops may answer it or while it's reserved, since it opens again when its reservation ends. The day is said first,
+ * with its wait: closing a request can't be undone, and wouldn't help yet.
+ */
+async function roomFor(
+  tx: postgres.TransactionSql,
+  userId: string,
+  now: ServerNow,
+  sending: boolean,
+): Promise<Refusing> {
+  const at = pgInstant(now.epochMicroseconds);
+  const since = pgInstant(now.epochMicroseconds - DAY_US);
+  const [row] = await tx<{ open: number; tenth_us: string | null }[]>`
+    SELECT (SELECT pg_catalog.count(*)::int4 FROM app.intent i
+            WHERE i.user_id = ${userId}
+              AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${at}) IN ('active', 'reserved')) AS open,
+           (SELECT (EXTRACT(EPOCH FROM i.created_at) * 1000000)::int8::text FROM app.intent i
+            WHERE i.user_id = ${userId} AND i.created_at > ${since}
+            ORDER BY i.created_at DESC OFFSET ${MOST_IN_A_DAY - 1} LIMIT 1) AS tenth_us`;
+  const tenth = fromMicros(row?.tenth_us);
+  if (sending && tenth !== null) {
+    const wait = secondsLeft(tenth + DAY_US, now.epochMicroseconds, Number(DAY_US / 1000n));
+    return { refusal: "INTENT_LIMIT", facts: { retry_after_seconds: wait } };
+  }
+  return (row?.open ?? 0) >= MOST_OPEN ? { refusal: "INTENT_LIMIT" } : undefined;
+}
+
 /** Whether an edit asks the predicate for new terms: a product or words, a category, requirements, a condition or zones. */
 const asksPredicate = (body: ChangeBody): boolean =>
   body.product !== undefined ||
@@ -704,9 +751,9 @@ export async function previewIntent(deps: Deps, request: FastifyRequest, reply: 
 /**
  * Publishes a request (createIntent; B07 / Publier ma recherche; spec §4; ai §7.3): the policy (an
  * account signed in to the app) and the account's turn at the predicate (`predicateTurn`; a key already
- * answered passes), holding nothing; then one command (T54): the receipt; the shared locks, the Trouve-moi
+ * answered passes), holding nothing; then one command (T54): the receipt; the shared locks, the account's, the Trouve-moi
  * ça session it names if the policy allows it (`lockGuidanceFor`: `guidance.own`, ADR-061) and the photos'
- * (`lockMyUploads`); the clock and the policy again; a session that isn't the buyer's, NOT_FOUND naming
+ * (`lockMyUploads`); the clock and the policy again; the account's room (`roomFor`), INTENT_LIMIT without; a session that isn't the buyer's, NOT_FOUND naming
  * `guidance_id`; the terms (`checkedTerms`; with no zone at all, INVALID_REQUEST naming `extra_zone_ids`); the photos (`photosRefused`); then the predicate: with
  * no branch admitted, NO_ELIGIBLE_BRANCH and nothing written. Otherwise the request (a fresh reference, seven days by the
  * server's clock), its first revision, its zones and photos, a dispatch to each branch admitted,
@@ -748,12 +795,15 @@ export async function createIntent(deps: Deps, request: FastifyRequest, reply: F
     async (tx): Promise<Outcome> => {
       await lockGeography(tx, "shared");
       await lockSwitches(tx, "shared");
+      await lockBuyer(tx, before.person.userId);
       const guidance = body.guidance_id === undefined ? undefined : await lockGuidanceFor(tx, body.guidance_id, before);
       await lockMyUploads(tx, caller, photos);
       const who = await allowed(deps, tx, request, { action: "app.call" }, false);
       if ("refusal" in who) return who;
       if (guidance !== undefined && "refusal" in guidance) return guidance;
       const userId = who.person.userId;
+      const full = await roomFor(tx, userId, who.now, true);
+      if (full) return full;
       const terms = await checkedTerms(tx, userId, body);
       if ("refusal" in terms) return terms;
       const zoneIds = [...terms.mine, ...terms.added];
@@ -1148,6 +1198,9 @@ async function versionedCommand(
       if (operationId === "renewIntent") {
         await lockGeography(tx, "shared");
         await lockSwitches(tx, "shared");
+        const [own] = await tx<{ user_id: string }[]>`SELECT user_id FROM app.intent WHERE id = ${intentId}`;
+        if (own === undefined) return { refusal: "NOT_FOUND" };
+        await lockBuyer(tx, own.user_id);
       }
       const locked = await lockIntent(tx, intentId);
       if (locked === undefined) return { refusal: "NOT_FOUND" };
@@ -1165,7 +1218,8 @@ async function versionedCommand(
 /**
  * Extends a request (renewIntent; B08 / Prolonger; spec §4; T1, T26, T46), with a key and `If-Match`:
  * seven days from the server's clock after the locks. Reserved (while its hold lasts), closed or removed:
- * STATE_CONFLICT; one whose hold has passed reads as unreserved, and is stored active again. The
+ * STATE_CONFLICT; one whose hold has passed reads as unreserved, and is stored active again. One that isn't open
+ * now needs room among the account's (`roomFor`), INTENT_LIMIT without. The
  * predicate again for the current terms: none admitted, NO_ELIGIBLE_BRANCH and nothing changed. An
  * active or expired request keeps its routing, and only a branch it hasn't told is told (the contract's
  * "newly eligible"), so renewing again tells no shop twice; a fulfilled one opens again, explicitly, as a
@@ -1175,7 +1229,10 @@ async function versionedCommand(
 export async function renewIntent(deps: Deps, request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
   const { intent_id: intentId } = request.params as { intent_id: string };
   return versionedCommand(deps, request, reply, "renewIntent", async (tx, locked, now) => {
-    if (!["active", "expired", "fulfilled"].includes(stateAt(locked, now))) return { refusal: "STATE_CONFLICT" };
+    const state = stateAt(locked, now);
+    if (!["active", "expired", "fulfilled"].includes(state)) return { refusal: "STATE_CONFLICT" };
+    const full = state === "active" ? undefined : await roomFor(tx, locked.user_id, now, false);
+    if (full) return full;
     const [row] = await intentRows(tx, tx`i.id = ${intentId}`);
     if (row === undefined) return { refusal: "NOT_FOUND" };
     const zones = await zonesOf(tx, intentId);

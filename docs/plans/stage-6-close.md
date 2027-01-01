@@ -26,7 +26,7 @@ The contract doesn't change: 2a and 2b declared every field.
 - **What comes from the close on moves nobody else's price** (spec §12). A buyer who counted, and whose money goes back afterwards, by the partner or by a case, still counts for the others (F10). The partner's own hours say when it took the money and when it gave it back, not when we heard of it nor in what order: a payment taken before the close and given back after it counts even when « taken back » is the first thing heard of it.
 - **What was undone before the close, and is known by the decision, doesn't count:** a buyer who left, a payment taken back, a case decided.
 - **A cancellation sets no price,** so it counts otherwise: those whose money it gives back, which is what its shop is told, before and after (`if_cancelled`, `back_xof`).
-- **A place whose five minutes were over by the close** isn't on the list and nobody waits for it. It ends with the plan, and money that comes for it goes back whole (T35).
+- **A place whose five minutes were over by the close** isn't on the list and nobody waits for it, unless the partner's word that it was paid had reached us within them (ADR-109, `docs/plans/stage-6-places-in-time.md`). It ends with the plan, and money that comes for it goes back whole (T35).
 
 ## 3. The check, then the decision
 

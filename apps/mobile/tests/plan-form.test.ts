@@ -196,6 +196,10 @@ test("a price's refusal is on its pieces or on its price, and names the one befo
       price: tp("plans.errors.notFalling", { amount: formatAmount(13_500) }),
     },
   ]);
+  // The first one stays under what the shop sells the product for today (FQ175).
+  expect(words([problem("tiers", "above_day_price", { row: 1, most: 12_500 })]).rows[0]).toEqual({
+    price: tp("plans.errors.aboveDay", { amount: formatAmount(12_500) }),
+  });
   // The one before the second is the first price, from one piece: the second takes more than that.
   for (const one of [problem("tiers", "not_rising", { row: 2 }), problem("tiers", "too_low", { row: 2, least: 2 })])
     expect(words([one]).rows[1]).toEqual({ from: tp("plans.errors.notRising", { count: "1" }) });

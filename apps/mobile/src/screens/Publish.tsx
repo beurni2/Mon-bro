@@ -33,7 +33,7 @@ import { Screen } from "../ui/Screen.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { Txt } from "../ui/Txt.tsx";
 import { entryOf } from "./Compose.tsx";
-import { tooManyTitle } from "./failures.ts";
+import { tooManyTitle, waitText } from "./failures.ts";
 import { ProductLines } from "./Find.tsx";
 import { ZoneBoxes, type Place } from "./Places.tsx";
 
@@ -299,7 +299,9 @@ export function ZonesForm({
  * `rateLimited`, too many tries, with the server's wait (the seconds still left, counted down by the
  * flow), and `held` when a try with no answer before it is still held, so it may have published. */
 export type PublishStopped =
-  | { kind: "offline" | "lost" | "failed" | "none" | "zoneClosed" | "photoLapsed" | "productMoved" }
+  | { kind: "offline" | "lost" | "failed" | "none" | "zoneClosed" | "photoLapsed" | "productMoved" | "openLimit" }
+  /** As many as one sends in twenty-four hours (FQ173), with the server's wait until the next, in seconds. */
+  | { kind: "dayLimit"; wait: number }
   | { kind: "rateLimited"; wait: number | null; held: boolean };
 
 /** A try that may have published (its key still held): the page's own ways to change the request wait,
@@ -319,12 +321,14 @@ export function PublishStop({
   onRetry,
   onZones,
   onPhoto,
+  onSearches,
 }: {
   stopped: PublishStopped;
   /** Null when there's nobody to send it to now. */
   onRetry: (() => void) | null;
   onZones: () => void;
   onPhoto: () => void;
+  onSearches: () => void;
 }) {
   // Nothing to press here: « Envoyer ma demande » sends again once the wait is over, and only when pressed (F24).
   if (stopped.kind === "rateLimited")
@@ -337,6 +341,34 @@ export function PublishStop({
         testID="publish-rateLimited"
       >
         {tb(stopped.held ? "publish.lostBody" : "publish.rateLimitedBody")}
+      </FailurePanel>
+    );
+  // Said in hours, since nothing counts them down here: « Envoyer ma demande » asks the server again.
+  if (stopped.kind === "dayLimit")
+    return (
+      <FailurePanel
+        tone="wait"
+        look="notice"
+        icon="clock"
+        title={tb("publish.dayLimitTitle")}
+        testID="publish-dayLimit"
+      >
+        {tb("publish.dayLimitBody", {
+          time: stopped.wait < 3600 ? tb("publish.underAnHour") : waitText(stopped.wait),
+        })}
+      </FailurePanel>
+    );
+  if (stopped.kind === "openLimit")
+    return (
+      <FailurePanel
+        tone="stopped"
+        look="notice"
+        icon="info"
+        title={tb("publish.openLimitTitle")}
+        retry={{ label: tb("publish.toSearches"), onPress: onSearches, plain: true, testID: "publish-to-searches" }}
+        testID="publish-openLimit"
+      >
+        {tb("publish.openLimitBody")}
       </FailurePanel>
     );
   const { kind } = stopped;
