@@ -80,12 +80,12 @@ const studioPage = async (planId: string) => {
   return answered(await call(kit, "GET", `/v1/studio/campaigns/${planId}`, admin.access));
 };
 const picked = (from: Json, ...fields: string[]) => fields.map((field) => from[field]);
-/** The shop's line of the fan: on hand, free, reserved, set aside. */
-const line = async (): Promise<[number, number, number, number]> => {
+/** The shop's line of the plan's product, each plan selling its own (FQ175): on hand, free, reserved, set aside. */
+const line = async (planId: string): Promise<[number, number, number, number]> => {
   const [row] = await kit.sql<{ on_hand: number; free: number; reserved: number; pooled: number }[]>`
-    SELECT on_hand, free, reserved, pooled FROM app.branch_stock
-    WHERE branch_id = ${at.branchId} AND variant_id = ${idOf(planning.fan)} AND condition = 'new'`;
-  if (row === undefined) throw new Error("campaign-pieces: the shop has no line of the fan");
+    SELECT s.on_hand, s.free, s.reserved, s.pooled
+    FROM app.campaign c JOIN app.branch_stock s USING (branch_id, variant_id, condition) WHERE c.id = ${planId}`;
+  if (row === undefined) throw new Error("campaign-pieces: the shop has no line of the plan's product");
   return [row.on_hand, row.free, row.reserved, row.pooled];
 };
 /** The plan's close, decided by the worker as `outcome`, with everyone signed in again: a session lasts a quarter of an hour. */
@@ -143,8 +143,9 @@ describe("how many one buyer may take, by what the partner pays a shop at once (
       { id: "reseau_b", name: "Réseau B", mostXof: 40_000 },
     ];
     Object.assign(partner, { payoutNetworks: networks });
+    const shop = await planning.ready();
     try {
-      const problems = async (terms: Json) => (await planning.previewed(at, terms))["problems"];
+      const problems = async (terms: Json) => (await planning.previewed(shop, terms))["problems"];
       // Three at 15 000 online come to more than 40 000; three deposits of 3 000 don't.
       expect(await problems(FULL)).toEqual([{ field: "max_each", problem: "too_high", most: 2 }]);
       expect(await problems({ ...FULL, max_each: 2 })).toEqual([]);
@@ -152,7 +153,7 @@ describe("how many one buyer may take, by what the partner pays a shop at once (
     } finally {
       Object.assign(partner, { payoutNetworks: before });
     }
-    expect((await planning.previewed(at, FULL))["problems"]).toEqual([]);
+    expect((await planning.previewed(shop, FULL))["problems"]).toEqual([]);
   });
 });
 
@@ -375,7 +376,7 @@ describe("the close (T36, T39; ADR-095)", () => {
   it("sets one price by the pieces, and leaves each buyer the rest of theirs to pay at the shop", async () => {
     // Eight pieces for three people.
     const { planId, taken } = await decided(SEVERAL, [3, 3, 2]);
-    const [onHand, free, reserved, pooled] = await line();
+    const [onHand, free, reserved, pooled] = await line(planId);
     for (const [n, pieces] of [3, 3, 2].entries()) {
       const read = ["counted", pieces, pieces * 3_000, pieces * 9_000, 0, 0];
       // Read from the decision, before the worker comes, and the same after.
@@ -384,10 +385,10 @@ describe("the close (T36, T39; ADR-095)", () => {
       expect(await money(one(taken, n))).toEqual(read);
       expect(await taking.booked(one(taken, n))).toEqual(["successful", null, []]);
     }
-    expect(await line()).toEqual([onHand, free, reserved + 8, pooled - 8]);
+    expect(await line(planId)).toEqual([onHand, free, reserved + 8, pooled - 8]);
     // The two nobody bought go back, and no more (T22).
     expect(await paying.works("campaign.units", planId)).toBe("returned");
-    expect(await line()).toEqual([onHand, free + 2, reserved + 8, pooled - 10]);
+    expect(await line(planId)).toEqual([onHand, free + 2, reserved + 8, pooled - 10]);
     expect(await publicPage(planId)).toMatchObject({ state: "successful", confirmed: 8, final_xof: 12_000 });
     const { access } = one(taken, 0).who;
     const all = { campaign: { final_xof: 36_000, paid_online_xof: 9_000 } };
@@ -533,7 +534,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
 
   it("ends whole when the partner takes the money back: its units are free again, once (F10; T43)", async () => {
     const { planId, its, reservationId } = await bought(SEVERAL, [3, 1]);
-    const [onHand, free, reserved, pooled] = await line();
+    const [onHand, free, reserved, pooled] = await line(planId);
     await taking.takesBack(its);
     await paying.hearsFirst();
     // Read from the partner's word, before the units are.
@@ -543,14 +544,14 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     };
     expect(await result(planId)).toMatchObject(read);
     expect(await paying.works("campaign.purchase", reservationId)).toBe("ended");
-    expect(await line()).toEqual([onHand, free + 3, reserved - 3, pooled]);
+    expect(await line(planId)).toEqual([onHand, free + 3, reserved - 3, pooled]);
     expect(await result(planId)).toMatchObject(read);
     expect(await taking.booked(its)).toEqual(["cancelled", "payment_taken_back", []]);
   });
 
   it("is given back whole by a case; the buyer, the shop and Mon Bro read how many it's of (T9, T43)", async () => {
-    const { its, reservationId } = await bought(SEVERAL, [2, 1]);
-    const [onHand, free, reserved, pooled] = await line();
+    const { planId, its, reservationId } = await bought(SEVERAL, [2, 1]);
+    const [onHand, free, reserved, pooled] = await line(planId);
     const decide = await taking.deciding(at, its);
     const [side] = (await shopReads("support-cases"))["items"] as Json[];
     expect(await shopReads(`support-cases/${idOf(side ?? {})}`)).toMatchObject({
@@ -568,7 +569,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     expect(blocked).toContainEqual(expect.objectContaining({ ...both, reasons: ["dispute"] }));
     made(await decide());
     expect(await paying.works("campaign.purchase", reservationId)).toBe("ended");
-    expect(await line()).toEqual([onHand, free + 2, reserved - 2, pooled]);
+    expect(await line(planId)).toEqual([onHand, free + 2, reserved - 2, pooled]);
     expect(await taking.booked(its)).toEqual(["cancelled", "dispute", ["6000 dispute"]]);
     // One refund for both: Mon Bro's list, its page and a payment found by its reference say so.
     const list = answered(await call(kit, "GET", "/v1/studio/refunds?limit=100", admin.access));
@@ -584,8 +585,8 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     const elsewhere = at;
     at = await planning.ready(20);
     try {
-      const { its, reservationId } = await bought(SEVERAL, [3, 1]);
-      expect(await line()).toEqual([20, 16, 4, 0]);
+      const { planId, its, reservationId } = await bought(SEVERAL, [3, 1]);
+      expect(await line(planId)).toEqual([20, 16, 4, 0]);
       const lost = { reason: "discrepancy", variant_id: idOf(planning.fan), quantity: 18, note: "Cartons mouillés" };
       expect((await counter.recorded(at, lost)).statusCode).toBe(201);
       const short = async () =>
@@ -600,7 +601,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
       await taking.takesBack(its);
       await paying.hearsFirst();
       expect(await paying.works("campaign.purchase", reservationId)).toBe("ended");
-      expect(await line()).toEqual([2, 1, 1, 0]);
+      expect(await line(planId)).toEqual([2, 1, 1, 0]);
       expect((await short()).sort()).toEqual([
         [1, false],
         [3, false],
@@ -612,7 +613,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
 
   it("is handed over whole against one code, for all that's left to pay", async () => {
     const { planId, its, reservationId, purchaseId } = await bought(SEVERAL, [2, 1]);
-    const [onHand, free, reserved] = await line();
+    const [onHand, free, reserved] = await line(planId);
     const hands = async (due: number) =>
       call(kit, "POST", `/v1/purchases/${purchaseId}/redeem`, at.owner.access, {
         payload: {
@@ -626,7 +627,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     expect(made(await hands(24_000))).toMatchObject({
       receipt: { quantity: 2, total_xof: 30_000, paid_at_counter_xof: 24_000, paid_online_xof: 6_000 },
     });
-    expect(await line()).toEqual([onHand - 2, free, reserved - 2, expect.any(Number)]);
+    expect(await line(planId)).toEqual([onHand - 2, free, reserved - 2, expect.any(Number)]);
     const mine = answered(await call(kit, "GET", "/v1/me/purchases", its.who.access));
     expect(mine["items"]).toMatchObject([{ id: purchaseId, quantity: 2, total_xof: 30_000 }]);
     // The shop's share is what both pieces were paid online, two days later (T42; FQ125).
@@ -655,7 +656,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
 
   it("is given up whole by a shop that can't supply it: all the money and all the units go back", async () => {
     const { planId, its, purchaseId } = await bought(FULL, [3, 1]);
-    const [onHand, free, reserved] = await line();
+    const [onHand, free, reserved] = await line(planId);
     const path = `/v1/branches/${at.branchId}/purchases/${purchaseId}/not-supplied`;
     made(
       await call(kit, "POST", path, at.owner.access, {
@@ -667,7 +668,7 @@ describe("a purchase of several pieces (T22, T25; F12)", () => {
     // Both owed at one instant of the kit's clock, so in either order.
     const both = new Set(["3000 price_difference", "42000 not_supplied"]);
     expect([state, because, new Set(back as string[])]).toEqual(["cancelled", "not_supplied", both]);
-    expect(await line()).toEqual([onHand, free + 3, reserved - 3, expect.any(Number)]);
+    expect(await line(planId)).toEqual([onHand, free + 3, reserved - 3, expect.any(Number)]);
     // The price was set by the four of them, for good (T36).
     expect(await result(planId)).toMatchObject({
       ...{ final_xof: 14_000, buyers: 2, pieces: 4, online_xof: 14_000, counter_xof: 0, left_to_collect_xof: 0 },

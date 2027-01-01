@@ -72,21 +72,27 @@ export function PlanProducts({ header, items, onPick, onProducts, offline }: Pla
 /** Why there's no plan to create now: the shop's own reasons, or the product's (`photo`, `sold`; FQ67). */
 export type PlanWaitsProps = {
   header: ReactNode;
-  why: NonNullable<PlanReadiness["waits"]> | "photo" | "sold";
+  why: NonNullable<PlanReadiness["waits"]> | "photo" | "sold" | "planned";
   missing: PlanReadiness["missing"];
   zone: string;
   /** « Compte de versement », for whoever may read it, when it's what is missing. */
   onAccount: (() => void) | null;
   onProducts: (() => void) | null;
+  /** To the plan that already sells the product. */
+  onPlans: (() => void) | null;
 };
 
-export function PlanWaits({ header, why, missing, zone, onAccount, onProducts }: PlanWaitsProps) {
-  const title =
-    why === "photo" ? "plans.waits.photoTitle" : why === "sold" ? "plans.waits.soldTitle" : "plans.waits.title";
+const WAITS_TITLES: Partial<Record<PlanWaitsProps["why"], Parameters<typeof tp>[0]>> = {
+  photo: "plans.waits.photoTitle",
+  sold: "plans.waits.soldTitle",
+  planned: "plans.waits.plannedTitle",
+};
+
+export function PlanWaits({ header, why, missing, zone, onAccount, onProducts, onPlans }: PlanWaitsProps) {
   return (
     <Screen testID="plan-waits" tabbed header={header}>
       <Txt variant="title">{tp("plans.create")}</Txt>
-      <StatusCard icon="info" title={tp(title)} testID={`plan-waits-${why}`}>
+      <StatusCard icon="info" title={tp(WAITS_TITLES[why] ?? "plans.waits.title")} testID={`plan-waits-${why}`}>
         {why === "checks" ? (
           <>
             {missing.length > 0 ? <Txt>{tp("plans.waits.missing")}</Txt> : null}
@@ -96,8 +102,8 @@ export function PlanWaits({ header, why, missing, zone, onAccount, onProducts }:
               </Txt>
             ))}
           </>
-        ) : why === "sold" ? (
-          <Txt>{tp("plans.waits.sold", { zone })}</Txt>
+        ) : why === "sold" || why === "planned" ? (
+          <Txt>{tp(`plans.waits.${why}`, { zone })}</Txt>
         ) : (
           <Txt>{tp(`plans.waits.${why}`)}</Txt>
         )}
@@ -108,6 +114,7 @@ export function PlanWaits({ header, why, missing, zone, onAccount, onProducts }:
       {onProducts ? (
         <Link label={tp("plans.pick.products")} onPress={onProducts} chevron testID="plan-to-products" />
       ) : null}
+      {onPlans ? <Link label={tp("plans.waits.plans")} onPress={onPlans} chevron testID="plan-to-plans" /> : null}
     </Screen>
   );
 }

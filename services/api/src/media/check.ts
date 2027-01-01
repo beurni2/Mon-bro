@@ -55,7 +55,7 @@ export function decodedBytes(header: { width: number; height: number; channels: 
   return header.width * header.height * header.channels * (SAMPLE_BYTES[header.depth] ?? 16);
 }
 
-// One image at a time, nothing cached between files: the worker runs one job at a time on a small
+// One image at a time, nothing cached between files: the worker opens one file at a time (../jobs.ts FILES) on a small
 // Machine, and a cached decode would outlive the job that made it.
 sharp.cache(false);
 sharp.concurrency(1);

@@ -107,6 +107,21 @@ export const packsThere = (tx: Tx, lines: Lines, now: ServerNow) => tx`(
          AND (s.free IS NULL OR s.free > 0 OR s.uncovered <
               app.lapsed_units(l.branch_id, l.variant_id, 'new', ${pgInstant(now.epochMicroseconds)}))))`;
 
+/**
+ * The shop's own price of a pack at `now`, in francs, or null when it has none: one that counts, or would but for a free
+ * unit (T2). Whether buyers can read the branch's prices isn't asked: it's what the shop says it sells it for (FQ175).
+ */
+export async function dayPrice(tx: Tx, branchId: string, variantId: string, now: ServerNow): Promise<number | null> {
+  const lines = { branches: tx`ARRAY[${branchId}]`, variants: tx`ARRAY[${variantId}]` };
+  const [row] = await tx<{ amount_xof: number }[]>`
+    SELECT q.amount_xof::int4 AS amount_xof
+    FROM ${priceLines(tx, lines, now)} l
+    JOIN app.retail_quote q ON q.branch_id = l.branch_id AND q.variant_id = l.variant_id
+    WHERE l.standing IN ('current', 'no_free_unit')
+  `;
+  return row?.amount_xof ?? null;
+}
+
 /** Whether Le Prix du Jour compares this pack now (T64; FQ108), as SQL. */
 export const packCompared = (tx: Tx, variant: Column) => tx`app.pack_compared(${variant})`;
 

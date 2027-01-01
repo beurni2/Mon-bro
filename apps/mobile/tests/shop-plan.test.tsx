@@ -536,6 +536,8 @@ describe("« Annuler le plan »", () => {
     expect(sent("POST", CANCEL)).toHaveLength(0);
     await press("shop-plan-cancel-keep");
     expect(asked()).toBeNull();
+    // What a draft of the same product was told, one plan at a time, goes with the plan (FQ175).
+    queryClient.setQueryData(keys.branch(BRANCH, "plan-check", REGISTRATION, "{}"), { problems: [] });
     const wait = held();
     reply(`POST ${CANCEL}`, wait.reply);
     const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockClear();
@@ -546,6 +548,7 @@ describe("« Annuler le plan »", () => {
     await wait.release();
     await settle();
     expect(asked()).toBeNull();
+    expect(inMemory("plan-check", REGISTRATION, "{}")).toBeUndefined();
     expect(screen.queryByTestId("shop-plan-cancel")).toBeNull();
     expect(says(tp("plans.own.states.cancelled"))).toBeGreaterThan(0);
     expect(says("72 000 F CFA reviennent à 24 acheteurs")).toBe(1);

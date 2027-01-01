@@ -51,7 +51,9 @@ export type ManageNotice =
         | "expired"
         | "tooMany"
         | "expiredNow"
-        | "noZones";
+        | "noZones"
+        /** As many open requests as one keeps at a time (FQ173): this one stays as it is. */
+        | "openLimit";
     }
   /** Too many tries; `held`: a try of this command with no answer is still held, and may have been
    * applied, so the words don't say nothing changed. */
@@ -123,6 +125,8 @@ export function noticeWords(notice: ManageNotice): { title: string; body: string
       return { title: tb("manage.zonesExpiredNowTitle"), body: tb("manage.zonesExpiredNowBody") };
     case "noZones":
       return { title: tb("manage.zonesClosedNowTitle"), body: tb("manage.zonesClosedNowBody") };
+    case "openLimit":
+      return { title: tb("publish.openLimitTitle"), body: tb("manage.openLimitBody") };
     case "rateLimited":
       return {
         title: tooManyTitle(notice.wait),
@@ -157,6 +161,7 @@ export function ManageNoticePanel({
       );
     case "changed":
     case "noneNow":
+    case "openLimit":
     case "expiredNow":
     case "noZones":
       return (

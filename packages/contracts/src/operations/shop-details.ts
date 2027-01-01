@@ -12,7 +12,7 @@ export const SHOP_DETAILS_OPERATIONS: readonly Operation[] = [
     path: "/v1/branches/{branch_id}/recordings",
     summary: "Get a signed URL for a shop's recording",
     description:
-      "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, then answers STATE_CONFLICT. It's never transcribed, and no model hears it (T68).",
+      "For staff there holding a catalog task (owner, manager, sales clerk): where to put a recording for a product the branch sells (M07; ADR-092; T15), or for the shop's page (`updateBranch` `presentation`; M20). The server then checks it: one track of AAC in MPEG-4, 30 seconds at most, and nothing kept in the file but its sound (T14). It's nobody's to hear until the product or the page is saved with it, and one nothing took within a day is removed. As with `createUpload`, the receipt keeps the recording's id, never the URL: a replay with the same key signs a fresh URL until the file arrives, for a day at most, then answers STATE_CONFLICT, and an account has its limit. It's never transcribed, and no model hears it (T68).",
     idempotent: true,
     body: d.ShopRecordingCreate,
     ok: { status: 201, json: d.ShopRecordingTicket },

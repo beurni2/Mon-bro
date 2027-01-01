@@ -695,15 +695,15 @@ describe("from its counts to what's behind them (S06, S07, S09, S02)", () => {
     const about = answered(await call(kit, "GET", `/v1/studio/support-cases/${idOf(opened)}`, admin.access));
     expect(JSON.stringify(about)).toContain(planId);
 
+    const [sold] = await kit.sql<{ id: string }[]>`SELECT variant_id AS id FROM app.campaign WHERE id = ${other}`;
     const affected = async () => {
       const answer = await call(kit, "POST", "/v1/studio/catalog-archive-previews", admin.access, {
-        payload: { entry_id: idOf(planning.fan) },
+        payload: { entry_id: sold?.id },
       });
       return (answered(answer)["affected"] as Json)["campaigns"] as number;
     };
-    const before = await affected();
-    expect(before).toBeGreaterThanOrEqual(2);
+    expect(await affected()).toBe(1);
     made(await decide(other, "cancel"));
-    expect(await affected()).toBe(before - 1);
+    expect(await affected()).toBe(0);
   });
 });

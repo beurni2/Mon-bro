@@ -2,7 +2,7 @@
 // `node --disable-sigusr1 src/worker.ts`, Fly's process group `worker` (infra/api/fly.toml). It reads
 // MONBRO_ENV (`dev` or `prod`; the clock refuses anything else, T5), DATABASE_URL (as `monbro_app`, a
 // secret: never logged, T57), and Storage's SUPABASE_URL and SUPABASE_SECRET_KEY (./storage/config.ts;
-// ADR-038). It works jobs one at a time, and beside it several that ask the partner (./worker-loop.ts), until SIGTERM or
+// ADR-038). It works jobs one at a time, and others beside them in places of their own (./worker-loop.ts), until SIGTERM or
 // SIGINT, then finishes what's in hand, closes its pool and stops. The catalog's embeddings come from the test adapter, `fake`
 // (./ai/embedding.ts; ADR-047). On `dev`, Cloudflare's models read the evaluation alone, its synthetic cases
 // and recordings and the published catalog around them (./ai/workers-ai.ts; FQ59, FQ93, FQ97, FQ103), once

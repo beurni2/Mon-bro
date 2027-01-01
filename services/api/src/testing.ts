@@ -212,7 +212,7 @@ export { openUnsupplied } from "./purchase-cases.ts";
 export { lockLine, lockVariants, type Line } from "./stock-ledger.ts";
 export { pickupCodeMatches, pickupDigest, pickupKeys, sealPickupCode } from "./pickup-codes.ts";
 export { ARRIVAL_GRACE_MS, LIBRARY_MIN_SIDE, MAX_CRASHES, nextLookMs } from "./upload-check.ts";
-export { URL_LIFE_US } from "./uploads.ts";
+export { UPLOADS_IN_TEN_MINUTES, UPLOADS_WAITING, URL_LIFE_US } from "./uploads.ts";
 export { equivalenceKey, fold, searchText, variantLabel, type VariantFacts } from "./catalog-text.ts";
 export { failedChecks, runChecks, sameFamilyName, sameVariant } from "./catalog-checks.ts";
 export { contentOf, versionOf, type VersionJson } from "./catalog-entries.ts";

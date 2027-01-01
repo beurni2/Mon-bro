@@ -290,7 +290,7 @@ export const SUPPORT_OPERATIONS: Operation[] = [
     path: "/v1/studio/proof-uploads",
     summary: "Upload a proof",
     description:
-      "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, STATE_CONFLICT.",
+      "A signed URL for one private file of Studio's: a photo or a PDF to attach to a case (S07), or to a difference with the partner's statement (S12), such as the partner's written answer. The worker checks it and strips a photo's metadata; a PDF is kept byte for byte (FQ37). Never public, never the buyer's or the shop's, and read only through short-lived links (T14). One that nothing attached is removed as `getUpload` says (FQ40). A replay with the same key signs a fresh URL for the same upload while its file hasn't arrived; once it has, or after a day, STATE_CONFLICT.",
     studioRoles: ["support", "finance", "admin"],
     idempotent: true,
     body: s.StudioProofUploadCreate,

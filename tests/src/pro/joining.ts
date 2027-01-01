@@ -93,7 +93,11 @@ export class Joining {
   }
 
   /** The place ended, `because`, and its order with it; and its payment settled as refused, unless `unsettled`. */
-  async ended(placeId: string, because: "payment_failed" | "buyer_cancelled", unsettled = false): Promise<void> {
+  async ended(
+    placeId: string,
+    because: "payment_failed" | "buyer_cancelled" | "no_place",
+    unsettled = false,
+  ): Promise<void> {
     const at = this.planning.now();
     await this.kit.sql.begin(async (tx) => {
       const [its] = await tx<{ order_id: string }[]>`SELECT order_id FROM app.participation WHERE id = ${placeId}`;
