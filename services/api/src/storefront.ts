@@ -31,7 +31,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { GUEST } from "./authz/actor.ts";
-import { decide, storefrontPhotosShown } from "./authz/decide.ts";
+import { decide, presentationShown, storefrontPhotosShown } from "./authz/decide.ts";
 import { storefrontPrices, storefrontProducts } from "./daily-prices.ts";
 import { storefrontCampaigns } from "./campaigns.ts";
 import type { Deps } from "./deps.ts";
@@ -78,9 +78,8 @@ async function storefrontOf(
   `;
   if (row === null || line === undefined || merchant === undefined) return null;
   const categories = (await categoriesSold(tx, [row.merchant_id])).get(row.merchant_id) ?? [];
-  // On the public page with its photos, and as they do, off it while the shop is suspended (FQ89).
-  const presentation =
-    photos === "checked" || storefrontPhotosShown(line) ? await presentationOf(tx, branchId) : undefined;
+  // On the public page while the shop takes buyers (FQ166); in its own preview always.
+  const presentation = photos === "checked" || presentationShown(line) ? await presentationOf(tx, branchId) : undefined;
   return {
     storefront: {
       public_id: row.public_id,

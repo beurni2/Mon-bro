@@ -41,7 +41,7 @@ A case opened because the partner took the money back holds nothing: the purchas
 From the decision on, for a plan that succeeded: the final price, how many buyers counted, what was paid online, what the counter collects in all, and what's left of it to collect; then how many purchases are still to hand over, handed over, late, on hold and ended.
 
 - **The price and the buyers are the end's, for good** (T36). The rest is counted at each read from what became of each place that counted. So « to hand over », « handed over » and « ended » add up to the buyers from the first read after the decision, though some purchases aren't made yet.
-- **What was paid online stops at the final price.** What's above goes back to its buyer (T39) and is nobody's sale.
+- **What was paid online stops at the final price.** What's above goes back to its buyer (T39) and is nobody's sale. What goes back after the handover leaves it too (`docs/plans/stage-6-small-server.md`).
 - **« On hold »** counts the sales a case keeps from being handed over, before their purchase is made too.
 - **« Late »** counts the purchases still to hand over once the plan's last pickup day is over (FQ135). Nothing ends them.
 - **A buyer who paid after all,** once the plan was decided, isn't in it: they never counted, and their money goes back whole.

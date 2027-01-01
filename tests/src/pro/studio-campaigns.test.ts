@@ -159,6 +159,28 @@ describe("a plan as Mon Bro reads it (S06; T13, T22, T37)", () => {
     for (const { id } of [awa, moussa]) expect(JSON.stringify(its)).not.toContain(id);
   });
 
+  it("says how many pieces were given up in the last hour for it, by buyers who had paid (T28, T37)", async () => {
+    const planId = await joining.plan(at, FOUR);
+    const cancelBefore = Date.parse(String((await page(planId))["cancel_before"]));
+    const late = async () => (await studio(planId))["left_late"];
+    const early = await taking.joinsAndPays(planId, awa);
+    const stays = await taking.joinsAndPays(planId, moussa);
+    until(cancelBefore - 65 * MINUTE);
+    await again();
+    until(cancelBefore - 60 * MINUTE - 1);
+    await taking.leaves({ ...early, who: awa });
+    expect(await late()).toBe(0);
+    kit.clock.advance(1);
+    await taking.leaves({ ...stays, who: moussa });
+    // One who never paid lowered no price.
+    await taking.leaves(await taking.takes(planId, binta));
+    expect(await late()).toBe(1);
+    until(cancelBefore - 5 * MINUTE);
+    await again();
+    until(cancelBefore);
+    expect(await late()).toBe(1);
+  });
+
   it("says how many pieces its branch lacks, while it still has some to hand over (spec §9)", async () => {
     const planId = await joining.plan(at, FOUR);
     // Two of the hundred are left, of the four it promised.

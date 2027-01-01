@@ -58,6 +58,14 @@ export function storefrontPhotosShown(facts: StorefrontPhotoFacts): boolean {
   return facts.published && !facts.suspended;
 }
 
+/**
+ * Whether what a shop says of itself, its words and its voice, is public: as its photos, and only while it takes buyers
+ * (`open`: its zone and its city are open too). A shop closed on Mon Bro shows none of it (FQ166, ADR-102).
+ */
+export function presentationShown(facts: StorefrontPhotoFacts & { readonly open: boolean }): boolean {
+  return storefrontPhotosShown(facts) && facts.open;
+}
+
 /** Whose money it is, as the database has it: who made the purchase, and its shop. None where nobody here is known. */
 export interface MoneyFacts {
   readonly buyerId: string | null;

@@ -27,7 +27,7 @@ export const ShopRecording = named(
 
 export const ShopDetails = named(
   "ShopDetails",
-  "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is suspended.",
+  "What a shop says of a product it sells, on its offer (beside its price, `ShopProductDetails`), or of itself on its page (its presentation: `PublicStorefront.presentation`), in its own words (ADR-092, ADR-099): a note, a recording, or both. It's the shop's own, never Mon Bro's nor the catalog's, and stands for no price, stock or warranty. Absent where the shop said nothing, where Studio took it off, and, on its page, while the shop is closed on Mon Bro: suspended, or its zone or its city closed.",
   Type.Object({
     id: id("These details' id: each change of the shop's makes new ones."),
     note: opt(note()),

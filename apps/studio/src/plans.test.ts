@@ -306,6 +306,12 @@ describe("one plan", () => {
     }
   });
 
+  it("reads how many pieces were given up in the last hour for it, none from a server that doesn't say", () => {
+    expect(pickPlan({ ...answer("running"), left_late: 2 })?.leftLate).toBe(2);
+    expect(pickPlan({ ...answer("running"), left_late: undefined })?.leftLate).toBe(0);
+    expect(pickPlan({ ...answer("running"), left_late: -1 })).toBeNull();
+  });
+
   it("knows how many places wait for what follows its end, and since when that's too long", () => {
     const after = (name: string, unsettled: number, at: string) =>
       pickPlan({ ...answer(name), unsettled, server_time: at });
