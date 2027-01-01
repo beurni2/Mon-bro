@@ -1905,6 +1905,9 @@ describe("B08's list, detail and managing rebuilt from handoff 4's part 4 (slice
     await show("B08-aucune-boutique-maintenant");
     expect(at("request-state")).toBeLessThan(at("manage-noneNow"));
     expect(at("manage-noneNow")).toBeLessThan(at("request-expired"));
+    await show("B08-dix-ouvertes");
+    expect(at("request-state")).toBeLessThan(at("manage-openLimit"));
+    expect(at("manage-openLimit")).toBeLessThan(at("request-expired"));
     expect(screen.getByTestId("request-history")).toBeTruthy();
   });
 
@@ -2191,6 +2194,16 @@ describe("B07 and B09 rebuilt from handoff 4's part 3 (slice 8.3b)", () => {
       expect(held("listed-edit")).toBe(edit);
     },
   );
+
+  test("ten requests sent in a day, or open: said where the request is, nothing to send again (FQ173)", async () => {
+    await show("B05-envoi-dix-par-jour");
+    expect(screen.getByText(tb("publish.dayLimitBody", { time: "5 h" }))).toBeTruthy();
+    expect(screen.queryByTestId("publish-to-searches")).toBeNull();
+    await show("B05-envoi-dix-ouvertes");
+    expect(within(screen.getByTestId("publish-openLimit")).getByText(tb("publish.openLimitBody"))).toBeTruthy();
+    expect(screen.getByTestId("publish-to-searches").props.accessibilityRole).toBe("button");
+    expect(screen.queryByTestId("publish-retry")).toBeNull();
+  });
 
   test("the comparison offline says when it was last read, beside its clock, as F26 does, and holds each offer", async () => {
     await show("B09-comparer-hors-ligne");

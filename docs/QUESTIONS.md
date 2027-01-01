@@ -993,3 +993,6 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** checkout keeps « Prix maximum », « Reste à payer au maximum » and « J'accepte de payer … au maximum », and the page of someone who takes part « Reste à payer au maximum »; nothing else says it.
     - The other reading: « prix de départ » there too, « J'accepte de payer … ou moins ».
     - Needed by: the pilot.
+- **FQ173. How many requests one person may send, and keep open.**
+    - Decided by the founder on 1 January 2027 (« Repair everything, these rules », on a card): **ten in a day, and ten open at once.** A day is twenty-four hours by the server's clock, and a request closed since still counts. A reserved one is open; a closed, expired or fulfilled one isn't. Extending an open request is free, closing one always is, and an edit isn't a new request: it tells no shop twice. Opening one again needs room among the ten (`docs/plans/stage-6-request-limits.md`).
+    - Both numbers stand in one place, `services/api/src/intents.ts`, and in the app's words.

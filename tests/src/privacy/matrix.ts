@@ -1855,7 +1855,8 @@ const listedSearch = (
  * requests place, with a fresh photo of the caller's own; the same key and body sent just before (a
  * replay), or the same key with another description; reaching only the world's shared zone, where no
  * branch is admitted (NO_ELIGIBLE_BRANCH); with an archived zone added; with a photo of an account
- * that isn't a role; or without a key. Its budget, description and photo are the caller's alone (T8).
+ * that isn't a role; without a key; or with every request it has open, more than ten for the owning buyer (`full`, FQ173),
+ * when each other kind starts from none. Its budget, description and photo are the caller's alone (T8).
  */
 function publication(
   kind:
@@ -1869,7 +1870,8 @@ function publication(
     | "guided"
     | "shopGuided"
     | "priceGuided"
-    | "words",
+    | "words"
+    | "full",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const w = planted(world);
@@ -1905,6 +1907,8 @@ function publication(
       ...(kind === "shopGuided" ? { guidance_id: w.shopGuidance.read } : {}),
       ...(kind === "priceGuided" ? { guidance_id: w.priceGuidance.read } : {}),
     });
+    if (kind === "full") await w.reopened();
+    else if (isPerson(role)) await w.roomToOpen(role);
     const { key, headers } = keyed(kind === "keyless");
     if ((kind === "replay" || kind === "mismatch") && credentials && isPerson(role)) {
       const first =
@@ -12883,6 +12887,14 @@ export const MATRIX: readonly Row[] = [
         request: publication("priceGuided"),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
       },
+      {
+        // An account keeps ten requests open at most (FQ173): told to it alone, and nothing published. This state
+        // opens the earlier ones again, for the rows that follow.
+        name: "past the ten an account keeps open",
+        database: "answers",
+        request: publication("full"),
+        cells: { ...byKind(UNAUTHENTICATED, self(201), UNAUTHENTICATED), "buyer.owner": self(409, "INTENT_LIMIT") },
+      },
     ],
   },
   {
@@ -13054,7 +13066,11 @@ export const MATRIX: readonly Row[] = [
         name: "a request past its expiry",
         database: "answers",
         params: intentAt("lapsed"),
-        request: intentCommand("renewal", "lapsed", "fresh"),
+        request: async (context) => {
+          // Its account keeps more than ten open, and a renewed one counts again (FQ173); closeIntent opens them again.
+          await planted(context.world).roomToOpen("buyer.owner");
+          return intentCommand("renewal", "lapsed", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {
@@ -13160,7 +13176,10 @@ export const MATRIX: readonly Row[] = [
         name: "an active request",
         database: "answers",
         params: intentAt("closing"),
-        request: intentCommand("closure", "closing", "fresh"),
+        request: async (context) => {
+          await planted(context.world).reopened();
+          return intentCommand("closure", "closing", "fresh")(context);
+        },
         cells: buyerCells(self(201)),
       },
       {

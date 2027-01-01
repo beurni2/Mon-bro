@@ -403,6 +403,61 @@ describe("listLeads and getLead (M05, M06; ai §7.2; T8, T10, T65)", () => {
     expect(rows.length).toBe(0);
   });
 
+  it("lists requests that ask the same, and requests that don't, as the predicate admits each one alone (T65)", async () => {
+    const [zone, beyond] = [(await area()).id, (await area()).id];
+    const unsold = await catalog.variant(idOf(family), `Invendu 50 ${word("v")} ${tag}`, {
+      attributes: [size(50)],
+      conditions: ["new"],
+    });
+    // Everything asked is sold by the first, so each request is published; the second has one product, new.
+    const all = [hisense, small, cooler].map((one) => [one, "new"] as const);
+    const sells = await seller(zone, [...all, [hisense, "used"]], [screens, fridges]);
+    const one = await seller(zone, [[hisense, "new"]]);
+    const named = (entry: Json, more: Json = {}) =>
+      publication({ product: { entry_id: idOf(entry), version: 1 }, requirements: [], ...more });
+    const size43 = publication()["requirements"];
+    const asked: Json[] = [
+      publication(),
+      publication({ condition: "used" }),
+      publication({ condition: "either" }),
+      named(hisense),
+      named(hisense, { condition: "used" }),
+      named(hisense, { requirements: size43 }),
+      named(small),
+      named(cooler),
+      // To a category's shops: a product nobody in the zones sells new, and one in the buyer's own words (ADR-094).
+      named(unsold, { category_id: screens }),
+      {
+        ...publication({ requirements: [], category_id: fridges, wanted: "Un petit congélateur" }),
+        product: undefined,
+      },
+    ];
+    for (const zones of [[zone], [zone, beyond]]) {
+      const who = await shopper(zones);
+      for (const body of asked) await published(who, body);
+    }
+    const byOne = async (branchId: string) =>
+      (
+        await kit.sql<{ id: string }[]>`
+          SELECT i.id FROM app.intent i
+          JOIN app.intent_revision r ON r.intent_id = i.id AND r.revision = i.revision
+          WHERE EXISTS (SELECT FROM app.intent_zone z WHERE z.intent_id = i.id AND z.zone_id = ${zone})
+            AND app.eligible(${branchId}, r.entry_id, r.requirements, r.condition,
+                             ARRAY(SELECT z.zone_id::text FROM app.intent_zone z WHERE z.intent_id = i.id), true,
+                             'requests', r.category_id)`
+      )
+        .map((row) => row.id)
+        .sort();
+    for (const [at, count] of [
+      [sells, 20],
+      [one, 10],
+    ] as const) {
+      const listed = ids(await leads(at.owner, at.branchId, "?limit=50")).sort();
+      expect(listed).toEqual(await byOne(at.branchId));
+      expect(listed).toHaveLength(count);
+    }
+  });
+
   it("drops a request once it closes, expires, is reserved or removed, and once the branch loses it (T1, T65)", async () => {
     const zone = await area();
     const at = await seller(zone.id, [[hisense, "new"]]);

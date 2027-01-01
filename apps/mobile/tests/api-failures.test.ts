@@ -95,6 +95,14 @@ test("a rate limit gives the server's wait, from the body or else the header, an
   expect(failureOf(refused(429, "RATE_LIMITED"))).toEqual({ kind: "rateLimited", waitSeconds: null });
 });
 
+test("as many requests as one may: the wait until the day's next, and none when too many are open (FQ173)", () => {
+  expect(failureOf(refused(409, "INTENT_LIMIT", { retry_after_seconds: 18_000 }))).toEqual({
+    kind: "intentLimit",
+    waitSeconds: 18_000,
+  });
+  expect(failureOf(refused(409, "INTENT_LIMIT"))).toEqual({ kind: "intentLimit", waitSeconds: null });
+});
+
 test("a fact of the wrong type is left out, never trusted", () => {
   expect(failureOf(refused(409, "VERSION_CONFLICT", { current_version: "4" }))).toEqual({
     kind: "versionConflict",

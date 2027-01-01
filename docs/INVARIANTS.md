@@ -205,6 +205,7 @@ Where the sources disagree, ADR-017, ADR-043 and, for Studio's screens, ADR-066 
     - Offers for an older revision are suspended until their shop reconfirms ("À reconfirmer"), and can't be reserved meanwhile. An accepted reservation keeps its snapshot.
     - Edits go through a version check, so two devices can't silently replace each other's.
     - Expiry (seven days by default) and renewal are explicit, and an expired request is routed again only on the buyer's explicit renewal.
+    - One person sends at most ten requests in twenty-four hours and keeps at most ten open, a reserved one among them (FQ173).
 
     (spec §4; A04, A05)
 - **T27. Offers are versioned.**

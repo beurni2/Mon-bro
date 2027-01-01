@@ -39873,7 +39873,7 @@
       "post": {
         "operationId": "createIntent",
         "summary": "Publish a request",
-        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
+        "description": "Publishes the buyer's request (spec §4; ai §7.3): the product by catalog identity at the version the buyer saw, snapshotted with its requirements, zones and a seven-day expiry by the server's clock (T1, T64). Dispatch goes to the branches the predicate admits, deduplicated per branch (T65), through the outbox. With none eligible, NO_ELIGIBLE_BRANCH, and nothing is published or sent (ai §7.2), unless the body names a category (`category_id`): the request then goes to its shops, those of its zones that sell a product of it now (ADR-094). A product the catalog doesn't know is sent the same way, in the buyer's own words (`wanted`). The budget is kept for the server's comparisons and reaches no shop (T8). Visible text that looks like contact details isn't refused: the app warns before publishing (T14). An added zone that isn't active answers ZONE_NOT_ACTIVE; a photo not ready, MEDIA_NOT_READY. An account publishes ten requests in twenty-four hours, closed ones counted, and keeps ten open at a time, a reserved one among them: INTENT_LIMIT, with `retry_after_seconds` when it's the day's (FQ173). Each publication takes a turn at previewIntent's limit before anything is written (RATE_LIMITED, nothing kept, so the same key may be sent again); a retry under a key already answered is never limited.",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -40181,7 +40181,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY",
+            "description": "IDEMPOTENCY_MISMATCH, NO_ELIGIBLE_BRANCH, MEDIA_NOT_READY, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -40201,6 +40201,9 @@
                   },
                   "MEDIA_NOT_READY": {
                     "$ref": "#/components/examples/MEDIA_NOT_READY"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -41793,7 +41796,7 @@
       "post": {
         "operationId": "renewIntent",
         "summary": "Extend a request",
-        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
+        "description": "For its buyer: seven more days from now by the server's clock, eligibility checked again and the request routed again to branches newly eligible (spec §4; T1, T26). An active or expired request is extended; a fulfilled one opens again for another unit, explicitly, as a new revision, so every earlier offer needs its shop's reconfirmation. A reserved, closed or removed one (FQ74) answers STATE_CONFLICT. An expired or fulfilled one needs room among the ten an account keeps open at a time, else INTENT_LIMIT (FQ173); an open one is extended whatever their number. With no branch eligible now, NO_ELIGIBLE_BRANCH, and nothing changes.",
         "parameters": [
           {
             "name": "intent_id",
@@ -41963,7 +41966,7 @@
             }
           },
           "409": {
-            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT",
+            "description": "IDEMPOTENCY_MISMATCH, VERSION_CONFLICT, NO_ELIGIBLE_BRANCH, STATE_CONFLICT, INTENT_LIMIT",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -41986,6 +41989,9 @@
                   },
                   "STATE_CONFLICT": {
                     "$ref": "#/components/examples/STATE_CONFLICT"
+                  },
+                  "INTENT_LIMIT": {
+                    "$ref": "#/components/examples/INTENT_LIMIT"
                   }
                 }
               }
@@ -124550,7 +124556,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 86400,
-            "description": "With RATE_LIMITED: the seconds to wait."
+            "description": "With RATE_LIMITED, and INTENT_LIMIT for a day's requests: the seconds to wait."
           },
           "available": {
             "type": "integer",
@@ -124595,6 +124601,7 @@
           "CATALOG_CHECKS_FAILED",
           "MATERIAL_CHANGE",
           "NO_ELIGIBLE_BRANCH",
+          "INTENT_LIMIT",
           "INTENT_EXPIRED",
           "OFFER_STALE",
           "PRICE_STALE",
@@ -146566,6 +146573,14 @@
         "value": {
           "code": "NO_ELIGIBLE_BRANCH",
           "message": "Aucun produit correspondant n’a encore été trouvé dans ces zones.",
+          "request_id": "req_mock_0001"
+        }
+      },
+      "INTENT_LIMIT": {
+        "summary": "The account sent as many requests as it may in twenty-four hours, and `retry_after_seconds` says how long until the next; or, without it, it has as many open as it may at a time (FQ173): one closed makes room. Nothing was published or extended.",
+        "value": {
+          "code": "INTENT_LIMIT",
+          "message": "Trop de recherches envoyées ou ouvertes. En fermer une ou attendre avant de continuer.",
           "request_id": "req_mock_0001"
         }
       },

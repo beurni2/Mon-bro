@@ -2067,7 +2067,7 @@ const listedAsking = ({
       needs,
       counting: count?.kind === "loading",
       notice: stopped ? (
-        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} />
+        <PublishStop stopped={stopped} onRetry={noop} onZones={noop} onPhoto={noop} onSearches={noop} />
       ) : count && count.kind !== "loading" ? (
         <CountStop count={count} onRetry={noop} onZones={noop} />
       ) : null,
@@ -2143,7 +2143,7 @@ const listedSent = (stopped: PublishStopped | null) => (
       line: sentLine(preciseTerms.condition, 1),
       description: labCompose.terms.description,
     }}
-    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} />}
+    notice={stopped && <PublishStop stopped={stopped} onRetry={null} onZones={noop} onPhoto={noop} onSearches={noop} />}
     waiting={stopped?.kind === "rateLimited"}
     busy={stopped === null}
     onAgain={noop}
@@ -3714,6 +3714,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B05-envoi-non-confirme": () => listedSent({ kind: "lost" }),
   "B05-nouvel-envoi": () => listedSent(null),
   "B05-envoi-trop-d-essais": () => listedAsking({ stopped: { kind: "rateLimited", wait: 42, held: false } }),
+  // As many requests as one sends in a day, or keeps open (FQ173).
+  "B05-envoi-dix-par-jour": () => listedAsking({ stopped: { kind: "dayLimit", wait: 5 * 3600 } }),
+  "B05-envoi-dix-ouvertes": () => listedAsking({ stopped: { kind: "openLimit" } }),
   // Guided by the buyer's words (Stage 2A): the products to choose from, a family's models, and nothing found.
   "B05-resultats": () => findResults({}),
   "B05-resultats-bas": () => atEnd(findResults({})),
@@ -3946,6 +3949,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B08-aucune-boutique-maintenant": () =>
     request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
       notice: { kind: "noneNow" },
+    }),
+  "B08-dix-ouvertes": () =>
+    request({ state: "expired", offers_received: 2, server_time: labMine.expiredRead }, undefined, {
+      notice: { kind: "openLimit" },
     }),
   "B08-modifier": () => (
     <WithTabs active="recherches">
