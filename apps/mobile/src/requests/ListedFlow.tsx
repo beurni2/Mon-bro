@@ -233,6 +233,12 @@ export function ListedScreen() {
     publishing.settle();
     router.push(ZONES);
   };
+  /** To the requests already open, to close one; the draft stays on the phone. */
+  const toSearches = () => {
+    publishing.settle();
+    if (router.canDismiss()) router.dismissAll();
+    router.navigate("/recherches");
+  };
   const precise = () => {
     publishing.settle();
     void change({ chosen, ...(terms ? { terms } : {}) }).then(() => {
@@ -331,6 +337,7 @@ export function ListedScreen() {
             onRetry={sendable ? publish : null}
             onZones={toZones}
             onPhoto={precise}
+            onSearches={toSearches}
           />
         ) : counting && counting.kind !== "loading" ? (
           <CountStop
@@ -402,7 +409,13 @@ export function ListedScreen() {
         sent={triedViewOf(tried)}
         notice={
           publishing.stopped && (
-            <PublishStop stopped={publishing.stopped} onRetry={null} onZones={toZones} onPhoto={precise} />
+            <PublishStop
+              stopped={publishing.stopped}
+              onRetry={null}
+              onZones={toZones}
+              onPhoto={precise}
+              onSearches={toSearches}
+            />
           )
         }
         waiting={publishing.stopped?.kind === "rateLimited"}

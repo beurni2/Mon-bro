@@ -96,10 +96,11 @@ export async function getMe(deps: Deps, request: FastifyRequest, reply: FastifyR
 
 /**
  * The command's shared locks (`alsoLock`), then the account's row, then the clock, the policy and
- * `If-Match`'s version (T54's steps 2 to 5). The advisory locks come before any row lock (ADR-042), and
- * the row is held `FOR NO KEY UPDATE`, which a request naming the account (`app.intent.user_id`, whose
- * key check takes `FOR KEY SHARE`) doesn't wait for, so a publication holding the geography's lock and
- * a save of Mes zones never wait on each other in a cycle.
+ * `If-Match`'s version (T54's steps 2 to 5). The advisory locks come before any row lock (ADR-042): a
+ * publication, which counts its account's requests under this row (./intents.ts `roomFor`), takes the
+ * geography's lock and then the account as a save of Mes zones does, so the two never wait on each other in
+ * a cycle. The row is held `FOR NO KEY UPDATE`, which a row that only names the account (its key check takes
+ * `FOR KEY SHARE`) doesn't wait for.
  */
 async function checkedAccount(
   deps: Deps,

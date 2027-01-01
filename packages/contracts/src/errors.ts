@@ -69,6 +69,10 @@ export const ERRORS = {
     409,
     "No branch is eligible for these terms now (T65; ai §7.2): nothing was published, changed or sent. Edit the terms or add zones; an unpublished draft stays on the phone.",
   ],
+  INTENT_LIMIT: [
+    409,
+    "The account sent as many requests as it may in twenty-four hours, and `retry_after_seconds` says how long until the next; or, without it, it has as many open as it may at a time (FQ173): one closed makes room. Nothing was published or extended.",
+  ],
   INTENT_EXPIRED: [
     409,
     "The buyer's request expired (spec §4; T1): renew it before changing it. Nothing was written. A shop answering an expired lead gets STATE_CONFLICT, as for any lead that ended.",
@@ -221,7 +225,8 @@ export const ApiError = named(
       Type.Integer({
         minimum: 1,
         maximum: 86_400,
-        description: "With RATE_LIMITED, and PLACE_LIMIT for the tries in one plan: the seconds to wait.",
+        description:
+          "With RATE_LIMITED, INTENT_LIMIT for a day's requests and PLACE_LIMIT for the tries in one plan: the seconds to wait.",
       }),
     ),
     available: opt(
