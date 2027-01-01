@@ -1,5 +1,5 @@
 // M06 in words (strings/pro.json "offers"; docs/plans/stage-2-app-offers.md, part 6a): the composer's
-// checks and the terms it sends, its validity and warranty choices, and what the preview, the offer's
+// checks and the terms it sends, its validity and warranty choices, and what the offer's
 // page and Produits show. The flow (src/pro/OffersFlow.tsx) and the Lab use the same functions, so the
 // Lab's states are the app's. Nothing here takes a budget, and nothing says whether the buyer sees an
 // offer (T8): an offer above the buyer's budget reads exactly like any other.
@@ -58,11 +58,10 @@ export const registrationOf = (matches: readonly OwnMatch[], chosen: string | nu
       ? (matches[0]?.registration ?? null)
       : null;
 
-/** A fresh form for a lead: its one match chosen (several, or one to `choose`: none), the stock unconfirmed, no
- * fees, 24 hours' validity, the warranty to choose. */
+/** A fresh form for a lead: its one match chosen (several, or one to `choose`: none), no fees, 24
+ * hours' validity, the warranty to choose. */
 export const newFields = (matches: readonly OwnMatch[], choose = false): OfferFields => ({
   registration: registrationOf(matches, null, choose),
-  confirmed: false,
   unitPrice: "",
   fees: "0",
   warranty: "",
@@ -74,12 +73,11 @@ export const newFields = (matches: readonly OwnMatch[], choose = false): OfferFi
 export const isOffersMatch = (offer: Pick<OwnOffer, "variant" | "condition">, match: OwnMatch) =>
   match.variant.id === offer.variant.id && match.condition === offer.condition;
 
-/** The form from an offer already sent, for its revision: its terms, the stock to confirm again. */
+/** The form from an offer already sent, for its revision: its terms. */
 export function fieldsFromOffer(offer: OwnOffer, matches: readonly OwnMatch[]): OfferFields {
   const match = matches.find((one) => isOffersMatch(offer, one));
   return {
     registration: match?.registration ?? null,
-    confirmed: false,
     unitPrice: String(offer.unitPrice),
     fees: String(offer.fees),
     warranty: (WARRANTY_MONTHS as readonly number[]).includes(offer.warrantyMonths) ? String(offer.warrantyMonths) : "",
@@ -119,6 +117,10 @@ export function validityUntil(choice: string, now: number, expiresAt: string): s
   const until = Math.ceil((now + HOURS[choice] * HOUR) / HOUR) * HOUR;
   return until < end ? new Date(until).toISOString() : null;
 }
+
+/** The validity a form reads as now: its first, 24 hours, is the request's end when that comes first. */
+export const validityOf = (choice: string, now: number, expiresAt: string): string =>
+  choice === "day" && validityUntil("day", now, expiresAt) === null ? "end" : choice;
 
 /** The validities a lead allows now, each with its date in branch time; first, the exact one the
  * form holds, while it still can be. */
@@ -187,7 +189,7 @@ export type OfferContext = {
 export const restatedFees = (offer: Pick<OwnOffer, "feeLines">) =>
   offer.feeLines.filter((fee) => fee.amount >= 1).map((fee) => ({ label: fee.label, amount_xof: fee.amount }));
 
-/** F22's checks, on the phone, before the preview; and the terms sent. */
+/** F22's checks, on the phone, before it's sent; and the terms sent. */
 export function checkOffer(
   fields: OfferFields,
   context: OfferContext,
@@ -196,7 +198,6 @@ export function checkOffer(
   const { lead } = context;
   const match = lead.matches.find((one) => one.registration === fields.registration) ?? null;
   if (!match) errors.registration = tp("offers.compose.errors.registration");
-  if (!fields.confirmed) errors.confirm = tp("offers.compose.errors.confirm");
   const currency = formatAmount(0).replace(/^0\s/u, "");
   const price = francsOf(fields.unitPrice);
   if (price === null || price < 1) errors.unitPrice = tp("offers.compose.errors.unitPrice", { currency });
@@ -208,7 +209,7 @@ export function checkOffer(
   const months = Number(fields.warranty);
   const warrantyOk = /^\d{1,2}$/u.test(fields.warranty) && isWarranty(months, lead.warranty === "required");
   if (!warrantyOk) errors.warranty = tp("offers.compose.errors.warranty");
-  const until = validityUntil(fields.validity, context.now, lead.expiresAt);
+  const until = validityUntil(validityOf(fields.validity, context.now, lead.expiresAt), context.now, lead.expiresAt);
   if (until === null) errors.validity = tp("offers.compose.errors.validity");
   if (match?.condition === "used" && context.photos === 0) errors.photos = tp("offers.compose.errors.photo");
   if (Object.keys(errors).length > 0 || price === null || fees === null || until === null || !match)
@@ -284,6 +285,7 @@ export function composeOf(
   const several = lead.quantity > 1;
   const fees = francsOf(fields.fees) ?? 0;
   const free = match && stock && stock !== "unread" ? stock.counts.free : null;
+  const until = validityUntil(validityOf(fields.validity, now, lead.expiresAt), now, lead.expiresAt);
   return {
     title: tp(revising ? "offers.compose.reviseTitle" : "leads.titles.open"),
     ask: askOf(lead),
@@ -308,6 +310,14 @@ export function composeOf(
             testID: "offer-total",
           }
         : null,
+    send: total === null ? tp("offers.compose.send") : tp("offers.compose.sendAmount", { amount: formatAmount(total) }),
+    sendSpoken:
+      total === null
+        ? tp("offers.compose.send")
+        : tp("offers.compose.sendAmountSpoken", { amount: spokenAmount(total) }),
+    validity: validityOf(fields.validity, now, lead.expiresAt),
+    until:
+      until === null ? null : tp("offers.compose.until", { date: formatDateTime(until, { now: lead.serverTime }) }),
     confirm: several ? tp("offers.compose.confirmMany", { count: lead.quantity }) : tp("offers.compose.confirm"),
     warranties: warrantyChoices(lead.warranty === "required", fields.warranty),
     validities: validityChoices(now, lead.expiresAt, lead.serverTime, fields.validity),
@@ -335,16 +345,13 @@ type CardTerms = {
   validUntil: string;
   /** The server's time: a date's year is written against it (FQ29). */
   now: string;
-  /** « Neuf · en stock », as the buyer reads an offer they can reserve; only on the check page. */
-  inStock?: boolean;
 };
 
-function cardViewOf(terms: CardTerms, place?: string): OfferCardView {
+function cardViewOf(terms: CardTerms): OfferCardView {
   const totalLabel = countWord("leads.totalOne", "leads.total", terms.quantity);
   return {
     card: shortCardOf(terms.match.variant),
     alternative: terms.match.alternative,
-    ...(place ? { place } : {}),
     total: {
       label: totalLabel,
       value: formatAmount(terms.total),
@@ -355,9 +362,7 @@ function cardViewOf(terms: CardTerms, place?: string): OfferCardView {
       ...priceRows(terms),
       {
         label: tp("leads.condition"),
-        value: terms.inStock
-          ? tp("offers.preview.inStock", { condition: conditionWord(terms.match.condition) })
-          : conditionWord(terms.match.condition),
+        value: conditionWord(terms.match.condition),
         testID: "offer-card-condition",
       },
       { label: tp("leads.offerWarranty"), value: monthsWord(terms.warrantyMonths), testID: "offer-card-warranty" },
@@ -370,23 +375,19 @@ function cardViewOf(terms: CardTerms, place?: string): OfferCardView {
   };
 }
 
-/** F23's card, from the terms checked (`checkOffer`). */
-export function previewCardOf(match: OwnMatch, terms: OfferTerms, place: string, now: string): OfferCardView {
+/** The card of an offer on its way, from the terms checked (`checkOffer`). */
+export function sentCardOf(match: OwnMatch, terms: OfferTerms, now: string): OfferCardView {
   const fees = terms.fees.reduce((sum, fee) => sum + fee.amount_xof, 0);
-  return cardViewOf(
-    {
-      match,
-      quantity: terms.quantity,
-      unitPrice: terms.unit_price_xof,
-      fees,
-      total: terms.unit_price_xof * terms.quantity + fees,
-      warrantyMonths: terms.warranty_months,
-      validUntil: terms.valid_until,
-      now,
-      inStock: true,
-    },
-    place,
-  );
+  return cardViewOf({
+    match,
+    quantity: terms.quantity,
+    unitPrice: terms.unit_price_xof,
+    fees,
+    total: terms.unit_price_xof * terms.quantity + fees,
+    warrantyMonths: terms.warranty_months,
+    validUntil: terms.valid_until,
+    now,
+  });
 }
 
 /** The branch's offer as its page shows it. */

@@ -66,6 +66,9 @@ async function open(url: string) {
   world.profile = { ...ben(), zones: [gounghin, pissy] };
   await renderRouter(app, { initialUrl: url });
   await settle();
+  // « Vos photos et détails » is a line of the page until it's asked for (ADR-108).
+  const told = screen.queryByTestId("products-told-open");
+  if (told) await fireEvent.press(told);
 }
 async function openProduct(before: () => void = () => undefined) {
   addMerchant("Maison Awa", [gounghin], "approved");

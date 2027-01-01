@@ -159,13 +159,13 @@ export function planCardsOf(items: readonly ShopPurchase[], now: number): SaleCa
 export type HandoverView = {
   /** Its money is the simulated partner's: said once on its page (T44). */
   simulated: boolean;
-  /** « Réservation R3K8-4TXD · Polo en coton · Taille M · coton · Neuf · quantité 1 » (F41, F43). */
-  head: Said;
+  /** What's handed over: its name, « R3K8-4TXD · Taille M · coton · Neuf · quantité 1 ». */
+  title: string;
+  line: Said;
+  /** « À encaisser ». */
   due: AmountView;
-  paidOnline: AmountView;
-  /** « Prix final », « Prix final pour 2 pièces »: what a plan's sale comes to, of which the two above are the parts; null
-   * for a reservation. */
-  final: AmountView | null;
+  /** « 3 000 F CFA déjà payés en ligne, sur 14 000 F CFA »: a plan's sale; null for a reservation, all paid here. */
+  paid: Said | null;
   /** Its last day has passed: it can still be handed over (FQ135). */
   late: string | null;
   /** Money to collect: the shop's receipt number goes with the handover (the contract asks it). */
@@ -186,14 +186,22 @@ const finalOf = ({ plan, quantity }: Pick<CounterPurchase, "plan" | "quantity">)
 const onlineOf = (plan: PlanSale | undefined) => amountRow(tp("counter.handover.paidOnline"), plan?.paidOnline ?? 0);
 
 export function handoverOf(purchase: CounterPurchase, now: number): HandoverView {
-  const head = (reference: string) =>
-    tp("counter.handover.head", { reference, title: purchase.title, line: productLine(purchase) });
+  const line = (reference: string) => `${reference} · ${productLine(purchase)}`;
+  const { plan, quantity } = purchase;
+  const paid = (amount: (value: number) => string) =>
+    plan
+      ? tp(quantity > 1 ? "counter.handover.paidMany" : "counter.handover.paid", {
+          paid: amount(plan.paidOnline),
+          total: amount(plan.finalPrice),
+          count: quantity,
+        })
+      : "";
   return {
-    simulated: purchase.plan?.simulated ?? false,
-    head: { text: head(shownReference(purchase.reference)), spoken: head(spokenReference(purchase.reference)) },
-    due: amountRow(tp("counter.handover.due"), purchase.amountDue),
-    paidOnline: onlineOf(purchase.plan),
-    final: finalOf(purchase),
+    simulated: plan?.simulated ?? false,
+    title: purchase.title,
+    line: { text: line(shownReference(purchase.reference)), spoken: line(spokenReference(purchase.reference)) },
+    due: amountRow(tp("counter.handover.collect"), purchase.amountDue),
+    paid: plan ? { text: paid(formatAmount), spoken: paid(spokenAmount) } : null,
     late: isLate(purchase, now) ? tp("counter.handover.late") : null,
     needsReceipt: purchase.amountDue > 0,
     ack:

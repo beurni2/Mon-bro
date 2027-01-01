@@ -43,6 +43,7 @@ export function CheckRow({
   attempt,
   focusOnError,
   children,
+  end,
   testID,
 }: Props & {
   error?: string | undefined;
@@ -51,6 +52,8 @@ export function CheckRow({
   /** What's drawn beside the box in place of the label, which a screen reader still hears (M08's line:
    * its product, its price and where it stands). */
   children?: ReactNode;
+  /** The box after what it's for, at the line's end. */
+  end?: boolean | undefined;
 }) {
   const row = useRef<ComponentRef<typeof Pressable>>(null);
   const group = useRef<ComponentRef<typeof View>>(null);
@@ -65,7 +68,7 @@ export function CheckRow({
       accessibilityLabel={aloud(spoken ?? label)}
       {...(error ? { accessibilityHint: aloud(error) } : {})}
       testID={testID}
-      style={[styles.row, children ? styles.top : null]}
+      style={[styles.row, children ? styles.top : null, end ? styles.end : null]}
     >
       <View style={[styles.box, checked && styles.on]}>
         {checked ? <Icon name="check" size={18} color={color.cream} /> : null}
@@ -152,6 +155,7 @@ const styles = StyleSheet.create({
   row: { minHeight: touch + 8, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 8 },
   /** Several lines beside the box: it sits at the first. */
   top: { alignItems: "flex-start" },
+  end: { flexDirection: "row-reverse" },
   box: {
     width: 26,
     height: 26,

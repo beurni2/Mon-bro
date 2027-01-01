@@ -128,8 +128,9 @@ describe("Handing it over", () => {
     await open("/pro/ventes/remise?id=pur_plan");
     expect(screen.getByTestId("handover")).toBeTruthy();
     expect(screen.getByTestId("handover-due")).toHaveTextContent(formatAmount(7_000), { exact: false });
-    expect(screen.getByTestId("handover-paid-online")).toHaveTextContent(formatAmount(3_000), { exact: false });
-    expect(screen.getByTestId("handover-final")).toHaveTextContent(formatAmount(10_000), { exact: false });
+    expect(screen.getByTestId("handover-paid")).toHaveTextContent(
+      `${formatAmount(3_000)} déjà payés en ligne, sur ${formatAmount(10_000)}`,
+    );
     expect(screen.queryByTestId("handover-late")).toBeNull();
     // A cashier hands over; whether the shop can supply is for whoever publishes (FQ140).
     expect(screen.queryByTestId("handover-cannot")).toBeNull();
@@ -398,7 +399,7 @@ describe("« Je ne peux pas fournir ce produit »", () => {
     sale(ORDINARY);
     await open("/pro/ventes/remise?id=pur_plan");
     expect(screen.getByTestId("handover")).toBeTruthy();
-    expect(screen.queryByTestId("handover-final")).toBeNull();
+    expect(screen.queryByTestId("handover-paid")).toBeNull();
     expect(screen.queryByTestId("handover-cannot")).toBeNull();
     await act(() => {
       void testRouter.push("/pro/ventes/impossible?id=pur_plan");

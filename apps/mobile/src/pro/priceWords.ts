@@ -6,7 +6,7 @@
 // - A line is ticked only when confirming it again is all there is to do: the last price said in stock,
 //   passed or not. One said unavailable, one never priced, one Mon Bro withdrew and one out of stock in
 //   Mes produits are each settled on their own line (ux §16, "Treat unavailable variants separately"),
-//   so « Tout sélectionner » never puts them back on sale.
+//   so a box ticked as the page opens never puts them back on sale.
 import {
   formatAmount,
   formatConfirmedAt,
@@ -15,7 +15,7 @@ import {
   spokenAmount,
 } from "@monbro/domain/format";
 
-import type { OwnPrice, PriceChange } from "../api/prices.ts";
+import { MOST_CONFIRMED, type OwnPrice, type PriceChange } from "../api/prices.ts";
 import type { HiddenReason, PriceSaid } from "../api/priceSaid.ts";
 import { tp } from "../copy/index.ts";
 import type { PhotoView } from "../screens/Products.tsx";
@@ -94,11 +94,11 @@ export type PriceLine = {
   id: string;
   photo: PhotoView;
   title: string;
-  /** What tells it from another line of the same title (T4): its card's line, only then. */
+  /** The pack: its card's line (T4). */
   detail?: string | undefined;
   /** « 14 000 F CFA », « Aucun prix ». */
   price: string;
-  /** « En stock · visible jusqu’à demain à 08:10 »; none for a price never given. */
+  /** Why buyers don't see it; none for a price that's only to confirm again, nor for one never given. */
   says?: string | undefined;
   /** What Mon Bro withdrew stands out. */
   critical?: boolean | undefined;
@@ -108,19 +108,19 @@ export type PriceLine = {
 };
 
 /** `hidden`: none of the branch's prices reaches buyers, so no line says until when they see it. */
-export function priceLineOf(price: OwnPrice, now: number, shared: boolean, hidden = false): PriceLine {
+export function priceLineOf(price: OwnPrice, now: number, hidden = false): PriceLine {
   const state = priceStateOf(price, now);
   const title = price.variant.title;
-  const detail = shared ? cardLine({ ...price.variant }) : "";
+  const detail = cardLine({ ...price.variant });
   const amount = price.last === undefined ? tp("prices.none") : formatAmount(price.last.amount);
-  const says = saysOf(price, state, now, hidden);
+  const says = saysOf(price, state, hidden);
   return {
     id: price.variant.id,
     photo: price.variant.image ?? null,
     title,
     ...(detail === "" ? {} : { detail }),
     price: amount,
-    ...(says === null ? {} : { says: says.text }),
+    ...(says?.text ? { says: says.text } : {}),
     ...(state === "withdrawn" ? { critical: true } : {}),
     spoken: [title, detail, price.last === undefined ? amount : spokenAmount(price.last.amount), says?.spoken]
       .filter(Boolean)
@@ -129,7 +129,7 @@ export function priceLineOf(price: OwnPrice, now: number, shared: boolean, hidde
   };
 }
 
-function saysOf(price: OwnPrice, state: PriceState, now: number, hidden: boolean) {
+function saysOf(price: OwnPrice, state: PriceState, hidden: boolean) {
   const same = (text: string) => ({ text, spoken: text });
   const end = price.last?.expiresAt ?? "";
   switch (state) {
@@ -146,26 +146,31 @@ function saysOf(price: OwnPrice, state: PriceState, now: number, hidden: boolean
     case "expired":
       return hidden
         ? same(tp("prices.inStock"))
-        : {
-            text: tp("prices.inStockBut", { rest: tp("prices.expired", { when: inSentence(end, now) }) }),
-            spoken: tp("prices.expiredSpoken", { when: formatFullDateTime(end) }),
-          };
+        : { text: tp("prices.expired"), spoken: tp("prices.expiredSpoken", { when: formatFullDateTime(end) }) };
     case "shown":
       return hidden
         ? same(tp("prices.inStock"))
-        : {
-            text: tp("prices.inStockBut", { rest: untilWords(end, now) }),
-            spoken: tp("prices.untilSpoken", { when: formatFullDateTime(end) }),
-          };
+        : { text: null, spoken: tp("prices.untilSpoken", { when: formatFullDateTime(end) }) };
   }
 }
 
-/** The titles two lines or more share. */
-export function sharedTitles(prices: readonly OwnPrice[]): ReadonlySet<string> {
-  const seen = new Set<string>();
-  const shared = new Set<string>();
-  for (const { variant } of prices) (seen.has(variant.title) ? shared : seen).add(variant.title);
-  return shared;
+/** The lines ticked as the page opens (ADR-108), each at its version: all that confirming again settles, those to see to
+ * first, but for what was unticked or confirmed today at that version (`decided`). */
+export function preselected(
+  prices: readonly OwnPrice[],
+  decided: ReadonlyMap<string, number>,
+  now: number,
+): ReadonlyMap<string, number> {
+  const open = new Map(
+    prices
+      .filter((one) => mayTick(priceStateOf(one, now)) && decided.get(one.variant.id) !== one.version)
+      .map((one) => [one.variant.id, one]),
+  );
+  return new Map(
+    byNeed([...open.values()], now)
+      .slice(0, MOST_CONFIRMED)
+      .map((id) => [id, open.get(id)?.version ?? 0]),
+  );
 }
 
 /** Why buyers see none of the branch's prices, in a title. */

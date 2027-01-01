@@ -1045,7 +1045,6 @@ type OfferStateWord = "sent" | "to_reconfirm" | "declined" | "withdrawn" | "expi
 export const labOffers = {
   fields: {
     registration: leadTcl.id,
-    confirmed: true,
     unitPrice: "135000",
     fees: "0",
     warranty: "12",

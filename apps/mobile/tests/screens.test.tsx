@@ -3234,7 +3234,7 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
 
   test("F11: a paused lead says what the buyer wants and why no offer is taken, with no form", async () => {
     const { root } = await show("M05-en-pause");
-    expect(order(root, ["lead-ask", "lead-paused-panel", "offer-preview"])).toEqual(["lead-ask", "lead-paused-panel"]);
+    expect(order(root, ["lead-ask", "lead-paused-panel", "offer-send"])).toEqual(["lead-ask", "lead-paused-panel"]);
     expect(plain(screen.getByTestId("lead-paused-panel"))).toEqual([tp("leads.pausedBody")]);
   });
 
@@ -3243,28 +3243,27 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     expect(style("lead-back-list")).toMatchObject(primary);
   });
 
-  test("the answer page (ADR-067): what the buyer wants, then the price, the warranty, how long and the availability; the rest closed, the conversation at the foot", async () => {
+  test("the answer page (ADR-067): what the buyer wants, then the price and the warranty; the rest closed, the conversation under them, and what sending says over its button", async () => {
     const { root } = await show("M05-detail");
     const parts = [
       "lead-ask",
       "offer-matches",
-      "offer-guide-open",
       "offer-unit-price",
       "offer-warranty",
-      "offer-validity",
-      "offer-confirm",
       "offer-options-open",
       "lead-thread",
       "lead-report",
-      "offer-preview",
+      "offer-confirm",
+      "offer-send",
     ];
     expect(order(root, parts)).toEqual(parts);
-    expect(style("offer-preview")).toMatchObject(primary);
+    expect(style("offer-send")).toMatchObject(primary);
     // The shop's name is in the header, not above the button: nothing here moves stock (T20).
     expect(screen.queryByTestId("dock-place")).toBeNull();
-    // Open, the photos and the fees; a photo picked says so on its line, never in an empty frame.
+    // Open, the photos, the fees and the date; a photo picked says so on its line, never in an empty frame.
     await show("M06-photo-ou-frais");
     expect(screen.getByTestId("offer-options")).toBeTruthy();
+    for (const id of ["offer-validity", "offer-guide-open"]) expect(screen.getByTestId(id)).toBeTruthy();
     expect(screen.getByText(tp("offers.compose.photoPicked", { n: 1 }))).toBeTruthy();
     expect(screen.getByTestId("offer-total").props.accessibilityLabel).toContain("Total pour 1 article");
     // A revision: the same page without the conversation or the report, which its offer's page has.
@@ -3273,23 +3272,24 @@ describe("M05 and M06 as handoff 4's part 6 draws them (F09 to F22, R01)", () =>
     for (const id of ["lead-thread", "lead-report", "offer-guide-open"]) expect(screen.queryByTestId(id)).toBeNull();
   });
 
-  test("F13: each refused field on the critical edge with its reason, the check's inside its group, and « Vérifier mon offre » held", async () => {
+  test("F13: each refused field on the critical edge with its reason, and « Envoyer mon offre » held", async () => {
     await show("M06-redaction-erreurs");
-    const reason = screen.getByTestId("offer-confirm-error");
-    expect(texts(reason)).toEqual(["Confirmez la disponibilité de ce produit."]);
-    expect(reason.parent && flat(reason.parent).borderColor).toBe(color.critical);
-    expect(screen.getByTestId("offer-confirm").props.accessibilityHint).toBe(
-      "Confirmez la disponibilité de ce produit.",
-    );
     expect(texts(screen.getByTestId("offer-warranty-error"))).toEqual(["Choisissez une garantie."]);
     expect(style("offer-warranty").borderColor).toBe(color.critical);
-    expect(style("offer-validity").borderColor).not.toBe(color.critical);
-    expect(held("offer-preview")).toBe(true);
-    // Nothing refused yet: the same fields, no edge, the preview free.
+    expect(held("offer-send")).toBe(true);
+    // Nothing refused yet: the same fields, no edge, the button free.
     await show("M06-redaction");
-    expect(screen.queryByTestId("offer-confirm-error")).toBeNull();
     expect(style("offer-warranty").borderColor).not.toBe(color.critical);
-    expect(held("offer-preview")).toBe(false);
+    expect(held("offer-send")).toBe(false);
+  });
+
+  test("an offer on its way shows what was sent; nobody knowing whether it arrived, only « Réessayer » goes on (T54)", async () => {
+    await show("M06-envoi-en-cours");
+    expect(screen.getByTestId("offer-sending-card")).toBeTruthy();
+    expect(screen.getByText(tp("offers.compose.sending"))).toBeTruthy();
+    await show("M06-envoi-non-confirme");
+    expect(screen.getByTestId("offer-send-retry")).toBeTruthy();
+    expect(screen.queryByTestId("offer-sending")).toBeNull();
   });
 
   test("a submit that refuses a box to tick brings its group into view and moves the reader to it; a later field waits its turn", async () => {
@@ -3464,20 +3464,15 @@ describe("the counter, the storefront and the team as handoff 4's part 6 draws t
     expect(screen.queryByTestId(/^sale-res/u)).toBeNull();
   });
 
-  test("the order is one paragraph under the title, the amount due labelled small on the forest, the money online ending with a rule (F41, F43)", async () => {
+  test("the product and its number head the page, the amount to collect labelled small on the forest (F41, F43)", async () => {
     for (const id of ["M17-retrait-montant-modifie", "M17-retrait-trop-d-essais"]) {
       const { unmount } = await show(id);
-      const head = screen.getByTestId("handover-head");
-      expect(head.props.children).toBe(
-        tp("counter.handover.head", {
-          reference: shownReference(labCounter.ready.reference),
-          title: labCounter.ready.title,
-          line: `Taille M · coton · Neuf · quantité\u00a01`,
-        }),
+      expect(screen.getByTestId("handover-title").props.accessibilityRole).toBe("header");
+      expect(screen.getByTestId("handover-line")).toHaveTextContent(
+        `${shownReference(labCounter.ready.reference)} · Taille M · coton · Neuf · quantité\u00a01`,
       );
-      expect(screen.queryByTestId("handover-line")).toBeNull();
       expect(
-        StyleSheet.flatten(screen.getByText(tp("counter.handover.due")).props.style as StyleProp<TextStyle>),
+        StyleSheet.flatten(screen.getByText(tp("counter.handover.collect")).props.style as StyleProp<TextStyle>),
       ).toMatchObject({ fontSize: type.secondary.fontSize });
       expect(screen.getByTestId("handover-confirm").props.accessibilityState).toMatchObject({ disabled: true });
       await unmount();

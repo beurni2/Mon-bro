@@ -9,6 +9,7 @@
 // - what a pause or a removal does is said before it's sent (cat §5.3);
 // - a role without a catalog task changes nothing (T20, FQ41); an answer about another branch or product is no answer;
 // - only whitelisted fields reach the phone's storage, and a price kept there goes with the right to give one.
+import { AccessibilityInfo } from "react-native";
 import { dehydrate, onlineManager } from "@tanstack/react-query";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router as navigation } from "expo-router";
@@ -627,7 +628,7 @@ test("a product sold already opens as it stands; the same price saved again coun
   expect([plain(box("price")), plain(box("count"))]).toEqual(["125 000", "1 200"]);
   expect(screen.getByText("Dont 1 déjà réservé.")).toBeTruthy();
   // Saving gives it 24 hours more, and the page says so before the press.
-  expect(screen.getByText(/^Il est visible jusqu’à .*Enregistrez pour le montrer encore 24 heures\.$/u)).toBeTruthy();
+  expect(screen.getByText(/^Prix visible jusqu’à .*Enregistrer le montre encore 24 heures\.$/u)).toBeTruthy();
   // The same number typed another way isn't another count.
   await type("count", "1200");
   expect(screen.getByRole("button", { name: tp("products.page.save") })).toBeTruthy();
@@ -640,6 +641,24 @@ test("a product sold already opens as it stands; the same price saved again coun
     price: { amount_xof: 125_000, expected_version: 7 },
   });
   expect(screen.getByTestId("products-notice")).toHaveTextContent(`${TCL.title} est à jour.`);
+});
+
+test("the price and the stock first, side by side; the photos and details a line until it's asked for, then its title is read (T51)", async () => {
+  await openAs(pageOf(TCL, "new"), () => {
+    registered(BRANCH, TCL);
+  });
+  await pageReady();
+  expect(screen.getByTestId("products-price")).toBeTruthy();
+  expect(screen.getByTestId("products-count")).toBeTruthy();
+  for (const id of ["products-own-photos", "products-details"]) expect(screen.queryByTestId(id)).toBeNull();
+  const line = screen.getByTestId("products-told-open");
+  expect(line.props).toMatchObject({ accessibilityRole: "button", accessibilityLabel: tp("products.page.told") });
+  const focus = jest.spyOn(AccessibilityInfo, "sendAccessibilityEvent");
+  focus.mockClear();
+  await press("products-told-open");
+  for (const id of ["products-own-photos", "products-details"]) expect(screen.getByTestId(id)).toBeTruthy();
+  expect(screen.queryByTestId("products-told-open")).toBeNull();
+  expect(focus.mock.calls.filter(([, event]) => event === "focus")).toHaveLength(1);
 });
 
 test("a price past its 24 hours is offered again, and says it's no longer shown; emptied, the one buyers see stays until its end", async () => {

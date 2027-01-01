@@ -25,7 +25,7 @@ const VALIDITY = /^(?:|day|twoDays|threeDays|end|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?
 
 /** The offer a revision's draft revises, at the version it was read: null for a new offer's draft. */
 export type DraftBase = { offer: string; version: number } | null;
-type Kept = Omit<OfferFields, "confirmed"> & { base: DraftBase };
+type Kept = OfferFields & { base: DraftBase };
 type Fields = Record<string, unknown>;
 const isObject = (value: unknown): value is Fields => typeof value === "object" && value !== null;
 
@@ -132,13 +132,13 @@ export async function restoreOffers(tag: string): Promise<void> {
 }
 
 /** The draft kept for a branch's lead, if any, when it's for `base` (the offer revised at the version
- * read, or null for a new offer); "stale" when it was for another; its stock always to confirm again. */
+ * read, or null for a new offer); "stale" when it was for another. */
 export function keptOffer(branchId: string, intentId: string, base: DraftBase): OfferFields | "stale" | null {
   const kept = drafts.get(keyOf(branchId, intentId));
   if (!kept) return null;
   if (!sameBase(kept.base, base)) return "stale";
   const { registration, unitPrice, fees, warranty, validity } = kept;
-  return { registration, unitPrice, fees, warranty, validity, confirmed: false };
+  return { registration, unitPrice, fees, warranty, validity };
 }
 
 /** Keeps a lead's draft for this launch at once, then on the phone; the oldest of more than `MOST`

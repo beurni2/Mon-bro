@@ -27,6 +27,7 @@ export function Way({
   count,
   what = label,
   icon,
+  role = "link",
   onPress,
   testID,
 }: {
@@ -37,6 +38,8 @@ export function Way({
   what?: string;
   /** Where there's nothing to count. */
   icon?: IconName;
+  /** "button" for a line that opens something on its page. */
+  role?: "link" | "button" | undefined;
   onPress: () => void;
   testID: string;
 }) {
@@ -46,7 +49,7 @@ export function Way({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="link"
+      accessibilityRole={role}
       accessibilityLabel={label}
       style={({ pressed }) => [styles.way, !first && styles.rule, pressed && styles.pressed]}
       testID={testID}

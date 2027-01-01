@@ -1,16 +1,18 @@
-// M08 · Confirmer mes prix as a person uses it, in the Boutique tab (spec §6; cat §9.2;
+// M08 · Confirmer mes prix as a person uses it, in the Produits tab (spec §6; cat §9.2;
 // docs/plans/stage-3-shop-prices.md): the active branch's price list (`listBranchPrices`), read again
 // each time the page shows and kept for reading offline, and what the person says of the lines they
 // chose (`confirmBranchPrices`).
 // - Only someone who may confirm this branch's prices (`confirm_prices`) opens it; anyone else reads
 //   F11's refusal. The server decides again (T20). Another branch chosen is another page: nothing ticked
 //   or typed for one goes to the other.
-// - Nothing is ticked at first, and a tick holds for the line as it was read and for the day: once its
-//   price changes, a colleague's or the server's, or the day does, the tick is gone, so no amount goes that
-//   wasn't looked at (T2). A line opened for its price goes at the version it was opened at: one changed
-//   meanwhile is refused by the server, never written over.
+// - Every line that confirming again settles is ticked as the page opens (ADR-108), but for those unticked
+//   or confirmed the same day, which the app remembers while it runs. A tick holds for the line as it was
+//   read: once its price changes under the person's eyes, a colleague's or the server's, the tick is gone
+//   (T2). Only the lines the list holds go: what a search leaves out doesn't, and the button counts the
+//   rest. A line opened for its price goes at the version it was opened at: one changed meanwhile is
+//   refused by the server, never written over.
 // - Whether a price still counts is judged by the server's time, moved on by the phone's clock between
-//   reads (`useServerNow`, T1): a line turns « expiré » at its last instant while the page is open.
+//   reads (`useServerNow`, T1): a line says « Prix expiré » from its last instant while the page is open.
 // - Each send is one command: the same lines under the same key until the server has answered (T54), so
 //   a retry after a lost answer is never a second confirmation. Each row is answered on its own: a
 //   refused one shows as it is now, and the others stand. After no answer the list is read again: once it
@@ -20,7 +22,7 @@
 //   last confirmation did.
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useIsFocused, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { useCommand } from "../api/commands.ts";
@@ -53,11 +55,11 @@ import {
   confirmWord,
   hiddenTitle,
   mayTick,
+  preselected,
   priceLineOf,
   resultWords,
   sameAgain,
   sameBranchDay,
-  sharedTitles,
   wayOf,
 } from "./priceWords.ts";
 import { grouped } from "./catalogWords.ts";
@@ -125,7 +127,17 @@ type Visit = {
   /** The read the order was made from; the next one makes it again, unless something was touched. */
   from: number;
   settled: boolean;
+  /** Each line's price as the page first showed it: one that changed since is for the person to tick. */
+  shown: ReadonlyMap<string, string>;
 };
+
+type Decided = ReadonlyMap<string, number>;
+/** What was unticked or confirmed at each branch, and when: kept in memory alone, for the page opened
+ * again the same day; gone at sign-out with the rest of the cache. */
+type Remembered = { since: number; decided: Decided };
+const rememberedKey = (branchId: string) => keys.branch(branchId, "decided-prices");
+const NONE: Decided = new Map();
+const worth = (one: OwnPrice) => `${String(one.last?.amount)} ${String(one.last?.availability)}`;
 
 function BranchPrices({ context, branchId }: { context: ProContextState; branchId: string }) {
   const header = useProHeader(context);
@@ -150,6 +162,8 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   const focused = useIsFocused();
   /** The lines ticked, each at the version it was ticked at. */
   const [ticks, setTicks] = useState<ReadonlyMap<string, number>>(new Map());
+  /** The lines unticked by hand or confirmed today, each at that version: nothing ticks them again before tomorrow. */
+  const [decided, setDecided] = useState<Decided>(NONE);
   const [open, setOpen] = useState<Open | null>(null);
   const [typed, setTyped] = useState("");
   /** What's under way: the ticked lines, or the open one. */
@@ -172,12 +186,29 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   if (list && focused) {
     const newDay = visit !== null && !sameBranchDay(visit.since, now);
     if (visit === null || left || newDay) {
-      setVisit({ since: now, order: byNeed(list.items, now), from: read.dataUpdatedAt, settled: false });
+      setVisit({
+        since: now,
+        order: byNeed(list.items, now),
+        from: read.dataUpdatedAt,
+        settled: false,
+        shown: new Map(list.items.map((one) => [one.variant.id, worth(one)])),
+      });
       setLeft(false);
       clear();
-      if (newDay) setTicks(new Map());
-    } else if (!visit.settled && visit.from !== read.dataUpdatedAt)
+      const kept = visit === null ? client.getQueryData<Remembered>(rememberedKey(branchId)) : undefined;
+      const before = newDay ? NONE : kept && sameBranchDay(kept.since, now) ? kept.decided : decided;
+      if (before !== decided) setDecided(before);
+      setTicks(preselected(list.items, before, now));
+    } else if (!visit.settled && visit.from !== read.dataUpdatedAt) {
       setVisit({ ...visit, order: byNeed(list.items, now), settled: true });
+      const moved = list.items.filter((one) => (visit.shown.get(one.variant.id) ?? worth(one)) !== worth(one));
+      const kept = new Map([...decided, ...moved.map((one) => [one.variant.id, one.version] as const)]);
+      setTicks(preselected(list.items, kept, now));
+      if (moved.length > 0) {
+        setDecided(kept);
+        setChanged(new Map(moved.map((one) => [one.variant.id, one.version])));
+      }
+    }
   }
   // A send whose answer never came, and the list read since says it's done.
   for (const { sent } of [refusal, open?.refusal].filter((one) => one != null))
@@ -185,7 +216,17 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       setRefusal(null);
       setOpen((was) => (was?.refusal?.sent === sent ? null : was));
       setResult(doneWords(sent));
+      const done = new Set(sent.map((row) => row.variant_id));
+      const kept = new Map([
+        ...decided,
+        ...prices.filter((one) => done.has(one.variant.id)).map((one) => [one.variant.id, one.version] as const),
+      ]);
+      setDecided(kept);
     }
+  const since = visit?.since;
+  useEffect(() => {
+    if (since !== undefined) client.setQueryData<Remembered>(rememberedKey(branchId), { since, decided });
+  }, [client, branchId, since, decided]);
   /** Something was touched: the lines stay where they are. */
   const settle = () => {
     setVisit((was) => was && { ...was, settled: true });
@@ -198,11 +239,10 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   const placed = [...prices].sort(
     (a, b) => (place.get(a.variant.id) ?? place.size) - (place.get(b.variant.id) ?? place.size),
   );
-  const shared = sharedTitles(prices);
   const hidden = list.hidden !== undefined;
   const isTicked = (one: OwnPrice) => ticks.get(one.variant.id) === one.version;
   const viewOf = (one: OwnPrice): PriceLineView => {
-    const line = priceLineOf(one, now, shared.has(one.variant.title), hidden);
+    const line = priceLineOf(one, now, hidden);
     const ticking = !hidden && mayTick(line.state);
     return {
       ...line,
@@ -213,12 +253,11 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   };
   const lines = placed.map((price) => ({ price, view: viewOf(price) }));
   const ticked = lines.filter((one) => one.view.ticked === true);
-  // What's ticked or open stays in view whatever is typed: the amounts to confirm are always read.
+  // The line open stays in view whatever is typed.
   const long = prices.length > LONG;
-  const shown = long
-    ? lines.filter((one) => matches(one.view.title, typed) || one.view.ticked === true || one.view.id === open?.id)
-    : lines;
-  const tickable = shown.filter((one) => one.view.ticked !== null);
+  const shown = long ? lines.filter((one) => matches(one.view.title, typed) || one.view.id === open?.id) : lines;
+  // What a search leaves out isn't confirmed.
+  const toSend = shown.filter((one) => one.view.ticked === true);
   const form = !hidden && open && lines.some((one) => one.view.id === open.id) ? open : null;
   const full = ticked.length === MOST_CONFIRMED;
   const versions = new Map(prices.map((one) => [one.variant.id, one.version]));
@@ -229,10 +268,17 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
     clear();
     settle();
     const next = new Map(ticked.map(({ price }) => [price.variant.id, price.version]));
+    const kept = new Map(decided);
     for (const { variant, version } of chosen)
-      if (!on) next.delete(variant.id);
-      else if (next.size < MOST_CONFIRMED) next.set(variant.id, version);
+      if (!on) {
+        next.delete(variant.id);
+        kept.set(variant.id, version);
+      } else if (next.size < MOST_CONFIRMED) {
+        next.set(variant.id, version);
+        kept.delete(variant.id);
+      }
     setTicks(next);
+    setDecided(kept);
   };
 
   /** Sends the lines; the rows' answers in the list, or why nothing was done. */
@@ -241,6 +287,7 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
     flying.current = true;
     setBusy(what);
     clear();
+    settle();
     try {
       const answer = await confirmBranchPrices(
         send,
@@ -253,6 +300,13 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       const titles = new Map(prices.map((one) => [one.variant.id, one.variant.title]));
       applyResults(client, branchId, answer.data.results);
       const refused = answer.data.results.filter((one) => one.refused !== undefined);
+      setDecided(
+        (was) =>
+          new Map([
+            ...was,
+            ...answer.data.results.flatMap((one) => (one.price ? [[one.variantId, one.price.version] as const] : [])),
+          ]),
+      );
       setChanged(new Map(refused.flatMap((one) => (one.price ? [[one.variantId, one.price.version]] : []))));
       for (const key of ["prices", "dashboard"])
         void client.invalidateQueries({ queryKey: keys.branch(branchId, key), exact: true });
@@ -297,14 +351,22 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
   async function confirmTicked() {
     const said = await say(
       "ticked",
-      ticked.map((one) => sameAgain(one.price)),
+      toSend.map((one) => sameAgain(one.price)),
     );
     if (said === null) return;
     if ("refusal" in said) {
       setRefusal(said.refusal);
       return;
     }
-    setTicks(new Map());
+    const sent = new Set(toSend.map(({ price }) => price.variant.id));
+    // What fifty couldn't hold, or a search left out, is next.
+    setTicks(
+      preselected(
+        prices.filter((one) => !sent.has(one.variant.id)),
+        decided,
+        now,
+      ),
+    );
     setResult(resultWords(said.done, said.toCheck.length, said.gone));
   }
 
@@ -342,29 +404,12 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
 
   const priced = form ? prices.find((line) => line.variant.id === form.id)?.last !== undefined : false;
   const stale = staleOf(read.data?.at ?? null, online, [read], () => void read.refetch());
-  const every = full || tickable.every((one) => one.view.ticked === true);
   return (
     <Prices
       header={header}
       lines={shown.map((one) => one.view)}
       none={prices.length === 0}
       find={long ? { value: typed, onChange: setTyped } : null}
-      all={
-        !hidden && tickable.length > 1
-          ? {
-              checked: every,
-              onToggle: () => {
-                // What fifty can't hold is what buyers see for longest.
-                const chosen = new Map(tickable.map(({ price }) => [price.variant.id, price]));
-                const ids = byNeed([...chosen.values()], now);
-                tick(
-                  ids.flatMap((id) => chosen.get(id) ?? []),
-                  !every,
-                );
-              },
-            }
-          : null
-      }
       most={full && lines.some((one) => one.view.ticked === false) ? MOST_CONFIRMED : null}
       form={
         form
@@ -417,8 +462,8 @@ function BranchPrices({ context, branchId }: { context: ProContextState; branchI
       }}
       hidden={list.hidden ? hiddenTitle(list.hidden) : null}
       confirm={{
-        label: confirmWord(ticked.length),
-        count: ticked.length,
+        label: confirmWord(toSend.length),
+        count: toSend.length,
         onPress: () => void confirmTicked(),
         busy: busy === "ticked",
       }}

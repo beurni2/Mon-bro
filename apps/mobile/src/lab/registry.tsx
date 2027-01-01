@@ -394,7 +394,7 @@ import {
   CURRENCY,
   OfferCompose,
   OfferPage,
-  OfferPreview,
+  OfferSending,
   AnswersList,
   OffersList,
   type ComposeGuide,
@@ -412,7 +412,7 @@ import {
   offerListCardOf,
   offerPageOf,
   photoItem,
-  previewCardOf,
+  sentCardOf,
   warrantyChoices,
 } from "../pro/offerWords.ts";
 import type { PlanCheck, PlanEdition, PlanProblem, ShopPlan } from "../api/branchPlans.ts";
@@ -906,8 +906,8 @@ const leadPage = (lead: LeadDetail | null, offer: OwnOffer | null) =>
     />,
   );
 /** M06 · Votre offre privée for Maison Awa · Gounghin (slice 6a), from handoff 3's part 2 F22, F23,
- * F25 and F26, seen by a sales clerk; its other states built from components. The answer on two pages
- * (docs/plans/simple-answer.md): the form under what the buyer wants, then what they will read. */
+ * F25 and F26, seen by a sales clerk; its other states built from components. The answer on one page
+ * (ADR-108): the form under what the buyer wants, sent from it. */
 const labNow = Date.parse(labLeads.open.serverTime);
 const offerCompose = (
   fields: OfferFields,
@@ -942,7 +942,7 @@ const offerCompose = (
       onGallery={noop}
       onCamera={noop}
       onRemovePhoto={noop}
-      onPreview={noop}
+      onSend={noop}
       onReread={noop}
       offline={false}
       guide={guide}
@@ -956,18 +956,16 @@ const offerCompose = (
 /** F22 sent as typed, its fields left empty: each says what it needs. */
 const unfilled = newFields(labLeads.open.matches);
 const unfilledErrors = checkOffer(unfilled, { lead: labLeads.open, photos: 0, now: labNow }).errors;
-function offerPreview() {
+function offerSending(stopped = false) {
   const { terms, match } = checkOffer(labOffers.fields, { lead: labLeads.open, photos: 0, now: labNow });
   if (!terms || !match) throw new Error("The Lab's F22 form doesn't pass its checks.");
   return requests(
-    <OfferPreview
+    <OfferSending
       header={awaHeader}
-      card={previewCardOf(match, terms, awaPlace, labLeads.open.serverTime)}
+      card={sentCardOf(match, terms, labLeads.open.serverTime)}
       photos={0}
-      busy={false}
-      locked={false}
-      onSend={noop}
-      onEdit={noop}
+      stopped={stopped ? { kind: "offline", retry: noop } : null}
+      refusal={stopped ? tp("offers.refusals.lost") : undefined}
       offline={false}
     />,
   );
@@ -1302,15 +1300,17 @@ const prices = (
 ) => {
   const now = Date.parse(labPrices.now);
   const hidden = more.hidden !== undefined;
+  const ticked = more.ticked ?? list.length;
   const views = list.map((one, index): PriceLineView => {
-    const line = priceLineOf(one, now, false, hidden);
+    const line = priceLineOf(one, now, hidden);
     return {
       ...line,
-      ticked: !hidden && mayTick(line.state) ? index < (more.ticked ?? 0) : null,
+      ticked: !hidden && mayTick(line.state) ? index < ticked : null,
       ...(more.problem && index === 0 ? { problem: tp("prices.changed") } : {}),
       way: hidden ? null : wayOf(line.state),
     };
   });
+  const count = views.filter((one) => one.ticked).length;
   const id = (more.open?.last ? views.at(0) : views.at(-1))?.id ?? "";
   return shelf(
     <Prices
@@ -1318,7 +1318,6 @@ const prices = (
       lines={views}
       none={list.length === 0}
       find={list.length > LONG ? { value: "", onChange: noop } : null}
-      all={hidden || list.length === 0 ? null : { checked: false, onToggle: noop }}
       form={
         more.open
           ? {
@@ -1339,7 +1338,7 @@ const prices = (
       onWay={noop}
       onProducts={noop}
       hidden={more.hidden}
-      confirm={{ label: confirmWord(more.ticked ?? 0), count: more.ticked ?? 0, onPress: noop, busy: false }}
+      confirm={{ label: confirmWord(count), count, onPress: noop, busy: false }}
       result={more.result}
       stale={more.offline ? { refreshedAt: labPrices.now, onRetry: noop } : null}
       offline={more.offline ?? false}
@@ -4632,8 +4631,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M06-reviser": () => offerCompose(labOffers.fields, {}, undefined, { lead: labLeads.answered, revising: true }),
   "M06-redaction-erreurs": () => offerCompose(unfilled, unfilledErrors),
   "M06-redaction-erreurs-bas": () => atEnd(offerCompose(unfilled, unfilledErrors)),
-  "M06-apercu-acheteur": () => offerPreview(),
-  "M06-apercu-acheteur-bas": () => atEnd(offerPreview()),
+  "M06-envoi-en-cours": () => offerSending(),
+  "M06-envoi-non-confirme": () => offerSending(true),
   "M06-offre-envoyee": () =>
     offerPage(labLeads.offer, labLeads.answered, { done: tp("offers.page.sentNow"), fromLead: true }),
   "M06-a-reconfirmer": () => offerPage(labLeads.offerToReconfirm, labLeads.reconfirm),
@@ -4692,36 +4691,50 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-variante-photos": () =>
     productPage({ card: { ...cardOf(tcl), exact: exactLine(tcl), photos: labPhotos.shop }, conditions: onlyNew }),
   // The shop's own photos of it, beside the catalog's (ADR-105).
-  "M07-photos": () => productPage({ conditions: onlyNew, own: ownPhotos(1) }),
-  "M07-photos-choix": () => productPage({ conditions: onlyNew, own: ownPhotos(1, { asking: true }) }),
-  "M07-photos-trois": () => productHeld({ conditions: onlyNew, own: ownPhotos(3) }),
-  "M07-photos-a-corriger": () => productPage({ conditions: onlyNew, own: ownPhotos(1, { error: "type" }) }),
+  "M07-photos": () => productPage({ told: true, conditions: onlyNew, own: ownPhotos(1) }),
+  "M07-photos-choix": () => productPage({ told: true, conditions: onlyNew, own: ownPhotos(1, { asking: true }) }),
+  "M07-photos-trois": () => productHeld({ told: true, conditions: onlyNew, own: ownPhotos(3) }),
+  "M07-photos-a-corriger": () => productPage({ told: true, conditions: onlyNew, own: ownPhotos(1, { error: "type" }) }),
   // What the shop tells the buyers besides, in writing or in its own voice (ADR-092).
-  "M07-details": () => atEnd(productPage({ conditions: onlyNew })),
+  "M07-details": () => atEnd(productPage({ told: true, conditions: onlyNew })),
   "M07-details-enregistrement": () =>
-    atEnd(productPage({ conditions: onlyNew, details: ownDetails(labNote, { recording: { passed: 12 } }) })),
+    atEnd(
+      productPage({ told: true, conditions: onlyNew, details: ownDetails(labNote, { recording: { passed: 12 } }) }),
+    ),
   "M07-details-message": () =>
-    atEnd(productPage({ conditions: onlyNew, details: ownDetails(labNote, { kept: ownMessage() }) })),
+    atEnd(productPage({ told: true, conditions: onlyNew, details: ownDetails(labNote, { kept: ownMessage() }) })),
   "M07-details-message-ecoute": () =>
     atEnd(
-      productPage({ conditions: onlyNew, details: ownDetails(labNote, { kept: ownMessage({ heard: { at: 7 } }) }) }),
+      productPage({
+        told: true,
+        conditions: onlyNew,
+        details: ownDetails(labNote, { kept: ownMessage({ heard: { at: 7 } }) }),
+      }),
     ),
   "M07-details-message-supprime": () =>
-    atEnd(productHeld({ conditions: onlyNew, details: ownDetails(labNote, { removed: true }) })),
+    atEnd(productHeld({ told: true, conditions: onlyNew, details: ownDetails(labNote, { removed: true }) })),
   "M07-details-micro-refuse": () =>
     atEnd(
       productPage({
+        told: true,
         conditions: onlyNew,
         details: ownDetails(labNote, { trouble: tp("products.page.details.refused"), onSettings: noop }),
       }),
     ),
   // Mon Bro took off what the shop had put: the box is empty again, and says why.
   "M07-details-retires": () =>
-    atEnd(productHeld({ conditions: onlyNew, details: ownDetails({ ...labNote, value: "", takenOff: true }, {}) })),
+    atEnd(
+      productHeld({
+        told: true,
+        conditions: onlyNew,
+        details: ownDetails({ ...labNote, value: "", takenOff: true }, {}),
+      }),
+    ),
   // What looks like a phone number: said, and kept as written (FQ157).
   "M07-details-numero": () =>
     atEnd(
       productPage({
+        told: true,
         conditions: onlyNew,
         details: ownDetails({ value: "Garantie 1 an. Appelez le 70 12 34 56.", phone: true }),
       }),
@@ -4729,6 +4742,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "M07-details-a-corriger": () =>
     atEnd(
       productPage({
+        told: true,
         conditions: onlyNew,
         details: ownDetails(
           { value: "Garantie 1 an. wa.me/22600000000", error: tp("products.page.details.address") },
@@ -5119,7 +5133,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // a long list, none followed, none of the shop's prices shown, and offline.
   "M08-premier-prix": () => atEnd(prices(labPrices.morning, { open: { amount: "", last: false } })),
   "M08-indisponible": () => prices(labPrices.notSeen),
-  "M08-confirmation-partielle": () => prices(labPrices.partly, { problem: true, result: resultWords(1, 1, []) }),
+  "M08-confirmation-partielle": () =>
+    prices(labPrices.partly, { ticked: 0, problem: true, result: resultWords(1, 1, []) }),
   "M08-longue-liste": () => prices(labPrices.long),
   "M08-aucun-produit": () => prices([]),
   "M08-pas-ouvert": () => prices(labPrices.morning, { hidden: hiddenTitle("prices_off") }),
