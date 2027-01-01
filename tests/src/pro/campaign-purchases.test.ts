@@ -327,13 +327,13 @@ describe("beside what they reserve at the shop's own price (FQ115, FQ117)", () =
     await counter.switched("daily_prices", "locality", counter.cityId(), true);
     const { reservationId } = await bought();
     const shop = { ...at, zoneId: planning.zone };
-    await planning.daily.confirm(shop, fan(), 14_000);
+    await planning.daily.confirm(shop, fan(), 15_000);
     const [price] = (await reads(`/v1/daily-prices/${fan()}?zone_id=${planning.zone}`, awa))["prices"] as Json[];
     const reserves = () =>
       call(kit, "POST", "/v1/reservations", awa.access, {
         payload: {
           source: { type: "daily_price", price_id: price?.["id"], price_version: price?.["version"] },
-          ...{ variant_id: fan(), quantity: 1, accepted_total_xof: 14_000 },
+          ...{ variant_id: fan(), quantity: 1, accepted_total_xof: 15_000 },
         },
         headers: keyed(randomUUID()),
       });

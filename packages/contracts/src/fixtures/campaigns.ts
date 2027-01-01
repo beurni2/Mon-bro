@@ -624,6 +624,14 @@ export const CAMPAIGN_EXAMPLES: Record<string, Examples> = {
         without(counted, "pickup_balance_xof"),
       ),
     },
+    collected_taken_back: {
+      summary:
+        "Collected, then the partner took her payment back: nothing is paid, and her place still counts (T34, T36)",
+      value: mine(
+        plan(fan, { state: "successful", confirmed: 30, readAt: at(6, "09:30"), decidedAt: at(4, "18:06") }).page,
+        { ...without(counted, "pickup_balance_xof"), payment_state: "reversed", paid_xof: 0 },
+      ),
+    },
     counted_full: {
       summary: "The rice at 12 000, paid 12 500: 500 on their way back, nothing left at the shop",
       value: mine(riceDone.page, {

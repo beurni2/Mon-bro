@@ -122,6 +122,11 @@ export const StudioCampaign = named(
         "How many buyers its decision or its cancellation hasn't been carried out for yet: money not owed back yet, or a purchase not made. It can be above `places`: someone whose payment has no answer yet counts here, even once their seat was taken again. A moment does it, and they read how the plan ended from the first instant. Still above 0 ten minutes after, someone should look. Absent while it runs; optional until Studio reads it.",
       ),
     ),
+    left_late: opt(
+      count(
+        "How many pieces buyers who had paid gave up in the last hour they could, before `cancel_before`: the price everyone read had fallen with them, and rose again without them (T28, T37). Optional until Studio reads it.",
+      ),
+    ),
     cancelled: opt(
       Type.Object(
         {

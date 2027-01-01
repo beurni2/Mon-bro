@@ -272,6 +272,8 @@ function rowErrors({ row, problem, least, most }: PlanProblem, fields: PlanField
   }
   if (problem === "not_falling")
     return { price: tp("plans.errors.notFalling", { amount: formatAmount(francsOf(before?.price ?? "") ?? 0) }) };
+  if (problem === "above_day_price" && most !== null)
+    return { price: tp("plans.errors.aboveDay", { amount: formatAmount(most) }) };
   // The first price is the first pieces': nobody could pay another for them (ADR-085).
   if (problem === "too_low" && least !== null)
     return { from: tp("plans.errors.notRising", { count: grouped(least - 1) }) };

@@ -34,6 +34,13 @@ const CLOSING_RULES = 2;
 /** The wait before a job that came early looks again: its hour then, at most an hour away. */
 const MAX_WAIT_MS = 3_600_000;
 
+/**
+ * How long past its ten minutes a close still waits for a payment whose word is here, not applied yet (ADR-109): longer than
+ * a message is tried again after a failure, or taken over from a worker that stopped. And how often it looks meanwhile.
+ */
+const TOLD_US = 20n * 60_000_000n;
+const LOOK_AGAIN_MS = 15_000;
+
 /** Has the plan closed at `closes`: written with its publication, in the same transaction. */
 export async function closeAt(tx: Tx, campaignId: string, closes: bigint, now: ServerNow): Promise<void> {
   await jobAt(tx, "campaign.close", campaignId, newId("job"), closes, now);
@@ -71,17 +78,20 @@ interface PlaceAtEnd {
   readonly open: boolean;
   /** On the list, and the partner hasn't answered for its payment. */
   readonly to_check: boolean;
+  /** One to check, of which the partner's word that it was paid is here and waits to be applied (ADR-109). */
+  readonly told: boolean;
 }
 
-/** The plan's places from its close on: those of its list, and any still open, by what each keeps (0090). */
+/** The plan's places from its close on: those of its list, and any still open, by what each keeps (0090, 0116). */
 const placesAtClose = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
   SELECT l.participation_id AS id, r.quantity, l.counted, l.still_open AS open,
-         l.listed AND l.still_open AND NOT l.counted AS to_check
+         l.listed AND l.still_open AND NOT l.counted AS to_check,
+         l.listed AND l.still_open AND NOT l.counted AND app.proof_waiting(r.order_id) IS NOT NULL AS told
   FROM app.places_at_close(${campaignId}) l JOIN app.participation r ON r.id = l.participation_id`;
 
 /** The plan's places still open, those that are paid counted: what a cancellation ends, and gives back. */
 const openPlaces = (tx: Tx, campaignId: string) => tx<PlaceAtEnd[]>`
-  SELECT id, quantity, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check
+  SELECT id, quantity, confirmed_at IS NOT NULL AS counted, true AS open, false AS to_check, false AS told
   FROM app.participation WHERE campaign_id = ${campaignId} AND ended_at IS NULL`;
 
 /** How many pieces those that count are for: what a plan ends with, and what sets its price (T36, T37). */
@@ -251,9 +261,12 @@ export async function closeCampaign(deps: WorkerDeps, job: ClaimedJob): Promise<
     const places = await placesAtClose(tx, its.id);
     const toCheck = places.filter((place) => place.to_check);
     if (toCheck.length > 0) {
-      const until = await checkedAt(tx, its.id, toCheck, now);
-      if (now.epochMicroseconds < until) {
-        const wait = Math.ceil(Number(until - now.epochMicroseconds) / 1000);
+      const checked = await checkedAt(tx, its.id, toCheck, now);
+      // Nobody loses a place to a word that's already here and that our worker hasn't applied yet.
+      const told = toCheck.some((place) => place.told) && now.epochMicroseconds < checked + TOLD_US;
+      if (now.epochMicroseconds < checked || told) {
+        const left = Math.ceil(Number(checked - now.epochMicroseconds) / 1000);
+        const wait = left > 0 ? left : LOOK_AGAIN_MS;
         return (await waitJob(tx, job, now, wait)) ? "checking" : "superseded";
       }
     }

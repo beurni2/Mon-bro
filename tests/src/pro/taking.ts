@@ -72,12 +72,14 @@ export class Taking {
   /**
    * `its` buyer's case, answered by the shop, up to its decision, still to be sent (T43; F14): the one that gives
    * everything back, unless `decision` says the shop was right; with what became of a `product` already handed over.
+   * `meanwhile` happens once the case is open, before anyone at Mon Bro has read it.
    */
   async deciding(
     at: Ready,
     its: Taken,
     decision: "given_back" | "supplied_as_agreed" = "given_back",
     product?: "returned" | "never_received",
+    meanwhile: () => Promise<unknown> = () => Promise.resolve(),
   ): Promise<() => Promise<LightMyRequestResponse>> {
     const { kit } = this;
     const write = (who: { access: string }, path: string, payload?: Json, version?: number) =>
@@ -87,6 +89,7 @@ export class Taking {
       });
     const report = { kind: "payment_problem", payment: { payment_id: its.paymentId, problem: "asked_more" } };
     const opened = made(await write(its.who, "/v1/support-cases", { ...report, statement: "On me demande plus." }));
+    await meanwhile();
     const admin = await operator(kit, "admin");
     const path = `/v1/studio/support-cases/${idOf(opened)}`;
     const standsAt = async () => answered(await call(kit, "GET", path, admin.access))["version"] as number;

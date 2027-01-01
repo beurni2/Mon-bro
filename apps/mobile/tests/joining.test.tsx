@@ -217,6 +217,51 @@ test.each([
   expect(screen).toHavePathname(page(plan));
 });
 
+test.each([
+  [
+    "someone of the shop that made it",
+    { status: 403, code: "FORBIDDEN" },
+    "Ce plan est celui de ta boutique. Tu ne peux pas y participer.",
+  ],
+  [
+    "who took three places in it and paid none",
+    { status: 409, code: "PLACE_LIMIT", wait: 2_461 },
+    "Tu as commencé 3 fois à participer à ce plan sans payer. Réessaie dans 42 minutes.",
+  ],
+  [
+    "the same in the last minute",
+    { status: 409, code: "PLACE_LIMIT", wait: 60 },
+    "Tu as commencé 3 fois à participer à ce plan sans payer. Réessaie dans 1 minute.",
+  ],
+  [
+    "who is paying two others",
+    { status: 409, code: "PLACE_LIMIT" },
+    "Tu as déjà 2 paiements en cours dans d’autres plans. Réessaie dans quelques minutes.",
+  ],
+] as const)("a plan refuses %s, and says why (FQ174)", async (_, refuses, words) => {
+  const plan = offered({ refuses });
+  await open(plan);
+  expect(screen.getByTestId("join-ended")).toHaveTextContent(new RegExp(words, "u"));
+  expect(screen.queryByTestId("join-pay")).toBeNull();
+  await press("join-back");
+  expect(screen).toHavePathname(page(plan));
+});
+
+test("« Payer » refused since too many places aren't paid says so, and that page is read again on the way back (FQ174)", async () => {
+  const plan = offered();
+  await open(plan);
+  await press("join-network-net_a");
+  await press("join-accept");
+  plan.refuses = { status: 409, code: "PLACE_LIMIT" };
+  await press("join-pay");
+  expect(screen.getByTestId("join-ended")).toHaveTextContent(new RegExp(tb("join.twoUnpaid"), "u"));
+  expect(world.payments).toHaveLength(0);
+  delete plan.refuses;
+  await press("join-back");
+  await press("plan-join");
+  expect(pay()).toBeTruthy();
+});
+
 test("a plan that ends while its page is open stops taking payments at once (T1)", async () => {
   const fan = offered({ closesAt: "2026-12-09T08:01:00.000Z" });
   await open(fan);

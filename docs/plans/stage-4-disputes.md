@@ -48,9 +48,9 @@ Sources: spec §17, §19, §32; ux B28, B30, M19, S07; T1, T6, T7, T9, T13, T14,
 | The payment | Problems |
 |---|---|
 | Waiting for the partner, less than ten minutes | `other` |
-| To be verified, or failed | `not_confirmed`, `other`; and the shop's four between them when its order rests on it and the partner's answers disagree since |
+| To be verified, or failed | `not_confirmed`, `other`; and the shop's between them, as on the line below, when its order rests on it and the partner's answers disagree since |
 | Money owed back and not confirmed | `refund_missing` first |
-| It pays for an order that's still on | `not_supplied`, `asked_more`, `defective`, `different`, `other` |
+| It pays for an order that's still on | `not_supplied`, `asked_more`, `defective`, `different`, `other`; before the pickup days of its plan, neither `defective` nor `different` (`docs/plans/stage-6-small-server.md`) |
 | Anything else: taken back, ended and given back | `other` |
 
 ## 5. Who reads and does what

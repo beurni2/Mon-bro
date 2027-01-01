@@ -104,6 +104,36 @@ test("what confirming again settles is ticked as the page opens, those to see to
   expect(preselected(many, new Map(), NOON).size).toBe(50);
 });
 
+/** Confirmed that many days before noon: it ended 24 hours later (T2). */
+const confirmed = (days: number, id: string) =>
+  price(
+    {
+      reason: "expired",
+      last: {
+        availability: "in_stock",
+        amount: 32_000,
+        expiresAt: new Date(NOON - (days - 1) * 24 * 60 * 60 * 1000).toISOString(),
+      },
+    },
+    id,
+  );
+
+test("a price confirmed more than seven days ago isn't ticked for the shop, which may tick it (FQ172)", () => {
+  const lines = [confirmed(7.001, "old"), confirmed(7, "week"), confirmed(2, "recent"), price({}, "shown")];
+  expect([...preselected(lines, new Map(), NOON).keys()]).toEqual(["week", "recent", "shown"]);
+  expect(mayTick(priceStateOf(confirmed(40, "old"), NOON))).toBe(true);
+  // What's ticked is at the top: the old one comes after the prices buyers see, before what ticking wouldn't settle.
+  const rest = [never("never_priced", "never"), price({ reason: "product_unavailable" }, "products")];
+  expect(byNeed([...rest, ...lines], NOON)).toEqual(["week", "recent", "shown", "old", "products", "never"]);
+});
+
+test("a price that ended before today says since which day (FQ172, T4)", () => {
+  const says = (one: OwnPrice) => plain(priceLineOf(one, NOON).says);
+  expect(says(confirmed(1.25, "today"))).toBe("Prix expiré");
+  expect(says(confirmed(2, "yesterday"))).toBe("Prix expiré depuis le 23 décembre");
+  expect(says(confirmed(41, "november"))).toBe("Prix expiré depuis le 14 novembre");
+});
+
 test("while none of the shop's prices reaches buyers, no line says until when they see it", () => {
   expect(priceLineOf(price(), NOON, true).says).toBe("En stock");
   expect(priceLineOf(price({ reason: "expired" }), NOON, true).says).toBe("En stock");

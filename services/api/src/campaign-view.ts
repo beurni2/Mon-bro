@@ -5,9 +5,10 @@
 // nobody new; everyone else reads only that it doesn't, and that it's full for now (T9, T10, A14).
 //
 // Three numbers (T37): confirmed, being paid and free, which add up to its places while it takes buyers; once it has
-// closed or been cancelled, none is free. They count pieces, a buyer's all together (ADR-095), as its prices do. A place counts as being paid while its five minutes run, whatever became of
-// its payment (T35). After the close, those that ran then are what's left to check, and nothing that happens from then on
-// takes away one that was paid (spec §12; db/migrations/0090).
+// closed or been cancelled, none is free. They count pieces, a buyer's all together (ADR-095), as its prices do. A place counts as being
+// paid while its five minutes run, whatever became of its payment (T35), and while the partner's word that reached us in
+// them waits to be applied (ADR-109). After the close, those that ran then are what's left to check, and nothing that
+// happens from then on takes away one that was paid (spec §12; db/migrations/0090).
 
 import { attainable, maximumPrice, nextTier, provisionalPrice, type Schedule, type Tier } from "@monbro/domain/money";
 import type postgres from "postgres";
@@ -139,8 +140,8 @@ export function campaignRows(tx: Tx, rest: Rest, now: ServerNow) {
     CROSS JOIN LATERAL (
       SELECT COALESCE(sum(r.quantity) FILTER (WHERE r.confirmed_at <= ${at}), 0)::int4 AS confirmed,
              count(*) FILTER (WHERE r.confirmed_at <= ${at})::int4 AS buyers,
-             COALESCE(sum(r.quantity) FILTER (WHERE COALESCE(r.confirmed_at > ${at}, true) AND r.held_until > ${at}), 0)::int4
-               AS being_paid
+             COALESCE(sum(r.quantity) FILTER (WHERE COALESCE(r.confirmed_at > ${at}, true)
+               AND (r.held_until > ${at} OR app.proof_waiting(r.order_id) < r.held_until)), 0)::int4 AS being_paid
       FROM app.participation r WHERE r.campaign_id = c.id AND r.ended_at IS NULL AND r.taken_at <= ${at}
     ) taken
     LEFT JOIN LATERAL (

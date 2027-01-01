@@ -193,6 +193,21 @@ async function unsettledOf(tx: Tx, { id }: CampaignRow): Promise<number> {
   return row?.places ?? 0;
 }
 
+/** The last hour buyers may leave in, in microseconds. */
+const LAST_HOUR = 3_600_000_000n;
+
+/**
+ * How many pieces buyers who had paid gave up in the last hour they could: while they were there the price everyone read was
+ * lower (T28, T37). Places held and never paid lowered nothing.
+ */
+async function leftLateOf(tx: Tx, { id, cancel_before_us: until }: CampaignRow): Promise<number> {
+  const [row] = await tx<{ pieces: number }[]>`
+    SELECT COALESCE(sum(quantity), 0)::int4 AS pieces FROM app.participation
+    WHERE campaign_id = ${id} AND ended_because = 'buyer_cancelled' AND confirmed_at IS NOT NULL
+      AND ended_at >= ${pgInstant(BigInt(until) - LAST_HOUR)}`;
+  return row?.pieces ?? 0;
+}
+
 /**
  * A plan's page (the contract's StudioCampaign). The caller holds the plan, at least shared, and read `now` after it. So no
  * place is taken, paid or given back, and nothing ends, while its parts are read one after the other: they add up. What
@@ -215,6 +230,7 @@ async function pageOf(tx: Tx, deps: Pick<Deps, "storage">, id: string, viewer: R
     ...(pickups === undefined ? {} : { pickups }),
     ...backOf(row),
     ...(ended ? { unsettled: await unsettledOf(tx, row) } : {}),
+    left_late: await leftLateOf(tx, row),
     ...(row.state === "cancelled" && row.ended_us !== null
       ? {
           cancelled: {

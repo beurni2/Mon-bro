@@ -123,6 +123,19 @@ const cameBack = (tx: Tx) => tx`
   WHERE its.id = r.participation_id
   HAVING count(*) > 0`;
 
+/**
+ * Whether its reservation `r` was decided for its buyer with nothing left to refund: the partner took the payment back,
+ * before the decision or before its refund could leave, so their money is with them and no refund will ever say so. A
+ * decision whose refund isn't confirmed yet isn't one: that refund will say it (T34).
+ */
+const gaveUp = (tx: Tx) => tx`EXISTS (
+  SELECT 1 FROM app.participation its
+  JOIN app.paid_order o ON o.id = its.order_id
+  JOIN app.payment p ON p.order_id = o.id AND p.debit_id = o.paid_by
+  JOIN app.support_case c ON c.payment_id = p.id AND c.decision = 'given_back'
+  WHERE its.id = r.participation_id
+    AND NOT EXISTS (SELECT 1 FROM app.refund f WHERE f.debit_id = o.paid_by AND f.reason = 'dispute' AND f.state <> 'cancelled'))`;
+
 /** When the buyer's own purchase was collected, or undefined for any other id. */
 async function collectedAt(tx: Tx, userId: string, purchaseId: string): Promise<string | undefined> {
   const [row] = await tx<{ us: string }[]>`
@@ -175,7 +188,7 @@ export async function getMySavings(deps: Deps, request: FastifyRequest, reply: F
         SELECT p.id, p.reservation_id, d.handed_over_at, s.reference_xof, back.refunded_xof, back.corrected_at,
                plan.simulated,
                -- Its product was returned, or never received: it saved nothing.
-               CASE WHEN s.saved_xof > 0 AND back.refunded_xof > 0 THEN 0 ELSE s.saved_xof END AS saved_xof
+               CASE WHEN s.saved_xof > 0 AND (back.refunded_xof > 0 OR ${gaveUp(tx)}) THEN 0 ELSE s.saved_xof END AS saved_xof
         FROM app.reservation r
         JOIN app.purchase p ON p.reservation_id = r.id
         JOIN app.redemption d ON d.purchase_id = p.id

@@ -129,6 +129,16 @@ const changed = (what: "amount" | "terms") => ({
 export const leftSaid = (count: number) =>
   count === 1 ? tb("join.pieces.leftOne") : tb("join.pieces.left", { count });
 
+/**
+ * Why an account that took places without paying takes no other for now (FQ174): three times in this plan, with the minutes
+ * left to wait; or two others to pay at this moment, when the server gives no wait.
+ */
+export function unpaidSaid(waitSeconds: number | null): string {
+  if (waitSeconds === null) return tb("join.twoUnpaid");
+  const count = Math.ceil(waitSeconds / 60);
+  return count === 1 ? tb("join.triedOne") : tb("join.tried", { count });
+}
+
 /** The place they already have here, for another number: reserved by the partner's word alone (T34). */
 export const alreadySaid = ({ pieces, reserved }: { pieces: number; reserved: boolean }) => {
   const said = reserved ? ("reserved" as const) : ("already" as const);

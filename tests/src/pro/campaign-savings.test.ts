@@ -220,6 +220,37 @@ describe("once money went back (A13; T34, T45)", () => {
     expect(others).toMatchObject({ total_xof: 0, items: [] });
   });
 
+  it("saved nothing once it's decided for its buyer whose payment the partner had taken back: no refund will say so", async () => {
+    const its = await closed(FULL, () => elsewhere(14_000));
+    await collects(its, 0);
+    const before = await saved();
+    expect(before).toMatchObject({ saved_xof: 2_000 });
+    const decide = await taking.deciding(at, its, "given_back", "returned", async () => {
+      await taking.takesBack(its);
+      await confirmed();
+    });
+    // Taken back, and nobody has decided yet: as it was recorded.
+    expect(await saved()).toEqual(before);
+    made(await decide());
+    await confirmed();
+    expect(await saved()).toEqual({ ...before, saved_xof: 0 });
+  });
+
+  it("saved nothing either once the partner takes back a payment decided for its buyer before its refund could leave", async () => {
+    const its = await closed(FULL, () => elsewhere(14_000));
+    await collects(its, 0);
+    const before = await saved();
+    await givesBack(its);
+    await taking.takesBack(its);
+    await paying.hearsFirst();
+    await confirmed();
+    const [refund] = await kit.sql<{ state: string }[]>`
+      SELECT f.state FROM app.refund f JOIN app.payment p ON p.debit_id = f.debit_id
+      WHERE p.id = ${its.paymentId} AND f.reason = 'dispute'`;
+    expect(refund?.state).toBe("cancelled");
+    expect(await saved()).toEqual({ ...before, saved_xof: 0 });
+  });
+
   it("changes that purchase alone, on every page", async () => {
     const returned = await closed(TWO, () => elsewhere(14_000));
     await collects(returned, 9_000);

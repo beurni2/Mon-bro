@@ -11,6 +11,7 @@ import { dayPricesQuery, type DayPrice } from "../api/daily.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { BuyerEntry } from "../api/requests.ts";
+import { MOST_AT_A_PRICE } from "../api/reservations.ts";
 import { hearDetails } from "../api/shopDetails.ts";
 import { tb } from "../copy/index.ts";
 import { confirmedWhen, counts } from "../daily/dayWords.ts";
@@ -143,6 +144,8 @@ export function OneAtShop({
                 reportOf,
               }),
               reservable: price.reservable,
+              // Said here, not once the next page has made it fewer (FQ115, FQ159).
+              most: quantity > MOST_AT_A_PRICE ? tb("reserve.quantityMost", { most: MOST_AT_A_PRICE }) : null,
             }
           : null
       }

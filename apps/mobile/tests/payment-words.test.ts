@@ -131,7 +131,7 @@ test("the states no frame draws, in the same shape", () => {
   expect(said(labPayments.reversed).slice(0, 3)).toEqual([
     "Annulé par ton opérateur",
     "1 000 F CFA",
-    "Ta participation n’est pas confirmée.",
+    "Prix final 2 500 F CFA",
   ]);
   // Two refunds: the one to follow is the title's, the other has a line of its own, and they're never one sum (T38).
   // Why is said with the refund it explains, above the other one's line: under it, it read as that one's reason.
@@ -340,4 +340,10 @@ test("Accueil's card says the amount, or, without a connection, only the referen
   ]);
   expect(page("checking").facts.at(-1)?.spoken).toBe("P 7 Q M, 4 T X D");
   expect(tb("payments.simulated")).toBe("Simulation — aucun argent réel");
+});
+
+test("taken back once the plan had its final price: the payment says no more than that, its plan's page the rest (T34, T36)", () => {
+  const taken = labPayments.reversed;
+  expect(view({ ...taken, finalPrice: null }).body).toBe(tb("payments.notIn"));
+  expect(view({ ...taken, finalPrice: 10_000 }).body).toBeNull();
 });

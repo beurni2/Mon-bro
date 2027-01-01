@@ -67,7 +67,7 @@ export type RequestCardView = {
   title: string;
   /** « 1 article · Neuf · Wi-Fi », « 2 clients demandent votre prix ». */
   line: string;
-  /** What isn't a plain request to answer: a pause. */
+  /** What isn't a plain request to answer: a pause, or its answer that expired. */
   badge: string | null;
   /** « Cherche moins cher » (ADR-094). */
   note: string | null;

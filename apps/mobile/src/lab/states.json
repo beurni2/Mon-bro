@@ -178,6 +178,9 @@
     "id": "B05-un-produit-pour-deux"
   },
   {
+    "id": "B05-un-produit-cinq-au-plus"
+  },
+  {
     "id": "B05-un-produit-hors-ligne"
   },
   {
@@ -260,6 +263,12 @@
   },
   {
     "id": "B05-envoi-trop-d-essais"
+  },
+  {
+    "id": "B05-envoi-dix-par-jour"
+  },
+  {
+    "id": "B05-envoi-dix-ouvertes"
   },
   {
     "id": "B05-resultats",
@@ -575,6 +584,9 @@
     "reference": "design/reference/screens/B08-ajouter-des-zones.png"
   },
   {
+    "id": "B08-ajouter-des-zones-rayon"
+  },
+  {
     "id": "B08-zones-ajoutees",
     "reference": "design/reference/screens/B08-zones-ajoutees.png"
   },
@@ -589,6 +601,9 @@
   {
     "id": "B08-aucune-boutique-maintenant",
     "reference": "design/reference/screens/B08-aucune-boutique-maintenant.png"
+  },
+  {
+    "id": "B08-dix-ouvertes"
   },
   {
     "id": "B08-modifier",
@@ -1815,6 +1830,15 @@
     "id": "B17-ferme"
   },
   {
+    "id": "B17-acheteur-non-eligible"
+  },
+  {
+    "id": "B17-trois-essais"
+  },
+  {
+    "id": "B17-deux-a-payer"
+  },
+  {
     "id": "B17-chargement"
   },
   {
@@ -2087,6 +2111,9 @@
   },
   {
     "id": "M04-aucune-demande"
+  },
+  {
+    "id": "M04-offre-expiree"
   },
   {
     "id": "M04-demandes-indisponibles"
@@ -2543,6 +2570,12 @@
     "id": "M08-prix-coches"
   },
   {
+    "id": "M08-prix-anciens"
+  },
+  {
+    "id": "M08-prix-tous-anciens"
+  },
+  {
     "id": "M08-modifier-un-prix",
     "reference": "design/reference/screens/M08-modifier-un-prix.png"
   },
@@ -2723,6 +2756,9 @@
     "id": "M13-plus-en-vente"
   },
   {
+    "id": "M13-deja-un-plan"
+  },
+  {
     "id": "M13-adresse-en-verification"
   },
   {
@@ -2765,6 +2801,9 @@
   },
   {
     "id": "M13-maximum-a-corriger"
+  },
+  {
+    "id": "M13-au-dessus-du-prix-du-jour"
   },
   {
     "id": "M13-paliers-invalides"

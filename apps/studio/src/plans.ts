@@ -160,6 +160,8 @@ export interface Plan extends PlanLine {
   /** Once it has ended, the buyers still to deal with: their purchase to make, their money to give back, or, when
    * nobody paid, to close. A moment does it. */
   readonly unsettled: number;
+  /** The pieces buyers who had paid gave up in the last hour they could. */
+  readonly leftLate: number;
   readonly cancelled: { readonly at: string; readonly by: "shop" | "mon_bro" } | null;
   /** What cancelling it now would give back, to how many buyers, for how many pieces: fewer than `confirmed` when the partner gave a payment
    * back after the close. Null once its result is fixed or it's cancelled. */
@@ -407,6 +409,7 @@ export const pickPlan = (value: unknown): Plan | null =>
       pickups,
       backXof,
       unsettled: unsettled ?? 0,
+      leftLate: may(plan["left_late"], count) ?? 0,
       cancelled,
       ifCancelled,
       decisions: each(plan["decisions"], pickDecision),
