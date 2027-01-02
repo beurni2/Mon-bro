@@ -1,7 +1,8 @@
 // An answer to a Plan d'achat holds what db/migrations/0122_answers_to_buying_plans.sql says, whatever the API sends (spec
 // §7, §8; ADR-111, ADR-112; T10, T12, T24, T59): an offer that runs answers a plan that's open, an address gives one at a
 // time, and an answer is kept as it was given; the plan's answers are those open then, of shops whose page is public; and
-// who still wants the product are its members but those who have a confirmed place in one. Each test writes its own rows,
+// who still wants the product are its members but those who have a confirmed place in one. And a quote that relies on what
+// its buyer said in a plan names one that its offer answers (0123). Each test writes its own rows,
 // with random ids, in a transaction that is rolled back.
 import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -20,7 +21,7 @@ afterAll(async () => {
   await sql.end({ timeout: 5 });
 });
 
-const [UNIQUE, REFUSED, FOREIGN_KEY] = ["23505", "23000", "23503"];
+const [UNIQUE, REFUSED, FOREIGN_KEY, CHECK] = ["23505", "23000", "23503", "23514"];
 
 async function user(tx: TransactionSql): Promise<string> {
   const made = id("usr");
@@ -157,7 +158,6 @@ describe("an answer (app.buying_plan_proposal)", () => {
         (sp: TransactionSql) =>
           sp`UPDATE app.buying_plan_proposal SET answered_at = ${day(2)} WHERE buying_plan_id = ${plan}`,
         (sp: TransactionSql) => sp`DELETE FROM app.buying_plan_proposal WHERE buying_plan_id = ${plan}`,
-        (sp: TransactionSql) => sp`TRUNCATE app.buying_plan_proposal`,
       ])
         expect(await sqlState(tx, change)).toBe(REFUSED);
       await tx`
@@ -165,6 +165,39 @@ describe("an answer (app.buying_plan_proposal)", () => {
                                     version = version + 1
         WHERE merchant_id = (SELECT merchant_id FROM app.branch WHERE id = ${own.brn})`;
       expect(await answers(tx, plan, day(1))).toEqual([]);
+    });
+  });
+});
+
+it("are never emptied all at once, with what names them or without", async () => {
+  await rolledBack(sql, async (tx) => {
+    expect(await sqlState(tx, (sp) => sp`TRUNCATE app.buying_plan_proposal CASCADE`)).toBe(REFUSED);
+  });
+});
+
+describe("a quote that relies on what somebody said there (app.campaign_quote.buying_plan_id; 0123; T18)", () => {
+  it("names a plan its own offer answers, and asks nothing else about zones", async () => {
+    await rolledBack(sql, async (tx) => {
+      const [own, other] = [await offer(tx), await offer(tx)];
+      const { plan } = await wanted(tx, own);
+      await given(tx, plan, own, day(1));
+      const awa = await user(tx);
+      /** What the database says to a quote that Awa is given in the offer, from the plan `from`. */
+      const quoted = (from: string | null, { planId } = own, outside = false) =>
+        sqlState(
+          tx,
+          (sp) => sp`
+            INSERT INTO app.campaign_quote (id, campaign_id, user_id, terms_hash, maximum_xof, due_now_xof,
+                                            buyer_fees_xof, provisional_xof, networks, outside_zones, buying_plan_id,
+                                            made_at, expires_at)
+            SELECT ${id("cqt")}, id, ${awa}, terms_hash, (tiers -> 0 ->> 'price')::bigint, upfront_xof, 0,
+                   (tiers -> 0 ->> 'price')::bigint, '{reseau_a}', ${outside}, ${from}, ${day(1)}, ${day(1, 60_000)}
+            FROM app.campaign WHERE id = ${planId}`,
+        );
+      expect([await quoted(null), await quoted(null, own, true), await quoted(plan)]).toEqual(["none", "none", "none"]);
+      expect(await quoted(plan, other)).toBe(FOREIGN_KEY);
+      expect(await quoted("pa_personne")).toBe(FOREIGN_KEY);
+      expect(await quoted(plan, own, true)).toBe(CHECK);
     });
   });
 });

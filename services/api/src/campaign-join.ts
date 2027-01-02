@@ -1,6 +1,6 @@
 // Joining a Plan d'offre (the contract's createCampaignQuote and joinCampaign; B17; spec §11, §13; F01, F02, A11; T1, T3,
-// T7, T18, T24, T32 to T35, T37, T44, T54, T55; FQ25, FQ143, FQ160; ADR-095; docs/plans/stage-6-join.md,
-// stage-6-plan-pieces.md). A quote says what joining commits to, for one buyer and as many pieces as they ask for, up to
+// T7, T18, T24, T32 to T35, T37, T44, T54, T55; FQ25, FQ143, FQ160; ADR-095, ADR-112; docs/plans/stage-6-join.md,
+// stage-6-plan-pieces.md, stage-7-api.md section 4). A quote says what joining commits to, for one buyer and as many pieces as they ask for, up to
 // what the plan lets one buyer take, and holds nothing. « Payer » names it, with what the buyer accepted as they read it.
 // Under the plan's lock it takes one place for five minutes, with all of its pieces or none, beside the paid order and the
 // payment the partner is then asked for (./money/payment-jobs.ts), all in one transaction. No partner is called here, and
@@ -9,6 +9,9 @@
 // Whoever has a place, or a payment not settled for one they had, is told so before anything else: they may have paid,
 // and must never read that nothing was taken (T35). Nobody joins a plan of the shop they work at, and an account that
 // takes places without paying waits before the next (`placeLimit`; FQ174).
+//
+// Someone who comes from a Plan d'achat (B34) said there where they can collect, for that plan alone: their quote relies on
+// it instead of their own zones, and « Payer » reads it again (T18, UX13). Nothing else of the two plans meets here.
 
 import { CAMPAIGN_QUOTE_LIFETIME, PLACE_LIFETIME } from "@monbro/domain/time";
 import type { FastifyReply, FastifyRequest } from "fastify";
@@ -16,6 +19,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { campaignSeenBy } from "./authz/campaigns.ts";
 import { worksAt } from "./authz/decide.ts";
+import { pickupThere } from "./buying-plan-answers.ts";
 import { lockCampaign } from "./campaign-end.ts";
 import {
   balanceOf,
@@ -221,7 +225,9 @@ async function outsideZones(tx: Tx, userId: string, zoneId: string): Promise<boo
  * ten minutes, or until the plan's close if that's sooner. It holds no place, so it takes none of the locks « Payer »
  * takes, and never waits for one. In turn: a place or a payment not settled, STATE_CONFLICT; someone of the shop's,
  * FORBIDDEN; a plan that takes nobody, STATE_CONFLICT; too many places not paid (`placeLimit`), PLACE_LIMIT; more pieces
- * than it lets one buyer take, INVALID_REQUEST; fewer free now than asked, or none (`lacks`).
+ * than it lets one buyer take, INVALID_REQUEST; fewer free now than asked, or none (`lacks`); and, for someone in the Plan
+ * d'achat they say they came from, a zone of it they didn't accept there, ZONE_NOT_ACCEPTED naming it (`pickupThere`). A
+ * plan that says nothing of this offer to them leaves the quote as it is without one, and nothing tells it (T7).
  */
 export async function createCampaignQuote(
   deps: Deps,
@@ -229,7 +235,7 @@ export async function createCampaignQuote(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { campaign_id: campaignId } = request.params as { campaign_id: string };
-  const { quantity = 1 } = request.body as { quantity?: number };
+  const { quantity = 1, buying_plan_id: from } = request.body as { quantity?: number; buying_plan_id?: string };
   return command(deps, request, reply, "createCampaignQuote", async (tx) => {
     const who = await joiner(deps, tx, request);
     if ("refusal" in who) return who;
@@ -246,6 +252,8 @@ export async function createCampaignQuote(
     if (quantity > plan.max_each) return invalid("quantity");
     const short = lacks(plan, quantity);
     if (short !== null) return short;
+    const there = from === undefined ? undefined : await pickupThere(tx, { id: from, campaignId, userId });
+    if (there?.accepted === false) return { refusal: "ZONE_NOT_ACCEPTED", facts: { zone: there.zone } };
 
     const id = newId("cqt");
     // Each amount is for all the pieces: the plan's own page says the price of one.
@@ -255,7 +263,7 @@ export async function createCampaignQuote(
     const closes = BigInt(plan.closes_us);
     const lasts = now.epochMicroseconds + CAMPAIGN_QUOTE_LIFETIME;
     const expires = lasts < closes ? lasts : closes;
-    const outside = await outsideZones(tx, userId, plan.zone_id);
+    const outside = there === undefined && (await outsideZones(tx, userId, plan.zone_id));
     const at = pgInstant(now.epochMicroseconds);
     // Those of theirs that no place was taken with say nothing any more once they're over; a minute after, so none goes
     // from under a « Payer » that read it in its last moment.
@@ -276,6 +284,7 @@ export async function createCampaignQuote(
         provisional_xof: provisionalXof,
         networks: partner.collectionNetworks.map((network) => network.id),
         outside_zones: outside,
+        buying_plan_id: there === undefined ? null : from,
         made_at: at,
         expires_at: pgInstant(expires),
       })}`;
@@ -318,8 +327,9 @@ interface Join {
 
 /**
  * Whether what's accepted is what this buyer was quoted for this plan, and still holds: a quote that isn't theirs, that
- * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones, of the
- * partner's networks or of where the shop says to collect (FQ176) made untrue. Then the highest price, the network and the pickup outside their zones, each as the
+ * was used, that's over, or that names other terms is QUOTE_STALE, and so is one that a change of their zones, in the Plan
+ * d'achat it relies on or else their own, of the partner's networks or of where the shop says to collect (FQ176) made
+ * untrue. Then the highest price, the network and the pickup outside their zones, each as the
  * quote said it, or INVALID_REQUEST naming it (T18, T33; A11). With how many pieces they accepted, and what they pay for
  * them now and at most, which are their order's.
  */
@@ -337,18 +347,22 @@ async function consentOf(
       due_now_xof: number;
       networks: string[];
       outside_zones: boolean;
+      buying_plan_id: string | null;
       expires_us: string;
     }[]
   >`
     SELECT q.quantity, q.maximum_xof::int4 AS maximum_xof, q.due_now_xof::int4 AS due_now_xof, q.networks, q.outside_zones,
-           (extract(epoch FROM q.expires_at) * 1000000)::int8::text AS expires_us
+           q.buying_plan_id, (extract(epoch FROM q.expires_at) * 1000000)::int8::text AS expires_us
     FROM app.campaign_quote q
     WHERE q.id = ${body.quote_id} AND q.campaign_id = ${plan.id} AND q.user_id = ${userId}
       AND q.terms_hash = ${body.terms_hash} AND q.terms_hash = ${plan.terms_hash}
       AND NOT EXISTS (SELECT 1 FROM app.participation r WHERE r.quote_id = q.id)
       AND NOT EXISTS (SELECT 1 FROM app.campaign_address a WHERE a.campaign_id = q.campaign_id AND a.confirmed_at >= q.made_at)`;
   if (quote === undefined || now.epochMicroseconds >= (fromMicros(quote.expires_us) ?? 0n)) return STALE;
-  if (!quote.outside_zones && (await outsideZones(tx, userId, plan.zone_id))) return STALE;
+  if (quote.buying_plan_id !== null) {
+    const there = await pickupThere(tx, { id: quote.buying_plan_id, campaignId: plan.id, userId });
+    if (there?.accepted !== true) return STALE;
+  } else if (!quote.outside_zones && (await outsideZones(tx, userId, plan.zone_id))) return STALE;
   const { quantity, maximum_xof: maximumXof, due_now_xof: dueNowXof } = quote;
   if (body.accepts_maximum_xof !== maximumXof) return invalid("accepts_maximum_xof");
   if (!quote.networks.includes(body.network_id)) return invalid("network_id");
@@ -360,7 +374,7 @@ async function consentOf(
 
 /**
  * « Payer » (joinCampaign; B17; T32 to T34). The policy; the locks in T24's order: the zones and the switches, shared,
- * the account, the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after
+ * the account, what they said in the Plan d'achat the quote relies on, the plan, its shop's line, the shop's file and its address, shared; the policy again at the clock after
  * them (T1). Then, in turn: the place they already have, with its payment, as it is (F01); a payment not settled,
  * STATE_CONFLICT; someone of the shop's, a plan that takes nobody, and too many places not paid, as for a quote; what
  * they accepted (`consentOf`); fewer pieces free than it's for, or none (F02; `lacks`). The place is held from that
@@ -376,6 +390,12 @@ export async function joinCampaign(deps: Deps, request: FastifyRequest, reply: F
     await lockSwitches(tx, "shared");
     // The account before the plan (T24): two « Payer » of its own are counted one after the other, whatever their plans.
     await tx`SELECT 1 FROM app.app_user WHERE id = ${first.userId} FOR NO KEY UPDATE`;
+    // Before the plan too: a zone taken out there waits for this, or this for it (T18, ADR-112). A quote never changes.
+    await tx`
+      SELECT 1 FROM app.buying_plan_member m
+      WHERE m.user_id = ${first.userId} AND m.buying_plan_id = (
+        SELECT q.buying_plan_id FROM app.campaign_quote q WHERE q.id = ${body.quote_id} AND q.user_id = ${first.userId})
+      FOR SHARE`;
     await lockCampaign(tx, campaignId);
     await lockSide(tx, campaignId);
     const who = await joiner(deps, tx, request);

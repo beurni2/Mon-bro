@@ -5,6 +5,7 @@
 // (db/migrations/0122).
 
 import type postgres from "postgres";
+import { buyingPlanPublic } from "./authz/buying-plans.ts";
 import { buyingPlanMatches } from "./authz/eligibility.ts";
 import { outbox, type Refusing } from "./command.ts";
 import type { ServerNow } from "./time/clock.ts";
@@ -39,6 +40,38 @@ export async function answerRefused(
   const matches = await buyingPlanMatches(tx, branchId, id, pgInstant(now.epochMicroseconds));
   if (!matches.includes(registrationId)) return { refusal: "NOT_FOUND", facts };
   return (await answered(tx, branchId, id, now)) ? { refusal: "STATE_CONFLICT", facts } : undefined;
+}
+
+/** What someone in a Plan d'achat said there of collecting in the zone of a shop whose offer answers it. */
+export interface PickupThere {
+  readonly zone: { readonly id: string; readonly name: string };
+  readonly accepted: boolean;
+}
+
+/**
+ * What the person said of collecting at the shop of the offer `campaignId`, in the Plan d'achat `id` they came from (T18;
+ * B34): its zone, one of the plan's open ones, and whether it's among theirs for that plan. Undefined when the plan says
+ * nothing of it, whatever the reason: they aren't in it, it was removed, the offer doesn't answer it, the shop is in none
+ * of its open zones, or nothing has that id (T7). Whether the offer takes anyone is its quote's to ask first.
+ */
+export async function pickupThere(
+  tx: Tx,
+  its: { readonly id: string; readonly campaignId: string; readonly userId: string },
+): Promise<PickupThere | undefined> {
+  const [said] = await tx<(PickupThere["zone"] & { readonly accepted: boolean })[]>`
+    SELECT z.id, z.name, c.user_id IS NOT NULL AS accepted
+    FROM app.buying_plan p
+    JOIN app.buying_plan_member m ON m.buying_plan_id = p.id AND m.user_id = ${its.userId} AND m.left_at IS NULL
+    JOIN app.buying_plan_proposal q ON q.buying_plan_id = p.id AND q.campaign_id = ${its.campaignId}
+    JOIN app.campaign o ON o.id = q.campaign_id
+    JOIN app.branch b ON b.id = o.branch_id
+    JOIN app.buying_plan_zone pz ON pz.buying_plan_id = p.id AND pz.zone_id = b.zone_id
+    JOIN app.zone z ON z.id = pz.zone_id AND z.active
+    JOIN app.locality l ON l.id = z.locality_id AND l.active
+    LEFT JOIN app.buying_plan_member_zone c
+      ON c.buying_plan_id = p.id AND c.zone_id = pz.zone_id AND c.user_id = m.user_id
+    WHERE p.id = ${its.id} AND ${buyingPlanPublic(tx, tx`p.state`)}`;
+  return said && { zone: { id: said.id, name: said.name }, accepted: said.accepted };
 }
 
 /** Writes that the offer answers the plan from now, whose locks are held, with its event. */

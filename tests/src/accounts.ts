@@ -458,12 +458,12 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
   const kept = ["stock_move", "campaign_check", "campaign_address", "campaign_end", "campaign_decision", "campaign"];
   await unkept(tx, [...kept, "buying_plan_proposal"], async () => {
-    await tx`DELETE FROM app.buying_plan_proposal WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_check WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_address WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
     // The places taken with them went with their orders (`removePaidOrders`).
     await tx`DELETE FROM app.campaign_quote WHERE campaign_id = ANY(${ids})`;
+    await tx`DELETE FROM app.buying_plan_proposal WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_end WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_decision WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign WHERE id = ANY(${ids})`;
@@ -940,7 +940,9 @@ export async function removeBuyingPlans(tx: TransactionSql, which: PendingQuery<
     "buying_plan_member_zone",
     "buying_plan_proposal",
   ];
-  await unkept(tx, tables, async () => {
+  await unkept(tx, [...tables, "campaign_quote"], async () => {
+    // What a buyer accepted relies on no plan that isn't there.
+    await tx`UPDATE app.campaign_quote SET buying_plan_id = NULL WHERE buying_plan_id = ANY(${ids})`;
     for (const table of tables.slice(1).reverse())
       await tx`DELETE FROM app.${tx(table)} WHERE buying_plan_id = ANY(${ids})`;
     await tx`DELETE FROM app.buying_plan WHERE id = ANY(${ids})`;
