@@ -74,7 +74,10 @@ export function matrixPart(
   part: Part,
   also?: (planted: { readonly world: () => PlantedWorld; readonly codes: ReadonlyMap<string, string> }) => void,
 ): void {
-  const sql = appSql(4);
+  // No commit waits for the disk: the plans' part makes some 26,000, and waiting for each took a quarter of its time in a
+  // session (212 s, then 160 s). What a commit shows the others, and every lock, is the same; only a crash of the database would
+  // lose the last ones, and the run with them.
+  const sql = appSql(4, { synchronous_commit: "off" });
   const gate = appSql(1);
   // The keys and the SMS adapter the app and the world share: the world opens sessions and seals secrets
   // with the app's keys, and fixes each sign-in number's code in the adapter's test numbers before the app

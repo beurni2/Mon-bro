@@ -652,6 +652,27 @@ function placeStill(which: PlantedPlan, state: "confirmed" | "counted") {
     return {};
   };
 }
+/**
+ * `next`, while the other buyer's place in `joined` still waits for its money: what it answers counts that piece as taken and
+ * that payment as one of two. The place lasts five minutes of the real clock (T35), so a part that gets here later says so.
+ */
+const whilePaying =
+  (next: (context: CellContext) => Promise<Prepared>) =>
+  async (context: CellContext): Promise<Prepared> => {
+    const { world, role, credentials, inject } = context;
+    if (role === "buyer.other" && credentials) {
+      const answer = await inject({
+        ...{ method: "GET", url: `/v1/me/campaigns/${planted(world).campaigns.joined}` },
+        ...{ headers: { authorization: `Bearer ${credentials.access}` }, as: { role, audience: "self" } },
+      });
+      const state = answer.json<{ participation?: { state: string } }>().participation?.state;
+      if (state !== "paying")
+        throw new Error(
+          `privacy: the other buyer doesn't pay in joined any more (${String(answer.statusCode)} ${state ?? "no place"}): its five minutes are over, or a row before ended it`,
+        );
+    }
+    return next(context);
+  };
 /** Who works at the shop those plans are of: nobody joins their own shop's (FQ174). */
 const PLANS_SHOP: readonly Role[] = ["staff.owner", "staff.finance"];
 const ownShopCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
@@ -20072,7 +20093,7 @@ export const MATRIX: readonly Row[] = [
         name: "more pieces than are left",
         database: "answers",
         params: buyersPlan("joined"),
-        request: quoting(2),
+        request: whilePaying(quoting(2)),
         cells: ownShopCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
       },
       {
@@ -20183,14 +20204,14 @@ export const MATRIX: readonly Row[] = [
         name: "as they were quoted for several pieces",
         database: "answers",
         params: buyersPlan("several"),
-        request: joining("several", "fresh", 3),
+        request: whilePaying(joining("several", "fresh", 3)),
         cells: { ...ownShopCells(self(202)), "buyer.other": self(409, "PLACE_LIMIT") },
       },
       {
         name: "a third place, while two others wait for their money",
         database: "answers",
         params: buyersPlan("shown"),
-        request: joining("shown", "fresh"),
+        request: whilePaying(joining("shown", "fresh")),
         cells: ownShopCells(self(409, "PLACE_LIMIT")),
       },
       {
