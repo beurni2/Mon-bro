@@ -1,6 +1,6 @@
 # Stage 7, app lane: Plans d'achat, for the buyer and the shop
 
-Written on 2 January 2027, on the founder's words of 02:33 UTC that day: « You can start stage 7 now ». **Nothing of it is built before the founder approves this plan.** The api lane keeps the stage's index and writes the server's plan; the web lane writes its own (W04, S05).
+Written on 2 January 2027, on the founder's words of 02:33 UTC that day: « You can start stage 7 now ». **Nothing of it is built before the founder approves this plan.** The stage's index is `docs/plans/stage-7.md`, the server's plan `docs/plans/stage-7-api.md`; the web lane writes its own (W04, S05).
 
 Sources: spec §7, §8, §29; ux §09, §10 (B15, B32 to B35, M23); ai §9.1 to §9.3; cat §10.1; T8, T9, T12, T16 to T19, T28, T29, T44, T52 to T54, T65, T66, T73; scenarios UX04, UX13; tests P01 to P07, whose proofs are the server's.
 
@@ -36,7 +36,7 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
     - A guest fills the page, signs in at the button and comes back to it as it was (T19).
 4. **The plan** (B33, B34), one page for all its moments. Before joining: the product, « Prix souhaité », how many want it, the zones, its last day, the shops' answers, « Rejoindre le plan » with « Aucun paiement pour rejoindre ce plan. » above it.
 5. **Joining** asks one thing: « Où peux-tu retirer le produit ? », the plan's zones, ticked where they're also the buyer's. With no zone in common, or none chosen yet, nothing is ticked and the button waits. These zones count for this plan alone (T18). The phone keeps the page through sign-in (T19). Someone who comes by a shared link joins the same way: the zones they tick are their acceptance.
-6. **Joined:** their zones with « Modifier », the answers in their zones, then « Hors de tes zones », each part in the order the shops answered, or by price or recency if the buyer asks, with « Trier » as when comparing offers (T73, FQ61). None yet: « Aucune proposition de boutique pour le moment ». One that's full says so; one that ended or was cancelled leaves the list, as in « Les bons plans ». One they paid for says « Tu participes ». Quietly, « Partager » and « Quitter le plan », which asks once and says that what was paid to a shop doesn't change.
+6. **Joined:** their zones with « Modifier », the answers in their zones, then « Hors de tes zones », each part in the order the shops answered (T73). None yet: « Aucune proposition de boutique pour le moment ». One that's full says so; one that ended or was cancelled leaves the list, as in « Les bons plans ». One they paid for says « Tu participes ». Quietly, « Partager » and « Quitter le plan », which asks once and says that what was paid to a shop doesn't change.
 7. **A shop's answer opens its Plan d'offre,** the page that exists. In a zone the member hasn't accepted for this plan, « Je participe » first asks « Ajouter Ouaga 2000 à ce plan ? », with the address. « Garder mes zones » changes nothing. Checkout keeps Stage 6's pages. Someone who already paid one shop for this plan may still take part in another, by the same review and payment: the plan's page says « Tu participes » on the first, so it's never by mistake. One offer still gives a buyer one place (T32).
 8. **Their own plan:** « Partager mon plan », and quietly « Fermer mon plan ». It's never edited: its creator closes it and starts another. Its zones are its creator's for good, so they have neither « Modifier » nor « Quitter le plan », and no count can be matched to their name. A closed one says « Plan fermé » first, and its page stays readable (T16). Seven days after its end, or once its last offer is over if that's later, it leaves the plans of those who were in it and the creator's first name goes: « Plan lancé par un acheteur ». A member may still change their zones, to accept an offer that goes on; the shops' offers go on while they're open (P06). One removed by Mon Bro says « Plan retiré » to its members. Anyone signed in but its creator has a quiet « Signaler », as on a shop's details.
 9. **Accueil says a shop answered** a plan they started or joined, in a zone they accepted for it (spec §29), in one line that opens the plan. It leaves once the plan is opened: the phone keeps the time of the last answer it showed, as the server gave it (T1). This stands in for the push of Stage 5.
@@ -55,6 +55,7 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
 - A quantity or a private maximum for each buyer (cat §10.1, ai §9.1): the pieces are chosen at checkout.
 - « Le prix souhaité est atteint » on an answer (spec §29): both amounts are on the page.
 - **« Les plans d'achat » as a part of Accueil** (T53's order): Accueil has the line of an answer, and the tab has the plans. It can come once the founder has lived with the tab.
+- **The buyer's own sorts of the answers,** which FQ61 gave: they come when a plan has more answers than a screen holds (FQ182).
 - Sorting the tab's list, filters, searching the plans by words; guided creation by AI (its switch stays off).
 - A chat in a plan, the members' names, a counter that moves.
 
@@ -115,5 +116,5 @@ Answered on 2 January 2027 at 04:08 UTC, « Yes, these eight », on the api lane
 ## 9. Review
 
 One fresh subagent read the plan, ADR-114, the two questions and the drawings on 2 January 2027: 4 must-fix, 12 should-fix, 5 small, all corrected above or answered here.
-- **Corrected:** the shop's answers now come after the zone's question (T18); « Prix souhaité » on pale coral in the drawings too; the buyer's own sort (FQ61); no button before what it opens; the name shown, the guest who creates, the second look for an existing plan, the states without an answer.
+- **Corrected:** the shop's answers now come after the zone's question (T18); « Prix souhaité » on pale coral in the drawings too; the buyer's own sort, which the plan left out in silence (the founder has since put it off: FQ182); no button before what it opens; the name shown, the guest who creates, the second look for an existing plan, the states without an answer.
 - **Settled with the api lane:** a second paid answer to one plan is allowed, by its own review and payment.

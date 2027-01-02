@@ -1621,3 +1621,43 @@ Alternatives:
 - **Checking for similar plans after the form, as ai §9.1 orders it:** the buyer fills a page to learn they needn't have. The server compares the product and the buyer's zones, and again if they add others; the condition and the price are on the card shown.
 Consequences: the spec's B35 is retired (FQ184, decided), and B32's review page with this decision. The public page (W04) takes the same words. To undo: each page is its own pull request.
 Links: B15, B32 to B35, M23, W04; spec §7, §8, §29; ux §09; ai §9.1, §9.2; T12, T18, T28, T29, T49, T50, T65, T66, T73; KD7; ADR-086, ADR-088, ADR-106, ADR-108, ADR-113; FQ184, FQ185; `docs/plans/stage-7-app.md`.
+## ADR-110 · Plans d'achat ask no model, have no search, and ask for no number of pieces · 2027-01-02 · approved with its PR
+Context: the AI specification starts a Plan d'achat with a guided conversation, by text or voice, searches the plans the same way, and asks for a quantity and an optional private maximum (ai §9.1); the catalog specification says the same (cat §10.1), and `docs/MILESTONES.md` planned an index of the plans' meanings. Since then the founder has asked, at each page, for something « very simple, easily understandable and navigable », and Trouve-moi ça finds the exact product in one short way (ADR-097).
+Decision:
+- **Starting a plan** is choosing the product with the search the buyer knows, then a condition, a price and zones. No mode `buyer_plan_creation`, no switch for it, no evaluation in this stage.
+- **« Un plan existe déjà »** is found by the product: the same entry, its family, or a variant of it, in a zone of the buyer's. The catalog already says which product is which, so no meaning has to be compared.
+- **No search box among the plans, and no index of them.** A plan holds no text of its own. The tab lists those in the buyer's zones, the newest first.
+- **Joining asks where the buyer can collect, and nothing else.** « Acheteurs intéressés » counts people. How many pieces is chosen on a shop's offer (ADR-095), and the maximum is the one the buyer accepts there (A11), so a private one would protect nothing.
+Alternatives:
+- **The guided conversation now:** a fourth set of instructions to evaluate, for three short answers a form takes as fast.
+- **The number of pieces wanted, for the shops:** a figure nobody is held to, beside one that counts people.
+Consequences: fewer pages and no cost of inference. A shop reads how many people, never how many pieces. A search or the guided way can be added over the same commands. To undo: nothing to remove.
+Links: B15, B32, B33; ai §9.1, §9.2; cat §10.1; T53, T62, T66, T67; ADR-067, ADR-095, ADR-097; FQ181, FQ182; `docs/plans/stage-7-api.md` section 8.
+
+## ADR-111 · A shop's answer to a Plan d'achat is a link of its own, and a running Plan d'offre may be one · 2027-01-02 · approved with its PR
+Context: the build specification links the two by a field of the Plan d'offre, `origin_buying_plan_id`, set when it's published (spec §29). Since FQ175, a shop runs one Plan d'offre at a time for a product at an address. With a field set at publication, a shop whose plan is running couldn't answer a Plan d'achat for that same product, nor answer two of them.
+Decision:
+- **One row links a Plan d'achat and a Plan d'offre,** with when: `app.buying_plan_proposal`. Publishing in answer writes it in the same transaction. Answering with a Plan d'offre that runs already writes the same row, in one tap (FQ185).
+- **Both ways go through one check** (P02): the staff member's right, T65's predicate for that demand now, the product sold among those it takes, and no other live answer from that branch.
+- **Nothing of the Plan d'offre changes:** neither its terms (T31), its stock, nor whoever joined it. One may answer several Plans d'achat.
+- **The link never goes.** An answer ends with its Plan d'offre, and leaves the list and the count then.
+Alternatives:
+- **The specification's field:** a refusal to the very shops that sell the product best, or FQ175 undone.
+- **Showing by themselves the Plans d'offre that fit:** « 3 propositions de boutiques » would name shops that proposed nothing.
+Consequences: a Plan d'offre without a link is a shop's own, as today (P07). What is measured of answers (spec §37) is read from the rows. To undo: a field can be filled from them.
+Links: B34, M13, M23, S06; spec §7, §29, §37; T7, T30, T31, T54, T65; P02, P07; FQ175, FQ185; `docs/plans/stage-7-api.md` sections 2 and 4.
+
+## ADR-112 · A Plan d'achat's place in the locks, and its counts read from its members · 2027-01-02 · approved with its PR
+Context: T24 gives every row its place in one order, and a Plan d'achat meets a Plan d'offre twice: when a shop answers, and when a member pays. T12 and T65 ask for exact counts from one snapshot, without those already committed.
+Decision:
+- **The Plan d'achat, then its member, come right before the Plan d'offre.** Joining shares the plan's row, so many join at once; closing, removing and answering take it alone. « Payer » shares the member's row, so that a zone can't leave while it's being paid on.
+- **No count is stored.** Each is read from the members in the answer's own snapshot.
+- **A shop's figures leave out whoever has paid** for an offer that answers that plan: a place the partner confirmed and that hasn't ended. A place held for its five minutes still counts: otherwise a figure would tell a shop, second by second, what is being paid at its rival (T10).
+- **The creator's zones are the plan's, and they are always counted, whether they have bought or not.** Theirs is the one name everyone reads. Counted like the others, they would be the last one missing when a zone falls to zero, and every shop would know that they bought (T9). So a shop's figure may be one too many. They close their plan; they don't leave it.
+- **One buyer may pay for two offers that answer one plan,** each by its own review and payment. « Prevent duplicate commitments » (ai §9.3, §18.2) is kept within an offer, by T32, and the list says which offer the buyer is already in. A refusal would hold in one place only: the same offers are in « Bons plans » for anyone.
+Alternatives:
+- **Holding back the figures of a small plan:** the specification wants each zone's count, zero included (spec §8), and the first shop to answer matters most when a plan is small.
+- **A counter on the plan:** every join would wait for the one before, and a counter can drift from the rows.
+- **Leaving out the places being paid too,** as ai §9.3 can be read: T32 already keeps one buyer from two places in one offer, which is what it asks for.
+Consequences: a member who pays and then gives their place back counts again. The public count less a shop's says how many of the others have bought, and no page names any of them: that's accepted. T65's « uncommitted » has this one exception, written there. A list of plans reads its members' index once for each line. To undo: a stored count can be added from the same rows.
+Links: B33, B34, M23; spec §8, §29, §31; ai §9.3, §18.2; T10, T12, T18, T24, T30, T32, T65; ADR-042, ADR-079; FQ181; `docs/plans/stage-7-api.md` sections 3 and 7.
