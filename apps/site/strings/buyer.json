@@ -314,5 +314,54 @@
         "label": "Prix final"
       }
     }
+  },
+  "wanted": {
+    "context": "Plan d’achat",
+    "title": "{name} · Plan d’achat lancé par {creator}",
+    "titleSomeone": "{name} · Plan d’achat lancé par un acheteur",
+    "description": "Un Plan d’achat réunit des acheteurs qui veulent le même produit. Chacun décide seul.",
+    "creator": "Plan lancé par {creator}",
+    "creatorSomeone": "Plan lancé par un acheteur",
+    "condition": {
+      "new": "Neuf",
+      "used": "D’occasion",
+      "either": "Neuf ou d’occasion"
+    },
+    "atLeast": "au moins {value}",
+    "atMost": "au plus {value}",
+    "detail": "{label} : {value}",
+    "detailNumber": "{label} {value}",
+    "price": "Prix souhaité",
+    "people": "{count} acheteurs intéressés",
+    "peopleOne": "1 acheteur intéressé",
+    "zonesSpoken": "Zones de retrait :",
+    "zones": "{zones} et {last}",
+    "zonesMore": "{zones} et {count} autres zones",
+    "until": "Jusqu’au {day}",
+    "free": "Aucun paiement pour rejoindre ce plan.",
+    "join": "Ouvre l’application Mon Bro, puis « Bons plans » et « Plans d’achat ». Choisis l’une des zones de ce plan pour le voir.",
+    "notNow": "On ne peut pas rejoindre ce plan pour le moment.",
+    "closed": "Plan fermé",
+    "closedBody": "On ne peut plus le rejoindre.",
+    "offers": {
+      "title": "{count} propositions de boutiques",
+      "titleOne": "1 proposition de boutique",
+      "none": "Aucune proposition de boutique pour le moment",
+      "all": "Voir les autres propositions",
+      "first": "Seules les premières propositions sont ici.",
+      "open": "Voir l’offre",
+      "stopped": "Cette offre ne prend pas de nouveaux acheteurs pour le moment",
+      "unavailable": "Propositions indisponibles",
+      "unavailableBody": "Réessaie plus tard.",
+      "stillAll": "Les offres des boutiques restent ouvertes.",
+      "stillSome": "Des offres de boutiques restent ouvertes.",
+      "stillOne": "Une offre de boutique reste ouverte."
+    },
+    "image": {
+      "alt": "Plan d’achat : {name}",
+      "closed": "Plan d’achat · Fermé",
+      "join": "{when} · Rejoindre le plan dans Mon Bro",
+      "see": "{when} · Voir le plan dans Mon Bro"
+    }
   }
 }

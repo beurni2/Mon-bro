@@ -44,6 +44,10 @@ export function isInstant(value: unknown): value is string {
 
 export const isSize = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
+export const oneOf = <T extends string>(all: readonly T[], value: unknown): value is T =>
+  typeof value === "string" && (all as readonly string[]).includes(value);
+export const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
 /** An image's address at the storage prefix the site's CSP allows (src/headers.ts), and nowhere
  * else. It's checked and kept as the browser will ask for it, its "." and ".." segments resolved,
  * since that is what the CSP checks; the prefix starts "https://" (src/config.ts storagePrefix). */

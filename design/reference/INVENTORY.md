@@ -2161,8 +2161,24 @@ ux §27, §21 · web lane · Stage 7. The spec's variants: Show public desired p
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| W04 / Plan | `W04-plan` | Public plan |  | | spec only | Aggregates only (T12) |
-| W04 / Clôturé | `W04-cloture` | Closed |  | | spec only |  |
+| W04 / Plan | `W04-plan` | Public plan |  |  | built from components | Aggregates only (T12). Stage 7, the web lane's `web/st7-public-plan` (slice 2 of `docs/plans/stage-7-web.md`, section 3), from W01's pieces and the app's drawing of the same plan (B33), until a frame comes: the product, « Prix souhaité », who launched it, how many want it, its zones, until when, then the shops' offers and the way to each |
+| W04 / Une personne | `W04-une-personne` | Public plan |  |  | built from components | New state. « 1 acheteur intéressé », and no offer yet (Stage 7, `web/st7-public-plan`) |
+| W04 / Neuf ou d’occasion | `W04-neuf-ou-occasion` | Public plan |  |  | built from components | New state. Either condition, said under the name (T4) (Stage 7, `web/st7-public-plan`) |
+| W04 / Avec photos | `W04-photo` | Public plan |  |  | built from components | New state. The catalogue's photographs of the product, on W01's own row (ADR-084, T71) (Stage 7, `web/st7-public-plan`) |
+| W04 / Beaucoup de propositions | `W04-beaucoup-de-propositions` | Public plan, its proposals |  |  | built from components | New state. Three offers, then « Voir les … autres » (Stage 7, `web/st7-public-plan`) |
+| W04 / Toutes les propositions | `W04-toutes-les-propositions` | Public plan, its proposals |  |  | built from components | New state. The others opened in place, without a script; past a hundred, says that only the first are here (Stage 7, `web/st7-public-plan`) |
+| W04 / Propositions indisponibles | `W04-propositions-indisponibles` | Public plan, its proposals |  |  | built from components | New state. The plan read and its offers not: the plan stands (Stage 7, `web/st7-public-plan`) |
+| W04 / Beaucoup de zones | `W04-beaucoup-de-zones` | Public plan, its zones |  |  | built from components | New state. Three zones named and how many others (ADR-113) (Stage 7, `web/st7-public-plan`) |
+| W04 / Toutes les zones | `W04-toutes-les-zones` | Public plan, its zones |  |  | built from components | New state. The others opened in place (Stage 7, `web/st7-public-plan`) |
+| W04 / Impossible à rejoindre | `W04-impossible-a-rejoindre` | Public plan |  |  | built from components | New state. No zone is open: nobody is invited, and why is never said (Stage 7, `web/st7-public-plan`) |
+| W04 / Sans prénom | `W04-sans-nom` | Public plan |  |  | built from components | New state. A creator without a first name: « Plan lancé par un acheteur » (Stage 7, `web/st7-public-plan`) |
+| W04 / Clôturé | `W04-cloture` | Closed |  |  | built from components | Closed first, nobody invited, the offers that still run stay (Stage 7, `web/st7-public-plan`) |
+| W04 / Clôturé / une offre | `W04-cloture-une-offre` | Closed |  |  | built from components | New state. One offer still takes buyers (Stage 7, `web/st7-public-plan`) |
+| W04 / Clôturé / offres complètes | `W04-cloture-offres-completes` | Closed |  |  | built from components | New state. Offers left, none with a place for now (Stage 7, `web/st7-public-plan`) |
+| W04 / Clôturé / sans offre | `W04-cloture-sans-offre` | Closed |  |  | built from components | New state. The offers' section is left out (Stage 7, `web/st7-public-plan`) |
+| W04 / Partager | `W04-partager` | Public plan |  |  | built from components | New state. The phone's own share sheet; no button without it (`app/share-button.tsx`) (Stage 7, `web/st7-public-plan`) |
+| W04 / Image de partage | `W04-image-plan` | What a messenger shows with the link (1,200 by 630) |  | `design/reference/brand/templates/Mon_Bro_Share_Buying_Plan.png` | built from components | New state. From the founder's template, the numbers on its pale coral; `app/plan-achat/[public_id]/image/`, `src/buying-plan-image.ts`. Its other states: `W04-image-sans-proposition`, `W04-image-impossible-a-rejoindre`, `W04-image-cloture`, `W04-image-sans-nom`, `W04-image-noms-longs`, `W04-image-prenom-illisible` (Stage 7, `web/st7-public-plan`) |
+| W04 / Service indisponible | `W04-indisponible` | The API not answering, or answering what the page can't read |  |  | built from components | New state. No page from an answer that contradicts itself (Stage 7, `web/st7-public-plan`) |
 
 ### Pages the specs imply without an id
 

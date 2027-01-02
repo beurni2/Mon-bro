@@ -6,7 +6,7 @@ import type { CSSProperties } from "react";
 import { tokens } from "@monbro/design-tokens";
 
 import type { PlanImage } from "../../../../src/plan-image.ts";
-import { FONTS, LINE, SIZE, wide } from "../../../../src/share-image.ts";
+import { FONTS, LINE, productSize, SIZE } from "../../../../src/share-image.ts";
 import { t } from "../../../../src/strings.ts";
 
 const { forest, cream, ink, sunshine } = tokens.color;
@@ -21,15 +21,6 @@ const at = (top: number, height: number): CSSProperties => ({
   height,
   display: "flex",
 });
-
-/** A name whole, on as few lines as it can be: the catalog's longest, 120 characters, takes three. */
-export function nameSize(name: string): { readonly fontSize: number; readonly lineClamp: number } {
-  const [size] = [
-    { fontSize: 60, lineClamp: 1, holds: 17 },
-    { fontSize: 46, lineClamp: 2, holds: 40 },
-  ].filter(({ holds }) => wide(name) <= holds);
-  return size === undefined ? { fontSize: 34, lineClamp: 3 } : { fontSize: size.fontSize, lineClamp: size.lineClamp };
-}
 
 /** The panel's large words, smaller where they're long, so that its lines keep their place. */
 function mainSize({ main, amount }: PlanImage["panel"]): number {
@@ -59,7 +50,7 @@ export function Card({ image, wordmark }: { readonly image: PlanImage; readonly 
       <img src={wordmark} alt="" width={280} height={56} style={{ position: "absolute", left: MARGIN, top: 48 }} />
       <div style={{ ...at(116, 232), flexDirection: "column", justifyContent: "flex-end" }}>
         <div style={{ fontSize: 32, fontWeight: 700, color: forest }}>{head}</div>
-        <div style={{ display: "block", ...nameSize(product), fontWeight: 700, lineHeight: 1.14 }}>{product}</div>
+        <div style={{ display: "block", ...productSize(product), fontWeight: 700, lineHeight: 1.14 }}>{product}</div>
         {facts === null ? null : <div style={{ fontSize: 30, fontWeight: 700 }}>{facts}</div>}
         {/* A long name gives way to its zone. */}
         <div style={{ display: "flex", width: WIDTH, fontSize: 32 }}>

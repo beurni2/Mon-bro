@@ -1,7 +1,7 @@
 // What a shop's share image says (spec §21; the founder's Mes boutiques of 31 December 2026, §9.3; T7, T9,
 // T16): who it is and where. A messenger keeps it longer than anything else stays true: no price, no plan, no
 // standing.
-import { drawable } from "./plan-image.ts";
+import { drawable } from "./drawable.ts";
 import { initialOf, type Storefront } from "./storefront.ts";
 import { t } from "./strings.ts";
 
