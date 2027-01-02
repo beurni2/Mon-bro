@@ -1619,5 +1619,5 @@ Alternatives:
 - **Building handoff 9 as drawn:** two looks in one tab, and words the founder has taken away since.
 - **A new handoff:** a day or more for parts that are all drawn already.
 - **Checking for similar plans after the form, as ai §9.1 orders it:** the buyer fills a page to learn they needn't have. The server compares the product and the buyer's zones, and again if they add others; the condition and the price are on the card shown.
-Consequences: the spec's B35 and the review page of B32 are retired if the founder agrees. The public page (W04) takes the same words. To undo: each page is its own pull request.
+Consequences: the spec's B35 is retired (FQ184, decided), and B32's review page with this decision. The public page (W04) takes the same words. To undo: each page is its own pull request.
 Links: B15, B32 to B35, M23, W04; spec §7, §8, §29; ux §09; ai §9.1, §9.2; T12, T18, T28, T29, T49, T50, T65, T66, T73; KD7; ADR-086, ADR-088, ADR-106, ADR-108, ADR-113; FQ184, FQ185; `docs/plans/stage-7-app.md`.
