@@ -150,6 +150,10 @@ export const STUDIO_CAMPAIGN_EXAMPLES: Record<string, Examples> = {
   getStudioCampaign: {
     running: { summary: "24 paid, 3 being paid, 3 free; thirty pieces set aside", value: running.page },
     scheduled: { summary: "Published, open tomorrow at 8:00", value: soon.page },
+    answering: {
+      summary: "The same, published in answer to Ben's Plan d'achat (Stage 7)",
+      value: { ...soon.page, answers: [{ buying_plan_id: "pa_7Qm4Tz2Wc8", title: "Smart TV 43 pouces" }] },
+    },
     full: {
       summary: "Every place is paid, three hours before the close: 10 000 F CFA for now",
       value: read(fan, { confirmed: 30, readAt: at(4, "15:00") }).page,

@@ -7,6 +7,7 @@ import { messageOf, type ErrorCodeName } from "../errors.ts";
 import { AI_EXAMPLES } from "./ai.ts";
 import { boutiqueAPublicId, CAMPAIGN_EXAMPLES, storefrontCampaigns } from "./campaigns.ts";
 import { BRANCH_CAMPAIGN_EXAMPLES } from "./branch-campaigns.ts";
+import { BUYING_PLAN_EXAMPLES } from "./buying-plans.ts";
 import { STUDIO_CAMPAIGN_EXAMPLES } from "./studio-campaigns.ts";
 import { CATALOG_V2_EXAMPLES } from "./catalog-v2.ts";
 import { COUNTER_EXAMPLES } from "./counter.ts";
@@ -1012,6 +1013,28 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    buying_plans: {
+      summary: "With one reported Plan d'achat to decide (Stage 7)",
+      value: {
+        viewer_display_name: people.founder.display_name,
+        viewer_roles: ["admin"],
+        localities: { active: 1, inactive: 1 },
+        active_branches: 7,
+        queues: [
+          { queue: "catalog_proposals", open: 2 },
+          { queue: "verifications", open: 1 },
+          { queue: "branch_checks", open: 1 },
+          { queue: "support_cases", open: 1 },
+          { queue: "intent_reports", open: 1 },
+          { queue: "review_reports", open: 1 },
+          { queue: "message_reports", open: 1 },
+        ],
+        price_drops: 2,
+        buying_plan_reports: 1,
+        environment: "dev",
+        server_time: SERVER_TIME,
+      },
+    },
     finance: {
       summary: "For finance: what waits for someone among the simulated partner's payments and refunds",
       value: {
@@ -1142,6 +1165,19 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    archive_patte_doie: {
+      summary: "Archiving Patte d'Oie would also take it out of one open Plan d'achat (Stage 7)",
+      value: {
+        preview_id: "gpv_archive_patte_doie",
+        action: "archive_zone",
+        target_id: zones.patteDoie.id,
+        impact: { branches: 1, buyers: 1, open_requests: 0, open_buying_plans: 1 },
+        affected_branches: [branches.comptoirIssaPatteDoie],
+        geography_version: 1,
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
   },
   applyGeographyChange: {
     archived: {
@@ -1198,6 +1234,27 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
           registrations_ended: 0,
           open_requests: 1,
           open_offers: 1,
+        },
+        expires_at: "2026-12-02T09:10:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
+    tv_wanted: {
+      summary: "The same duplicate, for which one Plan d'achat is open (Stage 7)",
+      value: {
+        preview_id: "vmp_tv_duplicate_wanted",
+        source: { id: "var_smart_tv_43_doublon", label: "TV intelligente 43 pouces" },
+        target: variantRef(variants.tv),
+        affected: {
+          branches: 1,
+          stock_lines: 1,
+          units: 2,
+          registrations: 1,
+          registrations_doubled: 0,
+          registrations_ended: 0,
+          open_requests: 1,
+          open_offers: 1,
+          open_buying_plans: 1,
         },
         expires_at: "2026-12-02T09:10:00Z",
         server_time: SERVER_TIME,
@@ -1555,6 +1612,7 @@ export const SUCCESS_EXAMPLES: Record<string, Examples> = {
   ...SHOP_EXAMPLES,
   ...STUDIO_CASE_EXAMPLES,
   ...STUDIO_SETTLEMENT_EXAMPLES,
+  ...BUYING_PLAN_EXAMPLES,
 };
 
 const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
@@ -1568,6 +1626,7 @@ const ERROR_EXTRAS: Partial<Record<ErrorCodeName, Record<string, unknown>>> = {
   CATALOG_CHECKS_FAILED: { failed_checks: ["image"] },
   MATERIAL_CHANGE: { param: "attributes" },
   OFFER_STALE: { param: "intent_revision" },
+  ZONE_NOT_ACCEPTED: { zone: zones.ouaga2000 },
   RATE_LIMITED: { retry_after_seconds: 30 },
 };
 

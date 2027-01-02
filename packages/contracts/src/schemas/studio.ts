@@ -189,6 +189,11 @@ export const StudioOverview = named(
         "Reports of a shop's own details, on a product or on itself, still to decide (`listStudioDetailsReports`; ADR-092), for whom `queues` are.",
       ),
     ),
+    buying_plan_reports: opt(
+      count(
+        "Reported Plans d'achat still to decide (`listStudioBuyingPlanReports`), for whoever reads that list. Optional until Studio reads it.",
+      ),
+    ),
     price_drops: opt(
       count(
         "Prices cut by more than half that nobody has shown to their shop's followers yet (`listStudioPriceDrops`; ADR-099), for whoever reads that list.",
@@ -251,6 +256,11 @@ export const Impact = named(
     buyers: count("Buyers whose Mes zones it touches."),
     open_requests: count(
       "Open requests that reach an affected zone, shown for the operator: requests expire and close on their own, so a different count when the change is applied doesn't make the preview stale.",
+    ),
+    open_buying_plans: opt(
+      count(
+        "Open Plans d'achat with a zone it affects, for the operator to see, like the requests. A zone that closes leaves their pages and counts nobody until it opens again (FQ183); with Plans d'achat off, they stay readable and take nobody. 0 for another feature's switch. Optional until Studio reads it.",
+      ),
     ),
   }),
 );
@@ -433,6 +443,11 @@ export const VariantMergePreview = named(
       open_offers: opt(
         count(
           "Open offers made for the duplicate. One whose registration moves goes on at its terms, as long as the target answers its request too; the others end. Always sent; optional until Studio reads it.",
+        ),
+      ),
+      open_buying_plans: opt(
+        count(
+          "Open Plans d'achat for the duplicate: they go on for the target (FQ183). Optional until Studio reads it.",
         ),
       ),
       daily_pack: opt(DailyPackUse),

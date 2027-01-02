@@ -483,6 +483,11 @@ export const CatalogArchivePreview = named(
           "Plans d’offre not decided yet that sell it: each keeps its terms, its pieces and its buyers, and goes on to its close (T72). Always sent; optional until Studio reads it.",
         ),
       ),
+      open_buying_plans: opt(
+        count(
+          "Open Plans d'achat for it: nobody new joins or answers them, and the offers already made go on (FQ183). Optional until Studio reads it.",
+        ),
+      ),
     }),
     expires_at: instant("When the preview can no longer be applied."),
     server_time: serverTime(),

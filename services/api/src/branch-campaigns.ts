@@ -47,6 +47,7 @@ interface Publication {
   readonly registration_id: string;
   readonly terms: Draft;
   readonly terms_hash: string;
+  readonly buying_plan_id?: string;
 }
 
 /** The product a registration of this branch names now, which a merge moves to the one kept (T64). */
@@ -117,7 +118,8 @@ export async function publishBranchCampaign(
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const { registration_id: registrationId, terms: draft, terms_hash: read } = request.body as Publication;
+  const body = request.body as Publication;
+  const { registration_id: registrationId, terms: draft, terms_hash: read } = body;
   const receipt = receiptOf(deps, request, "publishBranchCampaign");
   const { key } = receipt;
   if (key === undefined) return keyless(deps, reply, receipt.mayReplay);
@@ -129,6 +131,8 @@ export async function publishBranchCampaign(
     if (wrong !== null) return { refusal: "INVALID_REQUEST", facts: { param: `terms.${wrong}` } };
     const sells = await registered(tx, branchId, registrationId);
     if (sells === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "registration_id" } };
+    // No Plan d'achat exists yet: refused, never published as if it answered none (docs/plans/stage-7-api.md, slice 5).
+    if (body.buying_plan_id !== undefined) return { refusal: "NOT_FOUND", facts: { param: "buying_plan_id" } };
 
     await lockGeography(tx, "shared");
     await lockSwitches(tx, "shared");
