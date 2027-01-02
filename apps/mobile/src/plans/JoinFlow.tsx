@@ -26,7 +26,7 @@ import { retryable, type Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { stoppedOf, useReadAtEnd } from "../daily/read.ts";
 import { awaitPartnerPage } from "../payments/partnerPage.ts";
-import { failureOf } from "../prefs/save.ts";
+import { failureOf, isRule } from "../prefs/save.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { Join } from "../screens/Join.tsx";
@@ -47,6 +47,7 @@ import {
 import { forgetPlace, placeMoved } from "./moved.ts";
 import { usePlan } from "./PlansFlow.tsx";
 import { canJoin, stageAt } from "./planWords.ts";
+import { fromWanted, useFromWanted } from "./useAddZone.ts";
 
 /** How long the last press on « − » or « + » rests before the amounts are asked for. */
 const RESTS_MS = 400;
@@ -58,6 +59,9 @@ function leftBy(error: unknown, wanted: number): number | null {
   return left > 0 && left < wanted ? left : null;
 }
 
+/** The shop isn't in their zones for the Plan d'achat they came from: the plan's page asks for it (T18). */
+const isZoneToAdd = (error: unknown) => isRule(error, "ZONE_NOT_ACCEPTED");
+
 /** Why nobody can join now, by what the quote was refused with; null for a read that may still succeed. */
 function endedBy(error: unknown): string | null {
   if (error === null) return null;
@@ -67,6 +71,7 @@ function endedBy(error: unknown): string | null {
   if (failure.kind === "forbidden") return tb("join.ownShop");
   if (failure.kind === "placeLimit") return unpaidSaid(failure.waitSeconds);
   if (failure.kind === "stockConflict" && (failure.available ?? 0) < 1) return tb("join.full");
+  if (isZoneToAdd(error)) return tb("join.zone");
   return failure.kind === "rule" && failure.code === "CAMPAIGN_FULL" ? tb("join.full") : null;
 }
 
@@ -118,6 +123,7 @@ export function JoinScreen() {
   /** How many pieces they already have here, when « Payer » found another number than it accepted (T33). */
   const [already, setAlready] = useState<Joined["other"]>(null);
   const open = plan !== null && canJoin(plan, planNow);
+  const wantedId = useFromWanted();
   /** What « − » and « + » say; and how many are left once the server has said that they're fewer, with the amounts read
    * since. */
   const [pieces, setPieces] = useState(1);
@@ -146,7 +152,7 @@ export function JoinScreen() {
     };
   }, [asked, quantity]);
   const queryKey = keys.placeQuote(planId, asked);
-  const queryFn = () => reviewPlace(send, planId, asked, newCommand().key);
+  const queryFn = () => reviewPlace(send, planId, asked, newCommand().key, wantedId);
   const query = useQuery({
     queryKey,
     queryFn,
@@ -198,6 +204,11 @@ export function JoinScreen() {
   const [picked, setPicked] = useState<string | null>(null);
   const failed = asked !== quantity || query.fetchStatus === "fetching" ? null : query.error;
   const left = leftBy(failed, asked);
+  // Their zones there are read again, so that the plan's page asks for this one.
+  const zoneToAdd = wantedId !== null && isZoneToAdd(failed);
+  useEffect(() => {
+    if (zoneToAdd) void client.invalidateQueries({ queryKey: keys.buyingPlan(wantedId) });
+  }, [client, wantedId, zoneToAdd]);
   if (left !== null && left !== remaining) goDownTo(left);
   const full = plan !== null && stageAt(plan, planNow, plan.serverTime) === "full";
   const closed = plan !== null && !open ? tb(full ? "join.full" : "join.closed") : null;
@@ -264,8 +275,8 @@ export function JoinScreen() {
   useEffect(() => {
     if (!joined || !focused) return;
     if (joined.opens) awaitPartnerPage(client, joined.paymentId);
-    router.replace({ pathname: "/paiements/[id]", params: { id: joined.paymentId } });
-  }, [client, focused, joined, router]);
+    router.replace({ pathname: "/paiements/[id]", params: { id: joined.paymentId, ...fromWanted(wantedId) } });
+  }, [client, focused, joined, router, wantedId]);
   const accepted = sent !== null || (review !== null && !counting && ticked === agreedOf(review));
 
   async function pay() {
@@ -332,10 +343,10 @@ export function JoinScreen() {
 
   const toPlan = () => {
     if (router.canGoBack()) router.back();
-    else router.replace({ pathname: "/plans-d-offre/[id]", params: { id: planId } });
+    else router.replace({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...fromWanted(wantedId) } });
   };
   if (session.status === "guest" && planId !== "")
-    return <Redirect href={{ pathname: "/plans-d-offre/[id]", params: { id: planId } }} />;
+    return <Redirect href={{ pathname: "/plans-d-offre/[id]", params: { id: planId, ...fromWanted(wantedId) } }} />;
   const waits = () => {
     if (!online) return tb("join.wait.offline");
     if (sent) return null;

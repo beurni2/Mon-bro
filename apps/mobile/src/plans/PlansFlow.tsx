@@ -20,6 +20,7 @@ import { FailureError } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain } from "../daily/read.ts";
 import { useMyZones } from "../daily/zones.tsx";
+import { planPage } from "../nav/destination.ts";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import type { HomePlansProps } from "../screens/MyPlans.tsx";
 import { PlanPage, PlanTerms } from "../screens/Plan.tsx";
@@ -28,6 +29,7 @@ import { useSession } from "../session/SessionProvider.tsx";
 import { SITE_URL } from "../session/site.ts";
 import { agedOf, FOLLOW_MS, isAged, useNews } from "./follow.ts";
 import { sharePlan } from "./share.ts";
+import { fromWanted, useAddZone, useFromWanted } from "./useAddZone.ts";
 import { useLeave } from "./useLeave.ts";
 import {
   endsOfPlan,
@@ -308,9 +310,10 @@ const followed = (plan: TheirPlan | null | undefined) =>
 
 /** Its shop is outside the buyer's zones: by the server's word or by the zones this phone holds, whichever says so, since
  * either may be the older; a guest's are the phone's alone (T18, T19). */
-function useOutside(plan: TheirPlan | null): string | null {
+function useOutside(plan: TheirPlan | null, standing: "theirs" | "toAdd" | null): string | null {
   const zones = useMyZones();
-  if (!plan) return null;
+  if (!plan || standing === "theirs") return null;
+  if (standing === "toAdd") return tb("buying.add.outside", { zone: plan.shop.zone });
   const outside =
     plan.outside === true || (zones.kind === "ready" && !zones.defaults.some((zone) => zone.id === plan.shop.zoneId));
   return outside ? tb("reserve.outside", { zone: plan.shop.zone }) : null;
@@ -323,8 +326,10 @@ export function PlanScreen() {
   const { planId, plan, now, focused, gone, stopped, stale } = usePlan();
   const guest = useSession().session.status === "guest";
   const online = useOnline();
-  const outside = useOutside(plan);
   const view = plan && planViewOf(plan, now);
+  const wantedId = useFromWanted();
+  const fromTheirs = useAddZone(wantedId, plan, view?.join != null, focused);
+  const outside = useOutside(plan, fromTheirs.standing);
   const { leaving, leaveRef } = useLeave(planId, plan, view?.place ?? null, focused);
   // What the plan becomes while it's open is said by ear too: no place left, places again, its end, its result, gone;
   // then the refund that moves, and the pickup once it's there.
@@ -365,7 +370,10 @@ export function PlanScreen() {
       asPlan={asPlan}
       onPlan={() => {
         const from = plan?.place?.id;
-        router.push({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...(from ? { vue: from } : {}) } });
+        router.push({
+          pathname: "/plans-d-offre/[id]",
+          params: { id: planId, ...(from ? { vue: from } : {}), ...fromWanted(wantedId) },
+        });
       }}
       onTerms={() => {
         router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });
@@ -376,8 +384,13 @@ export function PlanScreen() {
           ? {
               offline: !online,
               onPress: () => {
-                if (guest) router.push({ pathname: "/connexion", params: { next: `/plans-d-offre/${planId}` } });
-                else router.push({ pathname: "/plans-d-offre/[id]/payer", params: { id: planId } });
+                if (guest) router.push({ pathname: "/connexion", params: { next: planPage(planId, wantedId) } });
+                else if (fromTheirs.asks) fromTheirs.zone?.adding.onAsk();
+                else
+                  router.push({
+                    pathname: "/plans-d-offre/[id]/payer",
+                    params: { id: planId, ...fromWanted(wantedId) },
+                  });
               },
             }
           : null
@@ -391,6 +404,8 @@ export function PlanScreen() {
       onShare={SITE_URL === null ? null : sharePlan}
       leave={guest ? null : leaving}
       leaveRef={leaveRef}
+      zone={fromTheirs.zone}
+      joinRef={fromTheirs.opener}
     />
   );
 }

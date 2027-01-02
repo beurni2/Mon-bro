@@ -76,19 +76,27 @@ export type Review = { quote: PlaceQuote; plan: TheirPlan };
 
 /** The plan is read once the quote has come: terms that moved between the two are refused by the server, where a plan
  * read before them would have shown others than the ones accepted (T33). */
-export async function reviewPlace(send: Send, planId: string, quantity: number, key: string): Promise<Fetched<Review>> {
-  const { data, at } = await quotePlace(send, planId, quantity, key);
+export async function reviewPlace(
+  send: Send,
+  planId: string,
+  quantity: number,
+  key: string,
+  wantedId: string | null = null,
+): Promise<Fetched<Review>> {
+  const { data, at } = await quotePlace(send, planId, quantity, key, wantedId);
   const { data: plan } = await planQuery(send, planId, true)();
   if (plan === null) throw new FailureError({ kind: "missing", param: null });
   return { data: { quote: data, plan }, at };
 }
 
-/** `POST /v1/campaigns/{campaign_id}/quotes`, under `key`. */
+/** `POST /v1/campaigns/{campaign_id}/quotes`, under `key`. `wantedId`: the Plan d'achat they came from, whose zones of theirs
+ * then count in place of Mes zones (T18). */
 export async function quotePlace(
   send: Send,
   planId: string,
   quantity: number,
   key: string,
+  wantedId: string | null = null,
 ): Promise<Fetched<PlaceQuote>> {
   const answer: Fetched<CampaignQuoteBody> = await fetched(
     send,
@@ -97,7 +105,7 @@ export async function quotePlace(
       path: "/v1/campaigns/{campaign_id}/quotes",
       params: { campaign_id: planId },
       headers: commandHeaders(key),
-      body: { quantity },
+      body: { quantity, ...(wantedId === null ? {} : { buying_plan_id: wantedId }) },
     },
     isCampaignQuote,
   );
