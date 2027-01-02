@@ -360,9 +360,9 @@ The spec's milestone 4 exit: "Demonstrate 47 interests, three proposals, zero au
 - **api:** spec §7, §8, §21 and §29.
     - Buying plans: creation with the creator's membership, coverage and display-name consent.
     - Memberships with their zones, replaced with a version check (T18); the branch's zone demand (T12).
-    - Linked proposals through `origin_buying_plan_id`; the proposals list, flagged in or out of the member's zones; Mes plans (`GET /v1/me/plans`).
-    - Closing and moderation; proposal alerts to members who accepted the zone.
-    - Guided Plan d'achat creation with the similar-plans check, never joining automatically (ai §9.1, §9.2; cat §10.1); per-participant eligibility with distinct counts (T65; ai §9.3); plan embeddings inside Les bons plans; share cards with approved images (T71); ai §18.2's fifth item (similar plans never joined, overlapping zones counted once, no double commitment).
+    - Linked proposals: a Plan d'offre published in answer, or one the shop already runs (ADR-111); the proposals list, flagged in or out of the member's zones; the plans a buyer started or joined.
+    - Closing and moderation; what a member reads when a shop in their zones answers, and its push once Stage 5 has sent the first.
+    - The similar-plans check, never joining automatically (ai §9.2; cat §10.1); per-participant eligibility with distinct counts (T65; ai §9.3); share cards with approved images (T71); ai §18.2's fifth item (similar plans never joined, overlapping zones counted once, one place a buyer in each offer: ADR-112). No model, no search and no index of plans in this stage (ADR-110).
     - Tests: P01 to P07, and spec §8's zone checks (19 of 47 to 20 of 47; leaving gives 46).
 - **app:** the Plans d'achat tab (B15); creating, joining, comparing proposals and Mes plans (B32 to B35); Espace Pro's answer to a buying plan (M23); sharing through the system's share sheet.
 - **web:** the public buying plan (W04) with its share image, and Studio's moderation of buyer-authored plans (S05).

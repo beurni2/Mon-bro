@@ -145,7 +145,7 @@ A pnpm workspace. Check Expo's monorepo guide when Stage 0 sets it up: React Nat
     - balanced journal postings per currency;
     - one active payout instruction per payable amount.
 - **Lock order:** campaign, branch stock and pool, participation, finance rows (T24).
-- **Ids.** Public pages use a separate opaque `public_id`. Buying plans and merchant plans have distinct ids, and `origin_buying_plan_id` links a proposal to its demand (spec §29).
+- **Ids.** Public pages use a separate opaque `public_id`. Buying plans and merchant plans have distinct ids, and a row of its own links a proposal to its demand (spec §29; ADR-111).
 - **Catalog v2** (ADR-044): versioned category schemas, aliases, shop types and their categories, versions of a variant's searchable content and image, approved catalog media with rights, branch registrations (branch, variant, condition; active; availability; confirmed at; unique per branch, variant and condition), and submissions extending `app.catalog_proposal`. The eligibility predicate is one SQL function (ADR-045). Catalog embeddings: 768-dimension `vector` columns (Supabase's extension), unique per model and searchable hash, current version only (ADR-048).
 - **The AI tables** (ai §14; Stage 2A): sessions, messages, the interpretation cache, prompt versions, usage events, catalog and plan embeddings, quality events. Retention: audio deleted after processing and within 24 hours after a failure; transcripts and sessions only for their draft's or request's life (FQ60); usage events keep sanitized measures, never raw input.
 - **Indexes** (spec §26): branch, category and state; request and revision; buyer and recent; zone and active branch; variant and `confirmed_at`.
