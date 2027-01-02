@@ -46,6 +46,13 @@ for (const { path, title, state, pending } of PAGES) {
   });
 }
 
+test("no picture goes through Next's own resizing, which would keep a copy (T16)", async ({ request }) => {
+  for (const url of ["/Mon_Bro_Wordmark_Forest.svg", "/plan-offre/running/image", "/boutique/sf_prix/image"]) {
+    const response = await request.get(`/_next/image?url=${encodeURIComponent(url)}&w=1200&q=75`);
+    expect(response.status(), url).toBe(404);
+  }
+});
+
 test("an unknown address answers 404 with a way home", async ({ page }) => {
   const response = await page.goto("/plan-d-offre/inconnu");
   expect(response?.status()).toBe(404);

@@ -65,7 +65,7 @@ test("Modèles et consignes: one model per role and each mode's versions, read o
   // Le Prix du Jour's mode joins these once the contract's example has it.
   await expect(rows(page, "Consignes par mode").filter({ hasNotText: "Le Prix du Jour" })).toHaveText([
     /^Trouve-moi ça\s*Version \d+\s*Version \d+$/u,
-    /^Recherche dans Mes produits\s*Version \d+\s*Version \d+$/u,
+    /^Recherche dans Produits \(Espace Pro\)\s*Version \d+\s*Version \d+$/u,
     /^Offre privée\s*Version \d+\s*Version \d+$/u,
     /^Conditions d’un Plan d’offre\s*Version \d+\s*Version \d+$/u,
   ]);

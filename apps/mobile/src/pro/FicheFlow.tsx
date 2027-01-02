@@ -14,6 +14,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { branchPlansQuery } from "../api/branchPlans.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import type { BranchChange, OwnBranch } from "../api/pro.ts";
@@ -29,6 +30,8 @@ import { hoursLines } from "./hours.ts";
 import { pickPhoto } from "./picked.ts";
 import { isTaken, standingShops } from "./place.ts";
 import { useSending } from "./sending.ts";
+import { usePlanRights } from "./ShopPlanFlow.tsx";
+import { takesBuyers } from "./shopPlanWords.ts";
 import { stopOf, useBranch, useGate, useSave, useStale, useStart } from "./StorefrontFlow.tsx";
 import { useVoiceBox } from "./voiceBox.ts";
 import { oneLine } from "./words.ts";
@@ -108,6 +111,7 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
+  const { reads: readsPlans } = usePlanRights();
   const branch = useBranch(branchId);
   const stale = useStale(branch);
   const [start, setStart] = useStart(branch, same);
@@ -185,6 +189,14 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
   useEffect(() => {
     if (settled && asFound) client.removeQueries({ queryKey: typedKey(branchId), exact: true });
   }, [settled, asFound, client, branchId]);
+  // A new address holds the plans that take buyers, until it's confirmed on each (FQ176): said as it's typed, and read only then.
+  const address = oneLine(fields.address ?? "");
+  const moving = start !== null && address !== "" && address !== start.address;
+  const plans = useQuery({
+    queryKey: keys.branch(branchId, "plans"),
+    queryFn: branchPlansQuery(send, branchId),
+    enabled: moving && readsPlans,
+  });
   if (!start)
     return <ProWaiting header={header} testID="fiche-waiting" stopped={stopOf(branch, () => void branch.refetch())} />;
   const shown = shownOver(fields, heldBy(start));
@@ -365,6 +377,7 @@ function Fiche({ context, active }: { context: ProContextState; active: BranchAc
           onField("address", text);
         },
       }}
+      plansWait={moving && (plans.data?.data.items.some(takesBuyers) ?? false)}
       known={start.name}
       zone={start.zone.name}
       hours={hoursLines(start.hours)}

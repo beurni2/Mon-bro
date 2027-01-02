@@ -1,11 +1,12 @@
 // A shop's Plans d'offre, published, followed and cancelled (the contract's publishBranchCampaign, listBranchCampaigns,
-// getBranchCampaign and cancelBranchCampaign; M13, M14, M18; spec §10, §12, §18, §30; T1, T6, T7, T9, T20, T22 to T24,
-// T31, T36, T54, T55, T64, T65, T71, T72; A09, CAT-08; FQ136; docs/plans/stage-6-publish.md, stage-6-end.md).
+// getBranchCampaign, confirmCampaignAddress and cancelBranchCampaign; M13, M14, M18; spec §10, §12, §18, §30; T1, T6,
+// T7, T9, T20, T22 to T24, T31, T36, T54, T55, T64, T65, T71, T72; A09, CAT-08; FQ136; docs/plans/stage-6-publish.md, stage-6-end.md).
 //
 // The draft was judged without a lock, while it was still on the shop's phone (./campaign-drafts.ts). Publishing judges
 // it again by the same functions under T24's locks, and publishes only what the shop read, named by its hash: then the
 // plan's row, its units set aside (./campaign-pool.ts), the job of its close and `campaign.published` are one transaction.
-// Nothing changes the terms after it (db/migrations/0080), and it ends once (./campaign-end.ts).
+// Nothing changes the terms after it (db/migrations/0080), and it ends once (./campaign-end.ts). When its branch's address
+// changes, its shop says whether new buyers collect there (db/migrations/0117).
 
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
@@ -215,6 +216,14 @@ export async function publishBranchCampaign(
   });
 }
 
+/** Whether the plan `id` isn't one of the branch's: then it isn't there (T7). */
+const planUnseen =
+  (id: string) =>
+  async (tx: Tx, branchId: string): Promise<Refusing> => {
+    const [its] = await tx`SELECT 1 FROM app.campaign WHERE id = ${id} AND branch_id = ${branchId}`;
+    return its === undefined ? { refusal: "NOT_FOUND" } : undefined;
+  };
+
 /** A command's answer: the plan's page, as the command leaves it. */
 async function pageOf(deps: Deps, tx: Tx, branchId: string, campaignId: string, now: ServerNow): Promise<Outcome> {
   const row = await campaignAt(tx, branchId, campaignId, now);
@@ -236,10 +245,7 @@ export async function cancelBranchCampaign(
   reply: FastifyReply,
 ): Promise<FastifyReply> {
   const { campaign_id: id } = request.params as { campaign_id: string };
-  const unseen = async (tx: Tx, branchId: string): Promise<Refusing> => {
-    const [its] = await tx`SELECT 1 FROM app.campaign WHERE id = ${id} AND branch_id = ${branchId}`;
-    return its === undefined ? { refusal: "NOT_FOUND" } : undefined;
-  };
+  const unseen = planUnseen(id);
   const receipt = receiptOf(deps, request, "cancelBranchCampaign", unseen);
   if (receipt.key === undefined) return keyless(deps, reply, receipt.mayReplay);
   return runCommand(deps, reply, { ...receipt, key: receipt.key }, async (tx): Promise<Outcome> => {
@@ -254,6 +260,55 @@ export async function cancelBranchCampaign(
     if (plan === undefined || plan.ended) return { refusal: "STATE_CONFLICT" };
     const end = { outcome: "cancelled", cancelledBy: receipt.callerId } as const;
     await endCampaign(tx, { id, branchId }, end, request.id, who.now);
+    return pageOf(deps, tx, branchId, id, who.now);
+  });
+}
+
+/**
+ * « Confirmer cette adresse » (confirmCampaignAddress; M14; T1, T18, T24; FQ176): new buyers of the plan collect at the
+ * address its branch has now, which the shop read and sends back. Under its key (T54): the policy, the plan's lock and
+ * its branch's, shared, then the policy again at the clock after them. Nothing of the plan changes: whoever joined it
+ * reads both addresses from the moment the branch's changed. A plan that takes no buyers any more, or that already tells
+ * them this address, STATE_CONFLICT; another address than the branch's now, PREVIEW_STALE; another branch's plan,
+ * NOT_FOUND, with a key or without (T7).
+ */
+export async function confirmCampaignAddress(
+  deps: Deps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply> {
+  const { campaign_id: id } = request.params as { campaign_id: string };
+  const { address: read } = request.body as { address: string };
+  const unseen = planUnseen(id);
+  const receipt = receiptOf(deps, request, "confirmCampaignAddress", unseen);
+  if (receipt.key === undefined) return keyless(deps, reply, receipt.mayReplay);
+  return runCommand(deps, reply, { ...receipt, key: receipt.key }, async (tx): Promise<Outcome> => {
+    const first = await publisher(deps, tx, request, false);
+    if ("refusal" in first) return first;
+    const { branchId } = first;
+    const missing = await unseen(tx, branchId);
+    if (missing) return missing;
+    const plan = await lockCampaign(tx, id);
+    const [place] = await tx<{ address: string; landmark: string | null }[]>`
+      SELECT address, landmark FROM app.branch WHERE id = ${branchId} FOR SHARE`;
+    const who = await publisher(deps, tx, request);
+    if ("refusal" in who) return who;
+    const row = await campaignAt(tx, branchId, id, who.now);
+    if (plan === undefined || plan.ended || place === undefined || row?.stops.includes("address_changed") !== true)
+      return { refusal: "STATE_CONFLICT" };
+    if (row.state !== "scheduled" && row.state !== "open") return { refusal: "STATE_CONFLICT" };
+    if (read !== place.address) return { refusal: "PREVIEW_STALE" };
+    const [said] = await tx<{ times: number }[]>`
+      SELECT count(*)::int4 AS times FROM app.campaign_address WHERE campaign_id = ${id}`;
+    await tx`
+      INSERT INTO app.campaign_address ${tx({
+        campaign_id: id,
+        number: (said?.times ?? 0) + 1,
+        address: place.address,
+        landmark: place.landmark,
+        confirmed_by: receipt.callerId,
+        confirmed_at: pgInstant(who.now.epochMicroseconds),
+      })}`;
     return pageOf(deps, tx, branchId, id, who.now);
   });
 }

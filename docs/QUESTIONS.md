@@ -993,6 +993,13 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** checkout keeps « Prix maximum », « Reste à payer au maximum » and « J'accepte de payer … au maximum », and the page of someone who takes part « Reste à payer au maximum »; nothing else says it.
     - The other reading: « prix de départ » there too, « J'accepte de payer … ou moins ».
     - Needed by: the pilot.
+- **FQ176. What a shop's new address changes in a Plan d'offre that runs.**
+    - Decided by the founder on 1 January 2027 (« Repair everything, these rules », on a card): **no new buyer until the shop confirms where to collect; those who already joined see both addresses.**
+    - How it's read: from the moment the address changes, each of that address's plans that still takes buyers, or hasn't opened yet, takes nobody new, until someone who may publish there confirms the new address on that plan. A quote read before is over. A place already being paid for goes on. Whoever joined reads the new address, then the one they joined at, in their plan and in their reservation; an ordinary reservation reads the same. The one they joined at is the last the shop had said by then, and never changes for them. A new landmark alone changes nothing; a new address saved without one takes the old one away.
+    - A payment whose word arrives late, once its place was released, gives a place back only to a plan that takes buyers (T35): while the address waits to be confirmed, it's paid back in full. A plan published earlier, whose shop had already moved, stops when this arrives. Nobody is told by a notification: they read it when they open their plan.
+    - The plan's own terms never change (T31, T72): the address published stays in it, and what the shop confirmed is kept beside it, never rewritten.
+    - Another reading, not taken: a notice to everyone who joined, as soon as the shop moves.
+    - Needed by: nothing more; the rule stands in `services/api/src/authz/campaigns.ts` and migration 0117.
 - **FQ172. How old a price may be and still arrive ticked on « Toujours le bon prix ? ».**
     - Decided by the founder on 1 January 2027 (« Repair everything, these rules », on a card): **seven days.** A price confirmed more than seven days ago isn't ticked for the shop (ADR-108); it says since which day it has expired, and comes after the ticked ones. The shop checks it and ticks it, or changes it, and it's confirmed like any other (T2). When none is ticked, the page says « Cochez les prix toujours bons. ».
     - The phone reads it from the price's end, 24 hours after its confirmation, by the server's clock (`apps/mobile/src/pro/priceWords.ts` `preselected`).

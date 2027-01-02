@@ -136,12 +136,20 @@ describe("the queue", () => {
     expect(newsDue({ state: "resolved", nextNewsAt })).toBeNull();
   });
 
+  it("reads a buyer's case whose account the API leaves out, and its queue with it", () => {
+    const queue = example("listStudioSupportCases", "queue");
+    const items = queue["items"] as Record<string, unknown>[];
+    const item = { ...items[0], opened_by: "buyer", account: undefined };
+    expect(pickSummary(item)).toMatchObject({ openedBy: "buyer", account: null });
+    expect(pickCasePage({ ...queue, items: [item, ...items.slice(1)] })?.items).toHaveLength(items.length);
+    expect(pickCase({ ...inReview(), account: undefined })).toMatchObject({ account: null });
+  });
+
   it("refuses a queue with a case it can't read, rather than leave one out", () => {
     const queue = example("listStudioSupportCases", "queue");
     const item = (queue["items"] as Record<string, unknown>[])[0] ?? {};
     for (const broken of [
       { ...item, kind: "refund" },
-      { ...item, account: undefined },
       { ...item, state: "closed" },
       { ...item, account: { ...(item["account"] as object), phone_suffix: "4527" } },
       { ...item, on_hold: "yes" },

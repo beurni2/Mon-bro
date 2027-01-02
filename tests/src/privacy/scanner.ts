@@ -474,7 +474,8 @@ const AUDIENCES: Readonly<
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
     ...SCANNED_PLAN_PAGE,
-    PickupPlace: ["address", "landmark", "hours"],
+    PickupPlace: ["address", "landmark", "hours", "moved_to"],
+    PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
     Error: ERROR_FIELDS,
   },
@@ -526,6 +527,7 @@ const AUDIENCES: Readonly<
       "balance",
       "networks",
       "pickup",
+      "address_changed",
       "outside_my_zones",
       "cancel_before",
       "expires_at",
@@ -810,7 +812,8 @@ const AUDIENCES: Readonly<
       "thread_id",
       "server_time",
     ],
-    PickupPlace: ["address", "landmark", "hours"],
+    PickupPlace: ["address", "landmark", "hours", "moved_to"],
+    PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
     ReservationPage: ["items", "next_cursor", "server_time"],
     ReservationSummary: [
@@ -1478,7 +1481,8 @@ const AUDIENCES: Readonly<
       ...["final_xof", "buyers", "pieces", "online_xof", "counter_xof", "left_to_collect_xof"],
       ...["to_hand_over", "handed_over", "late", "on_hold", "ended"],
     ],
-    PickupPlace: ["address", "landmark", "hours"],
+    PickupPlace: ["address", "landmark", "hours", "moved_to"],
+    PickupMove: ["address", "landmark"],
     PayoutAccount: ["network", "number_suffix", "holder", "state", "changed_at", "verified_at", "payouts_wait_until"],
     PayoutNetwork: ["id", "name"],
     // « Argent de la boutique » (M18; T9, T13, T20, T42): one branch's sums, blocked sales and payouts. Never a customer or
@@ -2782,7 +2786,8 @@ const AUDIENCES: Readonly<
     // The price drops too large to be said before someone looks (ADR-099): never who follows the shop, nor how many.
     StudioPriceDropPage: ["items", "next_cursor", "server_time"],
     StudioPriceDrop: ["id", "version", "variant", "shop", "before_xof", "amount_xof", "lowered_at", "expires_at"],
-    PickupPlace: ["address", "landmark", "hours"],
+    PickupPlace: ["address", "landmark", "hours", "moved_to"],
+    PickupMove: ["address", "landmark"],
     // S05's reported requests (slice 8's part 4; FQ69, FQ74): never the budget, a name or a number; the
     // buyer by their account reference alone.
     StudioIntentReportPage: ["items", "next_cursor", "server_time"],
@@ -3293,6 +3298,7 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   previewBranchCampaign: [squares("branch", "product", "variant", "image")],
   publishBranchCampaign: [squares("branch", "product", "variant", "image")],
   getBranchCampaign: [squares("branch", "product", "variant", "image")],
+  confirmCampaignAddress: [squares("branch", "product", "variant", "image")],
   cancelBranchCampaign: [squares("branch", "product", "variant", "image")],
   reportPurchaseNotSupplied: [squares("branch", "product", "variant", "image")],
   listBranchCampaigns: [squares("branch", "items", "[]", "product", "variant", "image")],

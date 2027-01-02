@@ -70,6 +70,8 @@ export type FicheProps = Saving & {
   known: string;
   name: Typed;
   address: Typed;
+  /** The address typed is a new one, and plans that run take nobody new until it's confirmed there (FQ176). */
+  plansWait?: boolean;
   zone: string;
   /** Its week, a line for each run of days. */
   hours: readonly string[];
@@ -165,6 +167,7 @@ export function StorefrontFiche(props: FicheProps) {
         value={address.value}
         onChange={address.onChange}
         error={address.error}
+        hint={props.plansWait ? tp("storefront.plansWait") : undefined}
         attempt={props.attempt}
         focusOnError={!name.error}
         maxLength={200}

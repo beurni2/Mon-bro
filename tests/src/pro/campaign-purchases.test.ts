@@ -13,6 +13,7 @@ import { dropBooks, newBooks } from "../money/simulated-books.ts";
 import { Joining, place } from "./joining.ts";
 import { Paying } from "./paying.ts";
 import { answered, Planning, type Ready, SIMULATED } from "./planning.ts";
+import { patchBranch } from "./shops.ts";
 import { MINUTE, type Taken, Taking } from "./taking.ts";
 
 /** Three places: 15 000 alone, 12 000 at two, 10 000 at three. */
@@ -133,6 +134,39 @@ describe("what a plan's buyer collects (B23, B24; T36, T39)", () => {
     // Someone who had no place there reads the plan, and nothing of theirs.
     const other = await counter.shopper([planning.zone]);
     expect(await joining.mine(planId, other)).not.toHaveProperty("participation");
+  });
+
+  it("is collected where the shop had said when each of them joined (FQ176; T31, T72)", async () => {
+    const moves = async (address: string) => {
+      expect((await patchBranch(kit, at.owner.access, at.branchId, { address })).statusCode).toBe(200);
+    };
+    const planId = await joining.plan(at, THREE);
+    const { place: published } = (await reads(`/v1/campaigns/${planId}`, undefined))["pickup"] as { place: Json };
+    const first = published["address"];
+    await taking.joinsAndPays(planId, awa);
+    await moves("Avenue de la Liberté");
+    const said = await call(kit, "POST", `/v1/branches/${at.branchId}/campaigns/${planId}/address`, at.owner.access, {
+      ...{ payload: { address: "Avenue de la Liberté" }, headers: keyed(randomUUID()) },
+    });
+    expect(said.statusCode).toBe(201);
+    kit.clock.advance(1_000);
+    await taking.joinsAndPays(planId, moussa);
+    await closes(planId);
+    const made = await gives(planId);
+    const collect = async (index: number, who: Who) => {
+      const { pickup } = await reads(`/v1/reservations/${made[index] ?? ""}`, who);
+      const { address, moved_to } = pickup as Json;
+      return [address, (moved_to as Json | undefined)?.["address"]];
+    };
+    expect([await collect(0, awa), await collect(1, moussa)]).toEqual([
+      [first, "Avenue de la Liberté"],
+      ["Avenue de la Liberté", undefined],
+    ]);
+    await moves(String(first));
+    expect([await collect(0, awa), await collect(1, moussa)]).toEqual([
+      [first, undefined],
+      ["Avenue de la Liberté", first],
+    ]);
   });
 
   it("is among their reservations at the final price, with what they paid online and what's left to pay", async () => {

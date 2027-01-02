@@ -170,6 +170,8 @@ export function useSave(
   function landed(sent: unknown, now: OwnBranch) {
     void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
     client.removeQueries({ queryKey: previewKey(branchId), exact: true });
+    // Its plans say where their buyers collect (FQ176).
+    for (const plans of ["plans", "plan"]) void client.invalidateQueries({ queryKey: keys.branch(branchId, plans) });
     if (client.getQueryData(typed) === sent) client.removeQueries({ queryKey: typed, exact: true });
     if (front.current) done();
     else if (open.current) aside?.(now);

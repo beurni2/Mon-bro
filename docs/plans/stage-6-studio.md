@@ -31,7 +31,7 @@ Each decision has a reason of 300 characters at most, and is made under one key 
 
 - **Stop.** Nobody new can take a place. Whoever has paid keeps theirs, whoever is paying may finish, and the close goes on as planned. Everyone reads « suspended », never why (A14); its shop reads the reason and when.
 - **Resume.** Places can be taken again. Its shop isn't told why it's possible again; the reason stays in Studio.
-- **Cancel,** until the plan is decided, after its close too. It's the same end as its shop's own cancellation (`docs/plans/stage-6-leave.md`): every place ends, all the money goes back whole, and the pieces are the shop's again. The refund says that Mon Bro cancelled, not the shop. A payment that lands after the end goes back as one that came too late, as for any plan. Its shop reads why it was cancelled.
+- **Cancel,** until the plan is decided, after its close too. It's the same end as its shop's own cancellation (`docs/plans/stage-6-leave.md`): every place ends, all the money goes back whole, and the pieces are the shop's again. The refund says that Mon Bro cancelled, not the shop. A payment that lands after the end goes back as one that came too late, as for any plan. Its shop reads why it was cancelled. Since January 2027 it also says what was read of it, and is refused when it would give back more (`docs/plans/stage-6-studio-site.md`).
 
 Stopping a plan already stopped, resuming one that isn't, stopping or resuming one that has closed, and anything once it has ended answer STATE_CONFLICT. No price, date or place can be changed (T36).
 

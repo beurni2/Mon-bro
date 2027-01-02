@@ -131,12 +131,14 @@ export async function makePurchase(
            e.final_xof::int4 AS final_xof, r.quantity,
            GREATEST(0, e.final_xof * r.quantity - o.due_now_xof)::int4 AS due_xof,
            c.pickup_until::text AS until, ${us(tx, tx`c.pickup_until`)} AS until_us, o.id AS order_id,
-           pg_catalog.jsonb_build_object('address', c.pickup_address, 'landmark', c.pickup_landmark,
+           pg_catalog.jsonb_build_object('address', told.address, 'landmark', told.landmark,
                                          'hours', c.pickup_hours) AS place
     FROM app.participation r
     JOIN app.paid_order o ON o.id = r.order_id
     JOIN app.campaign c ON c.id = r.campaign_id
     JOIN app.campaign_end e ON e.campaign_id = c.id AND e.outcome = 'successful'
+    -- Where its shop had said when they took their place (FQ176).
+    CROSS JOIN LATERAL app.campaign_collects_at(c.id, r.taken_at) told
     WHERE r.id = ${placeId}
   `;
   if (its === undefined) throw new Error("campaign-purchases: only a plan that succeeded gives something to collect");

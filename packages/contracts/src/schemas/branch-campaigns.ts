@@ -265,8 +265,14 @@ export const CampaignPublication = named(
 
 export const CampaignStop = named(
   "CampaignStop",
-  "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
-  Type.Enum(["units_missing", "stopped", "shop_restricted", "not_open"]),
+  "Why the plan takes nobody new, as its shop reads it: units_missing, the branch's stock is short of pieces it promised (M11; spec §9); stopped, Mon Bro stopped new places on this plan; address_changed, the branch's address isn't the one buyers are told to collect at, until the shop says that it is (`confirmCampaignAddress`; FQ176); shop_restricted, the shop is restricted or suspended, or may not offer plans any more; not_open, plans or paid places are closed for everyone. Buyers read that it takes nobody new, never why (A14).",
+  Type.Enum(["units_missing", "stopped", "address_changed", "shop_restricted", "not_open"]),
+);
+
+export const CampaignAddress = named(
+  "CampaignAddress",
+  "« Confirmer cette adresse » (M14; FQ176): the branch's address as the shop read it on the plan's page (`pickup.place.moved_to`, or the published one it went back to).",
+  input({ address: Type.String({ minLength: 1, maxLength: 200, description: "Where new buyers collect." }) }),
 );
 
 /** A plan's line, for its shop and for Studio. */

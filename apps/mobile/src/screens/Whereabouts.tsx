@@ -32,6 +32,7 @@ function Lines({ icon, lines, id }: { icon: IconName; lines: readonly string[]; 
 export function Whereabouts({
   address,
   landmark,
+  before = null,
   hours,
   id,
 }: {
@@ -39,11 +40,13 @@ export function Whereabouts({
   address: string | null;
   /** Nothing is said of one the shop hasn't given. */
   landmark: string | null;
+  /** The address it had, for who still goes there (FQ176). */
+  before?: string | null | undefined;
   /** « Lundi–samedi · 8 h–18 h », « Dimanche · fermé »; empty when the shop gave none. */
   hours: readonly string[];
   id: string;
 }) {
-  const where = [address, landmark].filter((line) => line !== null);
+  const where = [address, landmark, before].filter((line) => line !== null);
   return (
     <>
       {where.length > 0 ? <Lines icon="pin" lines={where} id={`${id}-address`} /> : null}

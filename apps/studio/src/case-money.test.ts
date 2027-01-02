@@ -322,9 +322,8 @@ describe("a case about a payment", () => {
       { ...value, shop: { ...shop, evidence: [{ id: "p", url: "http://x.invalid/", url_expires_at: READ }] } },
       { ...value, proofs: [{ id: "p" }] },
       { ...value, next_news_at: "bientôt" },
-      // Only the server opens a case without a word, and only a buyer's case has an account.
+      // Only the server opens a case without a word.
       without(value, "statement"),
-      without(value, "account"),
     ]) {
       expect(pickCase(broken)).toBeNull();
     }
@@ -406,7 +405,8 @@ describe("the queue's line", () => {
       waitsForShop: false,
       correctionWaits: true,
     });
-    expect(pickSummary({ ...base, opened_by: "buyer" })).toBeNull();
+    // A buyer's, when the API can't name their account (no number): it's read all the same (src/cases.test.ts).
+    expect(pickSummary({ ...base, opened_by: "buyer" })).toMatchObject({ openedBy: "buyer", account: null });
   });
 });
 

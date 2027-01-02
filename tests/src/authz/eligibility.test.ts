@@ -61,12 +61,14 @@ const tv = (overrides: Partial<Demand> = {}): Demand => ({
 
 /**
  * Whether the predicate admits `branchId` to `demand`. Every answer is also checked against the registrations
- * a lead names (app.matching_registrations, 0024): some exactly when the predicate admits the branch.
+ * a lead names (app.matching_registrations, 0024), some exactly when the predicate admits the branch; and against the
+ * list of everyone it admits (eligibleBranches), which asks it only of the shops that have something it could take.
  */
 const eligible = (branchId: string, demand: Demand = tv()) =>
   kit.sql.begin(async (tx) => {
     const admitted = await isEligible(tx, branchId, demand);
     expect((await matchingRegistrations(tx, branchId, demand)).length > 0).toBe(admitted);
+    expect((await eligibleBranches(tx, demand)).includes(branchId)).toBe(admitted);
     return admitted;
   });
 
@@ -265,6 +267,18 @@ describe("a request its buyer sent to a category's shops (ADR-094)", () => {
     await reads(at.shop.branchId, false);
     await switched("requests", "branch", at.shop.branchId, true);
     await reads(at.shop.branchId, true);
+  });
+
+  it("keeps the shops of the product itself, or of its family, when they're of another category than the one sent", async () => {
+    const elsewhere = await catalog.category(`Projecteurs ${tag}`);
+    const line = await catalog.family(elsewhere, `Projecteur ${word("t")} ${tag}`, { attributes: [] });
+    const target = await catalog.variant(idOf(line), `Projecteur 43 ${word("v")} ${tag}`, { conditions: ["new"] });
+    const duplicate = await catalog.variant(idOf(family), `Écran K ${word("v")} ${tag}`, { conditions: ["new"] });
+    const at = await seller(gounghin.id, [[target, "new"]]);
+    await mergeInto(duplicate, target);
+    for (const entry of [target, duplicate, line])
+      expect(await eligible(at.shop.branchId, sent({ entryId: idOf(entry), requirements: [] }))).toBe(true);
+    expect(await eligible(at.shop.branchId, words())).toBe(false);
   });
 
   it("reaches nobody once its own product left the catalog, and goes on as the product it was merged into", async () => {

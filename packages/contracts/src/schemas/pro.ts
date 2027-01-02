@@ -171,6 +171,12 @@ export const branchStanding = () =>
       "What guests read about the branch (spec §18: publish the specific verification achieved; ux §27, W03: a restricted or closed branch). verified: the merchant's verification is approved, its address and front examined. restricted: approved with some activities restricted. closed: its zone or locality is closed, or the branch or merchant is suspended; an existing link still explains it and offers nothing (spec §21; T16).",
   });
 
+export const PickupMove = named(
+  "PickupMove",
+  "The branch's address now, when it isn't the one of the place any more (FQ176): whoever collects reads both, this one first. Absent once there's nothing left to collect.",
+  Type.Object({ address: Type.String(), landmark: opt(Type.String()) }),
+);
+
 export const PickupPlace = named(
   "PickupPlace",
   "Where and when to collect, from the branch's own details: shown before reserving and kept with the reservation (spec §14).",
@@ -178,6 +184,7 @@ export const PickupPlace = named(
     address: Type.String(),
     landmark: opt(Type.String()),
     hours: Type.Array(OpeningHours),
+    moved_to: opt(PickupMove),
   }),
 );
 

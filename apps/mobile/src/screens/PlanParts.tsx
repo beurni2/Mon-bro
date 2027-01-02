@@ -7,9 +7,9 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { BuyerEntry } from "../api/requests.ts";
-import { priceSpoken, type PriceView, type ProgressView, type TierView } from "../plans/planWords.ts";
+import { priceSpoken, type MovedView, type PriceView, type ProgressView, type TierView } from "../plans/planWords.ts";
 import type { Said } from "../requests/matchWords.ts";
-import { useStacked } from "../ui/Card.tsx";
+import { StatusCard, useStacked } from "../ui/Card.tsx";
 import { FillBar, Gently } from "../ui/Gently.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { color, ground, hairline, radius, touch } from "../ui/theme.ts";
@@ -21,6 +21,17 @@ export const Panel = ({ children, testID }: { children: ReactNode; testID?: stri
   <View style={styles.panel} testID={testID}>
     {children}
   </View>
+);
+
+/** « La boutique a changé d’adresse »: the new one, then the one they joined at (FQ176). */
+export const Moved = ({ moved }: { moved: MovedView }) => (
+  <StatusCard icon="pin" title={moved.title} testID="plan-moved">
+    {moved.lines.map((line, index) => (
+      <Txt key={line} variant={index === 0 ? "body" : "sub"}>
+        {line}
+      </Txt>
+    ))}
+  </StatusCard>
 );
 
 /** « Peut encore baisser à 12 500 F », its amount in forest. */

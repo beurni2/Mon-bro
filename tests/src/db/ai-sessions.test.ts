@@ -244,7 +244,7 @@ describe("app.ai_session's modes (0042, 0057)", () => {
       const w = await world(tx);
       const search = { user: w.buyer, mode: "daily_price_search", priceZones: [w.zone] } as const;
       const kept20 = await session(tx, { ...search, candidates: kept(20) });
-      // One zone at least and 200 at most (0117), and none on another mode's; no shop, no request, no other zones.
+      // One zone at least and 200 at most (0119), and none on another mode's; no shop, no request, no other zones.
       const most = Array.from({ length: 200 }, (_, place) => `zon_${String(place)}`);
       await session(tx, { ...search, priceZones: most });
       for (const refused of [

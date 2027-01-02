@@ -5,9 +5,10 @@
 // - the public preview shows the server's projection and nothing else (T9);
 // - the owner adds a further branch with F22's form, once (T54);
 // - anyone else sees no link, and a link typed by hand reads nothing; offline, nothing is sent (T52).
+import openapi from "@monbro/contracts/openapi.json";
 import { onlineManager } from "@tanstack/react-query";
 import { router as navigation } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 
 import { queryClient } from "../src/api/client.ts";
 import { isPersistedKey, keys } from "../src/api/keys.ts";
@@ -100,6 +101,52 @@ describe("the fiche (F40)", () => {
     expect(patches()[0]?.ifMatch).toBe('"1"');
     expect(patches()[0]?.body).toEqual({ address: "Rue 12.34, près du marché" });
     expect(world.branches.get(BRANCH)?.address).toBe("Rue 12.34, près du marché");
+  });
+
+  test("a new address with a plan that runs: it's said that new buyers wait for it to be confirmed there (FQ176)", async () => {
+    await openAs("/pro/boutique/fiche");
+    const plans = `${PATH}/campaigns`;
+    const waits = () => screen.queryByText(tp("storefront.plansWait"));
+    await screen.findByTestId("fiche-address");
+    const { running } =
+      openapi.paths["/v1/branches/{branch_id}/campaigns/{campaign_id}"].get.responses["200"].content["application/json"]
+        .examples;
+    const plan = structuredClone(running.value);
+    Object.assign(plan.pickup.place, { id: BRANCH });
+    world.planDesk.published.push(plan);
+    world.priceTime = plan.server_time;
+    // Its plans are read only once an address is typed that isn't its own.
+    await fireEvent.changeText(screen.getByTestId("fiche-name"), "Awa Maison");
+    expect(sent("GET", plans)).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Avenue de la Liberté");
+    expect(await screen.findByText(tp("storefront.plansWait"))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), ` ${String(world.branches.get(BRANCH)?.address)} `);
+    expect(waits()).toBeNull();
+    // Saved, its plans are read again.
+    await fireEvent.changeText(screen.getByTestId("fiche-address"), "Avenue de la Liberté");
+    const read = sent("GET", plans).length;
+    await fireEvent.press(screen.getByTestId("fiche-save"));
+    await waitFor(() => {
+      expect(patches()).toHaveLength(1);
+      expect(sent("GET", plans).length).toBeGreaterThan(read);
+    });
+  });
+
+  test("nor is anything said of it when none of its plans takes buyers any more (FQ176)", async () => {
+    const closed = structuredClone(
+      openapi.paths["/v1/branches/{branch_id}/campaigns/{campaign_id}"].get.responses["200"].content["application/json"]
+        .examples.running.value,
+    );
+    Object.assign(closed, { state: "verifying", free: 0 });
+    Object.assign(closed.pickup.place, { id: BRANCH });
+    world.planDesk.published.push(closed);
+    world.priceTime = closed.server_time;
+    await openAs("/pro/boutique/fiche");
+    await fireEvent.changeText(await screen.findByTestId("fiche-address"), "Avenue de la Liberté");
+    await waitFor(() => {
+      expect(sent("GET", `${PATH}/campaigns`)).toHaveLength(1);
+    });
+    expect(screen.queryByText(tp("storefront.plansWait"))).toBeNull();
   });
 
   test("nothing changed: nothing is sent; an empty name or address is refused on its field", async () => {
