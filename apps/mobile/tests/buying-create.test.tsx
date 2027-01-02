@@ -15,6 +15,8 @@ import { keys } from "../src/api/keys.ts";
 import { tb } from "../src/copy/index.ts";
 import { destinationOf } from "../src/nav/destination.ts";
 import { saveGuestChoices } from "../src/prefs/guest.ts";
+import { saveDraft } from "../src/requests/draft.ts";
+import { FIND_DRAFT } from "../src/session/storage.ts";
 import {
   app,
   ben,
@@ -29,6 +31,7 @@ import {
   reply,
   sent,
   session,
+  suggested,
   TV_FAMILY,
   wanted,
   world,
@@ -422,8 +425,72 @@ test("nothing found: proposed to Mon Bro, apart from Trouve-moi ça's search (T6
   await press("create-plan-words-search");
   expect(screen.getByTestId("create-plan-none")).toBeTruthy();
   await press("create-plan-suggest");
-  expect(screen).toHavePathname("/proposer-un-produit");
+  expect(screen).toHavePathname("/plans-d-achat/creer/proposer");
   expect(screen.getByDisplayValue("zzz")).toBeTruthy();
+  expect(screen.getAllByText(tb("buying.title")).length).toBeGreaterThan(0);
+  expect(screen.queryByText(tb("find.title"))).toBeNull();
+  // A number in it is said first, under the same name (T14).
+  await type("suggest-details", "Appelle-moi au 70 12 34 56.");
+  await press("suggest-send");
+  expect(screen.getByTestId("suggest-contact")).toBeTruthy();
+  expect(screen.getAllByText(tb("buying.title")).length).toBeGreaterThan(0);
+  await press("suggest-contact-edit");
+  await type("suggest-details", "");
+  // No answer: the same suggestion goes again, under its key (T54).
+  reply("POST /v1/catalog/suggestions", lost);
+  await press("suggest-send");
+  expect(screen.getByTestId("suggest-lost")).toBeTruthy();
+  await press("suggest-retry");
+  const proposed = sent("POST", "/v1/catalog/suggestions");
+  expect(proposed.map((one) => one.body)).toEqual([1, 2].map(() => ({ product_name: "zzz", feature: "buying_plans" })));
+  expect(proposed[1]?.headers["Idempotency-Key"]).toBe(proposed[0]?.headers["Idempotency-Key"]);
+  // Sent: no search to publish afterwards, and none a shop could have received.
+  expect(screen.getByTestId("suggest-sent")).toBeTruthy();
+  for (const word of ["suggest.sent.after", "suggest.sent.nothing"] as const)
+    expect(screen.queryByText(tb(word))).toBeNull();
+  // In Recherches, in a part of its own: neither a search's nor Le Prix du Jour's.
+  await press("suggest-sent-see");
+  expect(screen.getByTestId("searches-planned")).toHaveTextContent(tb("searches.planned"));
+  for (const other of ["searches-drafts", "searches-proposed"]) expect(screen.queryByTestId(other)).toBeNull();
+  await press("suggestion-sug_1-open");
+  expect(screen.getByText(tb("suggest.plans.submitted"))).toBeTruthy();
+  expect(screen.queryByText(tb("suggest.view.reviewBody"))).toBeNull();
+});
+
+test("once in the catalogue, the product opens its Plan d'achat, and never Trouve-moi ça's search or draft (T64, T66)", async () => {
+  await saveDraft("tag-ben", { words: "une moto", chosen: null, keptAt: new Date().toISOString() });
+  const before = await AsyncStorage.getItem(FIND_DRAFT);
+  expect(before).toContain("une moto");
+  suggested({ feature: "buying_plans", status: "resolved", entry: { ...HISENSE }, decided_at: world.intentTime });
+  const added = "/trouve-moi-ca/suggestion/sug_1";
+  await open("/recherches");
+  expect(screen.getByText(tb("suggest.plans.resolved"))).toBeTruthy();
+  await open(added);
+  for (const word of ["suggest.view.addedBody", "suggest.view.addedAsk"] as const)
+    expect(screen.queryByText(tb(word))).toBeNull();
+  expect(screen.getByTestId("suggestion-resume")).toHaveTextContent("Créer un Plan d’achat");
+  await press("suggestion-resume");
+  expect(screen).toHavePathname("/plans-d-achat/creer/plan");
+  expect(screen).toHaveSearchParams({ produit: HISENSE.id });
+  await open(added);
+  await press("suggestion-not-mine");
+  expect(screen).toHavePathname("/plans-d-achat/creer");
+  expect(await AsyncStorage.getItem(FIND_DRAFT)).toBe(before);
+});
+
+test("Mon Bro's question and its refusal speak of no search either; refused, the way on is a plan's product (T66)", async () => {
+  const asked = { kind: "request" as const, message: "Quelle taille ?", at: world.intentTime };
+  suggested({ feature: "buying_plans", status: "needs_information", exchanges: [asked] });
+  suggested({ feature: "buying_plans", status: "rejected", reason: "Pas vendu ici.", decided_at: world.intentTime });
+  await open("/trouve-moi-ca/suggestion/sug_1");
+  await type("suggestion-answer", "Appelle-moi au 70 12 34 56.");
+  await press("suggestion-answer-send");
+  expect(screen.getByTestId("suggestion-contact")).toBeTruthy();
+  expect(screen.getAllByText(tb("buying.title")).length).toBeGreaterThan(0);
+  await open("/trouve-moi-ca/suggestion/sug_2");
+  expect(screen.queryByText(tb("suggest.view.rejectedBody"))).toBeNull();
+  await press("suggestion-search");
+  expect(screen).toHavePathname("/plans-d-achat/creer");
 });
 
 test("« Fermer mon plan »: asked once, closed for good, its offers left alone (P06)", async () => {

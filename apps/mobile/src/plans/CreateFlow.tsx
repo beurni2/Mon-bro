@@ -127,7 +127,7 @@ export function CreateFindScreen() {
       onSuggest={
         signedIn
           ? () => {
-              router.push({ pathname: "/proposer-un-produit", params: { nom: searched, pour: "plan" } });
+              router.navigate({ pathname: "/plans-d-achat/creer/proposer", params: { nom: searched } });
             }
           : null
       }

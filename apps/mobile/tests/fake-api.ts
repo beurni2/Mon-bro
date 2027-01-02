@@ -6421,7 +6421,7 @@ export type FakeSuggestion = {
   id: string;
   suggested: { product_name: string; brand?: string; details?: string };
   /** Where it was made from; absent, Trouve-moi ça. */
-  feature?: "daily_prices";
+  feature?: "daily_prices" | "buying_plans";
   current?: { product_name: string; brand?: string; details?: string };
   status: "submitted" | "needs_information" | "resolved" | "rejected";
   exchanges: { kind: "request" | "answer"; message: string; at: string }[];
@@ -6463,7 +6463,12 @@ function suggestionsAnswer(
   body: unknown,
 ): Response | null {
   if (method === "POST" && path === "/v1/catalog/suggestions") {
-    const sent = body as { product_name?: unknown; brand?: string; details?: string; feature?: "daily_prices" };
+    const sent = body as {
+      product_name?: unknown;
+      brand?: string;
+      details?: string;
+      feature?: FakeSuggestion["feature"];
+    };
     if (typeof sent.product_name !== "string" || sent.product_name === "" || sent.product_name.length > 80)
       return refusal(422, "INVALID_REQUEST", { param: "product_name" });
     const address = addressIn(sent);

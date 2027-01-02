@@ -16,6 +16,8 @@
 //   words proposed again open on it, not confirmed, and « Réessayer » sends the same key. Once added,
 //   « Voir Le Prix du Jour » opens the pack's page there, which says whether it's followed: being in the
 //   catalog doesn't make it so. The rest goes back to that list.
+//   From a Plan d'achat's product (B32; app/plans-d-achat/creer/proposer.tsx) it's the same: its own name over it, and once added « Créer un Plan d'achat » opens the
+//   plan's page on it.
 // - B08 / Ma suggestion, read afresh each time it opens and kept in memory only: Studio's messages
 //   and the buyer's details never reach the phone's storage. The answer to Studio's question goes
 //   with the version read (`If-Match`) under its own key across its tries; a suggestion that moved
@@ -45,10 +47,11 @@ import type { SuggestionAnswerBody, SuggestionBody, SuggestionCreateBody } from 
 import {
   answerSuggestion,
   describedOf,
-  fromPrices,
+  suggestedFrom,
   suggestionQuery,
   suggestProduct,
   type OwnSuggestion,
+  type SuggestedFrom,
 } from "../api/suggestions.ts";
 import { tb } from "../copy/index.ts";
 import { useAndroidBack } from "../nav/back.ts";
@@ -129,7 +132,7 @@ export const suggestionCardOf = (suggestion: OwnSuggestion, now: string): Sugges
   status: suggestion.status,
   product: productLine(suggestion.name, suggestion.brand),
   sentAt: whenOf(suggestion.createdAt, now),
-  prices: suggestion.prices ?? false,
+  ...(suggestion.prices ? { from: "prices" } : suggestion.plans ? { from: "plans" } : {}),
 });
 
 /** The field a server's INVALID_REQUEST names: `product_name`, `brand` or `details`, as sent or
@@ -155,16 +158,28 @@ function useCountedDown(
 }
 
 /** Opened from another page than Trouve-moi ça's, with a name of its own. */
-type Alone = { name: string; from: typeof PRICES | typeof NEW_PLAN };
+type Alone = {
+  name: string;
+  from: typeof PRICES | typeof NEW_PLAN;
+  feature: NonNullable<SuggestionCreateBody["feature"]>;
+};
 
-/** One proposed from Le Prix du Jour whose answer the buyer didn't see, with the words it was opened on. */
-type Proposing = PendingSuggestion & { words: string; from: Alone["from"] };
+/** One proposed from either whose answer the buyer didn't see, with the words it was opened on. */
+type Proposing = PendingSuggestion & { words: string };
 
-/** `/proposer-un-produit?nom=…`: the same form, from Le Prix du Jour's list; with `pour=plan`, from a Plan d'achat's product. */
+const useNamed = () => {
+  const { nom } = useLocalSearchParams<{ nom?: string }>();
+  return typeof nom === "string" ? nom : "";
+};
+
+/** `/proposer-un-produit?nom=…`: the same form, from Le Prix du Jour's list. */
 export function SuggestFromPricesScreen() {
-  const { nom, pour } = useLocalSearchParams<{ nom?: string; pour?: string }>();
-  const from = pour === "plan" ? NEW_PLAN : PRICES;
-  return <SuggestProduct alone={{ name: typeof nom === "string" ? nom : "", from }} />;
+  return <SuggestProduct alone={{ name: useNamed(), from: PRICES, feature: "daily_prices" }} />;
+}
+
+/** `/plans-d-achat/creer/proposer?nom=…`: the same, from a Plan d'achat's product (B32). */
+export function SuggestFromPlanScreen() {
+  return <SuggestProduct alone={{ name: useNamed(), from: NEW_PLAN, feature: "buying_plans" }} />;
 }
 
 /** B06 · Produit à suggérer, from Trouve-moi ça's search. */
@@ -182,10 +197,11 @@ function SuggestProduct({ alone }: { alone: Alone | null }) {
   const find = useFindDraft();
   const draft = alone ? null : find.draft;
   const from = alone ? alone.from : SEARCH;
-  // Le Prix du Jour's own try whose answer wasn't seen, for the same words (T54).
+  const made: SuggestedFrom | undefined = alone ? suggestedFrom(alone) : undefined;
+  // That feature's own try whose answer wasn't seen, for the same words (T54).
   const [before] = useState<Proposing | null>(() => {
-    const last = alone ? client.getQueryData<Proposing>(keys.proposing()) : undefined;
-    return last && last.words === alone?.name && last.from === alone.from ? last : null;
+    const last = alone ? client.getQueryData<Proposing>(keys.proposing(alone.feature)) : undefined;
+    return last && last.words === alone?.name ? last : null;
   });
   // The fields start from what a try with no answer sent, else the name from the search's words,
   // once the draft is read; typed, they're the buyer's.
@@ -227,9 +243,8 @@ function SuggestProduct({ alone }: { alone: Alone | null }) {
     product_name: name.trim(),
     ...(brandText.trim() ? { brand: brandText.trim() } : {}),
     ...(detailsText.trim() ? { details: detailsText.trim() } : {}),
-    // Mon Bro's catalog team reads which of the two it's for, and Recherches says it back (T66). The contract has no value
-    // for a Plan d'achat's yet (docs/LIMITATIONS.md, 2027-01-02).
-    ...(alone?.from === PRICES ? { feature: "daily_prices" as const } : {}),
+    // Mon Bro's catalog team reads which of the three it's for, and Recherches says it back (T66).
+    ...(alone ? { feature: alone.feature } : {}),
   };
   const fields = [
     { field: "name" as const, label: tb("suggest.name"), text: body.product_name },
@@ -253,9 +268,8 @@ function SuggestProduct({ alone }: { alone: Alone | null }) {
   const hold = async (pending: PendingSuggestion | null) => {
     held.current = pending;
     if (alone) {
-      if (pending)
-        client.setQueryData<Proposing>(keys.proposing(), { ...pending, words: alone.name, from: alone.from });
-      else client.removeQueries({ queryKey: keys.proposing(), exact: true });
+      if (pending) client.setQueryData<Proposing>(keys.proposing(alone.feature), { ...pending, words: alone.name });
+      else client.removeQueries({ queryKey: keys.proposing(alone.feature), exact: true });
     }
     const kept = keptNow();
     if (kept) await find.keep({ ...kept, suggesting: pending ?? undefined }).catch(() => undefined);
@@ -383,7 +397,7 @@ function SuggestProduct({ alone }: { alone: Alone | null }) {
               multiline: one.field === "details",
             }))}
           draft={shownDraft}
-          prices={alone !== null}
+          from={made}
           editLabel={tb("suggest.contactEdit")}
           onEdit={() => {
             setContact(false);
@@ -410,7 +424,7 @@ function SuggestProduct({ alone }: { alone: Alone | null }) {
         errors={errors}
         attempt={attempt}
         draft={shownDraft}
-        prices={alone !== null}
+        from={made}
         onSend={check}
         busy={busy}
         stopped={shownStop}
@@ -451,13 +465,13 @@ export function SuggestSentScreen() {
         onRetry={() => void suggestion.refetch()}
       />
     );
-  const prices = fromPrices(found);
+  const from = suggestedFrom(found);
   return (
     <SuggestSent
       onBack={back}
       sentAt={whenOf(found.created_at, suggestion.data?.at ?? found.created_at)}
-      draft={!prices && draft && waitsOn(draft)?.id === found.id ? draftShown(draft) : null}
-      prices={prices}
+      draft={!from && draft && waitsOn(draft)?.id === found.id ? draftShown(draft) : null}
+      from={from}
       onSee={back}
     />
   );
@@ -473,7 +487,7 @@ function shownOf(suggestion: SuggestionBody, now: string): SuggestionShown {
     ...(described.brand ? { brand: described.brand } : {}),
     ...(described.details ? { details: described.details } : {}),
     sentAt: whenOf(suggestion.created_at, now),
-    prices: fromPrices(suggestion),
+    from: suggestedFrom(suggestion),
     ...(suggestion.decided_at ? { decidedAt: whenOf(suggestion.decided_at, now) } : {}),
     exchanges: suggestion.exchanges.map((one) => ({ kind: one.kind, message: one.message, at: whenOf(one.at, now) })),
     ...(suggestion.status === "resolved" && suggestion.entry ? { entry: buyerEntry(suggestion.entry) } : {}),
@@ -717,13 +731,13 @@ export function SuggestionScreen() {
   const fresh: Partial<FindDraft> = linked
     ? {}
     : { terms: undefined, extraZones: undefined, pending: undefined, suggesting: undefined };
-  // B05 on the product's name: the draft no longer waits on this suggestion. Made from Le Prix du Jour, its
-  // list, and no draft is touched (T66).
+  // B05 on the product's name: the draft no longer waits on this suggestion. Made from Le Prix du Jour or a Plan
+  // d'achat, its own search, and no draft is touched (T66).
   const searchAgain = () => {
     if (leaving.current) return;
     leaving.current = true;
-    if (shown.prices) {
-      router.push(PRICES);
+    if (shown.from) {
+      router.push(shown.from === "prices" ? PRICES : NEW_PLAN);
       return;
     }
     void keep({
@@ -748,7 +762,7 @@ export function SuggestionScreen() {
             setContact(false);
           }}
           fields={[{ label: tb("suggest.view.answerLabel"), text: message, flagged: true, multiline: true }]}
-          prices={shown.prices}
+          from={shown.from}
           editLabel={tb("suggest.view.contactEdit")}
           onEdit={() => {
             setContact(false);
@@ -769,7 +783,7 @@ export function SuggestionScreen() {
       <SuggestionView
         onBack={back}
         suggestion={shown}
-        draft={shown.prices ? null : waitsHere}
+        draft={shown.from ? null : waitsHere}
         stale={stale}
         said={
           said === "done"
@@ -801,7 +815,12 @@ export function SuggestionScreen() {
               onResume: () => {
                 if (leaving.current) return;
                 leaving.current = true;
-                if (shown.prices) {
+                if (shown.from === "plans") {
+                  // Their page for it: the plans that exist already, then theirs to fill.
+                  router.push({ pathname: "/plans-d-achat/creer/plan", params: { produit: entry.id } });
+                  return;
+                }
+                if (shown.from === "prices") {
                   // A family has no price of its own.
                   if (entry.kind === "family") router.push(PRICES);
                   else router.push({ pathname: "/prix-du-jour/[id]", params: { id: entry.id } });

@@ -161,8 +161,9 @@ export function MineScreen() {
         scope.signedIn
           ? {
               draft: draft && waitsOn(draft) ? draftShown(draft) : null,
-              suggestions: cards.filter((one) => !one.prices),
-              proposed: cards.filter((one) => one.prices),
+              suggestions: cards.filter((one) => !one.from),
+              proposed: cards.filter((one) => one.from === "prices"),
+              planned: cards.filter((one) => one.from === "plans"),
               failed:
                 !suggestions.data &&
                 suggestions.error !== null &&

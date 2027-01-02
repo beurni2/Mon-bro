@@ -1956,7 +1956,7 @@ const suggestionPriced = () =>
       details: undefined,
       decidedAt: whenOf(labSuggest.decidedAt, labSuggest.now),
       entry: labDay.packs[0]?.entry,
-      prices: true,
+      from: "prices",
     },
     { onResume: noop, onSearch: noop, draft: null },
   );

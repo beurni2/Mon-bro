@@ -561,6 +561,7 @@ test.each([
   ["/boutique/sto_awa", { tab: "/accueil", page: "/boutique/sto_awa" }],
   ["/plans-d-offre/pl_1", { tab: "/bons-plans", page: "/plans-d-offre/pl_1" }],
   ["/plans-d-offre/pl_1/conditions", { tab: "/bons-plans", page: "/plans-d-offre/pl_1" }],
+  ["/plans-d-achat/creer/proposer", { tab: "/bons-plans", page: "/plans-d-achat/creer" }],
   ["/plans-d-achat/pa_1", { tab: "/bons-plans", page: "/plans-d-achat/pa_1" }],
   ["/trouve-moi-ca", { tab: "/accueil", page: "/trouve-moi-ca" }],
   ["/trouve-moi-ca/composer", { tab: "/accueil", page: "/trouve-moi-ca" }],
