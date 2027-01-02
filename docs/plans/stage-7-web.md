@@ -42,7 +42,7 @@ From the top, while the plan is open:
 2. « Téléviseur 43 pouces », « Smart TV · Wi-Fi · Neuf » (or « D’occasion », or « Neuf ou d’occasion », Studio's words for a buyer who takes either), « Plan lancé par Ben ».
 3. « Prix souhaité » and « 110 000 F CFA », always together, never in W01's price panel, on yellow or with « dès ».
 4. « 46 acheteurs intéressés »: people, never pieces.
-5. The plan's zones: four at most by name; past four, the first three and « et 12 autres zones », which opens the whole list without a script (ADR-113). Under them, if the founder gives plans an end date (FQ178), « Jusqu’au 25 janvier », as in the app.
+5. The plan's zones: four at most by name; past four, the first three and « et 12 autres zones », which opens the whole list without a script (ADR-113). Under them « Jusqu’au 25 janvier », as in the app: a plan ends thirty days after its start, if its creator hasn't closed it (FQ178).
 6. « Aucun paiement pour rejoindre ce plan. », with « Pour rejoindre ce plan, ouvre l’application Mon Bro, puis « Bons plans » et « Plans d’achat ». Choisis l’une de ses zones pour le voir. »: the app lists the plans of the zones chosen. Then « Partager », the one filled button, where the browser can share.
 7. « 3 propositions de boutiques »: « Simulation — aucun argent réel » once (T44), then a card for each, in the order the shops answered (T73). It's the shop page's own card, with the shop and its zone in it, since they differ here; the price's words are ADR-106's. Each opens that offer's page. When the server gives them by page, « Voir les autres propositions » is a link that needs no script. None yet: « Aucune proposition de boutique pour le moment ».
 8. When the page was read.
@@ -93,7 +93,7 @@ Each is one choice, a reason, a check, one command per press (T54). It's keyed b
 
 **A plan nobody reported can't be removed from Studio:** the Studio specification asks for no new enforcement right (§8.4). Whoever sees a bad one reports it from the app, then decides, as for what a shop says of its products (`docs/plans/stage-6-shop-details.md`).
 
-**FQ186, for the founder:** a reported plan stays visible until that decision (recommended), or is hidden at the first report.
+**A reported plan stays visible until that decision** (FQ186, the founder, 2 January 2027).
 
 ### The words elsewhere in Studio
 
@@ -101,7 +101,7 @@ Each comes the day the contract brings it, in whichever branch is open, and neve
 - **S06:** a Plan d'offre that answers a Plan d'achat says which, with the way to it.
 - **S01, S02:** how many open Plans d'achat a zone's closing, a product's archiving or a merge touches (`open_buying_plans`). As the api lane's plan has it: a closed zone leaves the plan's zones, and nobody can join once none is left; an archived product takes nobody new and no new offer; a merged one goes on as what it became.
 - **S14:** what turning « Plans d'achat » off stops: nobody starts, joins or answers one; what exists can still be read, left and closed, and its offers go on. Today: « Les nouveaux Plans d’achat seront suspendus. »
-- **S13:** nothing. Guided creation waits for a later stage, if the founder agrees.
+- **S13:** nothing. Guided creation waits for a later stage (FQ182).
 
 ## 4. The slices, in order
 
@@ -151,7 +151,7 @@ At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a 
 
 ## 9. What's needed from the founder
 
-1. This plan's approval, and an answer to FQ186, asked with the other lanes' questions in the api lane's one message.
+1. This plan's approval. FQ186 and the other lanes' questions were answered on the api lane's card of 2 January 2027, 04:08 UTC: « Yes, these eight », every default.
 2. On slice 2's card: the picture, beside the template.
 3. Once it's on `dev`: one link sent on WhatsApp, to see its picture and open it.
 
