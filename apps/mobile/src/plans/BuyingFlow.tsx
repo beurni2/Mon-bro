@@ -28,9 +28,11 @@ import { tb } from "../copy/index.ts";
 import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain } from "../daily/read.ts";
 import { useMyZones } from "../daily/zones.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
+import { useBuyingPlanReport } from "../requests/detailsReport.ts";
 import { BuyingPlanPage } from "../screens/BuyingPlan.tsx";
 import type { HomeAnswerProps } from "../screens/HomeAnswer.tsx";
 import type { BuyingSide } from "../screens/Plans.tsx";
+import { SITE_URL } from "../session/site.ts";
 import { useSession } from "../session/SessionProvider.tsx";
 import {
   answeredOf,
@@ -43,6 +45,7 @@ import {
 } from "./buyingWords.ts";
 import { agedOf, FOLLOW_MS, useNews } from "./follow.ts";
 import { endsOfPlan, pastOfPlan } from "./planWords.ts";
+import { shareBuyingPlan } from "./share.ts";
 import { useQuit } from "./useQuit.ts";
 
 /** When an open one ends. */
@@ -52,7 +55,7 @@ const pastOf = (plans: readonly WantedCard[], now: number) =>
   plans.flatMap(endsOf).filter((end) => Date.parse(end) <= now).length;
 
 /** Those the buyer started or joined; none to a guest. */
-function useMine(shown: boolean) {
+export function useMine(shown: boolean) {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -152,7 +155,10 @@ export function useBuyingPlans(shown: boolean): BuyingSide {
   };
   // Until theirs are read, nobody is told that there's none, nor that they're in none.
   const mineStopped = mineUnread && "onRetry" in mineUnread ? { ...mineUnread, onRetry: retry } : null;
-  const base = { mine, mineStopped, plans: null, stale: mineStale, onOpen };
+  const onCreate = () => {
+    router.push("/plans-d-achat/creer");
+  };
+  const base = { mine, mineStopped, plans: null, stale: mineStale, onOpen, onCreate };
   // Where the page already says why it can't be read, theirs say their age alone.
   const cutOff = { ...base, mineStopped: null, stale: mineStale && { ...mineStale, reason: "reading" as const } };
   if (zones.kind === "none")
@@ -242,6 +248,7 @@ export function useBuyingPlan() {
     guest: session.status === "guest",
     queryKey,
     queryFn,
+    retry,
     stopped: gone ? null : stoppedOf(query, online, retry),
     stale: plan
       ? isFollowed(plan)
@@ -254,10 +261,14 @@ export function useBuyingPlan() {
 /** B33 and B34 · Plan d'achat. */
 export function BuyingPlanScreen() {
   const router = useRouter();
-  const { planId, plan, now, gone, online, focused, stopped, stale } = useBuyingPlan();
+  const { planId, plan, now, gone, online, focused, stopped, stale, retry } = useBuyingPlan();
   const view = plan && wantedViewOf(plan, now);
-  const { leaving, leaveRef } = useQuit(planId, plan, focused);
+  const { leaving, leaveRef } = useQuit(planId, plan, view?.closes ? "close" : view?.leaves ? "leave" : null, focused);
   useAnswersSeen(plan, focused);
+  const reportOf = useBuyingPlanReport(planId, view?.reports === true, {
+    next: `/plans-d-achat/${planId}`,
+    onRefused: retry,
+  });
   const onZones = () => {
     router.push({ pathname: "/plans-d-achat/[id]/zones", params: { id: planId } });
   };
@@ -288,8 +299,16 @@ export function BuyingPlanScreen() {
       stale={stale}
       join={view?.joins ? { onPress: onZones, offline: !online } : null}
       onZones={view?.changes ? onZones : null}
-      leave={view?.leaves ? leaving : null}
+      leave={view && (view.leaves || view.closes) ? leaving : null}
       leaveRef={leaveRef}
+      onShare={
+        view?.shares && SITE_URL !== null
+          ? () => {
+              shareBuyingPlan({ id: view.id, title: view.entry.title, terms: view.terms });
+            }
+          : null
+      }
+      report={plan && view?.reports ? reportOf(planId, "") : null}
       onOffer={(offerId) => {
         router.push({ pathname: "/plans-d-offre/[id]", params: { id: offerId } });
       }}

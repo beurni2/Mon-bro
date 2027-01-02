@@ -5,7 +5,7 @@
 import { Share } from "react-native";
 
 import { tb } from "../copy/index.ts";
-import { planAddress } from "../session/site.ts";
+import { buyingPlanAddress, planAddress } from "../session/site.ts";
 
 export type SharedPlan = { id: string; title: string; exact: string; shop: string; simulated: boolean };
 
@@ -19,5 +19,17 @@ export function sharedText({ id, title, exact, shop, simulated }: SharedPlan): s
 /** Opens the sheet. Put away, or refused by the phone, nothing was sent and there's nothing to say. */
 export function sharePlan(plan: SharedPlan) {
   const message = sharedText(plan);
+  if (message !== null) Share.share({ message }).catch(() => undefined);
+}
+
+/** A Plan d'achat (Stage 7, slice 4; W04): what people want, and its public page. Neither who started it, nor who shares it,
+ * nor « Prix souhaité », which the page says with what it is (T12, T28). */
+export function buyingSharedText({ id, title, terms }: { id: string; title: string; terms: string }): string | null {
+  const address = buyingPlanAddress(id);
+  return address === null ? null : [tb("buying.title"), title, terms, address].filter(Boolean).join("\n");
+}
+
+export function shareBuyingPlan(plan: { id: string; title: string; terms: string }) {
+  const message = buyingSharedText(plan);
   if (message !== null) Share.share({ message }).catch(() => undefined);
 }

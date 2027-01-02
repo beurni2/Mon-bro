@@ -3,7 +3,7 @@
 // The running plans the buyer takes part in come first, whatever their zones (slice 5).
 // None in the zones: handoff 2's F07, with the zones under it.
 // Plans d'achat (Stage 7, slice 2; src/screens/BuyingPlan.tsx) are the same list with their own cards: those the buyer
-// started or joined, then the others. « Créer un Plan d'achat » comes with what it opens.
+// started or joined, then the others. « Créer un Plan d'achat » is at the foot (slice 4).
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -11,6 +11,7 @@ import { tb } from "../copy/index.ts";
 import { zonesLine } from "../prefs/words.ts";
 import type { WantedLineView } from "../plans/buyingWords.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
+import { Button } from "../ui/Button.tsx";
 import { StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Segment } from "../ui/Segment.tsx";
@@ -35,7 +36,10 @@ type Side<Mine, Line> = {
   onOpen: (id: string) => void;
 };
 
-export type BuyingSide = Side<WantedLineView, WantedLineView>;
+export type BuyingSide = Side<WantedLineView, WantedLineView> & {
+  /** « Créer un Plan d'achat ». */
+  onCreate: () => void;
+};
 
 export type PlansProps = Side<MyPlanView, PlanLineView> & {
   kind: PlanKind;
@@ -108,7 +112,15 @@ export function Plans({ kind, zones, onKind, simulated, buying, ...offers }: Pla
   const where = zones && zones.length > 0 ? <Txt variant="sub">{zonesLine(zones)}</Txt> : null;
   const { mine, plans, onOpen } = offers;
   return (
-    <Screen testID="plans" tabbed>
+    <Screen
+      testID="plans"
+      tabbed
+      dock={
+        kind === "buying" ? (
+          <Button icon="plus" label={tb("buying.create.open")} onPress={buying.onCreate} testID="plans-create" />
+        ) : undefined
+      }
+    >
       <View style={styles.major}>
         <Txt variant="title">{tb("plans.title")}</Txt>
         {kind === "buying" || mine.length > 0 || plans?.length ? null : <Txt variant="sub">{tb("plans.lead")}</Txt>}

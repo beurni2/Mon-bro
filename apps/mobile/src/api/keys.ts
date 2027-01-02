@@ -184,6 +184,10 @@ export const keys = {
   myBuyingPlans: () => ["my-buying-plans"] as const,
   buyingPlan: (planId: string) => ["buying-plan", planId] as const,
   buyingSeen: () => ["buying-seen"] as const,
+  /** Slice 4 (B32): the open plans for one product in some zones, « Un plan existe déjà »: what anyone reads, memory only. */
+  buyingLike: (entryId: string, zones: string) => ["buying-like", entryId, zones] as const,
+  /** The Plan d'achat being written and not published yet (src/plans/buyingDraft.ts). */
+  buyingDraft: () => ["buying-draft"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
   placeQuote: (planId: string, quantity: number) => ["place-quote", planId, quantity] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
@@ -293,6 +297,9 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // the buyer finds it again without a connection and never pays twice (ux §26; T33). No amount, shop or product;
   // it goes once the server says what became of the payment, and at sign-out.
   ["unsettled-payments"],
+  // Stage 7, slice 4 (B32): the Plan d'achat being written (src/plans/buyingDraft.ts `BuyingDraft`): what everyone will read
+  // once it's published, and the key it was last sent under. It goes once published, and at sign-out.
+  ["buying-draft"],
   ...PERSISTED_PRICES,
 ];
 

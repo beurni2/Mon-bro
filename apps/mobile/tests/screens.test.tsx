@@ -913,7 +913,6 @@ describe("empty states", () => {
       const { root, unmount } = await show(id);
       const all = texts(root).join("\n");
       for (const words of [
-        "Créer un Plan d’achat",
         "Élargir la recherche",
         "Mes plans",
         "Créer un Plan d’offre",
@@ -921,6 +920,15 @@ describe("empty states", () => {
       ]) {
         expect(all).not.toContain(words);
       }
+      await unmount();
+    }
+    // « Créer un Plan d'achat » goes with the Plans d'achat alone (Stage 7, slice 4).
+    for (const [id, offered] of [
+      ["B15-aucun-plan-dans-tes-zones", false],
+      ["B15-aucun-plan-d-achat", true],
+    ] as const) {
+      const { root, unmount } = await show(id);
+      expect(texts(root).some((text) => text.includes("Créer un Plan d’achat"))).toBe(offered);
       await unmount();
     }
   });

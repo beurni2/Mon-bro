@@ -86,6 +86,7 @@ test("PERSISTED lists whole key shapes: the account's own lists and the market's
     ["branch", "*", "reservations"],
     ["branch", "*", "dashboard"],
     ["unsettled-payments"],
+    ["buying-draft"],
     ["branch", "*", "prices"],
     ["branch", "*", "products"],
     ["daily-packs", "*"],

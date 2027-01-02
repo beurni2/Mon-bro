@@ -92,6 +92,7 @@ import type {
   Payment,
   PaymentCheck,
   MyBuyingPlan,
+  BuyingPlanCreate,
   MyBuyingPlanPage,
   MyBuyingPlanProposalPage,
   MyCampaign,
@@ -296,6 +297,7 @@ export type BuyingPlanBody = Static<typeof BuyingPlan>;
 export type BuyingPlanPageBody = Static<typeof BuyingPlanPage>;
 export type BuyingPlanProposalPageBody = Static<typeof BuyingPlanProposalPage>;
 export type MyBuyingPlanBody = Static<typeof MyBuyingPlan>;
+export type BuyingPlanCreateBody = Static<typeof BuyingPlanCreate>;
 export type MyBuyingPlanPageBody = Static<typeof MyBuyingPlanPage>;
 export type MyBuyingPlanProposalPageBody = Static<typeof MyBuyingPlanProposalPage>;
 export type CampaignQuoteBody = Static<typeof CampaignQuote>;

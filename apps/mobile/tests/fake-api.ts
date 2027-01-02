@@ -4110,6 +4110,8 @@ export type FakeWanted = {
   /** The reader's part in it, and their zones for it. */
   role?: "creator" | "member";
   mine?: Place[];
+  /** The catalogue's entry it's for; one of its own without it. */
+  entryId?: string;
   /** Its zones closed since. */
   closedZones?: Place[];
   /** Of what's theirs in it (`If-Match`). */
@@ -4149,7 +4151,7 @@ const wantedLine = (plan: FakeWanted) => ({
   state: wantedState(plan),
   product: {
     kind: plan.brand ? "variant" : "family",
-    entry_id: `prd_${plan.id}`,
+    entry_id: plan.entryId ?? `prd_${plan.id}`,
     version: 1,
     title: plan.title,
     ...(plan.brand ? { brand: plan.brand } : {}),
@@ -4224,6 +4226,76 @@ function membershipAnswer(method: string, path: string, ifMatch: string | undefi
   return json(200, myWantedBody(plan));
 }
 
+/** That entry, its family or a variant of it. */
+const sameProduct = (one: string, other: string | undefined) => {
+  if (other === undefined) return false;
+  const family = (id: string) => world.entries.find((entry) => entry.id === id)?.family.id;
+  return one === other || family(one) === other || family(other) === one;
+};
+
+type WantedSent = {
+  product: { entry_id: string; version: number };
+  details: { type: string; key: string; value: unknown }[];
+  condition: FakeWanted["condition"];
+  desired_xof: number;
+  zone_ids: string[];
+  creator_name: string;
+};
+/** `createBuyingPlan`, `closeBuyingPlan` and `reportBuyingPlan`, as the contract describes them. */
+function wantedCommand(method: string, path: string, body: unknown): Response | null {
+  if (method !== "POST") return null;
+  if (path === "/v1/buying-plans") {
+    const sent = body as WantedSent;
+    const entry =
+      world.families.find((one) => one.id === sent.product.entry_id) ??
+      world.entries.find((one) => one.id === sent.product.entry_id);
+    if (!entry || entry.status === "archived") return refusal(404, "NOT_FOUND", { param: "entry_id" });
+    if (entry.version !== sent.product.version) return refusal(422, "INVALID_REQUEST", { param: "version" });
+    if (!entry.image) return refusal(409, "STATE_CONFLICT", { param: "product" });
+    const keys = sent.details.map(({ key }) => key);
+    const asked = entry.kind === "family" ? entry.required_attribute_keys : [];
+    if (asked.some((key) => !keys.includes(key)) || (entry.kind === "variant" && keys.length > 0))
+      return refusal(422, "INVALID_REQUEST", { param: "details" });
+    if (sent.creator_name !== world.profile.display_name || /\d/u.test(sent.creator_name))
+      return refusal(422, "INVALID_REQUEST", { param: "creator_name" });
+    // The server takes the zones of the account's own city alone.
+    if (!world.profile.locality) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
+    const zones = sent.zone_ids.flatMap((id) => world.openZones.find((zone) => zone.id === id) ?? []);
+    if (zones.length !== sent.zone_ids.length) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
+    const open = world.wanted.filter((one) => one.role === "creator" && wantedState(one) === "open");
+    const same = open.find((one) => one.entryId === entry.id);
+    if (same) return refusal(409, "BUYING_PLAN_LIMIT", { buying_plan_id: same.id });
+    if (open.length >= 5) return refusal(409, "BUYING_PLAN_LIMIT");
+    const plan = wanted({
+      entryId: entry.id,
+      title: entry.title,
+      ...(entry.kind === "variant" ? { brand: entry.brand ?? "Sans marque" } : {}),
+      details: [],
+      condition: sent.condition,
+      desired: sent.desired_xof,
+      creator: sent.creator_name,
+      interested: 1,
+      zones: zones.map(({ id, name }) => ({ id, name })),
+      role: "creator",
+    });
+    return json(201, myWantedBody(plan));
+  }
+  const route = /^\/v1\/buying-plans\/([^/]+)\/(closure|reports)$/.exec(path);
+  if (!route) return null;
+  const plan = world.wanted.find((one) => one.id === decodeURIComponent(route[1] ?? ""));
+  if (!plan || (plan.state === "removed" && !plan.role)) return refusal(404, "NOT_FOUND");
+  if (route[2] === "reports")
+    return plan.role === "creator"
+      ? refusal(403, "FORBIDDEN")
+      : plan.state === "removed"
+        ? refusal(409, "STATE_CONFLICT")
+        : json(201, { id: "rep_plan", received_at: world.priceTime });
+  if (plan.role !== "creator") return refusal(403, "FORBIDDEN");
+  if (wantedState(plan) !== "open") return refusal(409, "STATE_CONFLICT");
+  plan.state = "closed";
+  return json(201, myWantedBody(plan));
+}
+
 function wantedAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const route = /^\/v1(\/me)?\/buying-plans(?:\/([^/]+)(\/proposals)?)?$/.exec(path);
   if (method !== "GET" || !route) return null;
@@ -4243,7 +4315,9 @@ function wantedAnswer(method: string, path: string, query: URLSearchParams): Res
     }
     const zones = query.getAll("zone_id");
     if (zones.length === 0) return refusal(422, "INVALID_REQUEST", { param: "zone_id" });
+    const like = query.get("entry_id");
     const items = world.wanted
+      .filter((one) => like === null || sameProduct(like, one.entryId))
       .filter((one) => wantedState(one) === "open" && one.zones.some(({ id }) => zones.includes(id)))
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
       .map(wantedLine);
@@ -7458,6 +7532,7 @@ export function answer(
     plansAnswer(method, path, query, body) ??
     wantedAnswer(method, path, query) ??
     membershipAnswer(method, path, ifMatch, body) ??
+    wantedCommand(method, path, body) ??
     shopPlansAnswer(method, path, body) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??

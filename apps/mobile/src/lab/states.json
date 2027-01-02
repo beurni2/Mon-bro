@@ -1716,6 +1716,26 @@
     "reference": "design/reference/screens/B33-zones-du-plan.png"
   },
   {
+    "id": "B32-choisir-le-produit"
+  },
+  {
+    "id": "B32-un-plan-existe-deja",
+    "reference": "design/reference/screens/B32-un-plan-existe-deja.png"
+  },
+  {
+    "id": "B32-publier",
+    "reference": "design/reference/screens/B32-publier.png"
+  },
+  {
+    "id": "B32-zones-du-plan"
+  },
+  {
+    "id": "B32-limite-atteinte"
+  },
+  {
+    "id": "B33-fermer"
+  },
+  {
     "id": "B33-aucune-zone-commune"
   },
   {

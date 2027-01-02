@@ -207,7 +207,7 @@ const countWords = (count: number) =>
 
 /** One product to choose, the whole card its target: its title, its brand and what sets it apart,
  * its count when there is one, and its photo when the catalog has one. */
-function EntryRow({
+export function EntryRow({
   entry,
   count,
   onChoose,

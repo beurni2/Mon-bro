@@ -169,6 +169,12 @@ export type WantedView = {
   changes: boolean;
   /** They joined it, and may leave. */
   leaves: boolean;
+  /** It's theirs and open: they may close it. */
+  closes: boolean;
+  /** Anyone but its creator may report it, unless Mon Bro removed it. */
+  reports: boolean;
+  /** « Partager »: what's sent names the product and what it must be. */
+  shares: boolean;
   /** « Jusqu’au 31 décembre »; null once it has ended. */
   until: Said | null;
   parts: ProposalPart[];
@@ -247,6 +253,9 @@ export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
     joins: joinable(plan, now),
     changes: plan.role === "member" && plan.zones.length > 0 && stage !== "removed",
     leaves: plan.role === "member",
+    closes: plan.role === "creator" && stage === "open",
+    reports: plan.role !== "creator" && stage !== "removed",
+    shares: stage !== "removed",
     until: stage === "open" ? untilSaid(plan.endsAt) : null,
     parts,
     simulated: plan.offers.some(({ plan: one }) => one.simulated && shown.includes(one.id)),

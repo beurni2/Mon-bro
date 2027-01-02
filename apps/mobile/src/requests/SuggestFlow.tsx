@@ -75,6 +75,7 @@ import { countText, quantityOf } from "./terms.ts";
 
 const SEARCH = "/trouve-moi-ca";
 const PRICES = "/prix-du-jour";
+const NEW_PLAN = "/plans-d-achat/creer";
 const LIST = "/recherches";
 
 /** The contract's longest product name: a search's words longer than it start the name cut. */
@@ -153,13 +154,17 @@ function useCountedDown(
   return tooMany && waitLeft !== null ? { ...tooMany, wait: waitLeft } : stopped;
 }
 
-/** One proposed from Le Prix du Jour whose answer the buyer didn't see, with the words it was opened on. */
-type Proposing = PendingSuggestion & { words: string };
+/** Opened from another page than Trouve-moi ça's, with a name of its own. */
+type Alone = { name: string; from: typeof PRICES | typeof NEW_PLAN };
 
-/** `/proposer-un-produit?nom=…`: the same form, from Le Prix du Jour's list. */
+/** One proposed from Le Prix du Jour whose answer the buyer didn't see, with the words it was opened on. */
+type Proposing = PendingSuggestion & { words: string; from: Alone["from"] };
+
+/** `/proposer-un-produit?nom=…`: the same form, from Le Prix du Jour's list; with `pour=plan`, from a Plan d'achat's product. */
 export function SuggestFromPricesScreen() {
-  const { nom } = useLocalSearchParams<{ nom?: string }>();
-  return <SuggestProduct alone={{ name: typeof nom === "string" ? nom : "" }} />;
+  const { nom, pour } = useLocalSearchParams<{ nom?: string; pour?: string }>();
+  const from = pour === "plan" ? NEW_PLAN : PRICES;
+  return <SuggestProduct alone={{ name: typeof nom === "string" ? nom : "", from }} />;
 }
 
 /** B06 · Produit à suggérer, from Trouve-moi ça's search. */
@@ -168,7 +173,7 @@ export function SuggestScreen() {
 }
 
 /** The form, and the number said first. `alone`: opened with a name of its own, apart from any draft. */
-function SuggestProduct({ alone }: { alone: { name: string } | null }) {
+function SuggestProduct({ alone }: { alone: Alone | null }) {
   const router = useRouter();
   const send = useApi();
   const client = useQueryClient();
@@ -176,11 +181,11 @@ function SuggestProduct({ alone }: { alone: { name: string } | null }) {
   const { session } = useSession();
   const find = useFindDraft();
   const draft = alone ? null : find.draft;
-  const from = alone ? PRICES : SEARCH;
+  const from = alone ? alone.from : SEARCH;
   // Le Prix du Jour's own try whose answer wasn't seen, for the same words (T54).
   const [before] = useState<Proposing | null>(() => {
     const last = alone ? client.getQueryData<Proposing>(keys.proposing()) : undefined;
-    return last && last.words === alone?.name ? last : null;
+    return last && last.words === alone?.name && last.from === alone.from ? last : null;
   });
   // The fields start from what a try with no answer sent, else the name from the search's words,
   // once the draft is read; typed, they're the buyer's.
@@ -222,8 +227,9 @@ function SuggestProduct({ alone }: { alone: { name: string } | null }) {
     product_name: name.trim(),
     ...(brandText.trim() ? { brand: brandText.trim() } : {}),
     ...(detailsText.trim() ? { details: detailsText.trim() } : {}),
-    // Mon Bro's catalog team reads which of the two it's for, and Recherches says it back (T66).
-    ...(alone ? { feature: "daily_prices" as const } : {}),
+    // Mon Bro's catalog team reads which of the two it's for, and Recherches says it back (T66). The contract has no value
+    // for a Plan d'achat's yet (docs/LIMITATIONS.md, 2027-01-02).
+    ...(alone?.from === PRICES ? { feature: "daily_prices" as const } : {}),
   };
   const fields = [
     { field: "name" as const, label: tb("suggest.name"), text: body.product_name },
@@ -247,7 +253,8 @@ function SuggestProduct({ alone }: { alone: { name: string } | null }) {
   const hold = async (pending: PendingSuggestion | null) => {
     held.current = pending;
     if (alone) {
-      if (pending) client.setQueryData<Proposing>(keys.proposing(), { ...pending, words: alone.name });
+      if (pending)
+        client.setQueryData<Proposing>(keys.proposing(), { ...pending, words: alone.name, from: alone.from });
       else client.removeQueries({ queryKey: keys.proposing(), exact: true });
     }
     const kept = keptNow();
