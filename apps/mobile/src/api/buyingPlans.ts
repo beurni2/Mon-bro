@@ -100,7 +100,10 @@ export const wantedDetail = (one: BuyingPlanBody["details"][number]): WantedDeta
   ...(one.type === "number" && one.comparison !== "equal" ? { bound: one.comparison } : {}),
 });
 
-export const wantedEntry = ({ product }: Pick<BuyingPlanBody, "product">, photos?: readonly BuyerImage[]): BuyerEntry => ({
+export const wantedEntry = (
+  { product }: Pick<BuyingPlanBody, "product">,
+  photos?: readonly BuyerImage[],
+): BuyerEntry => ({
   kind: product.kind,
   id: product.entry_id,
   title: product.title,
