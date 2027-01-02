@@ -4543,8 +4543,7 @@ function tooMany(plan: FakePlan, quantity: number): Response | null {
 function pickupThere(plan: FakePlan, from: string | undefined): "theirs" | "toAdd" | null {
   const buying = world.wanted.find((one) => one.id === from);
   const has = (zones: readonly { id: string }[]) => zones.some(({ id }) => id === plan.zone.id);
-  if (!buying?.role || buying.state === "removed" || !buying.offers.some(({ id }) => id === plan.id))
-    return null;
+  if (!buying?.role || buying.state === "removed" || !buying.offers.some(({ id }) => id === plan.id)) return null;
   if (!has(buying.zones)) return null;
   return has(buying.mine ?? buying.zones) ? "theirs" : "toAdd";
 }
@@ -4563,7 +4562,13 @@ function placeQuote(id: string, body: unknown): Response {
   const now = Date.parse(world.priceTime);
   const quote = `cqt_${String(world.placeQuotes.size + 1)}`;
   const expiresAt = new Date(Math.min(now + 600_000, Date.parse(plan.closesAt))).toISOString();
-  world.placeQuotes.set(quote, { plan: plan.id, expiresAt, quantity, outside, from });
+  world.placeQuotes.set(quote, {
+    plan: plan.id,
+    expiresAt,
+    quantity,
+    outside,
+    from: there === null ? undefined : from,
+  });
   return json(201, {
     id: quote,
     campaign_id: plan.id,
@@ -4680,7 +4685,10 @@ function joinAnswer(id: string, body: unknown): Response {
       quote?.plan !== id ||
       sent.terms_hash !== (plan.terms ?? TERMS_HASH) ||
       Date.parse(world.priceTime) >= Date.parse(quote.expiresAt) ||
-      pickupThere(plan, quote.from) === "toAdd"
+      // What it said of the zones no longer holds.
+      (quote.from === undefined
+        ? !quote.outside && !world.profile.zones.some((zone) => zone.id === plan.zone.id)
+        : pickupThere(plan, quote.from) !== "theirs")
     )
       return refusal(409, "QUOTE_STALE");
     const refused = tooMany(plan, quote.quantity);

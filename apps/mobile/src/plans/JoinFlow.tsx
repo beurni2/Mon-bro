@@ -385,7 +385,7 @@ export function JoinScreen() {
         setTicked(accepted || !review ? null : agreedOf(review));
       }}
       onTerms={() => {
-        router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });
+        router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId, ...fromWanted(wantedId) } });
       }}
       waits={waits()}
       busy={busy}

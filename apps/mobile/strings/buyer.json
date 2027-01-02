@@ -261,7 +261,8 @@
       "keep": "Garder mes zones",
       "adding": "Envoi…",
       "outside": "Retrait à {zone}, en dehors de tes zones pour ce plan.",
-      "added": "{zone} est dans tes zones pour ce plan. Tu peux participer.",
+      "added": "{zone} ajoutée à ce plan",
+      "out": "Tu n’es plus dans ce Plan d’achat.",
       "offline": "Tu pourras ajouter cette zone quand la connexion reviendra.",
       "lost": "Pas encore confirmé. Vérifie ta connexion, puis réessaie.",
       "refused": "{zone} n’a pas été ajoutée à tes zones pour ce plan. Réessaie."

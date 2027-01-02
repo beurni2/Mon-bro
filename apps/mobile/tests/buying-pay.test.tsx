@@ -106,12 +106,12 @@ test("a shop in another zone of the plan: asked first, added to that plan alone,
   expect(puts(tv)).toEqual([['"2"', [gounghin.id, ouaga2000.id]]]);
   // Back to the same page: paying is a choice of its own.
   expect(screen).toHavePathname(`/plans-d-offre/${issa.id}`);
-  expect(screen.getByTestId("plan-zone-added")).toHaveTextContent(/Ouaga 2000 est dans tes zones pour ce plan/u);
+  expect(screen.getByTestId("plan-zone-added")).toHaveTextContent(/Ouaga 2000 ajoutée à ce plan/u);
   expect(screen.queryByTestId("plan-outside")).toBeNull();
   expect(quotes(issa)).toEqual([]);
   expect(heard.mock.calls.map(([text]) => plain(text))).toEqual([
     expect.stringMatching(/^Ajouter Ouaga 2000 à ce plan \?/u),
-    "Ouaga 2000 est dans tes zones pour ce plan. Tu peux participer.",
+    "Ouaga 2000 ajoutée à ce plan",
   ]);
   // Mes zones are as they were.
   expect(world.profile.zones).toEqual([gounghin]);
@@ -126,6 +126,10 @@ test("a shop in another zone of the plan: asked first, added to that plan alone,
   const [paid] = sent("POST", `/v1/campaigns/${issa.id}/participations`);
   expect(paid?.body).not.toHaveProperty("accepts_pickup_outside_my_zones");
   expect(screen).toHavePathname("/paiements/pay_1");
+  // Nothing of it is left on the offer once they've a place to follow.
+  await press("payment-plan");
+  expect(screen).toHavePathname(`/plans-d-offre/${issa.id}`);
+  expect(screen.queryByTestId("plan-zone-added")).toBeNull();
 });
 
 test("« Garder mes zones » changes nothing, and nothing is sent", async () => {
@@ -193,6 +197,59 @@ test("they left the plan from another phone meanwhile: nothing puts them back in
   expect(tv.role).toBeUndefined();
   expect(screen.queryByTestId("plan-zone-ask")).toBeNull();
   expect(screen.queryByTestId("plan-zone-added")).toBeNull();
+  expect(screen.getByTestId("plan-zone-notice")).toHaveTextContent(/Tu n’es plus dans ce Plan d’achat/u);
+});
+
+test("they leave the plan while the review is open: nothing is paid on its zones, and Mes zones count again (T18)", async () => {
+  const { issa, tv } = far();
+  tv.mine = [gounghin, ouaga2000];
+  await open(offer(issa, tv));
+  await press("plan-join");
+  await press("join-network-net_a");
+  await press("join-accept");
+  delete tv.role;
+  delete tv.mine;
+  await press("join-pay");
+  expect(world.payments).toEqual([]);
+  expect(screen.getByTestId("join-collect")).toBeTruthy();
+});
+
+test("the conditions, when they no longer hold, lead back to the offer with the plan it answers", async () => {
+  const { issa, tv } = far();
+  await open(offer(issa, tv));
+  await press("plan-terms");
+  expect(screen).toHaveSearchParams({ id: issa.id, achat: tv.id });
+  world.plans = world.plans.filter(({ id }) => id !== issa.id);
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["plan"] });
+  });
+  await settle();
+  expect(screen).toHavePathname(`/plans-d-offre/${issa.id}`);
+  expect(screen).toHaveSearchParams({ id: issa.id, achat: tv.id });
+});
+
+test("until the plan is read, nothing is said of zones, and nobody takes part on a guess (T18)", async () => {
+  const { issa, tv } = far();
+  let answer = () => {};
+  reply(
+    `GET /v1/me/buying-plans/${tv.id}`,
+    (next) =>
+      new Promise((done) => {
+        answer = () => {
+          done(next());
+        };
+      }),
+  );
+  await open(offer(issa, tv));
+  expect(screen.getByTestId("plan")).toBeTruthy();
+  expect(screen.queryByTestId("plan-outside")).toBeNull();
+  expect(screen.queryByTestId("plan-join")).toBeNull();
+  await act(async () => {
+    answer();
+    await jest.advanceTimersByTimeAsync(400);
+  });
+  expect(screen.getByTestId("plan-outside")).toHaveTextContent(/en dehors de tes zones pour ce plan/u);
+  expect(screen.getByTestId("plan-join")).toBeTruthy();
 });
 
 test("an answer that was lost: added or not, the plan says which (T54)", async () => {
@@ -224,6 +281,10 @@ test("refused, or asked to wait: said, and nothing is paid", async () => {
   reply(`PUT ${membership(tv)}`, () => Promise.resolve(refusal(429, "RATE_LIMITED", { retry_after_seconds: 60 })));
   await press("plan-zone-confirm");
   expect(screen.getByTestId("plan-zone-notice")).toBeTruthy();
+  // The wait holds the same press until it's over.
+  await press("plan-join");
+  await press("plan-zone-confirm");
+  expect(puts(tv)).toHaveLength(2);
   expect(quotes(issa)).toEqual([]);
 });
 
@@ -276,7 +337,7 @@ test("back from the payment, the offer and the Plan d'achat say where it stands 
   expect(screen.queryByText(/Tu participes/u)).toBeNull();
 });
 
-test("a guest comes back to the same offer, with the plan it answers (T19)", async () => {
+test("a guest is sent to sign in with the way back to the same offer, and the plan it answers (T19)", async () => {
   const { issa, tv } = far();
   await renderRouter(app, { initialUrl: offer(issa, tv) });
   await settle();

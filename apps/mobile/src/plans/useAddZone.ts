@@ -49,7 +49,8 @@ function standingOf(wanted: TheirWanted | null, plan: TheirPlan | null): "theirs
   return wanted.myZones.some(({ id }) => id === zoneId) ? "theirs" : "toAdd";
 }
 
-type Came = { kind: "lost" | "refused"; wait?: undefined } | { kind: "tooMany"; wait: number | null };
+/** `out`: they had left that plan from another phone. */
+type Came = { kind: "lost" | "refused" | "out"; wait?: undefined } | { kind: "tooMany"; wait: number | null };
 
 /** `joins`: they may take part in the plan now. */
 export function useAddZone(wantedId: string | null, plan: TheirPlan | null, joins: boolean, focused: boolean) {
@@ -61,7 +62,8 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
   const id = wantedId ?? "";
   const queryKey = keys.buyingPlan(id);
   const queryFn = buyingPlanQuery(send, id, true);
-  const wanted = useQuery({ queryKey, queryFn, enabled: focused && signedIn && wantedId !== null }).data?.data ?? null;
+  const query = useQuery({ queryKey, queryFn, enabled: focused && signedIn && wantedId !== null });
+  const wanted = query.data?.data ?? null;
   const standing = signedIn && wantedId !== null ? standingOf(wanted, plan) : null;
   const may = joins && standing === "toAdd";
   const [asking, setAsking] = useState(false);
@@ -74,10 +76,11 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
     setCame((was) => (was === ended ? null : was));
   });
   // Nothing left to add, whichever way.
-  if (!may && !busy && (asking || came)) {
+  if (!may && !busy && (asking || (came && came.kind !== "out"))) {
     setAsking(false);
-    setCame(null);
+    setCame((was) => (was?.kind === "out" ? was : null));
   }
+  const isOut = came?.kind === "out";
   const question = may && asking;
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
   useFocusOnClose(question, opener);
@@ -85,14 +88,14 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
   const words = plan && zoneAsked(plan);
   useAnnounce(question ? "ask" : null, words ? `${words.title} ${words.body.spoken}` : undefined, focused);
   const notice =
-    !may || !came
+    !came || (!may && !isOut)
       ? null
       : came.kind === "tooMany"
         ? tooManyTitle(waiting ?? came.wait)
         : tb(`buying.add.${came.kind}`, { zone });
   const said = notice && `${String(sent)} ${came?.kind ?? ""}`;
   useAnnounce(said, notice ?? undefined, focused);
-  const done = added && standing === "theirs" ? tb("buying.add.added", { zone }) : null;
+  const done = joins && added && standing === "theirs" ? tb("buying.add.added", { zone }) : null;
   useAnnounce(done && String(sent), done ?? undefined, focused);
   useAndroidBack(
     question && !busy
@@ -122,8 +125,14 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
       } catch (error) {
         if (failureOf(error).kind !== "versionConflict" || !still()) throw error;
         const fresh = await readPart(client, queryKey, queryFn);
-        // Out of the plan since, or there already: what was read says it.
-        if (!still() || standingOf(fresh, plan) !== "toAdd") return;
+        if (!still()) return;
+        if (standingOf(fresh, plan) !== "toAdd") {
+          // Added from elsewhere, or they're out of the plan.
+          if (fresh?.role === null) setCame({ kind: "out" });
+          else if (standingOf(fresh, plan) === "theirs") setAdded(true);
+          else throw error;
+          return;
+        }
         if (fresh) await change(fresh);
       }
       if (still()) setAdded(true);
@@ -156,7 +165,8 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
     left: null,
     payment: null,
     onAsk: () => {
-      setCame(null);
+      // The wait the server asked for still holds.
+      setCame((was) => (was?.kind === "tooMany" ? was : null));
       setAsking(true);
     },
     onConfirm: () => {
@@ -168,8 +178,10 @@ export function useAddZone(wantedId: string | null, plan: TheirPlan | null, join
   };
   return {
     standing,
+    /** Whose zones count isn't known yet: that plan is being read for the first time. */
+    reading: signedIn && wantedId !== null && query.data === undefined && query.fetchStatus === "fetching",
     /** What the page draws of it; null from anywhere but a Plan d'achat they're in. */
-    zone: standing && words ? { title: words.title, adding, done } : null,
+    zone: (standing || isOut) && words ? { title: words.title, adding, done } : null,
     /** « Je participe » asks for the zone first. */
     asks: may,
     opener,

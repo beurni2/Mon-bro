@@ -26,8 +26,14 @@ The shop's answer (slice 6). A product proposed from a plan reads as a request's
 
 ## Tests
 
-`tests/buying-pay.test.tsx` (14), with `joining`, `paying`, `plans`, `buying-*` and the Lab's own.
+`tests/buying-pay.test.tsx` (17), with `joining`, `paying`, `plans`, `buying-*` and the Lab's own.
 
 ## Pictures
 
 Two states more in the Lab, at 390 and 320 points and 200 % text: `B34-ajouter-une-zone`, `B34-zone-ajoutee`. It then holds 997 of its 1,000: 3 are left for slice 6.
+
+## Review
+
+One fresh subagent, on 2 January 2027, on the first commit: no must-fix, 5 should-fix, 3 nits, all fixed, each with its test where it changes what's done.
+- **Should-fix:** « ajoutée » stayed on the offer after paying; a second press went round the server's wait; « Les conditions du plan » lost the Plan d'achat on the way back; the spec's exact words, « Ouaga 2000 ajoutée à ce plan »; the fake server took a payment the real one refuses, once the buyer had left the plan.
+- **Nits:** until the plan is read, nothing is said of zones and « Je participe » waits; someone who left the plan elsewhere is told; a test's title said more than it proved.

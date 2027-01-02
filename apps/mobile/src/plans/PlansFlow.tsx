@@ -329,7 +329,8 @@ export function PlanScreen() {
   const view = plan && planViewOf(plan, now);
   const wantedId = useFromWanted();
   const fromTheirs = useAddZone(wantedId, plan, view?.join != null, focused);
-  const outside = useOutside(plan, fromTheirs.standing);
+  const outsideSaid = useOutside(plan, fromTheirs.standing);
+  const outside = fromTheirs.reading ? null : outsideSaid;
   const { leaving, leaveRef } = useLeave(planId, plan, view?.place ?? null, focused);
   // What the plan becomes while it's open is said by ear too: no place left, places again, its end, its result, gone;
   // then the refund that moves, and the pickup once it's there.
@@ -376,11 +377,11 @@ export function PlanScreen() {
         });
       }}
       onTerms={() => {
-        router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId } });
+        router.push({ pathname: "/plans-d-offre/[id]/conditions", params: { id: planId, ...fromWanted(wantedId) } });
       }}
       // To someone who signed in since it was read as a guest, once it's read for them: they may have a place.
       join={
-        guest || plan?.outside !== null
+        guest || (plan?.outside !== null && !fromTheirs.reading)
           ? {
               offline: !online,
               onPress: () => {
@@ -415,15 +416,17 @@ export function PlanTermsScreen() {
   const router = useRouter();
   const { planId, plan, now, focused, gone, stopped, stale } = usePlan();
   const terms = plan && planTermsOf(plan, now);
+  const wantedId = useFromWanted();
   const over = gone || (plan ? !terms : stopped !== null && stopped.kind !== "loading");
   useEffect(() => {
-    if (over && focused) router.dismissTo({ pathname: "/plans-d-offre/[id]", params: { id: planId } });
-  }, [focused, over, planId, router]);
+    if (over && focused)
+      router.dismissTo({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...fromWanted(wantedId) } });
+  }, [focused, over, planId, router, wantedId]);
   return (
     <PlanTerms
       onBack={() => {
         if (router.canGoBack()) router.back();
-        else router.replace({ pathname: "/plans-d-offre/[id]", params: { id: planId } });
+        else router.replace({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...fromWanted(wantedId) } });
       }}
       product={plan && { title: plan.entry.title, simulated: plan.simulated }}
       terms={terms}
