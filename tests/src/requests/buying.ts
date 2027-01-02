@@ -43,8 +43,9 @@ export class Buying {
     return new Date(Number(this.kit.clock.peek().epochMicroseconds / 1000n) + ms).toISOString();
   }
 
-  async setUp(): Promise<void> {
-    await this.counter.setUp();
+  /** The counter's city too, unless its shops' kit has set it up (../pro/planning.ts). */
+  async setUp(there = false): Promise<void> {
+    if (!there) await this.counter.setUp();
     await this.counter.switched("buying_plans", "locality", this.counter.cityId(), true);
     for (let more = 0; more < 4; more += 1) this.zones.push((await this.counter.area()).id);
     this.screen = await this.product();
@@ -53,6 +54,10 @@ export class Buying {
 
   private async image(by: string): Promise<Json> {
     return { image: { source: "library", image_id: await approvedImage(this.kit.sql, by, this.now()) } };
+  }
+  /** A photo Studio approved, as a catalog version names it. */
+  async photo(): Promise<Json> {
+    return this.image((await operator(this.kit, "admin")).id);
   }
 
   /** One more exact product with its own photo. */

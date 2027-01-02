@@ -495,6 +495,8 @@ const AUDIENCES: Readonly<
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
     BuyingPlanPage: ["items", "next_cursor", "server_time"],
+    // The offers that answer a Plan d'achat (B33, B34, W04; ADR-111): each as « Bons plans » shows it.
+    BuyingPlanProposalPage: ["items", "total", "next_cursor", "server_time"],
     ...SCANNED_PLAN_PAGE,
     PickupPlace: ["address", "landmark", "hours", "moved_to"],
     PickupMove: ["address", "landmark"],
@@ -512,6 +514,9 @@ const AUDIENCES: Readonly<
     MyBuyingPlan: ["plan", "role", "zones", "version"],
     MyBuyingPlanPage: ["items", "next_cursor", "server_time"],
     MyBuyingPlanSummary: ["plan", "role", "last_proposal_at"],
+    // The same offers, with whether they can collect there and where their own place stands, never another's (T9, T18).
+    MyBuyingPlanProposalPage: ["items", "total", "next_cursor", "server_time"],
+    MyBuyingPlanProposal: ["campaign", "in_my_zones", "participation_state"],
     ...SCANNED_BUYING_PLAN,
     MyParticipationPage: ["items", "next_cursor", "server_time"],
     MyParticipation: ["campaign", "participation"],
@@ -1328,6 +1333,26 @@ const AUDIENCES: Readonly<
     // Why Mon Bro took the price down: what was found and when, never who or their note.
     PriceWithdrawal: ["reason", "withdrawn_at"],
     BranchPriceResults: ["branch", "results", "server_time"],
+    // A Plan d'achat a shop could answer (M23; spec §8; ADR-112; T10, T12): what people want, how many still do and in
+    // which zones, the shop's own products that are it and its own answer. Never who, the public's count, another shop's
+    // answer, nor how many there are.
+    BranchBuyingPlanPage: ["items", "next_cursor", "server_time"],
+    BranchBuyingPlanSummary: [
+      ...["id", "product", "details", "condition", "desired_xof", "creator_name"],
+      ...["zone", "interested_here", "ends_at", "answered"],
+    ],
+    BranchBuyingPlan: [
+      ...["id", "product", "details", "condition", "desired_xof", "creator_name", "zone", "interested_here", "ends_at"],
+      ...["images", "interested", "zones", "matches", "answer", "server_time"],
+    ],
+    "BranchBuyingPlan.answer": ["campaign_id", "answered_at"],
+    BuyingPlanZoneCount: ["zone", "interested"],
+    BuyingPlanMatch: ["registration_id", "variant", "condition", "campaign"],
+    "BuyingPlanMatch.campaign": ["id", "can_answer"],
+    BuyingPlanProduct: SCANNED_BUYING_PLAN.BuyingPlanProduct,
+    BuyingPlanChoiceDetail: SCANNED_BUYING_PLAN.BuyingPlanChoiceDetail,
+    BuyingPlanNumberDetail: SCANNED_BUYING_PLAN.BuyingPlanNumberDetail,
+    BuyingPlanBooleanDetail: SCANNED_BUYING_PLAN.BuyingPlanBooleanDetail,
     BranchPriceConfirmed: ["outcome", "variant_id", "price"],
     BranchPriceRefused: ["outcome", "variant_id", "reason", "price"],
     // The prices asked of the branch (M09; FQ48): each buyer by their question's id and when they asked, with
@@ -3175,6 +3200,10 @@ const buyingPlanSquares = (audience: ScannerAudience, ...at: string[]): SignedPl
   squares(audience, ...at, "product", "image"),
   squares(audience, ...at, "images", "[]"),
 ];
+const branchPlanSquares: SignedPlace[] = [
+  ...buyingPlanSquares("branch"),
+  squares("branch", "matches", "[]", "variant", "image"),
+];
 /** Private photos at `at` (the contract's PrivatePhoto): each its own checked copy and its own small one (T52). */
 const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
   { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
@@ -3263,6 +3292,12 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
   // A Plan d'achat's product, for everyone, and for someone signed in.
   getBuyingPlan: buyingPlanSquares("everyone"),
+  listBuyingPlanProposals: [squares("everyone", "items", "[]", "product", "variant", "image")],
+  listMyBuyingPlanProposals: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
+  // What a shop reads of one, beside its own products that are what it asks for.
+  listBranchBuyingPlans: [squares("branch", "items", "[]", "product", "image")],
+  getBranchBuyingPlan: branchPlanSquares,
+  proposeBranchCampaign: branchPlanSquares,
   listBuyingPlans: [squares("everyone", "items", "[]", "product", "image")],
   listMyBuyingPlans: [squares("self", "items", "[]", "plan", "product", "image")],
   getMyBuyingPlan: buyingPlanSquares("self", "plan"),

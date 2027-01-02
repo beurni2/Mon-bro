@@ -17,36 +17,42 @@ import type { Deps } from "./deps.ts";
 import { allowed } from "./pro.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant, pgInstant } from "./time/instants.ts";
+import { contractInstant, fromMicros, pgInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 type Rest = postgres.PendingQuery<postgres.Row[]>;
 
-/** A line's place among lines from the newest: its instant, in microseconds, then its plan's id. */
-interface Place {
+/** A line's place in a list: its instant there, in microseconds, then its id. */
+export interface Place {
   readonly us: bigint;
   readonly id: string;
 }
 const PLACE = /^(\d{1,17})\.([A-Za-z0-9_-]{1,64})$/;
-const placeIn = (text: string): Place | undefined => {
+export const placeIn = (text: string): Place | undefined => {
   const [, us, id] = PLACE.exec(text) ?? [];
   return us === undefined || id === undefined ? undefined : { us: BigInt(us), id };
 };
-const placed = ({ us, id }: Place) => `${us.toString()}.${id}`;
+export const placed = ({ us, id }: Place) => `${us.toString()}.${id}`;
 
 /** A plan's place in a list, as SQL: its instant there, and its id (columns). */
-interface At {
+export interface At {
   readonly at: Rest;
   readonly id: Rest;
 }
 /** The newest first, then by id, whatever the database's own alphabet (T73). */
-const newest = (tx: Tx, { at, id }: At): Rest => tx`${at} DESC, ${id} COLLATE "C"`;
+export const newest = (tx: Tx, { at, id }: At): Rest => tx`${at} DESC, ${id} COLLATE "C"`;
 /** What comes after `place` in that order. */
-const after = (tx: Tx, { at, id }: At, place: Place): Rest => tx`
+export const after = (tx: Tx, { at, id }: At, place: Place): Rest => tx`
   (${at} < ${pgInstant(place.us)} OR (${at} = ${pgInstant(place.us)} AND ${id} COLLATE "C" > ${place.id}))`;
 
 /** The plans `rest` selects, as they stand at one time of the clock, `first` or the next (T1). */
-async function plansAt(deps: Deps, tx: Tx, rest: (now: ServerNow) => Rest, first: ServerNow, userId?: string) {
+export async function plansAt(
+  deps: Deps,
+  tx: Tx,
+  rest: (now: ServerNow) => Rest,
+  first: ServerNow,
+  userId?: string,
+): Promise<{ readonly rows: readonly PlanRow[]; readonly now: ServerNow }> {
   const { answer, now } = await atOneTime(deps.clock, tx, first, async (at) => {
     const rows = await planRows(tx, rest(at), at, userId ?? null);
     return { rows, ahead: rows.some((row) => row.ahead) };
@@ -55,7 +61,7 @@ async function plansAt(deps: Deps, tx: Tx, rest: (now: ServerNow) => Rest, first
 }
 
 /** A page of `limit` lines out of `rows`, read one more than that, and the last of them when another page follows. */
-const cut = (rows: readonly PlanRow[], limit: number) => {
+export const cut = <Row>(rows: readonly Row[], limit: number): { shown: readonly Row[]; last: Row | undefined } => {
   const shown = rows.slice(0, limit);
   return { shown, last: rows.length > limit ? shown.at(-1) : undefined };
 };
@@ -126,7 +132,8 @@ export async function listBuyingPlans(deps: Deps, request: FastifyRequest, reply
 /**
  * « Mon plan » and « Plan rejoint » in « Bons plans », and Accueil (listMyBuyingPlans; B15; T12): the plans the caller is in,
  * whatever Mes zones are now, one Mon Bro removed among them. The open ones first, then the last started or joined. One
- * stays seven days after its end (FQ183).
+ * stays seven days after its end, or while one of its offers is open if that's longer (FQ183). With when the last shop
+ * they could go to answered, so that Accueil says it.
  */
 export async function listMyBuyingPlans(
   deps: Deps,
@@ -155,7 +162,8 @@ export async function listMyBuyingPlans(
         return tx`b.id = ANY(ARRAY(
             SELECT p.id::text FROM app.buying_plan_member m JOIN app.buying_plan p ON p.id = m.buying_plan_id
             WHERE m.user_id = ${userId} AND m.left_at IS NULL AND ${next}
-              AND (${open} OR COALESCE(p.ended_at, p.ends_at) > ${pgInstant(at.epochMicroseconds - NAME_KEPT_US)})
+              AND (${open} OR COALESCE(p.ended_at, p.ends_at) > ${pgInstant(at.epochMicroseconds - NAME_KEPT_US)}
+                   OR EXISTS (SELECT 1 FROM app.buying_plan_answers(p.id, ${pgInstant(at.epochMicroseconds)})))
             ORDER BY ${open} DESC, ${newest(tx, line)} LIMIT ${limit + 1}))
           ORDER BY (stands.state = 'open') DESC, ${newest(tx, { at: tx`mine.joined_at`, id: tx`b.id` })}`;
       },
@@ -169,7 +177,14 @@ export async function listMyBuyingPlans(
   const { shown, last } = page;
   const joined = last?.joined_us;
   return send(reply, 200, "self", "MyBuyingPlanPage", {
-    items: shown.map((row) => ({ plan: buyingPlanLine(row, deps, now), role: roleOf(row, userId) })),
+    items: shown.map((row) => {
+      const answered = fromMicros(row.answered_us);
+      return {
+        plan: buyingPlanLine(row, deps, now),
+        role: roleOf(row, userId),
+        ...(answered === null ? {} : { last_proposal_at: contractInstant(answered) }),
+      };
+    }),
     ...(last === undefined || joined === undefined || joined === null
       ? {}
       : { next_cursor: `${last.state === "open" ? "open" : "ended"}.${placed({ us: BigInt(joined), id: last.id })}` }),

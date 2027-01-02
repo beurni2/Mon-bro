@@ -470,7 +470,37 @@ export async function runMatrix(options: RunOptions): Promise<Report> {
             });
           }
           findings.push(...scanAnswer(guess, op, cell.audience, sentinels(), whitelists));
-          if (cell.status === 404 && comparable(answer) !== comparable(guess)) {
+          if (cell.hides !== undefined) {
+            // What the body names isn't there, and the path's object is: another state shows that the role is let in
+            // there, the answer says which field, and it's the one an id that doesn't exist gets there.
+            const its = (detail: string) => void findings.push({ check: "t7", where, detail });
+            const letIn = row.states.some(({ cells, params: path }) => {
+              const { status = 0 } = (cells[role] as Cell | undefined) ?? {};
+              const there = path?.(world);
+              return status >= 200 && status < 300 && names.every((name) => there?.[name] === params[name]);
+            });
+            if (!letIn) its(`names ${cell.hides} for a path no state lets the role in at`);
+            if (textOf(answer.body, "param") !== cell.hides) its(`doesn't name ${cell.hides}, which isn't there`);
+            const body = prepared.body;
+            const [prefix] = String(body?.[cell.hides]).split("_");
+            const other = `${prefix ?? "x"}_${randomBytes(16).toString("base64url")}`;
+            logOnly.add({ label: "a guessed id", forms: [other], visibleTo: [] });
+            const missing = toAnswer(
+              `${where}, a guessed ${cell.hides}`,
+              role,
+              await app.inject({
+                method: op.method,
+                url: urlOf(op, params, queryOf(prepared, probe.query)),
+                headers: { ...headers, ...prepared.headers },
+                payload: { ...body, [cell.hides]: other },
+              }),
+              params,
+            );
+            answers += 1;
+            findings.push(...scanAnswer(missing, op, cell.audience, sentinels(), whitelists));
+            if (comparable(answer) !== comparable(missing))
+              its(`what ${cell.hides} names doesn't answer exactly as a guessed id`);
+          } else if (cell.status === 404 && comparable(answer) !== comparable(guess)) {
             findings.push({ check: "t7", where, detail: "the hidden object doesn't answer exactly as a guessed id" });
           }
         }

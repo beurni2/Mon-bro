@@ -617,6 +617,7 @@ export interface OutboxEvent {
     | "product_details.hidden"
     | "buying_plan.started"
     | "buying_plan.closed"
+    | "buying_plan.answered"
     | "intent.removed"
     | "daily_pack.followed"
     | "daily_pack.ended"

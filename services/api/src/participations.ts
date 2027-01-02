@@ -91,7 +91,7 @@ export async function lastPlace(tx: Tx, campaignId: string, userId: string, now:
 }
 
 /** Where it stands (the contract's ParticipationState). */
-function stateOf({ ended_because: ended, final_xof: final, confirmed, held, payment }: Place) {
+export function stateOf({ ended_because: ended, final_xof: final, confirmed, held, payment }: Place) {
   if (ended !== null) return "ended";
   if (final !== null) return "counted";
   if (confirmed) return "confirmed";

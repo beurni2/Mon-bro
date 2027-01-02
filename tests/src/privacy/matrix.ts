@@ -141,6 +141,12 @@ export interface Cell {
    * decideStudioCorrection's, of its own author, who reads the correction). Nothing else honours it.
    */
   readonly beforeLookup?: boolean;
+  /**
+   * On a NOT_FOUND cell whose path's objects are there for the caller: the field of the body that names what isn't. The
+   * answer names that field, and is exactly the one of the same request with an id that doesn't exist there (T7); and
+   * another state lets the role in at that same path.
+   */
+  readonly hides?: string;
 }
 
 /**
@@ -535,11 +541,13 @@ function rightDraft(registration: string) {
 
 /**
  * The publication of that draft (publishBranchCampaign), as the cell's caller read it, whatever branch the path names:
- * fresh; the same key and body sent just before; the same key with another hash; terms they haven't read; or no key.
+ * fresh; the same key and body sent just before; the same key with another hash; terms they haven't read; or no key. It
+ * answers the Plan d'achat `answers`, if given.
  */
 function campaignPublication(
   kind: "fresh" | "replay" | "mismatch" | "unread" | "keyless",
   sells?: (w: ReturnType<typeof planted>) => string,
+  answers?: PlantedBuyingPlan | "unknown",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const registration = sells === undefined ? await planted(world).unplanned() : sells(planted(world));
@@ -563,7 +571,8 @@ function campaignPublication(
       }
       if (kind === "mismatch") hash = "f".repeat(64);
     }
-    return { body: { ...draft, terms_hash: hash }, headers };
+    const to = answers === undefined ? {} : buyingPlan(answers)(world);
+    return { body: { ...draft, terms_hash: hash, ...to }, headers };
   };
 }
 
@@ -656,6 +665,39 @@ const BUYING_READ = {
   forgotten: "one ended ten days ago",
   quiet: "one where they're switched off",
 } as const;
+/** One of them asked for at a shop's branch (M23): the world's, the requests place's, or another by its id. */
+const wantedAt = (at: (w: PlantedWorld) => string, which: PlantedBuyingPlan | "unknown") => (world: World) => ({
+  branch_id: at(planted(world)),
+  ...buyingPlan(which)(world),
+});
+const PAID_BRANCH = (w: PlantedWorld) => w.payouts.received.branch;
+const FIRST_BRANCH = (w: PlantedWorld) => w.shops.branch;
+const PLACE_BRANCH = (w: PlantedWorld) => w.requests.branch;
+/**
+ * « Répondre avec ce plan » (proposeBranchCampaign; M23; FQ185): the offer `which` answers the Plan d'achat `to`, under a
+ * fresh key; that key and body sent just before; that key sent before with another offer; or without a key.
+ */
+const proposes =
+  (
+    to: PlantedBuyingPlan | "unknown",
+    which: PlantedPlan | "unknown" = "shown",
+    kind: "fresh" | "replay" | "mismatch" | "keyless" = "fresh",
+  ) =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { headers } = keyed(kind === "keyless");
+    const body = { campaign_id: which === "unknown" ? unknownId("pl") : w.campaigns[which] };
+    if (role === "staff.owner" && (kind === "replay" || kind === "mismatch")) {
+      const { buying_plan_id: planId } = buyingPlan(to)(world);
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${PAID_BRANCH(w)}/buying-plans/${planId}/proposals` },
+        headers: { authorization: `Bearer ${credentials?.access ?? ""}`, ...headers },
+        ...{ payload: { campaign_id: w.campaigns.shown }, as: { role, audience: "branch" } },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first answer answered ${first.body}`);
+    }
+    return { body, headers };
+  };
 /** « Rejoindre le plan », « Modifier » and « Quitter le plan » of `which`, each at the version they hold or `version`. */
 const membership =
   (
@@ -17387,6 +17429,19 @@ export const MATRIX: readonly Row[] = [
         request: campaignPublication("fresh", (w) => w.campaigns.open.registration),
         cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
       },
+      // To answer a Plan d'achat (M23; T7, T65): one that asks for something else, one that's in another city and one that
+      // isn't there are missing alike, and nothing is published.
+      ...(["open", "sought", "unknown"] as const).map((which): State => ({
+        name: {
+          open: "to answer a plan for another product",
+          sought: "to answer one in another city",
+          unknown: "to answer one that isn't there",
+        }[which],
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("fresh", undefined, which),
+        cells: paidCells({ ...ofBranch(404, "NOT_FOUND"), hides: "buying_plan_id" }),
+      })),
       {
         name: "no Idempotency-Key",
         database: "answers",
@@ -17895,6 +17950,249 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: "nothing" } }),
         cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The offers that answer a Plan d'achat (B33, B34, W04; spec §8; ADR-111; T9, T73): the same for everyone, each as
+    // « Bons plans » shows it, once the plan has ended too; of one Mon Bro removed, missing to all.
+    operationId: "listBuyingPlanProposals",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
+      ...(["removed", "unknown"] as const).map((which) => ({
+        name: which === "removed" ? "one Mon Bro removed" : "one that isn't there",
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      })),
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: queried({ cursor: "nothing" }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The same offers for someone signed in to the app (B33, B34; T9, T18), with what's their own of each.
+    operationId: "listMyBuyingPlanProposals",
+    states: [
+      ...(["open", "closed"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: buyingCells(self(200)),
+      })),
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(200), self(200)),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: queried({ cursor: "nothing" }),
+        cells: buyingCells(self(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The Plans d'achat a shop could answer (M23; spec §8; T7, T20, T65): whoever answers requests or publishes offers
+    // there, and the ones the predicate admits the branch to alone; each catalog seller role's branch lacks one of its
+    // terms, and lists none.
+    operationId: "listBranchBuyingPlans",
+    states: [
+      {
+        name: "the shop's that sells what they ask for",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "the same, one a page",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: queried({ limit: "1" }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "the requests place's: the one sought there",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the rival's, its plans not permitted: none",
+        database: "answers",
+        params: leadAt("rival"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
+      },
+      {
+        name: "the first branch's, its merchant not approved: none",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: proposerCells(ofBranch(200)),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `${role}'s branch: none`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.sellers[role] }),
+        cells: shopCells({ [role]: ofBranch(200) }),
+      })),
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: queried({ cursor: "nothing" }),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // One of them (M23; T7, T10, T12, T65): any the predicate doesn't admit the branch to is missing, as one that isn't
+    // there.
+    operationId: "getBranchBuyingPlan",
+    states: [
+      {
+        name: "one its shop answered",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "open"),
+        cells: paidCells(ofBranch(200)),
+      },
+      ...(["closed", "forgotten", "removed", "quiet", "sought", "unknown"] as const).map((which): State => ({
+        name: { ...BUYING_READ, removed: "one Mon Bro removed", sought: "one in another city", unknown: "no plan" }[
+          which
+        ],
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, which),
+        cells: paidCells(ofBranch(404, "NOT_FOUND")),
+      })),
+      {
+        name: "the one sought in the requests place's zone, at its branch",
+        database: "answers",
+        params: wantedAt(PLACE_BRANCH, "sought"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the same, at the rival's",
+        database: "answers",
+        params: wantedAt((w) => w.requests.rival, "sought"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(404, "NOT_FOUND") }),
+      },
+      {
+        name: "one open in its zone, at the first branch, its merchant not approved",
+        database: "answers",
+        params: wantedAt(FIRST_BRANCH, "open"),
+        cells: proposerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `the one sought there, at ${role}'s branch`,
+        database: "answers",
+        params: wantedAt((w) => w.requests.sellers[role], "sought"),
+        cells: shopCells({ [role]: ofBranch(404, "NOT_FOUND") }),
+      })),
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: wantedAt(() => unknownId("brn"), "open"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Répondre avec ce plan » (M23; spec §8; FQ185; T7, T20, T54, T65): by whoever publishes offers there, with an offer
+    // of that address's own; what the predicate doesn't admit it to is missing.
+    operationId: "proposeBranchCampaign",
+    states: [
+      {
+        name: "the shop that's paid, with the offer it runs",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "asking"),
+        request: proposes("asking"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "askingTwice"),
+        request: proposes("askingTwice", "shown", "replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key with another offer",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "askingOther"),
+        request: proposes("askingOther", "unknown", "mismatch"),
+        cells: paidCells(ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "one it answered already",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "open"),
+        request: proposes("open"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      ...(["competitor", "unknown"] as const).map((which): State => ({
+        name: which === "unknown" ? "an offer that isn't there" : "the competitor's offer",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "asking"),
+        request: proposes("asking", which),
+        cells: paidCells({ ...ofBranch(404, "NOT_FOUND"), hides: "campaign_id" }),
+      })),
+      ...(["closed", "removed", "sought", "unknown"] as const).map((which): State => ({
+        name: {
+          closed: "one that closed",
+          removed: "one Mon Bro removed",
+          sought: "one in another city",
+          unknown: "none",
+        }[which],
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, which),
+        request: proposes(which),
+        cells: paidCells(ofBranch(404, "NOT_FOUND")),
+      })),
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "leaving"),
+        request: proposes("leaving", "shown", "keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's own offer, its merchant not approved",
+        database: "answers",
+        params: wantedAt(FIRST_BRANCH, "leaving"),
+        request: proposes("leaving", "first"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the requests place's, whose sales clerk may not answer",
+        database: "answers",
+        params: wantedAt(PLACE_BRANCH, "sought"),
+        request: proposes("sought"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: wantedAt(() => unknownId("brn"), "leaving"),
+        request: proposes("leaving"),
+        cells: shopCells({}),
       },
     ],
   },
