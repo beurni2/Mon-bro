@@ -1,14 +1,16 @@
 // The site's server-side calls to the v1 API (packages/contracts): W03's two public operations,
-// `getPublicStorefront` and `listStorefrontReviews`, the recording a shop made of itself (`getShopRecording`), and W01's
-// `getCampaign`. Each sends nothing but `Accept`: no cookie, no token, no visitor's header. A read answers `ok`,
-// `missing` (the contract's NOT_FOUND, and its INVALID_REQUEST naming the address's id, so an unknown, an unpublished
-// and a malformed link read alike: T7, T16) or `unavailable` (any other answer, a 404 or 422 without that code, a
-// broken answer, or none in time), so an outage never reads as a missing page. And its one write, a visit counted.
+// `getPublicStorefront` and `listStorefrontReviews`, the recording a shop made of itself (`getShopRecording`), W01's
+// `getCampaign`, and W04's `getBuyingPlan` and `listBuyingPlanProposals`. Each sends nothing but `Accept`: no cookie, no
+// token, no visitor's header. A read answers `ok`, `missing` (the contract's NOT_FOUND, and its INVALID_REQUEST naming
+// the address's id, so an unknown, an unpublished and a malformed link read alike: T7, T16) or `unavailable` (any other
+// answer, a 404 or 422 without that code, a broken answer, or none in time), so an outage never reads as a missing page.
+// And its one write, a visit counted.
 import type { StorefrontVisit } from "@monbro/contracts";
 import type { Static } from "typebox";
 
 import { apiUrl, storagePrefix } from "./config.ts";
 import { field, isPublicId, record, storedUrl } from "./answer.ts";
+import { pickedBuyingPlan, pickedOffers, type BuyingPlan, type Offers } from "./buying-plan.ts";
 import { pickedPlan, type Plan } from "./plan.ts";
 import { pickedReviews, pickedStorefront, type Reviews, type Storefront } from "./storefront.ts";
 
@@ -94,6 +96,12 @@ export const KINDS = {
   storefront: { path: (id) => `/v1/storefronts/${encodeURIComponent(id)}`, param: "public_id", pick: pickedStorefront },
   /** W01, `/plan-offre/<public_id>`: the plan's own random id. */
   plan: { path: (id) => `/v1/campaigns/${encodeURIComponent(id)}`, param: "campaign_id", pick: pickedPlan },
+  /** W04, `/plan-achat/<public_id>`: the plan's own random id. */
+  buyingPlan: {
+    path: (id) => `/v1/buying-plans/${encodeURIComponent(id)}`,
+    param: "buying_plan_id",
+    pick: pickedBuyingPlan,
+  },
 } as const satisfies Record<string, Kind>;
 export type PageKind = keyof typeof KINDS;
 
@@ -117,6 +125,25 @@ export const readStorefront = (publicId: string, options: ReadOptions = {}): Pro
 /** `getCampaign`: a Plan d'offre's public page, the same for everyone. */
 export const readPlan = (publicId: string, options: ReadOptions = {}): Promise<Read<Plan>> =>
   open(KINDS.plan, publicId, options);
+
+/** `getBuyingPlan`: a Plan d'achat's public page, the same for everyone. */
+export const readBuyingPlan = (publicId: string, options: ReadOptions = {}): Promise<Read<BuyingPlan>> =>
+  open(KINDS.buyingPlan, publicId, options);
+
+/** The most offers the contract gives at once: far more than a plan has shops. */
+const OFFERS_ASKED = 100;
+
+/** How long the plan waits for them: a messenger doesn't wait long for a link's words, which are the plan's alone. */
+const OFFERS_TIMEOUT_MS = 4_000;
+
+/** `listBuyingPlanProposals`: what shops answered a Plan d'achat, its first hundred. */
+export async function readOffers(publicId: string, options: ReadOptions = {}): Promise<Read<Offers>> {
+  if (!isPublicId(publicId)) return MISSING;
+  const storage = storagePrefix(options.env);
+  const pick = (answer: unknown) => pickedOffers(answer, storage);
+  const more = `/proposals?limit=${String(OFFERS_ASKED)}`;
+  return read(KINDS.buyingPlan, publicId, more, pick, { timeoutMs: OFFERS_TIMEOUT_MS, ...options });
+}
 
 /** `listStorefrontReviews`' first page: the newest 20, with their summary. */
 export async function readReviews(publicId: string, options: ReadOptions = {}): Promise<Read<Reviews>> {

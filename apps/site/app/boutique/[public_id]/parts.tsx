@@ -6,8 +6,6 @@
 // (src/storefront.ts): no id but a plan's public one, and nothing of a buyer.
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
 
-import type { ReactNode } from "react";
-
 import type { Read } from "../../../src/api.ts";
 import {
   averageWords,
@@ -25,14 +23,14 @@ import {
   type Presentation,
   type Storefront,
 } from "../../../src/storefront.ts";
-import { type ShopPlan } from "../../../src/plan.ts";
 import { titleWords } from "../../../src/product.ts";
-import { shortDayTime } from "../../../src/short-date.ts";
 import { t } from "../../../src/strings.ts";
 import { Icon } from "../../icons.tsx";
-import { PlanPrice } from "../../plan-price.tsx";
+import { Listed, PLANS_SHOWN } from "../../listed.tsx";
+import { PlanRow } from "../../plan-row.tsx";
 import { PictureWords, ProductPicture } from "../../product-picture.tsx";
 import { Price, Said } from "../../said.tsx";
+import { Unread } from "../../unread.tsx";
 import { Voice } from "./voice.tsx";
 
 /** When the page was read, by the server's clock (T1). */
@@ -199,19 +197,6 @@ export function Presented({ says, at }: { readonly says: Presentation | null; re
   );
 }
 
-/** A section the page couldn't read: what it is, and when to come back. Never « aucun ». */
-function Unread({ heading, title, body }: { readonly heading: string; readonly title: string; readonly body: string }) {
-  return (
-    <section className="section">
-      <h2>{heading}</h2>
-      <div className="told">
-        <h3>{title}</h3>
-        <p>{body}</p>
-      </div>
-    </section>
-  );
-}
-
 /** How wide a product's square is drawn (app/globals.css): alone in its row, or two or more to a row. */
 const ALONE = "(min-width: 30rem) 11.25rem, 70vw";
 const TILED = "(min-width: 30rem) 11.25rem, (min-width: 20.75rem) 38vw, 70vw";
@@ -252,43 +237,8 @@ function ProductRow({
   );
 }
 
-/** How many cards show at once, the products two to a row on a phone; the others open in place, without a script. */
+/** How many products show at once, two to a row on a phone. */
 const PRODUCTS_SHOWN = 4;
-const PLANS_SHOWN = 3;
-
-function Listed({
-  rows,
-  shown,
-  all,
-  end = null,
-  wide = false,
-}: {
-  readonly rows: readonly ReactNode[];
-  readonly shown: number;
-  readonly all: string;
-  /** What to say after the last card, once they're all open. */
-  readonly end?: string | null;
-  /** One to a row on a phone, for cards that say more. */
-  readonly wide?: boolean;
-}) {
-  const kind = wide ? "cards wide" : "cards";
-  return (
-    <>
-      <ul className={kind} role="list">
-        {rows.slice(0, shown)}
-      </ul>
-      {rows.length <= shown ? null : (
-        <details className="others">
-          <summary>{all}</summary>
-          <ul className={kind} role="list">
-            {rows.slice(shown)}
-          </ul>
-          {end === null ? null : <p className="sub">{end}</p>}
-        </details>
-      )}
-    </>
-  );
-}
 
 /** What the shop has now, the products with a price first (T2, T11): each price with its confirmation's day and hour,
  * never "aujourd'hui", which a page left open overnight would make false (T48). */
@@ -321,60 +271,6 @@ export function ProductsSection({ products, now }: { readonly products: Products
         {items.some(({ price }) => price !== null) ? <p className="sub">{t("storefront.pricesNote")}</p> : null}
       </div>
     </section>
-  );
-}
-
-/** A plan's line, as the app's cards say it (the founder's redesign of 29 December 2026): its price as its own
- * page says it (T28; ADR-106), how many pieces are reserved, until when. What is paid now, its fees and every condition
- * are on its own page (W01): here, that there are fees. */
-function PlanRow({ plan, simulated }: { readonly plan: ShopPlan; readonly simulated: boolean }) {
-  const { price, photo, opensAt, confirmed: count, places } = plan;
-  const words = (when: string) => t(opensAt === null ? "plan.ends" : "plan.opens", { when });
-  const at = opensAt ?? plan.closesAt;
-  return (
-    <li className="price">
-      <ProductPicture photo={photo} />
-      <div className="price-words">
-        <PictureWords photo={photo} />
-        <h3>
-          <a href={`/plan-offre/${encodeURIComponent(plan.publicId)}`}>{titleWords(plan.title)}</a>
-        </h3>
-        {simulated ? <p className="sub">{t("plan.simulated")}</p> : null}
-        {plan.pack === null ? null : <p>{plan.pack}</p>}
-        {plan.condition === "new" ? null : <p className="sub">{t(`plan.condition.${plan.condition}`)}</p>}
-        <div className="pale">
-          <PlanPrice price={price} card />
-          {plan.fees ? <p className="sub">{t("plan.feesApart")}</p> : null}
-        </div>
-        {opensAt === null ? (
-          <>
-            <p>
-              <span aria-hidden="true">
-                <strong>{t("plan.count", { count, places })}</strong> {t("plan.countWhat")}
-              </span>
-              <span className="visually-hidden">
-                {t(count <= 1 ? "plan.countOneSpoken" : "plan.countSpoken", { count, places })}
-              </span>
-            </p>
-            <progress className="plan-bar" value={count} max={places} aria-hidden="true" />
-          </>
-        ) : null}
-        {plan.closedToNew === null ? null : (
-          <p className="sub">{t(plan.closedToNew === "full" ? "plan.full.title" : "plan.stopped")}</p>
-        )}
-        <div className="card-foot">
-          <p className="sub">
-            <Icon name="calendar" />
-            <Said shown={words(shortDayTime(at))} spoken={words(formatFullDateTime(at))} />
-          </p>
-          {/* The whole card is the link its name says. */}
-          <span className="go" aria-hidden="true">
-            {t("storefront.planOpen")}
-            <Icon name="chevron" />
-          </span>
-        </div>
-      </div>
-    </li>
   );
 }
 

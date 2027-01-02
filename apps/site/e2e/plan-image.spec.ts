@@ -116,12 +116,20 @@ test("a messenger may read a link's page to show it, and no search engine lists 
       "User-Agent: facebookexternalhit",
       "User-Agent: TelegramBot",
       "Allow: /plan-offre/",
+      "Allow: /plan-achat/",
       "Allow: /boutique/",
       "Disallow: /",
     ].join("\n"),
     ["User-Agent: *", "Disallow: /"].join("\n"),
   ]);
-  for (const path of ["/", "/plan-offre/deposit", "/plan-offre/refused", "/plan-offre/inconnu", "/aide"]) {
+  for (const path of [
+    "/",
+    "/plan-offre/deposit",
+    "/plan-offre/refused",
+    "/plan-offre/inconnu",
+    "/plan-achat/open",
+    "/aide",
+  ]) {
     expect((await request.get(path)).headers()["x-robots-tag"], path).toBe("noindex");
   }
 });

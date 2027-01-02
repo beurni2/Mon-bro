@@ -6,12 +6,15 @@ import { createRequire } from "node:module";
 import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
 import { formatAmount } from "@monbro/domain/format";
 import { ImageResponse } from "next/og";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Card, nameSize } from "../app/plan-offre/[public_id]/image/card.tsx";
-import { drawable, planImage, type PlanImage } from "./plan-image.ts";
+import { Card as WantedCard } from "../app/plan-achat/[public_id]/image/card.tsx";
+import { Card } from "../app/plan-offre/[public_id]/image/card.tsx";
+import { drawable } from "./drawable.ts";
+import { planImage, type PlanImage } from "./plan-image.ts";
 import { pickedPlan, type Plan } from "./plan.ts";
-import { FONT, FONT_MORE, SIZE } from "./share-image.ts";
+import { FONT, FONT_MORE, productSize, SIZE } from "./share-image.ts";
 
 const EXAMPLES: Readonly<Record<string, { readonly value: Readonly<Record<string, unknown>> }>> =
   openapi.paths["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples;
@@ -215,13 +218,8 @@ describe("Card", () => {
       ),
     })),
   );
-  const drawn = async (image: PlanImage) =>
-    Buffer.from(
-      await new ImageResponse(Card({ image, wordmark: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }), {
-        ...SIZE,
-        fonts,
-      }).arrayBuffer(),
-    );
+  const wordmark = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const drawn = (card: ReactElement) => new ImageResponse(card, { ...SIZE, fonts }).arrayBuffer();
   afterEach(() => vi.unstubAllGlobals());
 
   it("is drawn with every character it can be given, asking nobody for a font or a picture (T63)", async () => {
@@ -243,13 +241,17 @@ describe("Card", () => {
     const lines = Array.from({ length: Math.ceil(kept.length / 40) }, (_, index) =>
       kept.slice(index * 40, index * 40 + 40).join(""),
     );
-    await drawn({ ...image, foot: lines.join(""), panel: { ...image.panel, lines } });
+    const foot = lines.join("");
+    await drawn(Card({ image: { ...image, foot, panel: { ...image.panel, lines } }, wordmark }));
+    // And a Plan d'achat's (W04), whose words pass by the same rule.
+    const rest = { head: "a", product: "a", facts: "a", creator: "a", label: "a", amount: "a" };
+    await drawn(WantedCard({ image: { ...rest, counts: lines, foot }, wordmark }));
     expect(asked).toEqual([]);
   });
 
   it("gives a name a size at which it stands whole, up to the catalog's longest", () => {
-    expect(nameSize("Ventilateur sur pied 16 pouces")).toEqual({ fontSize: 60, lineClamp: 1 });
-    expect(nameSize("TÉLÉVISEUR SAMSUNG SMART 43 POUCES")).toEqual({ fontSize: 46, lineClamp: 2 });
-    expect(nameSize("W".repeat(120))).toEqual({ fontSize: 34, lineClamp: 3 });
+    expect(productSize("Ventilateur sur pied 16 pouces")).toEqual({ fontSize: 60, lineClamp: 1 });
+    expect(productSize("TÉLÉVISEUR SAMSUNG SMART 43 POUCES")).toEqual({ fontSize: 46, lineClamp: 2 });
+    expect(productSize("W".repeat(120))).toEqual({ fontSize: 34, lineClamp: 3 });
   });
 });

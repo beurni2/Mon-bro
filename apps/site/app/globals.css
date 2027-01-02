@@ -902,6 +902,73 @@ p.reached {
   display: block;
 }
 
+/* W04, a Plan d'achat: the price people hope for, on the founder's pale coral (the share template's own panel), never
+   the price panel of a Plan d'offre, whose prices are a shop's. */
+.wanted-panel {
+  padding: var(--mon_bro-space-4);
+  border-radius: var(--mon_bro-radius-card);
+  background: var(--mon_bro-coral-soft);
+}
+
+.wanted-panel h2 {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+/* Past 99 999 999 F CFA. */
+.wanted-panel .long {
+  font-size: min(2rem, 8.5cqi);
+}
+
+/* How many want it, where and until when, one under the other. */
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mon_bro-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mon_bro-space-2);
+}
+
+.about .icon {
+  color: var(--mon_bro-forest);
+}
+
+.about details {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A whole target under a finger, its first line beside its icon, and its frame under the keyboard clear of the lines
+   around it. */
+.about .others summary {
+  display: block;
+  margin: calc(-1 * var(--mon_bro-space-3)) calc(-1 * var(--mon_bro-space-2));
+  padding: var(--mon_bro-space-3) var(--mon_bro-space-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.about .others summary::-webkit-details-marker {
+  display: none;
+}
+
+.about .others summary:focus-visible {
+  outline-offset: -4px;
+}
+
+.about .others p {
+  margin-top: var(--mon_bro-space-3);
+}
+
 .dates {
   display: flex;
   flex-wrap: wrap;

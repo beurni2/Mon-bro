@@ -17,11 +17,15 @@ import { contentSecurityPolicy, FIXED_HEADERS, nonce as makeNonce } from "./src/
 
 /** A path no route serves: Next answers it with app/not-found.tsx and 404. */
 const MISSING_PAGE = "/introuvable";
-const PAGES: Readonly<Record<string, PageKind>> = { boutique: "storefront", "plan-offre": "plan" };
+const PAGES: Readonly<Record<string, PageKind>> = {
+  boutique: "storefront",
+  "plan-offre": "plan",
+  "plan-achat": "buyingPlan",
+};
 /** `/<kind>/<id>`, and a shop's poster under it. */
 const PAGE = /^\/([a-z-]+)\/([^/]+?)(\/affiche)?\/?$/u;
 
-/** What a shop's (W03), its poster's or a plan's (W01) address names, its id decoded; null for any other address. */
+/** What a shop's (W03), its poster's or a plan's (W01, W04) address names, its id decoded; null for any other address. */
 export function pageOf(pathname: string): { readonly kind: PageKind; readonly id: string } | null {
   const [, first = "", second = "", poster] = PAGE.exec(pathname) ?? [];
   const kind = Object.hasOwn(PAGES, first) ? PAGES[first] : undefined;
