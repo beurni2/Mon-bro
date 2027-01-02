@@ -357,6 +357,13 @@ describe("one plan", () => {
     expect(JSON.stringify(said)).not.toContain("99000");
   });
 
+  it("names the Plans d'achat it answers, none for a shop's own, and none from a server that doesn't say (ADR-111)", () => {
+    const answers = (value: Body) => pickPlan(value)?.answers;
+    expect(answers(answer("answering"))).toEqual([{ id: "pa_7Qm4Tz2Wc8", title: "Smart TV 43 pouces" }]);
+    expect(answers(changed(answer("running"), "answers", undefined))).toEqual([]);
+    expect(answers(changed(answer("running"), "answers", [{ buying_plan_id: "pa_1" }]))).toBeUndefined();
+  });
+
   it("names no buyer, no payment, and no operator's id (T9, T13)", () => {
     const planted = {
       participants: [{ name: "Awa Kaboré", phone: "+22670000042" }],

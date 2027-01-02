@@ -66,6 +66,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/marche/plans-offre/x/arreter": "assistance/market/plans",
   "/assistance/marche/plans-offre/x/reprendre": "assistance/market/plans",
   "/assistance/marche/baisses-de-prix": "assistance/market/priceDrops",
+  "/assistance/marche/plans-achat": "assistance/market/buyingPlans",
+  "/assistance/marche/plans-achat/x": "assistance/market/buyingPlans",
   "/assistance/marche/prix-du-jour": "assistance/market/priceChecks",
   "/assistance/marche/prix-du-jour/x": "assistance/market/priceChecks",
   "/assistance/signalements": "assistance/reports",
@@ -75,6 +77,8 @@ const PLACES: Readonly<Record<string, string | null>> = {
   "/assistance/signalements/demandes/x": "assistance/reports/requests",
   "/assistance/signalements/details": "assistance/reports/details",
   "/assistance/signalements/details/x": "assistance/reports/details",
+  "/assistance/signalements/plans-achat": "assistance/reports/buyingPlans",
+  "/assistance/signalements/plans-achat/x": "assistance/reports/buyingPlans",
   "/assistance/signalements/messages": "assistance/reports/messages",
   "/assistance/signalements/messages/x": "assistance/reports/messages",
   "/boutiques": "shops/shops",
@@ -183,6 +187,7 @@ describe("Studio's areas", () => {
       "Avis",
       "Messages",
       "Détails",
+      "Plans d’achat",
     ]);
     expect(groupPages(AI_PAGES, ["admin"]).map((page) => t(page.label))).toEqual([
       "Travail automatique",
@@ -289,6 +294,10 @@ describe("where a page stands", () => {
     expect(way("/assistance/dossiers/cas_1")).toBe("← Dossiers /assistance/dossiers");
     expect(way("/assistance/signalements/messages/rpt_1")).toBe("← Messages /assistance/signalements/messages");
     expect(way("/assistance/signalements/details/rpt_1")).toBe("← Détails /assistance/signalements/details");
+    expect(way("/assistance/signalements/plans-achat/pa_1")).toBe(
+      "← Plans d’achat /assistance/signalements/plans-achat",
+    );
+    expect(way("/assistance/marche/plans-achat/pa_1")).toBe("← Plans d’achat /assistance/marche/plans-achat");
     expect(way("/assistance/marche/prix-du-jour/chk_1")).toBe("← Contrôle des prix /assistance/marche/prix-du-jour");
     expect(way("/reglages/fonctions/historique")).toBe("← Fonctions /reglages/fonctions");
   });

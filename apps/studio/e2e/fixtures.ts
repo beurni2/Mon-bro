@@ -22,6 +22,7 @@ import { INDEXING_FIXTURES } from "./indexing-fixtures.ts";
 import { INTENT_FIXTURES } from "./intent-fixtures.ts";
 import { PAYMENT_FIXTURES } from "./payment-fixtures.ts";
 import { PHOTO_FIXTURES, PHOTO_ON_CARD } from "./photo-fixtures.ts";
+import { BUYING_PLAN_FIXTURES } from "./buying-plan-fixtures.ts";
 import { DETAILS_FIXTURES } from "./details-fixtures.ts";
 import { MESSAGE_FIXTURES } from "./message-fixtures.ts";
 import { PAYOUT_FIXTURES } from "./payout-fixtures.ts";
@@ -1690,7 +1691,12 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   // an admin; then by support, from an API that doesn't count those yet.
   "web-overview-queues": {
     ...overview,
-    body: { ...overviewBody(["admin"], "dev", sevenQueues), details_reports: 1, price_drops: 2 },
+    body: {
+      ...overviewBody(["admin"], "dev", sevenQueues),
+      details_reports: 1,
+      buying_plan_reports: 1,
+      price_drops: 2,
+    },
   },
   "web-overview-queues-support": { ...overview, body: overviewBody(["support"], "dev", sevenQueues) },
   // The same with counts support may not read, which the API never sends: Studio shows none of them either.
@@ -3102,6 +3108,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   ...INTENT_FIXTURES,
   ...MESSAGE_FIXTURES,
   ...DETAILS_FIXTURES,
+  ...BUYING_PLAN_FIXTURES,
   // S03's addresses checked by themselves (e2e/branch-check-fixtures.ts).
   ...BRANCH_CHECK_FIXTURES,
   // S05's price drops held from followers (e2e/drop-fixtures.ts).

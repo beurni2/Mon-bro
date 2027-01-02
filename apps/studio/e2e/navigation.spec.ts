@@ -223,7 +223,7 @@ test("a decision is offered while the operator's roles are unknown, never said t
   }
 });
 
-test("Signalements is one page, with a choice between the four types", async ({ page, context }) => {
+test("Signalements is one page, with a choice between the five types", async ({ page, context }) => {
   await signedIn(context, {
     listStudioIntentReports: "example=queue",
     listStudioReviewReports: "example=one",
@@ -232,7 +232,7 @@ test("Signalements is one page, with a choice between the four types", async ({ 
   await page.goto("/assistance/signalements/avis");
   await standsIn(page, "Assistance", { tab: "Signalements" });
   const types = page.getByRole("navigation", { name: "Type de signalement" });
-  await expect(types.getByRole("link")).toHaveText(["Demandes", "Avis", "Messages", "Détails"]);
+  await expect(types.getByRole("link")).toHaveText(["Demandes", "Avis", "Messages", "Détails", "Plans d’achat"]);
   await expect(types.locator("[aria-current]")).toHaveText(["Avis"]);
   await types.getByRole("link", { name: "Messages" }).click();
   await expect(page).toHaveURL(`${BASE}/assistance/signalements/messages`);

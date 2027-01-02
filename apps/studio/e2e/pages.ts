@@ -423,6 +423,30 @@ export const PAGES: readonly Shown[] = [
     forms: 2,
     choices: { listStudioPriceDrops: "example=web-drops" },
   },
+  {
+    path: "/assistance/signalements/plans-achat",
+    heading: "Plans d’achat signalés",
+    forms: 2,
+    choices: { listStudioBuyingPlanReports: "example=open" },
+  },
+  {
+    path: "/assistance/signalements/plans-achat/pa_2Kd9Hs6Vx3",
+    heading: "Examiner un plan signalé",
+    forms: 1,
+    choices: { getStudioBuyingPlan: "example=reported" },
+  },
+  {
+    path: "/assistance/marche/plans-achat",
+    heading: "Plans d’achat",
+    forms: 2,
+    choices: { listStudioBuyingPlans: "example=open" },
+  },
+  {
+    path: "/assistance/marche/plans-achat/pa_7Qm4Tz2Wc8",
+    heading: "Smart TV 43 pouces",
+    forms: 0,
+    choices: { getStudioBuyingPlan: "example=answered" },
+  },
   { path: "/assistance/marche/plans-offre", heading: "Plans d’offre", forms: 2 },
   {
     path: "/assistance/marche/plans-offre/pl_ventilateur_boutique_a",

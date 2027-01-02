@@ -1,7 +1,7 @@
 "use client";
 // S04's decision on a reported review (Avis signalé; spec §20), message (Message signalé; spec §19;
-// studio §8.4, §12 FS-05) or shop's own details (Détails signalés; ADR-092; T6, T13, T54), on the page's own step (./report-steps.ts, through the
-// page's server action). What was reported and why, then "Décision" beside it from 1024 points and
+// studio §8.4, §12 FS-05) or shop's own details (Détails signalés; ADR-092; T6, T13, T54), and S05's on a reported
+// Plan d'achat (ADR-116), on the page's own step (./report-steps.ts, through the page's server action). What was reported and why, then "Décision" beside it from 1024 points and
 // under it below. For an admin, an open report's choice, keep or hide, each with what it means for
 // those who read it, and the reason; then the decision to check before it's sent
 // (../../decision-review.tsx), for a message or a shop's details with the other open reports it settles too. For
@@ -25,7 +25,7 @@ import { ReasonField } from "../../reason-field.tsx";
 import { Refused } from "../../refused.tsx";
 import { StatusPanel } from "../../status.tsx";
 import { review } from "./report-check.ts";
-import type { DecisionState, ReportKind, Result } from "./report-steps.ts";
+import type { DecisionState, PlanRead, ReportKind, Result } from "./report-steps.ts";
 
 /** Whose words the decision takes: its kind's, and what a shop says of itself, on its page, in place of a product. */
 export type ReportWords = ReportKind | "shop";
@@ -80,6 +80,19 @@ const WORDS = {
     note: { kept: "details.decision.everyReport", hidden: "details.decision.everyHidden" },
     operation: "decideStudioDetailsReport",
   },
+  // To « hide » a plan is to remove it, for good (./report-steps.ts).
+  plan: {
+    kept: "details.plan.kept",
+    keptHelp: "details.plan.keptHelp",
+    hidden: "details.plan.removed",
+    hiddenHelp: "details.plan.removedHelp",
+    keptConfirm: "details.plan.keptConfirm",
+    hiddenConfirm: "details.plan.removedConfirm",
+    missingOutcome: "details.plan.missingOutcome",
+    label: "details.plan.label",
+    note: { kept: "details.plan.everyRead", hidden: "details.plan.every" },
+    operation: "decideStudioBuyingPlan",
+  },
 } as const satisfies Readonly<
   Record<
     ReportWords,
@@ -117,12 +130,15 @@ function ResultPanel({
   result,
   typed,
   doubt,
+  changed,
 }: {
   readonly result: Exclude<Result, { readonly kind: "forbidden" | "gone" }>;
   /** The reason last sent, which a report decided meanwhile didn't take, unless an earlier send did. */
   readonly typed: string;
   /** An earlier send still in doubt: a refusal then says it may have been recorded, never that nothing changed. */
   readonly doubt: boolean;
+  /** What a conflict means: the report was decided, or the plan changed, which a new report does too. */
+  readonly changed: { readonly title: StringKey; readonly words: StringKey; readonly maybeYours: StringKey };
 }) {
   switch (result.kind) {
     case "missing":
@@ -153,15 +169,9 @@ function ResultPanel({
       );
     case "conflict":
       return (
-        <StatusPanel
-          tone="neutral"
-          title={t("reviews.decision.conflictTitle")}
-          level={3}
-          role="alert"
-          titleId="result-title"
-        >
-          <p>{t("reviews.decision.conflict")}</p>
-          {result.uncertain ? <p>{t("reviews.decision.maybeYours")}</p> : null}
+        <StatusPanel tone="neutral" title={t(changed.title)} level={3} role="alert" titleId="result-title">
+          <p>{t(changed.words)}</p>
+          {result.uncertain ? <p>{t(changed.maybeYours)}</p> : null}
           {typed === "" ? null : (
             <div>
               <h4>{t(result.uncertain ? "review.reasonInDoubt" : "reviews.decision.typed")}</h4>
@@ -193,11 +203,23 @@ const checking = (last: DecisionState["last"]) =>
   last !== undefined &&
   (last.result.kind === "review" || last.result.kind === "unknown" || last.result.kind === "refused");
 
+const DECIDED = {
+  title: "reviews.decision.conflictTitle",
+  words: "reviews.decision.conflict",
+  maybeYours: "reviews.decision.maybeYours",
+} as const;
+const CHANGED = {
+  title: "details.plan.changedTitle",
+  words: "details.plan.changed",
+  maybeYours: "details.plan.maybeYours",
+} as const;
+
 export function ReportFlow({
   kind,
   record,
   action,
   reportId,
+  read = null,
   open,
   admin,
   initial,
@@ -207,6 +229,8 @@ export function ReportFlow({
   /** The page's server action, which runs ./report-steps.ts for its kind. */
   readonly action: (previous: unknown, form: FormData) => Promise<DecisionState>;
   readonly reportId: string;
+  /** With a plan: what this page read of it, which the decision names; `waiting`, how many of its reports wait. */
+  readonly read?: (PlanRead & { readonly waiting: number }) | null;
   /** The report waits for a decision. */
   readonly open: boolean;
   /** The viewer may decide (an admin, FQ71's rule for decisions). */
@@ -267,8 +291,13 @@ export function ReportFlow({
     return (
       <>
         {record.goneHead}
-        <StatusPanel tone="neutral" title={t("reviews.decision.goneTitle")} role="alert" titleId="result-title">
-          <p>{t("reviews.decision.gone")}</p>
+        <StatusPanel
+          tone="neutral"
+          title={t(kind === "plan" ? "details.plan.goneTitle" : "reviews.decision.goneTitle")}
+          role="alert"
+          titleId="result-title"
+        >
+          <p>{t(kind === "plan" ? "details.plan.gone" : "reviews.decision.gone")}</p>
           {doubt ? <p className="strong">{t("common.earlier")}</p> : null}
         </StatusPanel>
       </>
@@ -298,7 +327,13 @@ export function ReportFlow({
         <section className="record-actions" aria-labelledby="decision-title">
           <h2 id="decision-title">{t("reviews.decision.title")}</h2>
           {last === undefined || last.result.kind === "forbidden" ? null : (
-            <ResultPanel result={last.result} typed={last.typed.reason.trim()} doubt={doubt} />
+            <ResultPanel
+              result={last.result}
+              // The form, still there, holds it.
+              typed={form ? "" : last.typed.reason.trim()}
+              doubt={doubt}
+              changed={kind === "plan" ? CHANGED : DECIDED}
+            />
           )}
           {refusal === null ? null : (
             <Refused
@@ -317,6 +352,14 @@ export function ReportFlow({
             <form action={act} onSubmit={submit} className="stack" noValidate>
               <PressKey />
               <input type="hidden" name="report" value={reportId} />
+              {read === null ? null : (
+                <>
+                  <input type="hidden" name="version" value={read.version} />
+                  {read.reports.map((one) => (
+                    <input key={one} type="hidden" name="read" value={one} />
+                  ))}
+                </>
+              )}
               {checking(last) && outcome !== null ? (
                 <>
                   <input type="hidden" name="outcome" value={outcome} />
@@ -338,7 +381,14 @@ export function ReportFlow({
                         value: <span className="kept-text">{reason.trim()}</span>,
                       },
                     ]}
-                    {...(words.note === null ? {} : { note: t(words.note[outcome]) })}
+                    {...(words.note === null
+                      ? {}
+                      : {
+                          note:
+                            outcome === "kept" && read !== null && read.waiting > read.reports.length
+                              ? t("details.plan.oldestRead", { count: read.reports.length })
+                              : t(words.note[outcome]),
+                        })}
                     confirm={t(words[`${outcome}Confirm`])}
                     disabled={pending}
                     sending={pending}

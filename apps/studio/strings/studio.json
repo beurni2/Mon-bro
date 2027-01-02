@@ -30,6 +30,7 @@
     "priceChecks": "Contrôle des prix",
     "priceDrops": "Baisses de prix",
     "plans": "Plans d’offre",
+    "buyingPlans": "Plans d’achat",
     "payments": "Paiements",
     "refunds": "Remboursements",
     "payouts": "Versements",
@@ -40,7 +41,8 @@
       "requests": "Demandes",
       "reviews": "Avis",
       "messages": "Messages",
-      "details": "Détails"
+      "details": "Détails",
+      "plans": "Plans d’achat"
     },
     "marketLists": "Liste",
     "geography": "Localités et zones",

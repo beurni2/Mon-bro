@@ -292,12 +292,15 @@ export interface Typed {
 
 export type Missing = "outcome" | "reason";
 
-/** The decision's body (StudioReportDecisionCreate), or what it lacks: each refused before anything
- * is sent. A reason longer than the contract takes is refused as such, never cut. */
-export function decisionBody(
-  typed: Typed,
-):
-  { readonly body: { readonly outcome: Outcome; readonly reason: string } } | { readonly missing: readonly Missing[] } {
+/** The decision's body (StudioReportDecisionCreate). */
+export interface DecisionBody {
+  readonly outcome: Outcome;
+  readonly reason: string;
+}
+
+/** That body, or what it lacks: each refused before anything is sent. A reason longer than the contract takes is
+ * refused as such, never cut. */
+export function decisionBody(typed: Typed): { readonly body: DecisionBody } | { readonly missing: readonly Missing[] } {
   const reason = cleanReason(typed.reason);
   const missing: Missing[] = [];
   if (typed.outcome === null) missing.push("outcome");

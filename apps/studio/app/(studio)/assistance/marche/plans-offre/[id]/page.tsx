@@ -5,13 +5,15 @@
 // and what Mon Bro decided there. A price, a date, a place or a close never changes here; an administrator stops new
 // places, opens them again or cancels the plan, each on a page of its own (./act.tsx; FQ143), unless they
 // work at its shop or have a place in it: then another person decides (FQ150). Counts alone: a person's
-// purchase is read from their payment or their case.
+// purchase is read from their payment or their case. A plan that answers a Plan d'achat says which, for the roles that
+// may open it (ADR-111).
 import { formatAmount, formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { buyingPlanHref } from "../../../../../../src/buying-plans.ts";
 import { mockCookie, sessionState } from "../../../../../../src/cookies.ts";
 import { isPast } from "../../../../../../src/instant.ts";
 import {
@@ -121,7 +123,7 @@ export default async function PlanPage({
           <Prices plan={plan} />
           <Pickups plan={plan} cases={roles === null || !financeAlone(roles)} />
           <Stock plan={plan} />
-          <Terms plan={plan} when={when} />
+          <Terms plan={plan} when={when} wanted={roles === null || allows(roles, "getStudioBuyingPlan")} />
         </div>
         <Decisions plan={plan} when={when} />
       </div>
@@ -227,8 +229,9 @@ function Part({ id, title, children }: { readonly id: string; readonly title: st
   );
 }
 
-/** What was published, which nothing changes since (T31, T72): but what only counts while the plan goes on. */
-function Terms({ plan, when }: PartProps) {
+/** What was published, which nothing changes since (T31, T72): but what only counts while the plan goes on, and the
+ * Plans d'achat it answers. `wanted`: the reader may open those. */
+function Terms({ plan, when, wanted }: PartProps & { readonly wanted: boolean }) {
   const { pack, condition, warrantyMonths, payment, publishedAt, opensAt, cancelBefore, closesAt, pickup } = plan;
   const { state, cancelled, minimum, maxEach } = plan;
   const kind = t(`plans.page.${condition}`);
@@ -236,6 +239,18 @@ function Terms({ plan, when }: PartProps) {
     <Part id="terms" title={t("plans.page.planTitle")}>
       <Facts
         facts={[
+          !wanted || plan.answers.length === 0
+            ? null
+            : {
+                label: t(plan.answers.length === 1 ? "plans.page.answers" : "plans.page.answersMany"),
+                value: plan.answers.map(({ id, title }) => (
+                  <span key={id} className="block">
+                    <Link className="link-button" href={buyingPlanHref(id)} prefetch={false}>
+                      {title}
+                    </Link>
+                  </span>
+                )),
+              },
           pack === null ? null : { label: t("plans.page.pack"), value: pack },
           {
             label: t("plans.page.condition"),

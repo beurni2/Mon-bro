@@ -3,7 +3,7 @@
 // page names the operations it reads, and shows only to a role that may call one of them
 // (src/roles.ts; studio §3.1); while the roles aren't known, every page shows and its own answer
 // decides (T6). An address belongs to one page, so a record keeps its place in the menu.
-// Four pages hold pages of their own. "Signalements" is three lists, one per type, and "Activité du
+// Four pages hold pages of their own. "Signalements" is a list for each type of report, and "Activité du
 // marché" the lists of what goes on in the shops: each opens on the first the roles can read. "Recherches"
 // and "Technique" open on a short list of theirs, or on the only one the roles can read.
 import { allows, type StudioOperation, type StudioRole } from "./roles.ts";
@@ -130,11 +130,18 @@ export const REPORT_PAGES: Group = {
       keeps: ["etat", "curseur"],
       operation: "listStudioDetailsReports",
     },
+    {
+      key: "buyingPlans",
+      href: "/assistance/signalements/plans-achat",
+      label: "nav.reported.plans",
+      keeps: ["etat", "curseur"],
+      operation: "listStudioBuyingPlanReports",
+    },
   ],
 };
 
 /** Assistance → Activité du marché (studio §8.5): the day's prices to check, the price drops held from a shop's
- * followers, and the shops' Plans d'offre, which finance reads too; the buying plans join them in Stage 7. */
+ * followers, the shops' Plans d'offre, which finance reads too, and the buyers' Plans d'achat. */
 export const MARKET_PAGES: Group = {
   key: "market",
   href: "/assistance/marche",
@@ -161,6 +168,13 @@ export const MARKET_PAGES: Group = {
       label: "nav.plans",
       keeps: ["etat", "curseur"],
       operation: "listStudioCampaigns",
+    },
+    {
+      key: "buyingPlans",
+      href: "/assistance/marche/plans-achat",
+      label: "nav.buyingPlans",
+      keeps: ["etat", "curseur"],
+      operation: "listStudioBuyingPlans",
     },
   ],
 };

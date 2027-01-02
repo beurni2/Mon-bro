@@ -77,6 +77,16 @@ const plain = (text: string): string => text.replace(/\s+/gu, " ").trim().toLoca
 export const packBeside = (title: string, pack: string): string | null =>
   title.split("·").some((part) => plain(part) === plain(pack)) ? null : pack;
 
+/** The brand to say beside a title: null when the title has it, whole, whatever stands around it. */
+export function brandBeside(title: string, brand: string): string | null {
+  const [all, word] = [plain(title), plain(brand)];
+  const edge = (at: number): boolean => !/[\p{L}\p{N}]/u.test(all.charAt(at));
+  for (let at = all.indexOf(word); at !== -1; at = all.indexOf(word, at + 1)) {
+    if (edge(at - 1) && edge(at + word.length)) return null;
+  }
+  return brand;
+}
+
 /** The first letter as a capital, for a value that starts a row ("Sac de 25 kg", F33). */
 export function capitalised(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

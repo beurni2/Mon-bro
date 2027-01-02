@@ -73,6 +73,22 @@ describe("workGroups", () => {
     expect(row(["finance"], 3)).toEqual([]);
   });
 
+  it("counts the reported Plans d'achat after them, to the roles that read their list (ADR-116)", () => {
+    const rows = (roles: Parameters<typeof workGroups>[1]) =>
+      workGroups(all(1), roles, undefined, { details_reports: 1, buying_plan_reports: 2, price_drops: 3 })
+        .flatMap((group) => group.rows)
+        .filter(
+          ({ queue }) => queue === "details_reports" || queue === "buying_plan_reports" || queue === "price_drops",
+        )
+        .map(({ title, waiting, link }) => [t(title), waiting, link?.href]);
+    expect(rows(["support"])).toEqual([
+      ["Détails de boutiques signalés", 1, "/assistance/signalements/details"],
+      ["Plans d’achat signalés", 2, "/assistance/signalements/plans-achat"],
+      ["Baisses de prix à vérifier", 3, "/assistance/marche/baisses-de-prix"],
+    ]);
+    expect(rows(["finance"])).toEqual([]);
+  });
+
   it("counts the price drops held from followers last in Assistance, for whoever reads their list (ADR-099, FQ121)", () => {
     const last = (roles: Parameters<typeof workGroups>[1], own: Parameters<typeof workGroups>[3]) =>
       workGroups(all(1), roles, undefined, own)
