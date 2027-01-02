@@ -96,15 +96,19 @@
       "off": {
         "requests": "Les nouvelles demandes seront suspendues. Les boutiques concernées ne pourront plus répondre aux demandes ouvertes, et leurs offres en cours ne pourront plus être réservées. Les réservations déjà faites continuent.",
         "daily_prices": "Les nouvelles publications seront suspendues. Les acheteurs ne verront plus les prix en cours des boutiques concernées, ni leurs réponses aux prix demandés. Les réservations déjà faites continuent.",
-        "buying_plans": "Les nouveaux Plans d’achat seront suspendus.",
+        "buying_plans": "Personne ne pourra plus créer ni rejoindre un Plan d’achat ici. Les boutiques ne verront plus ces plans et ne pourront plus y répondre.",
         "offer_plans": "Les boutiques concernées ne pourront plus publier de Plan d’offre, et personne ne pourra plus rejoindre leurs plans.",
         "paid_joins": "Personne ne pourra plus rejoindre un Plan d’offre ici. Les boutiques pourront encore en publier."
       },
+      "offBuyingPlansNarrow": "Les boutiques concernées ne verront plus les Plans d’achat et ne pourront plus y répondre. Pour les acheteurs, rien ne change.",
       "offKept": "Les enregistrements historiques restent consultables.",
       "offKeptPlans": "Les plans déjà publiés vont jusqu’à leur date de fin avec les acheteurs qui ont payé. Si le minimum n’est pas atteint, leur argent leur revient. Les retraits et les remboursements continuent.",
+      "offKeptBuyingPlans": "Les acheteurs voient toujours ceux qui existent : ils peuvent encore changer leurs zones, quitter un plan ou fermer le leur.",
+      "offKeptAnswers": "Les Plans d’offre qui répondent déjà à un Plan d’achat continuent.",
       "on": "La fonction sera ouverte ici, sauf là où une portée plus étroite la ferme.",
       "onNarrow": "Cet interrupteur ne fermera plus la fonction ici.",
       "onPlans": "Les acheteurs ne pourront rejoindre un plan que si la fonction « Participations payantes » est activée aussi.",
+      "onBuyingPlans": "Les Plans d’achat en cours pourront de nouveau être rejoints dans les zones ouvertes, et leurs boutiques pourront y répondre.",
       "onAi": "Ce traitement sera activé pour tout Mon Bro. Sur dev, seuls les cas synthétiques de l’évaluation atteignent le modèle ; les essais faits dans l’app reçoivent des réponses simulées. Une fois le budget IA du mois atteint, aucun modèle n’est appelé avant le mois suivant.",
       "stopsTitle": "Ce qui s’arrête",
       "stops": {
@@ -153,6 +157,7 @@
       "off": "Fonction désactivée",
       "bodyOn": "Elle est ouverte ici, sauf là où une portée plus étroite la ferme.",
       "bodyOff": "Les nouvelles activités sont suspendues ici.",
+      "bodyOffBuyingPlansNarrow": "Les boutiques concernées ne voient plus les Plans d’achat. Pour les acheteurs, rien ne change.",
       "aiOn": "Traitement activé",
       "aiOff": "Traitement désactivé",
       "aiBodyOn": "Il est actif pour tout Mon Bro tant que le budget IA du mois n’est pas atteint.",

@@ -446,8 +446,16 @@ function Removed({ doubled, ended }: { readonly doubled: number; readonly ended:
   );
 }
 
-/** The open requests and offers that name the duplicate, and what becomes of them (T65, T72). */
-function Open({ requests, offers }: { readonly requests: number; readonly offers: number }) {
+/** The open requests, offers and Plans d'achat that name the duplicate, and what becomes of them (T65, T72). */
+function Open({
+  requests,
+  offers,
+  buyingPlans,
+}: {
+  readonly requests: number;
+  readonly offers: number;
+  readonly buyingPlans: number;
+}) {
   return (
     <section className="stack" aria-labelledby="open">
       <h2 id="open">{t("catalog.merge.openTitle")}</h2>
@@ -455,10 +463,13 @@ function Open({ requests, offers }: { readonly requests: number; readonly offers
         facts={[
           { label: t("catalog.merge.requests"), value: requests, figure: true },
           { label: t("catalog.merge.offers"), value: offers, figure: true },
+          // None is the usual answer: said only when there are some.
+          buyingPlans === 0 ? null : { label: t("catalog.merge.buyingPlans"), value: buyingPlans, figure: true },
         ]}
       />
       {requests === 0 ? null : <p>{t("catalog.merge.requestsGo")}</p>}
       {offers === 0 ? null : <p>{t("catalog.merge.offersGo")}</p>}
+      {buyingPlans === 0 ? null : <p>{t("catalog.merge.buyingPlansGo")}</p>}
     </section>
   );
 }
@@ -517,7 +528,11 @@ function StepView({
               </section>
               <Removed doubled={doubled} ended={ended} />
               {affected?.open_requests === undefined || affected.open_offers === undefined ? null : (
-                <Open requests={affected.open_requests} offers={affected.open_offers} />
+                <Open
+                  requests={affected.open_requests}
+                  offers={affected.open_offers}
+                  buyingPlans={affected.open_buying_plans ?? 0}
+                />
               )}
               {daily === undefined ? null : (
                 <section className="stack" aria-labelledby="daily">

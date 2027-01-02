@@ -556,11 +556,33 @@ function wayBackWords(pick: Pick, environment: Environment): string {
 /** Both switches a running Plan d'offre needs to take someone new (T44): off, it takes nobody, and goes on to its end. */
 const ofOfferPlans = (key: Pick["key"]): boolean => key === "offer_plans" || key === "paid_joins";
 
+/** Plans d'achat turned off: in a whole city, nobody starts, joins or answers one; at a zone, a merchant or a branch,
+ * only the shops there stop, since buyers choose where they collect. Those that exist stay, with their offers (T18). */
+const BuyingPlansOff = ({ whole }: { readonly whole: boolean }) => (
+  <>
+    <p>{t(whole ? "switches.preview.off.buying_plans" : "switches.preview.offBuyingPlansNarrow")}</p>
+    <p>
+      {whole ? `${t("switches.preview.offKeptBuyingPlans")} ` : null}
+      {t("switches.preview.offKeptAnswers")}
+    </p>
+  </>
+);
+
 /** What the switch does: closing suspends the feature's new activity and keeps what exists; opening
  * opens only where no narrower switch closes it, and a narrower switch only where a wider one opened it.
  * Paid joins on `dev` are simulated (T44). */
-function Effect({ pick, environment }: { readonly pick: Pick; readonly environment: Environment }) {
+function Effect({
+  pick,
+  environment,
+  buyingPlans,
+}: {
+  readonly pick: Pick;
+  readonly environment: Environment;
+  /** The Plans d'achat going on that the switch touches. */
+  readonly buyingPlans: number;
+}) {
   if (isAi(pick.key)) return pick.enabled ? <p>{t("switches.preview.onAi")}</p> : null;
+  if (!pick.enabled && pick.key === "buying_plans") return <BuyingPlansOff whole={isWidest(pick.scope)} />;
   if (!pick.enabled) {
     const stops = t(`switches.preview.off.${pick.key}`);
     return ofOfferPlans(pick.key) ? (
@@ -584,6 +606,9 @@ function Effect({ pick, environment }: { readonly pick: Pick; readonly environme
         </p>
       )}
       {pick.key === "offer_plans" ? <p>{t("switches.preview.onPlans")}</p> : null}
+      {pick.key === "buying_plans" && isWidest(pick.scope) && buyingPlans > 0 ? (
+        <p>{t("switches.preview.onBuyingPlans")}</p>
+      ) : null}
       {pick.key === "paid_joins" && environment === "dev" ? <p>{t("switches.preview.simulated")}</p> : null}
     </>
   );
@@ -595,7 +620,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
   const words = scopeWords(shared.places, preview.scope, preview.scope_id, preview.scope_name, preview.scope_zone);
   const after = stateWord(pick.enabled);
   // An AI workflow counts nobody: it's switched for Mon Bro as a whole.
-  const touched: readonly Fact[] = isAi(pick.key)
+  const touched: readonly (Fact | null)[] = isAi(pick.key)
     ? pick.enabled
       ? []
       : [
@@ -604,8 +629,15 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
         ]
     : [
         { label: t("change.branches"), value: preview.impact.branches, figure: true },
-        { label: t("change.buyers"), value: preview.impact.buyers, figure: true },
+        // Plans d'achat off at a zone, a merchant or a branch stop its shops alone (BuyingPlansOff).
+        pick.key === "buying_plans" && !pick.enabled && !isWidest(pick.scope)
+          ? null
+          : { label: t("change.buyers"), value: preview.impact.buyers, figure: true },
         { label: t("change.requests"), value: preview.impact.open_requests, figure: true },
+        // No other feature's switch touches a Plan d'achat.
+        pick.key !== "buying_plans" || preview.impact.open_buying_plans === undefined
+          ? null
+          : { label: t("change.buyingPlans"), value: preview.impact.open_buying_plans, figure: true },
       ];
   return (
     <>
@@ -633,7 +665,7 @@ function PreviewView({ state, ...shared }: Shared & { readonly state: Extract<Sw
               ...touched,
             ]}
           />
-          <Effect pick={pick} environment={shared.environment} />
+          <Effect pick={pick} environment={shared.environment} buyingPlans={preview.impact.open_buying_plans ?? 0} />
           {state.moneyWaits === true ? <p>{t("switches.preview.moneyWaits")}</p> : null}
           <p className="secondary">{wayBackWords(pick, shared.environment)}</p>
         </section>
@@ -795,7 +827,9 @@ function Applied({ state, ...shared }: Shared & { readonly state: Extract<Switch
                   ? "switches.done.aiBodyOn"
                   : "switches.done.aiBodyOff"
                 : !enabled
-                  ? "switches.done.bodyOff"
+                  ? key === "buying_plans" && !isWidest(scope)
+                    ? "switches.done.bodyOffBuyingPlansNarrow"
+                    : "switches.done.bodyOff"
                   : isWidest(scope)
                     ? "switches.done.bodyOn"
                     : "switches.preview.narrowOn",

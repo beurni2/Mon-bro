@@ -180,6 +180,7 @@ function ProblemPanel({
 function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly preview: Previewed | null }) {
   const affected = preview?.body.affected;
   const family = entry.kind === "family";
+  const buyingPlans = affected?.open_buying_plans ?? 0;
   return (
     <div className="record-main">
       {affected === undefined ? null : (
@@ -207,6 +208,9 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
               (affected.campaigns ?? 0) === 0
                 ? null
                 : { label: t("catalog.entries.archive.plans"), value: affected.campaigns, figure: true },
+              buyingPlans === 0
+                ? null
+                : { label: t("catalog.entries.archive.buyingPlans"), value: buyingPlans, figure: true },
               ...(affected.daily_pack === undefined ? [] : dailyUseFacts(affected.daily_pack)),
             ]}
           />
@@ -221,6 +225,7 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
             <li>{t("catalog.entries.archive.stopsOpenRequests")}</li>
           ) : null}
           {(affected?.open_offers ?? 0) > 0 ? <li>{t("catalog.entries.archive.stopsOffers")}</li> : null}
+          {buyingPlans === 0 ? null : <li>{t("catalog.entries.archive.stopsBuyingPlans")}</li>}
           {!family && (affected?.units ?? 0) > 0 ? (
             <li>{t(`catalog.entries.archive.${(affected?.campaigns ?? 0) > 0 ? "stopsUnitsPlans" : "stopsUnits"}`)}</li>
           ) : null}
@@ -236,6 +241,10 @@ function Effects({ entry, preview }: { readonly entry: ArchiveEntry; readonly pr
         <p>{t("catalog.entries.archive.stays")}</p>
         {!family && (affected?.reservations ?? 0) > 0 ? <p>{t("catalog.entries.archive.staysReservations")}</p> : null}
         {(affected?.campaigns ?? 0) > 0 ? <p>{t("catalog.entries.archive.staysPlans")}</p> : null}
+        {/* A product's Plans d'offre are counted and said just above; a general product's never are. */}
+        {buyingPlans === 0 ? null : (
+          <p>{t(`catalog.entries.archive.${family ? "staysBuyingPlansFamily" : "staysBuyingPlans"}`)}</p>
+        )}
       </section>
     </div>
   );

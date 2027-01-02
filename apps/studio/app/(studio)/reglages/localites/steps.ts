@@ -146,6 +146,8 @@ function previewedOf(body: unknown): GeographyPreviewBody | null {
     isText(body["server_time"], 64) &&
     isRecord(impact) &&
     ["branches", "buyers", "open_requests"].every((key) => Number.isSafeInteger(impact[key])) &&
+    (impact["open_buying_plans"] === undefined ||
+      (Number.isSafeInteger(impact["open_buying_plans"]) && Number(impact["open_buying_plans"]) >= 0)) &&
     Array.isArray(branches) &&
     branches.every(
       (branch) =>

@@ -367,11 +367,17 @@ describe("the state the browser sends back", () => {
   });
 
   it("keeps what the merge removes and what's open, and drops a count that isn't one (T8)", () => {
-    const counts = { registrations_doubled: 1, registrations_ended: 0, open_requests: 2, open_offers: 3 };
+    const counts = {
+      registrations_doubled: 1,
+      registrations_ended: 0,
+      open_requests: 2,
+      open_offers: 3,
+      open_buying_plans: 4,
+    };
     const body = (more: object) => ({ ...PREVIEW, affected: { ...PREVIEW.affected, ...more } });
     const kept = (more: object) => previewing({ preview: { ...PREVIEWED, body: body(more) } });
     expect(stateOf({ ...kept({ ...counts, buyers: ["usr_deb"] }) })).toEqual(kept(counts));
-    expect(stateOf({ ...kept({ ...counts, open_offers: -1 }) })).toEqual(
+    expect(stateOf({ ...kept({ ...counts, open_offers: -1, open_buying_plans: 1.5 }) })).toEqual(
       kept({ registrations_doubled: 1, registrations_ended: 0, open_requests: 2 }),
     );
   });

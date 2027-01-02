@@ -9,7 +9,11 @@
 // group starts where its rows plant their own objects, so no row reads what a row of another part wrote
 // (the offers' rows read requests the requests' rows renewed, so they share a part; the reservations' plant
 // their own offers, so the fourth part starts there: the third took 755 of its 900 seconds in `ci` by
-// 27 December 2026). Each world draws its
+// 27 December 2026). The plans' rows read nothing of the others': they're the matrix's last, in a part of their own. Joining
+// comes first there: a place the world plants is held for five minutes (T35), and what's answered while two of a buyer's wait
+// for the money is read before they're over; in the fourth part that came five minutes in by 2 January 2027, when the part
+// took 696 of its 900 seconds in `ci`. What ends a place comes last, after every read of it. What a row of another part
+// reads once they've ended one, the part reads itself (`reportPurchaseNotSupplied`, below). Each world draws its
 // sign-in numbers, budgets and prices from its own share of them (./world.ts `drawNumbersFrom`), so two
 // worlds never take one number's sign-in limits, nor one amount where Studio reads every shop's prices;
 // their fake Storages share their objects (./shared-objects.ts), so a Studio queue listing another world's
@@ -47,7 +51,7 @@ import { drawNumbersFrom, plantWorld, type PlantedWorld } from "./world.ts";
 const GATE = 4_026_001;
 
 /** Each part's first row: a part plays from it to the next part's first, the last to the matrix's end. */
-export const PARTS = ["getHealth", "getVariant", "previewIntent", "previewReservation"] as const;
+export const PARTS = ["getHealth", "getVariant", "previewIntent", "previewReservation", "createCampaignQuote"] as const;
 export type Part = (typeof PARTS)[number];
 
 /** The rows a part plays, in the matrix's order. */
@@ -70,7 +74,10 @@ export function matrixPart(
   part: Part,
   also?: (planted: { readonly world: () => PlantedWorld; readonly codes: ReadonlyMap<string, string> }) => void,
 ): void {
-  const sql = appSql(4);
+  // No commit waits for the disk: the plans' part makes some 26,000, and waiting for each took a quarter of its time in a
+  // session (212 s, then 160 s). What a commit shows the others, and every lock, is the same; only a crash of the database would
+  // lose the last ones, and the run with them.
+  const sql = appSql(4, { synchronous_commit: "off" });
   const gate = appSql(1);
   // The keys and the SMS adapter the app and the world share: the world opens sessions and seals secrets
   // with the app's keys, and fixes each sign-in number's code in the adapter's test numbers before the app
@@ -276,6 +283,24 @@ export function matrixPart(
           expect(body).toContain(field);
         await app.close();
       }
+      // The case Mon Bro follows a piece by, once its shop said it can't supply it, and the shop's reason, are nowhere in what
+      // its buyer reads of their own cases (T9, T13): the fourth part's row reads them where there's none.
+      if (rows.some((row) => row.operationId === "reportPurchaseNotSupplied")) {
+        const { campaigns, cases } = planted();
+        const [kept] = await sql<{ id: string; reference: string; reason: string }[]>`
+          SELECT c.id, c.reference, n.reason
+          FROM app.not_supplied n JOIN app.participation r ON r.id = n.participation_id
+          JOIN app.payment p ON p.order_id = r.order_id
+          JOIN app.support_case c ON c.payment_id = p.id AND c.kind = 'purchase_not_supplied'
+          WHERE n.purchase_id = ${campaigns.collected.purchase}`;
+        if (kept === undefined) throw new Error("privacy: nothing said that the piece can't be supplied");
+        const { app } = await build("answers");
+        const headers = { authorization: `Bearer ${(await planted().session("buyer.owner"))?.access ?? ""}` };
+        const { body } = await app.inject({ method: "GET", url: "/v1/me/support-cases?limit=100", headers });
+        expect(body).toContain(cases.open);
+        for (const theirs of Object.values(kept)) expect(body).not.toContain(theirs);
+        await app.close();
+      }
       // Whoever is in a Plan d'achat reads where they said they can collect, never where another one did, who can be counted there
       // (T10, T18): the scanner had each one's own.
       if (rows.some((row) => row.operationId === "getMyBuyingPlan")) {
@@ -310,6 +335,34 @@ export function matrixPart(
         expect(body).toContain(open);
         for (const id of [closed, forgotten, removed, quiet]) expect(body).not.toContain(id);
         expect(await there([quietZone])).toContain(quiet);
+        await app.close();
+      }
+      // The offers that answer a plan were there to read: the one of the shop that's paid, for everyone.
+      if (rows.some((row) => row.operationId === "listBuyingPlanProposals")) {
+        const { buyingPlans, campaigns } = planted();
+        const { app } = await build("answers");
+        const url = `/v1/buying-plans/${buyingPlans.open}/proposals`;
+        expect((await app.inject({ method: "GET", url })).body).toContain(campaigns.shown);
+        await app.close();
+      }
+      // A shop's list had the plans it could answer, and those alone: the open ones of its zone for what it sells, or the
+      // one sought in the requests place's (T65); each with its price, its page saying nothing of the public's count.
+      if (rows.some((row) => row.operationId === "listBranchBuyingPlans")) {
+        const { buyingPlans, payouts, requests } = planted();
+        const { open, asking, sought, ...others } = buyingPlans;
+        const { app } = await build("answers");
+        for (const [role, branch, theirs, not] of [
+          ["staff.owner", payouts.received.branch, [open, asking], [sought]],
+          ["seller.eligible_branch", requests.branch, [sought], [open, asking]],
+        ] as const) {
+          const headers = { authorization: `Bearer ${(await planted().session(role))?.access ?? ""}` };
+          const url = `/v1/branches/${branch}/buying-plans?limit=100`;
+          const { body } = await app.inject({ method: "GET", url, headers });
+          for (const id of theirs) expect(body, role).toContain(id);
+          for (const id of [...not, others.closed, others.forgotten, others.removed, others.quiet])
+            expect(body, role).not.toContain(id);
+          expect(body, role).not.toContain("proposals");
+        }
         await app.close();
       }
       // The plan Mon Bro removed is in the list of who's in it, where the scanner read it, and in nobody else's (T7, T12).

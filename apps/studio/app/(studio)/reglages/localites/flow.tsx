@@ -232,6 +232,10 @@ function Scope({ list, preview }: { readonly list: LocalityListBody; readonly pr
   const whole = onLocality(action);
   const locality = whole ? list.items.find((item) => item.id === preview.target_id) : undefined;
   const more = impact.branches - named.length;
+  // In a closed city, its zones are already out of the Plans d'achat: one opened or closed there changes nothing yet.
+  const unchanged =
+    !whole && list.items.some((l) => !l.active && l.zones.some((zone) => zone.id === preview.target_id));
+  const buyingPlans = unchanged ? 0 : (impact.open_buying_plans ?? 0);
   return (
     <section className="stack" aria-labelledby="what">
       <h2 id="what">{t("change.what")}</h2>
@@ -269,10 +273,13 @@ function Scope({ list, preview }: { readonly list: LocalityListBody; readonly pr
           },
           { label: t("change.buyers"), value: impact.buyers, figure: true },
           { label: t("change.requests"), value: impact.open_requests, figure: true },
+          // None is the usual answer: said only when there are some.
+          buyingPlans === 0 ? null : { label: t("change.buyingPlans"), value: buyingPlans, figure: true },
         ]}
       />
       <p>{t(`geography.effect.${action}`)}</p>
       {action === "archive_zone" ? <p>{t("geography.replacement")}</p> : null}
+      {buyingPlans === 0 ? null : <p>{t(`geography.buyingPlans.${action}`)}</p>}
       <p className="secondary">{t("change.recovery")}</p>
     </section>
   );

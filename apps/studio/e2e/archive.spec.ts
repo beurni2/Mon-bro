@@ -72,7 +72,7 @@ test("“Archiver” previews what archiving touches, and the archive goes with 
   ]);
   await expect(touches.locator("dd")).toHaveText(["2", "1", "1", "1", "4", "1"]);
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
-    "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande.",
+    "Les boutiques ne peuvent plus l’ajouter. Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande ni pour un nouveau Plan d’achat.",
     "Les boutiques qui le vendent ne reçoivent plus de demandes pour lui.",
     "Les demandes ouvertes pour lui restent ouvertes, mais aucune boutique ne peut plus y répondre.",
     /^Ces offres ouvertes prennent fin\s: plus personne ne peut les réserver\.$/u,
@@ -136,7 +136,7 @@ test("a family’s archive counts its published variants, which stay published o
   await expect(touches.locator("dt")).toHaveText(["Produits exacts publiés", "Demandes ouvertes", "Offres ouvertes"]);
   await expect(fact(touches, "Produits exacts publiés")).toHaveText("2");
   await expect(page.getByRole("region", { name: "Ce qui s’arrête" }).getByRole("listitem")).toHaveText([
-    "Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande. Il ne reçoit plus de produit exact.",
+    "Les acheteurs ne le trouvent plus dans leurs recherches et ne peuvent plus le choisir pour une nouvelle demande ni pour un nouveau Plan d’achat. Il ne reçoit plus de produit exact.",
     "Les demandes ouvertes pour lui n’arrivent plus à aucune boutique.",
     /^Ces offres ouvertes prennent fin\s: plus personne ne peut les réserver\.$/u,
     "Ses produits exacts restent publiés, mais ne sont plus proposés sous ce produit général.",
@@ -181,6 +181,34 @@ test("archiving a product followed in Le Prix du Jour counts what ends there too
   await expect(stops.nth(7)).toHaveText("Les alertes de prix ne préviennent plus.");
   await accessible(page);
   await shoot(page, "S02-archiver-suivi");
+});
+
+test("archiving a product some Plans d'achat ask for says who stops and what goes on (FQ78)", async ({
+  page,
+  context,
+}) => {
+  await openArchive(page, context, { previewCatalogArchive: "example=wanted" });
+  const touches = page.getByRole("region", { name: "Ce que l’archivage touche" });
+  await expect(touches.locator("dt").last()).toHaveText("Plans d’achat en cours");
+  await expect(touches.locator("dd").last()).toHaveText("1");
+  await expect(page.getByRole("region", { name: "Ce qui s’arrête" })).toContainText(
+    "Personne ne peut plus rejoindre un Plan d’achat en cours pour lui, et aucune boutique ne peut plus y répondre.",
+  );
+  const stays = page.getByRole("region", { name: "Ce qui reste" }).locator("p");
+  await expect(stays.last()).toHaveText("Un Plan d’achat en cours reste visible.");
+  await accessible(page);
+  await shoot(page, "S02-archivage-plans-achat", ["1280", "390"]);
+
+  // A general product: a shop answers with one of its exact products, which isn't counted here.
+  await signIn(context, {
+    getStudioCatalogEntry: "example=web-entries-by-id",
+    previewCatalogArchive: "example=web-archive-tv43-wanted",
+  });
+  await page.goto("/catalogue/produits/prd_smart_tv_43/archiver");
+  await expect(touches.locator("dd").last()).toHaveText("2");
+  await expect(stays.last()).toHaveText(
+    "Un Plan d’achat en cours reste visible, et les Plans d’offre qui y répondent déjà continuent.",
+  );
 });
 
 test("archiving a product nobody uses says nothing of what isn't there", async ({ page, context }) => {

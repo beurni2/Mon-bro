@@ -34,7 +34,7 @@ import {
   type PreviewBody,
 } from "../../../../../../src/intents.ts";
 import { reasonWords } from "../../../../../../src/review-reports.ts";
-import { t, type StringKey } from "../../../../../../src/strings.ts";
+import { t, type StringKey } from "../../../../../../src/details-strings.ts";
 import { Icon } from "../../../../../icons.tsx";
 import { useStep } from "../../../../../use-step.ts";
 import { Facts, Lines, type Fact } from "../../../../facts.tsx";

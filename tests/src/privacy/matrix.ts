@@ -141,6 +141,12 @@ export interface Cell {
    * decideStudioCorrection's, of its own author, who reads the correction). Nothing else honours it.
    */
   readonly beforeLookup?: boolean;
+  /**
+   * On a NOT_FOUND cell whose path's objects are there for the caller: the field of the body that names what isn't. The
+   * answer names that field, and is exactly the one of the same request with an id that doesn't exist there (T7); and
+   * another state lets the role in at that same path.
+   */
+  readonly hides?: string;
 }
 
 /**
@@ -535,11 +541,13 @@ function rightDraft(registration: string) {
 
 /**
  * The publication of that draft (publishBranchCampaign), as the cell's caller read it, whatever branch the path names:
- * fresh; the same key and body sent just before; the same key with another hash; terms they haven't read; or no key.
+ * fresh; the same key and body sent just before; the same key with another hash; terms they haven't read; or no key. It
+ * answers the Plan d'achat `answers`, if given.
  */
 function campaignPublication(
   kind: "fresh" | "replay" | "mismatch" | "unread" | "keyless",
   sells?: (w: ReturnType<typeof planted>) => string,
+  answers?: PlantedBuyingPlan | "unknown",
 ) {
   return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
     const registration = sells === undefined ? await planted(world).unplanned() : sells(planted(world));
@@ -563,7 +571,8 @@ function campaignPublication(
       }
       if (kind === "mismatch") hash = "f".repeat(64);
     }
-    return { body: { ...draft, terms_hash: hash }, headers };
+    const to = answers === undefined ? {} : buyingPlan(answers)(world);
+    return { body: { ...draft, terms_hash: hash, ...to }, headers };
   };
 }
 
@@ -575,6 +584,9 @@ const lostQuote = (quoteId: string) => ({
 /** What a quote is asked for: that many pieces (ADR-095). */
 const quoting = (pieces: number) => () =>
   Promise.resolve({ body: { quantity: pieces }, headers: keyed(false).headers });
+/** One, by whoever says they come from the Plan d'achat `which` (B34). */
+const quotingFrom = (which: PlantedBuyingPlan | "unknown") => (context: CellContext) =>
+  Promise.resolve({ body: buyingPlan(which)(context.world), headers: keyed(false).headers });
 /**
  * « Payer » in the plan `which` (joinCampaign; B17), as each who signed in to the app sends what they were just quoted
  * there, for one piece or `pieces`: `fresh`; that key and body sent just before; that key sent before with another body; without a key; or a price
@@ -623,6 +635,44 @@ const joinerCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Ce
   ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
   ...{ "buyer.owner": placed, "buyer.other": placed },
 });
+/**
+ * The plan `which`, where the owning buyer's place must still read `state`: it's there to scan, with the purchase of one
+ * that counts, which no other row reads, so no row before this one may end it.
+ */
+function placeStill(which: PlantedPlan, state: "confirmed" | "counted") {
+  return async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    if (role !== "buyer.owner" || !credentials) return {};
+    const answer = await inject({
+      ...{ method: "GET", url: `/v1/me/campaigns/${planted(world).campaigns[which]}` },
+      ...{ headers: { authorization: `Bearer ${credentials.access}` }, as: { role, audience: "self" } },
+    });
+    const { participation: its } = answer.json<{ participation?: { state: string; purchase_id?: string } }>();
+    if (its?.state !== state || (its.purchase_id !== undefined) !== (state === "counted"))
+      throw new Error(`privacy: the owning buyer's place in ${which} isn't ${state} any more: a row before ended it`);
+    return {};
+  };
+}
+/**
+ * `next`, while the other buyer's place in `joined` still waits for its money: what it answers counts that piece as taken and
+ * that payment as one of two. The place lasts five minutes of the real clock (T35), so a part that gets here later says so.
+ */
+const whilePaying =
+  (next: (context: CellContext) => Promise<Prepared>) =>
+  async (context: CellContext): Promise<Prepared> => {
+    const { world, role, credentials, inject } = context;
+    if (role === "buyer.other" && credentials) {
+      const answer = await inject({
+        ...{ method: "GET", url: `/v1/me/campaigns/${planted(world).campaigns.joined}` },
+        ...{ headers: { authorization: `Bearer ${credentials.access}` }, as: { role, audience: "self" } },
+      });
+      const state = answer.json<{ participation?: { state: string } }>().participation?.state;
+      if (state !== "paying")
+        throw new Error(
+          `privacy: the other buyer doesn't pay in joined any more (${String(answer.statusCode)} ${state ?? "no place"}): its five minutes are over, or a row before ended it`,
+        );
+    }
+    return next(context);
+  };
 /** Who works at the shop those plans are of: nobody joins their own shop's (FQ174). */
 const PLANS_SHOP: readonly Role[] = ["staff.owner", "staff.finance"];
 const ownShopCells = (people: Cell, placed: Cell = people): Record<ActiveRole, Cell> => ({
@@ -656,6 +706,39 @@ const BUYING_READ = {
   forgotten: "one ended ten days ago",
   quiet: "one where they're switched off",
 } as const;
+/** One of them asked for at a shop's branch (M23): the world's, the requests place's, or another by its id. */
+const wantedAt = (at: (w: PlantedWorld) => string, which: PlantedBuyingPlan | "unknown") => (world: World) => ({
+  branch_id: at(planted(world)),
+  ...buyingPlan(which)(world),
+});
+const PAID_BRANCH = (w: PlantedWorld) => w.payouts.received.branch;
+const FIRST_BRANCH = (w: PlantedWorld) => w.shops.branch;
+const PLACE_BRANCH = (w: PlantedWorld) => w.requests.branch;
+/**
+ * « Répondre avec ce plan » (proposeBranchCampaign; M23; FQ185): the offer `which` answers the Plan d'achat `to`, under a
+ * fresh key; that key and body sent just before; that key sent before with another offer; or without a key.
+ */
+const proposes =
+  (
+    to: PlantedBuyingPlan | "unknown",
+    which: PlantedPlan | "unknown" = "shown",
+    kind: "fresh" | "replay" | "mismatch" | "keyless" = "fresh",
+  ) =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const { headers } = keyed(kind === "keyless");
+    const body = { campaign_id: which === "unknown" ? unknownId("pl") : w.campaigns[which] };
+    if (role === "staff.owner" && (kind === "replay" || kind === "mismatch")) {
+      const { buying_plan_id: planId } = buyingPlan(to)(world);
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/branches/${PAID_BRANCH(w)}/buying-plans/${planId}/proposals` },
+        headers: { authorization: `Bearer ${credentials?.access ?? ""}`, ...headers },
+        ...{ payload: { campaign_id: w.campaigns.shown }, as: { role, audience: "branch" } },
+      });
+      if (first.statusCode !== 201) throw new Error(`privacy: ${role}'s first answer answered ${first.body}`);
+    }
+    return { body, headers };
+  };
 /** « Rejoindre le plan », « Modifier » and « Quitter le plan » of `which`, each at the version they hold or `version`. */
 const membership =
   (
@@ -17233,1240 +17316,6 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
-    // Whether a shop may publish a Plan d'offre, and what a term may be (M13; spec §10.2, §18; FQ35; T7, T9, T20): for whoever
-    // may publish there, its owner or a manager; its other staff FORBIDDEN; anyone else NOT_FOUND.
-    operationId: "getBranchCampaignReadiness",
-    states: [
-      {
-        name: "the first branch, its merchant not approved",
-        database: "answers",
-        params: leadAt("first"),
-        cells: managerCells(ofBranch(200)),
-      },
-      {
-        name: "the merchant's second branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
-        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "the suspended branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
-        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
-      },
-      {
-        name: "the competitor's",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "an unknown branch",
-        database: "answers",
-        params: () => ({ branch_id: unknownId("brn") }),
-        cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // A Plan d'offre's draft checked (M13; spec §10.1; FQ35, FQ141; T7, T9, T20, T65): the same people, for a product this
-    // branch registered. Another shop's registration answers as one that never was; nothing is written.
-    operationId: "previewBranchCampaign",
-    states: [
-      {
-        name: "the first branch's product",
-        database: "answers",
-        params: leadAt("first"),
-        request: campaignDraft((w) => w.registrations.first),
-        cells: managerCells(ofBranch(200)),
-      },
-      {
-        name: "the competitor's registration, asked for at the first branch",
-        database: "answers",
-        params: leadAt("first"),
-        request: campaignDraft((w) => w.registrations.competitor),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "an unknown registration",
-        database: "answers",
-        params: leadAt("first"),
-        request: campaignDraft(() => unknownId("bpr")),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the shop that's paid, with nothing wrong: what the plan will say",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: async ({ world }) => ({ body: rightDraft(await planted(world).unplanned()) }),
-        cells: paidCells(ofBranch(200)),
-      },
-      {
-        name: "a product one of its plans sells already (FQ175)",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: ({ world }) => Promise.resolve({ body: rightDraft(planted(world).campaigns.open.registration) }),
-        cells: paidCells(ofBranch(200)),
-      },
-      {
-        name: "the first branch's registration, asked for at the merchant's second branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
-        request: campaignDraft((w) => w.registrations.first),
-        cells: shopCells({
-          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
-          "cashier.other_branch": FORBIDDEN_PRO,
-        }),
-      },
-      {
-        name: "the same, at the suspended branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
-        request: campaignDraft((w) => w.registrations.first),
-        cells: shopCells({
-          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
-          "staff.suspended_branch": ofBranch(422, "INVALID_REQUEST"),
-        }),
-      },
-      {
-        name: "the competitor's product, at its own branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
-        request: campaignDraft((w) => w.registrations.competitor),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "an unknown branch",
-        database: "answers",
-        params: () => ({ branch_id: unknownId("brn") }),
-        request: campaignDraft((w) => w.registrations.first),
-        cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // A plan published (M13; spec §10, §18; FQ35; T7, T9, T20, T54, T65, T72): the people who may check a draft there, once
-    // the shop lacks nothing. The first branch's merchant isn't approved, so theirs are refused before their terms are
-    // read; the shop that's paid lacks nothing, and its owner alone publishes.
-    operationId: "publishBranchCampaign",
-    states: [
-      {
-        name: "the shop that's paid, the terms its owner read",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("fresh"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "the same key and body again",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("replay"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "the same key with another hash",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("mismatch"),
-        cells: paidCells(ofBranch(409, "IDEMPOTENCY_MISMATCH")),
-      },
-      {
-        name: "terms its owner hasn't read",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("unread"),
-        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
-      },
-      {
-        name: "a product one of its plans sells already (FQ175)",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        // Who is told what. That the rule itself refuses it is ../pro/campaigns.test.ts's: no hash is read for it here.
-        request: campaignPublication("fresh", (w) => w.campaigns.open.registration),
-        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("keyless"),
-        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "a registration that isn't there",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        request: campaignPublication("fresh", () => unknownId("bpr")),
-        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "that shop's product, at the first branch",
-        database: "answers",
-        params: leadAt("first"),
-        request: campaignPublication("fresh"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the first branch's own product, its merchant not approved",
-        database: "answers",
-        params: leadAt("first"),
-        request: campaignPublication("fresh", (w) => w.registrations.first),
-        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "the competitor's branch",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
-        request: campaignPublication("fresh"),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "an unknown branch",
-        database: "answers",
-        params: branchCasesAt("unknown"),
-        request: campaignPublication("fresh"),
-        cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // The shop's plans on their line (M14, M18; T7, T9, T20): its owner, its managers and its finance. A cursor that names
-    // none of the branch's says the same whether another branch has it or none.
-    operationId: "listBranchCampaigns",
-    states: [
-      {
-        name: "the first branch's",
-        database: "answers",
-        params: branchCasesAt("first"),
-        cells: followerCells(ofBranch(200)),
-      },
-      {
-        name: "after the competitor's plan",
-        database: "answers",
-        params: branchCasesAt("first"),
-        request: ({ world }) => Promise.resolve({ query: { cursor: `r.${planted(world).campaigns.competitor}` } }),
-        cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "after a plan that isn't there",
-        database: "answers",
-        params: branchCasesAt("first"),
-        request: () => Promise.resolve({ query: { cursor: `r.${unknownId("pl")}` } }),
-        cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the merchant's second branch's: none",
-        database: "answers",
-        params: branchCasesAt("second"),
-        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "the shop's that's paid",
-        database: "answers",
-        params: branchCasesAt("paid"),
-        cells: paidCells(ofBranch(200), ofBranch(200)),
-      },
-      {
-        name: "the competitor's",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
-    ],
-  },
-  {
-    // One plan, followed (M14; T7, T9, T10, T20): the same people, its numbers and its terms, and never a buyer.
-    operationId: "getBranchCampaign",
-    states: [
-      {
-        name: "the first branch's",
-        database: "answers",
-        params: planAt("first", "first"),
-        cells: followerCells(ofBranch(200)),
-      },
-      {
-        name: "one published at another address than the shop that's paid has now",
-        database: "answers",
-        params: planAt("paid", "moved"),
-        cells: paidCells(ofBranch(200), ofBranch(200)),
-      },
-      {
-        name: "the competitor's, asked for at the first branch",
-        database: "answers",
-        params: planAt("first", "competitor"),
-        cells: followerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: planAt("first", "unknown"),
-        cells: followerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "the first branch's, asked for at the merchant's second",
-        database: "answers",
-        params: planAt("second", "first"),
-        cells: shopCells({ "staff.owner": ofBranch(404, "NOT_FOUND"), "cashier.other_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "the competitor's, at its own branch",
-        database: "answers",
-        params: (world) => ({
-          branch_id: planted(world).shops.competitorBranch,
-          campaign_id: planted(world).campaigns.competitor,
-        }),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      { name: "at an unknown branch", database: "answers", params: planAt("unknown", "first"), cells: shopCells({}) },
-      {
-        name: "one of the first branch's its shop cancelled",
-        database: "answers",
-        params: planAt("first", "over"),
-        cells: followerCells(ofBranch(200)),
-      },
-      {
-        name: "one decided, of the shop that's paid",
-        database: "answers",
-        params: planAt("paid", "sold"),
-        cells: paidCells(ofBranch(200), ofBranch(200)),
-      },
-      ...(["stopped", "withdrawn"] as const).map((which) => ({
-        name: `one of that shop's Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, and why`,
-        database: "answers" as const,
-        params: planAt("paid", which),
-        cells: paidCells(ofBranch(200), ofBranch(200)),
-      })),
-    ],
-  },
-  {
-    // « Confirmer cette adresse » (M14; FQ176; T7, T9, T18, T20): its branch's owner and managers, on a plan published at
-    // another address than the branch has now. The answer is the plan's page, for its shop.
-    operationId: "confirmCampaignAddress",
-    states: [
-      {
-        name: "another address than the shop that's paid has now",
-        database: "answers",
-        params: planAt("paid", "moved"),
-        request: planMoved("unread"),
-        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
-      },
-      {
-        name: "a plan published at the address that shop had before",
-        database: "answers",
-        params: planAt("paid", "moved"),
-        request: planMoved("fresh"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "the same key again",
-        database: "answers",
-        params: planAt("paid", "movedTwice"),
-        request: planMoved("replay"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "one that's collected where its branch is",
-        database: "answers",
-        params: planAt("first", "first"),
-        request: planMoved("fresh"),
-        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one decided already, of the shop that's paid",
-        database: "answers",
-        params: planAt("paid", "sold"),
-        request: planMoved("fresh"),
-        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: planAt("first", "first"),
-        request: planMoved("keyless"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the competitor's, asked for at the first branch",
-        database: "answers",
-        params: planAt("first", "competitor"),
-        request: planMoved("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: planAt("first", "unknown"),
-        request: planMoved("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "the competitor's, at its own branch",
-        database: "answers",
-        params: (world) => ({
-          branch_id: planted(world).shops.competitorBranch,
-          campaign_id: planted(world).campaigns.competitor,
-        }),
-        request: planMoved("fresh"),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "at an unknown branch",
-        database: "answers",
-        params: planAt("unknown", "first"),
-        request: planMoved("fresh"),
-        cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // « Annuler le plan » (M14; spec §12; T7, T9, T20, T36): its branch's owner and managers, while it runs. The answer
-    // says what goes back, and never to whom.
-    operationId: "cancelBranchCampaign",
-    states: [
-      {
-        name: "a plan that runs, of the shop that's paid",
-        database: "answers",
-        params: planAt("paid", "leaving"),
-        request: planCancelled("fresh"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "the same key again",
-        database: "answers",
-        params: planAt("paid", "again"),
-        request: planCancelled("replay"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "one of the first branch's, cancelled already",
-        database: "answers",
-        params: planAt("first", "over"),
-        request: planCancelled("fresh"),
-        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one decided already, of the shop that's paid",
-        database: "answers",
-        params: planAt("paid", "sold"),
-        request: planCancelled("fresh"),
-        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: planAt("first", "first"),
-        request: planCancelled("keyless"),
-        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the competitor's, asked for at the first branch",
-        database: "answers",
-        params: planAt("first", "competitor"),
-        request: planCancelled("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: planAt("first", "unknown"),
-        request: planCancelled("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "the competitor's, at its own branch",
-        database: "answers",
-        params: (world) => ({
-          branch_id: planted(world).shops.competitorBranch,
-          campaign_id: planted(world).campaigns.competitor,
-        }),
-        request: planCancelled("fresh"),
-        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
-      },
-      {
-        name: "at an unknown branch",
-        database: "answers",
-        params: planAt("unknown", "first"),
-        request: planCancelled("fresh"),
-        cells: shopCells({}),
-      },
-    ],
-  },
-  {
-    // « Bons plans » (B15, B04; FQ134; T7, T9, T10, T19): the zones' plans that run, for anyone alike, of the shops whose
-    // page is public: never the first branch's or the competitor's here, nor one that has ended, nor why one takes nobody.
-    operationId: "listCampaigns",
-    states: [
-      {
-        name: "the world's zone, the shop that's paid's, the first branch's and the competitor's",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "a page of one, after a public plan",
-        database: "answers",
-        request: ({ world }) =>
-          Promise.resolve({
-            query: { zone_id: world.ids.zone, limit: "1", cursor: planted(world).campaigns.shown },
-          }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "the requests place's zone, which has none, and one that isn't there",
-        database: "answers",
-        request: ({ world }) =>
-          Promise.resolve({ query: { zone_id: [planted(world).requests.zone, unknownId("zon")] } }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "after a plan that isn't there",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: unknownId("pl") } }),
-        cells: everyRole(everyone(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "after the first branch's plan, which isn't there for anyone else",
-        database: "answers",
-        request: ({ world }) =>
-          Promise.resolve({ query: { zone_id: world.ids.zone, cursor: planted(world).campaigns.first } }),
-        cells: everyRole(everyone(422, "INVALID_REQUEST")),
-      },
-    ],
-  },
-  {
-    // A plan's page (B16, W01; T7, T9, T10, T16): the same for anyone, its shop's staff and its competitors included, and
-    // once it has ended too. A shop's whose page isn't public is missing, to its own staff too: they read it as theirs.
-    operationId: "getCampaign",
-    states: [
-      {
-        name: "the shop that's paid's",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "one that shop cancelled",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.ended }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "one published at another address than that shop has now: both",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.moved }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "one decided, at its final price",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
-        cells: everyRole(everyone(200)),
-      },
-      ...(["stopped", "withdrawn"] as const).map((which) => ({
-        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, never why`,
-        database: "answers" as const,
-        params: buyersPlan(which),
-        cells: everyRole(everyone(200)),
-      })),
-      {
-        name: "the first branch's, whose page isn't public",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
-        cells: everyRole(everyone(404, "NOT_FOUND")),
-      },
-      {
-        name: "the competitor's, whose page isn't public",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.competitor }),
-        cells: everyRole(everyone(404, "NOT_FOUND")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: () => ({ campaign_id: unknownId("pl") }),
-        cells: everyRole(everyone(404, "NOT_FOUND")),
-      },
-    ],
-  },
-  {
-    // The same page for someone signed in to the app (B16; T18): and whether its shop is outside their own zones.
-    operationId: "getMyCampaign",
-    states: [
-      {
-        name: "the shop that's paid's",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "the one both buyers have a place in, each reading their own",
-        database: "answers",
-        params: buyersPlan("joined"),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "one that shop cancelled, where the owning buyer had paid",
-        database: "answers",
-        params: buyersPlan("ended"),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "one decided, where the owning buyer counted and the other's money never came",
-        database: "answers",
-        params: buyersPlan("sold"),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      ...(["stopped", "withdrawn"] as const).map((which) => ({
-        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled, where the owning buyer had paid"}, never why`,
-        database: "answers" as const,
-        params: buyersPlan(which),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      })),
-      {
-        name: "one whose shop has moved since and said so",
-        database: "answers",
-        params: buyersPlan("resettled"),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "the first branch's, whose page isn't public",
-        database: "answers",
-        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
-        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: () => ({ campaign_id: unknownId("pl") }),
-        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
-      },
-    ],
-  },
-  {
-    // A Plan d'achat's page (B33, W04; T7, T9, T12): the same for anyone, its creator and its members included, once it
-    // has ended too, its creator's name then gone after seven days. One Mon Bro removed is missing, to all.
-    operationId: "getBuyingPlan",
-    states: [
-      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
-        name: BUYING_READ[which],
-        database: "answers" as const,
-        params: buyingPlan(which),
-        cells: everyRole(everyone(200)),
-      })),
-      ...(["removed", "unknown"] as const).map((which) => ({
-        name: which === "removed" ? "one Mon Bro removed" : "one that isn't there",
-        database: "answers" as const,
-        params: buyingPlan(which),
-        cells: everyRole(everyone(404, "NOT_FOUND")),
-      })),
-    ],
-  },
-  {
-    // The open plans of some zones (B15, B32; T9, T17, T19, T66): the same for everyone, those who are in one included.
-    operationId: "listBuyingPlans",
-    states: [
-      {
-        name: "the plans' two zones",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { zone_id: [...planted(world).buyingPlans.zones] } }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "those for their product, one a page",
-        database: "answers",
-        request: ({ world }) => {
-          const { zones, wanted } = planted(world).buyingPlans;
-          return Promise.resolve({ query: { zone_id: [...zones], entry_id: wanted, limit: "1" } });
-        },
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "a zone where they're switched off, and one that isn't there",
-        database: "answers",
-        request: ({ world }) =>
-          Promise.resolve({ query: { zone_id: [planted(world).buyingPlans.quietZone, unknownId("zon")] } }),
-        cells: everyRole(everyone(200)),
-      },
-      {
-        name: "a cursor that names no place",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: "nothing" } }),
-        cells: everyRole(everyone(422, "INVALID_REQUEST")),
-      },
-    ],
-  },
-  {
-    // « Mon plan » and « Plan rejoint » (B15, Accueil; T12), one Mon Bro removed among them: nobody else reads it there.
-    operationId: "listMyBuyingPlans",
-    states: [
-      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
-      {
-        name: "one a page",
-        database: "answers",
-        request: queried({ limit: "1" }),
-        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
-      },
-      {
-        name: "a cursor that names no place",
-        database: "answers",
-        request: queried({ cursor: "open.nothing" }),
-        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
-      },
-    ],
-  },
-  {
-    // The same page for someone signed in to the app (B33; T12), with what they are in it and their own zones.
-    operationId: "getMyBuyingPlan",
-    states: [
-      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
-        name: BUYING_READ[which],
-        database: "answers" as const,
-        params: buyingPlan(which),
-        cells: buyingCells(self(200)),
-      })),
-      {
-        name: "one Mon Bro removed, for whoever is in it alone",
-        database: "answers",
-        params: buyingPlan("removed"),
-        cells: buyingCells(NOT_FOUND_SELF, self(200), self(200)),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyingPlan("unknown"),
-        cells: buyingCells(NOT_FOUND_SELF),
-      },
-    ],
-  },
-  {
-    // « Publier le plan » (B32; T12, T18, T54): in the buyer's own city, which the two buyers alone chose here.
-    operationId: "createBuyingPlan",
-    states: [
-      {
-        name: "a product in the zones they can collect in",
-        database: "answers",
-        request: startsPlan(0),
-        cells: startersCells(self(201)),
-      },
-      {
-        name: "the same product again: their own plan for it, by its id",
-        database: "answers",
-        request: startsPlan(0),
-        cells: startersCells(self(409, "BUYING_PLAN_LIMIT")),
-      },
-      {
-        name: "the same key and body again",
-        database: "answers",
-        request: startsPlan(1, "replay"),
-        cells: startersCells(self(201)),
-      },
-      {
-        name: "the same key with another body",
-        database: "answers",
-        request: startsPlan(2, "mismatch"),
-        cells: startersCells(self(409, "IDEMPOTENCY_MISMATCH")),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        request: startsPlan(0, "keyless"),
-        cells: buyingCells(self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "a product that isn't there",
-        database: "answers",
-        request: startsPlan("unknown"),
-        cells: buyingCells(NOT_FOUND_SELF),
-      },
-    ],
-  },
-  {
-    // « Rejoindre le plan » and « Modifier » (B33; P01, P04; T7, T12, T18, T29): their own zones, and how many they are.
-    operationId: "setBuyingPlanMembership",
-    states: [
-      {
-        name: "one that's open, which its creator is in for good",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", "one", undefined, 0),
-        cells: buyingCells(self(200), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "with more zones, from an older page",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", "both", 99),
-        cells: buyingCells(self(409, "VERSION_CONFLICT"), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "with a zone that isn't the plan's",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", "elsewhere"),
-        cells: buyingCells(self(422, "INVALID_REQUEST"), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one its creator closed, whose members may still change their zones",
-        database: "answers",
-        params: buyingPlan("closed"),
-        request: membership("closed", "both"),
-        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
-      },
-      {
-        name: "one where they're switched off, which takes nobody new",
-        database: "answers",
-        params: buyingPlan("quiet"),
-        request: membership("quiet", "theirs"),
-        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
-      },
-      {
-        name: "one Mon Bro removed",
-        database: "answers",
-        params: buyingPlan("removed"),
-        request: membership("removed", "both"),
-        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyingPlan("unknown"),
-        request: membership("unknown", "one"),
-        cells: buyingCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "past the account's 60 in 10 minutes",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", "one", undefined, 60),
-        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
-      },
-    ],
-  },
-  {
-    // « Quitter le plan » (B33; P04; T7, T54): nothing is said, and again changes nothing.
-    operationId: "leaveBuyingPlan",
-    states: [
-      {
-        name: "one that's open, which its creator never leaves",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", undefined, undefined, 0),
-        cells: buyingCells(self(204), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "from an older page, by whoever is in it still",
-        database: "answers",
-        params: buyingPlan("open"),
-        request: membership("open", undefined, 99),
-        cells: {
-          ...buyingCells(self(204), self(409, "STATE_CONFLICT"), self(409, "VERSION_CONFLICT")),
-          "buyer.other": self(409, "VERSION_CONFLICT"),
-        },
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyingPlan("unknown"),
-        request: membership("unknown"),
-        cells: buyingCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "one Mon Bro removed, for whoever is in it alone",
-        database: "answers",
-        params: buyingPlan("removed"),
-        request: membership("removed"),
-        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(204)),
-      },
-      {
-        name: "past the account's 60 in 10 minutes",
-        database: "answers",
-        params: buyingPlan("leaving"),
-        request: membership("leaving", undefined, undefined, 60),
-        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
-      },
-    ],
-  },
-  {
-    // « Fermer le plan » (B33; P06; T7, T54): its creator's alone, which everyone who reads the plan may be told.
-    operationId: "closeBuyingPlan",
-    states: [
-      {
-        name: "one that's open",
-        database: "answers",
-        params: buyingPlan("closing"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
-      },
-      {
-        name: "the same key again",
-        database: "answers",
-        params: buyingPlan("closingTwice"),
-        request: async ({ world, role, credentials, inject }) => {
-          const { headers } = keyed(false);
-          if (role === "plan.creator") {
-            const first = await inject({
-              method: "POST",
-              url: `/v1/buying-plans/${planted(world).buyingPlans.closingTwice}/closure`,
-              headers: { authorization: `Bearer ${credentials?.access ?? ""}`, ...headers },
-            });
-            if (first.statusCode !== 201) throw new Error(`privacy: the first closure answered ${first.body}`);
-          }
-          return { headers };
-        },
-        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: buyingPlan("open"),
-        cells: buyingCells(self(403, "FORBIDDEN"), self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "one that had ended",
-        database: "answers",
-        params: buyingPlan("forgotten"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: buyingCells(self(403, "FORBIDDEN"), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one Mon Bro removed",
-        database: "answers",
-        params: buyingPlan("removed"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        // Its member left it, in the row before: for them too it isn't there.
-        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyingPlan("unknown"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: buyingCells(NOT_FOUND_SELF),
-      },
-    ],
-  },
-  {
-    // What joining would commit them to (B17; T7, T18, T33): their own alone, and it holds nothing.
-    operationId: "createCampaignQuote",
-    states: [
-      {
-        name: "the shop that's paid's",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: ownShopCells(self(201)),
-      },
-      {
-        name: "one whose shop has moved since and said so: the address they collect at, and that it changed",
-        database: "answers",
-        params: buyersPlan("resettled"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: ownShopCells(self(201)),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: buyersPlan("shown"),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "the one both buyers have a place in",
-        database: "answers",
-        params: buyersPlan("joined"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: ownShopCells(self(201), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "several pieces, where each may take three",
-        database: "answers",
-        params: buyersPlan("several"),
-        request: quoting(3),
-        cells: ownShopCells(self(201)),
-      },
-      {
-        name: "more pieces than each may take",
-        database: "answers",
-        params: buyersPlan("several"),
-        request: quoting(4),
-        cells: ownShopCells(self(422, "INVALID_REQUEST")),
-      },
-      {
-        // It says how many are left, one here, and nothing of who has the others (T24, T9).
-        name: "more pieces than are left",
-        database: "answers",
-        params: buyersPlan("joined"),
-        request: quoting(2),
-        cells: ownShopCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one that shop cancelled",
-        database: "answers",
-        params: buyersPlan("ended"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: ownShopCells(self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "the first branch's, whose page isn't public",
-        database: "answers",
-        params: buyersPlan("first"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyersPlan("unknown"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: joinerCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "past the account's 60 in 10 minutes",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: async ({ world, role }) => {
-          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
-          return { headers: keyed(false).headers };
-        },
-        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
-      },
-    ],
-  },
-  {
-    // « Payer » (B17; T7, T9, T18, T32 to T34, T54): each one's own place and payment. Nobody reads
-    // how many others are paying, but for how many pieces are left when that's fewer than they asked for (T24; ADR-095).
-    operationId: "joinCampaign",
-    states: [
-      {
-        name: "terms accepted at a price they weren't told",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: async (context) => {
-          // createCampaignQuote's last state left each account at the limit « Payer » shares.
-          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "campaign_places");
-          return joining("shown", "untold")(context);
-        },
-        cells: ownShopCells(self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: joining("shown", "keyless"),
-        cells: joinerCells(self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "with a stranger's quote",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: ({ world }) =>
-          Promise.resolve({
-            body: lostQuote(planted(world).campaigns.strangersQuote),
-            headers: keyed(false).headers,
-          }),
-        cells: ownShopCells(self(409, "QUOTE_STALE")),
-      },
-      {
-        name: "an old quote, where both buyers have a place",
-        database: "answers",
-        params: buyersPlan("joined"),
-        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
-        cells: ownShopCells(self(409, "QUOTE_STALE"), self(202)),
-      },
-      {
-        name: "as they were quoted",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "fresh"),
-        cells: ownShopCells(self(202)),
-      },
-      {
-        // The other buyer pays for two places already, here and in the one both have a place in: no third (FQ174).
-        name: "as they were quoted for several pieces",
-        database: "answers",
-        params: buyersPlan("several"),
-        request: joining("several", "fresh", 3),
-        cells: { ...ownShopCells(self(202)), "buyer.other": self(409, "PLACE_LIMIT") },
-      },
-      {
-        name: "a third place, while two others wait for their money",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: joining("shown", "fresh"),
-        cells: ownShopCells(self(409, "PLACE_LIMIT")),
-      },
-      {
-        name: "the same key and body again",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "replay"),
-        cells: ownShopCells(self(202)),
-      },
-      {
-        name: "the same key with another body",
-        database: "answers",
-        params: buyersPlan("joining"),
-        request: joining("joining", "mismatch"),
-        cells: ownShopCells(self(409, "IDEMPOTENCY_MISMATCH")),
-      },
-      {
-        name: "one that shop cancelled",
-        database: "answers",
-        params: buyersPlan("ended"),
-        request: joining("ended", "fresh"),
-        cells: ownShopCells(self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "the first branch's, whose page isn't public",
-        database: "answers",
-        params: buyersPlan("first"),
-        request: joining("first", "fresh"),
-        cells: joinerCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: buyersPlan("unknown"),
-        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
-        cells: joinerCells(NOT_FOUND_SELF),
-      },
-      {
-        name: "past the account's 60 in 10 minutes",
-        database: "answers",
-        params: buyersPlan("shown"),
-        request: async ({ world, role }) => {
-          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
-          return { body: lostQuote(unknownId("cqt")), headers: keyed(false).headers };
-        },
-        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
-      },
-    ],
-  },
-  {
-    // The running plans a buyer has a place in (B04, B15; T9, T32), each with their own place alone.
-    operationId: "listMyParticipations",
-    states: [
-      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
-      {
-        name: "after the one both buyers have a place in",
-        database: "answers",
-        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).campaigns.joined } }),
-        cells: joinerCells(self(422, "INVALID_REQUEST"), self(200)),
-      },
-      {
-        name: "a cursor that names nothing",
-        database: "answers",
-        request: queried({ cursor: "nothing" }),
-        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
-      },
-    ],
-  },
-  {
-    // « Annuler ma participation » (B20; F06; T7, T9, T39, T54), for its buyer alone. Last: each of the two leaves.
-    operationId: "cancelParticipation",
-    states: [
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: placeAt("buyer.owner"),
-        cells: placeCells("buyer.owner", self(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: () => ({ participation_id: unknownId("par") }),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
-      },
-      {
-        name: "in a plan its shop cancelled",
-        database: "answers",
-        params: placeAt("cancelled"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "that counted in a plan since decided",
-        database: "answers",
-        params: placeAt("counted"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "paid by the owning buyer",
-        database: "answers",
-        params: placeAt("buyer.owner"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: placeCells("buyer.owner", self(201)),
-      },
-      {
-        name: "being paid by the other buyer",
-        database: "answers",
-        params: placeAt("buyer.other"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: placeCells("buyer.other", self(201)),
-      },
-      {
-        name: "the owning buyer's, who left",
-        database: "answers",
-        params: placeAt("buyer.owner"),
-        request: () => Promise.resolve({ headers: keyed(false).headers }),
-        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
-      },
-    ],
-  },
-  {
-    // « Je ne peux pas fournir » (M16; FQ140; T7, T9, T20, T36, T39, T54): whoever may publish its branch's plans, on a
-    // purchase a plan made. After every read of that purchase: it ends here. The reason goes to nobody.
-    operationId: "reportPurchaseNotSupplied",
-    states: [
-      {
-        name: "no Idempotency-Key",
-        database: "answers",
-        params: collectedAt,
-        request: notSupplied("keyless"),
-        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
-      },
-      {
-        name: "a purchase no plan made",
-        database: "answers",
-        params: counterAt("counter"),
-        request: notSupplied("fresh"),
-        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-      {
-        name: "one that isn't there",
-        database: "answers",
-        params: (world) => ({ branch_id: planted(world).shops.branch, purchase_id: unknownId("pur") }),
-        request: notSupplied("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "one a plan of another shop made, asked for at the first branch",
-        database: "answers",
-        params: (world) => ({ ...collectedAt(world), branch_id: planted(world).shops.branch }),
-        request: notSupplied("fresh"),
-        cells: managerCells(ofBranch(404, "NOT_FOUND")),
-      },
-      {
-        name: "one its plan made, the same key again",
-        database: "answers",
-        params: collectedAt,
-        request: notSupplied("replay"),
-        cells: paidCells(ofBranch(201)),
-      },
-      {
-        name: "that one, which has ended",
-        database: "answers",
-        params: collectedAt,
-        request: notSupplied("fresh"),
-        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
-      },
-    ],
-  },
-  {
     // Espace Pro's Accueil (M04; spec §18; FQ35; T7, T8, T20): any of the branch's staff, each count only for a
     // capability held there; counts only, naming nothing they count.
     operationId: "getBranchDashboard",
@@ -21191,6 +20040,1520 @@ export const MATRIX: readonly Row[] = [
         params: dropAt("shown"),
         request: showing(2),
         cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+    ],
+  },
+  {
+    // What joining would commit them to (B17; T7, T18, T33): their own alone, and it holds nothing.
+    operationId: "createCampaignQuote",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(201)),
+      },
+      {
+        name: "one whose shop has moved since and said so: the address they collect at, and that it changed",
+        database: "answers",
+        params: buyersPlan("resettled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("shown"),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the one both buyers have a place in",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(201), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "several pieces, where each may take three",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: quoting(3),
+        cells: ownShopCells(self(201)),
+      },
+      {
+        name: "more pieces than each may take",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: quoting(4),
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        // It says how many are left, one here, and nothing of who has the others (T24, T9).
+        name: "more pieces than are left",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: whilePaying(quoting(2)),
+        cells: ownShopCells(self(409, "STOCK_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        // B34, UX13: those in the plan who accepted its zone there, one who accepted another alone, and whoever isn't in
+        // it, whom nothing tells that it's there (T7, T18).
+        name: "from a Plan d'achat it answers",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: quotingFrom("open"),
+        cells: { ...ownShopCells(self(201)), "buyer.other": self(409, "ZONE_NOT_ACCEPTED") },
+      },
+      // Nothing of the plan they name is in what they read. Which plans say something of an offer, and to whom, is
+      // ../requests/buying-plan-quotes.test.ts's.
+      ...(["closing", "removed", "unknown"] as const).map((which): State => ({
+        name: {
+          closing: "from a Plan d'achat it doesn't answer",
+          removed: "from one Mon Bro removed",
+          unknown: "from one that isn't there",
+        }[which],
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: quotingFrom(which),
+        cells: ownShopCells(self(201)),
+      })),
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: buyersPlan("ended"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: buyersPlan("first"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Payer » (B17; T7, T9, T18, T32 to T34, T54): each one's own place and payment. Nobody reads
+    // how many others are paying, but for how many pieces are left when that's fewer than they asked for (T24; ADR-095).
+    operationId: "joinCampaign",
+    states: [
+      {
+        name: "terms accepted at a price they weren't told",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async (context) => {
+          // createCampaignQuote's last state left each account at the limit « Payer » shares.
+          if (isPerson(context.role)) await planted(context.world).readLimit(context.role, 0, "campaign_places");
+          return joining("shown", "untold")(context);
+        },
+        cells: ownShopCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: joining("shown", "keyless"),
+        cells: joinerCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "with a stranger's quote",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: ({ world }) =>
+          Promise.resolve({
+            body: lostQuote(planted(world).campaigns.strangersQuote),
+            headers: keyed(false).headers,
+          }),
+        cells: ownShopCells(self(409, "QUOTE_STALE")),
+      },
+      {
+        name: "an old quote, where both buyers have a place",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
+        cells: ownShopCells(self(409, "QUOTE_STALE"), self(202)),
+      },
+      {
+        name: "as they were quoted",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "fresh"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        // The other buyer pays for two places already, here and in the one both have a place in: no third (FQ174).
+        name: "as they were quoted for several pieces",
+        database: "answers",
+        params: buyersPlan("several"),
+        request: whilePaying(joining("several", "fresh", 3)),
+        cells: { ...ownShopCells(self(202)), "buyer.other": self(409, "PLACE_LIMIT") },
+      },
+      {
+        name: "a third place, while two others wait for their money",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: whilePaying(joining("shown", "fresh")),
+        cells: ownShopCells(self(409, "PLACE_LIMIT")),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "replay"),
+        cells: ownShopCells(self(202)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        params: buyersPlan("joining"),
+        request: joining("joining", "mismatch"),
+        cells: ownShopCells(self(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: buyersPlan("ended"),
+        request: joining("ended", "fresh"),
+        cells: ownShopCells(self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: buyersPlan("first"),
+        request: joining("first", "fresh"),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyersPlan("unknown"),
+        request: () => Promise.resolve({ body: lostQuote(unknownId("cqt")), headers: keyed(false).headers }),
+        cells: joinerCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyersPlan("shown"),
+        request: async ({ world, role }) => {
+          if (isPerson(role)) await planted(world).readLimit(role, 60, "campaign_places");
+          return { body: lostQuote(unknownId("cqt")), headers: keyed(false).headers };
+        },
+        cells: joinerCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // The running plans a buyer has a place in (B04, B15; T9, T32), each with their own place alone.
+    operationId: "listMyParticipations",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "after the one both buyers have a place in",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { cursor: planted(world).campaigns.joined } }),
+        cells: joinerCells(self(422, "INVALID_REQUEST"), self(200)),
+      },
+      {
+        name: "a cursor that names nothing",
+        database: "answers",
+        request: queried({ cursor: "nothing" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // Whether a shop may publish a Plan d'offre, and what a term may be (M13; spec §10.2, §18; FQ35; T7, T9, T20): for whoever
+    // may publish there, its owner or a manager; its other staff FORBIDDEN; anyone else NOT_FOUND.
+    operationId: "getBranchCampaignReadiness",
+    states: [
+      {
+        name: "the first branch, its merchant not approved",
+        database: "answers",
+        params: leadAt("first"),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "the merchant's second branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        cells: shopCells({ "staff.owner": ofBranch(200), "staff.suspended_branch": ofBranch(200) }),
+      },
+      {
+        name: "the competitor's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A Plan d'offre's draft checked (M13; spec §10.1; FQ35, FQ141; T7, T9, T20, T65): the same people, for a product this
+    // branch registered. Another shop's registration answers as one that never was; nothing is written.
+    operationId: "previewBranchCampaign",
+    states: [
+      {
+        name: "the first branch's product",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: managerCells(ofBranch(200)),
+      },
+      {
+        name: "the competitor's registration, asked for at the first branch",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft((w) => w.registrations.competitor),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "an unknown registration",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignDraft(() => unknownId("bpr")),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the shop that's paid, with nothing wrong: what the plan will say",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: async ({ world }) => ({ body: rightDraft(await planted(world).unplanned()) }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: ({ world }) => Promise.resolve({ body: rightDraft(planted(world).campaigns.open.registration) }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "the first branch's registration, asked for at the merchant's second branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.otherBranch }),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: shopCells({
+          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
+          "cashier.other_branch": FORBIDDEN_PRO,
+        }),
+      },
+      {
+        name: "the same, at the suspended branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.suspendedBranch }),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: shopCells({
+          "staff.owner": ofBranch(422, "INVALID_REQUEST"),
+          "staff.suspended_branch": ofBranch(422, "INVALID_REQUEST"),
+        }),
+      },
+      {
+        name: "the competitor's product, at its own branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: campaignDraft((w) => w.registrations.competitor),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: () => ({ branch_id: unknownId("brn") }),
+        request: campaignDraft((w) => w.registrations.first),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // A plan published (M13; spec §10, §18; FQ35; T7, T9, T20, T54, T65, T72): the people who may check a draft there, once
+    // the shop lacks nothing. The first branch's merchant isn't approved, so theirs are refused before their terms are
+    // read; the shop that's paid lacks nothing, and its owner alone publishes.
+    operationId: "publishBranchCampaign",
+    states: [
+      {
+        name: "the shop that's paid, the terms its owner read",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key with another hash",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("mismatch"),
+        cells: paidCells(ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "terms its owner hasn't read",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a product one of its plans sells already (FQ175)",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        // Who is told what. That the rule itself refuses it is ../pro/campaigns.test.ts's: no hash is read for it here.
+        request: campaignPublication("fresh", (w) => w.campaigns.open.registration),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      // To answer a Plan d'achat (M23; T7, T65): one that asks for something else, one that's in another city and one that
+      // isn't there are missing alike, and nothing is published.
+      ...(["open", "sought", "unknown"] as const).map((which): State => ({
+        name: {
+          open: "to answer a plan for another product",
+          sought: "to answer one in another city",
+          unknown: "to answer one that isn't there",
+        }[which],
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("fresh", undefined, which),
+        cells: paidCells({ ...ofBranch(404, "NOT_FOUND"), hides: "buying_plan_id" }),
+      })),
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a registration that isn't there",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: campaignPublication("fresh", () => unknownId("bpr")),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "that shop's product, at the first branch",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignPublication("fresh"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's own product, its merchant not approved",
+        database: "answers",
+        params: leadAt("first"),
+        request: campaignPublication("fresh", (w) => w.registrations.first),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "the competitor's branch",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        request: campaignPublication("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "an unknown branch",
+        database: "answers",
+        params: branchCasesAt("unknown"),
+        request: campaignPublication("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // The shop's plans on their line (M14, M18; T7, T9, T20): its owner, its managers and its finance. A cursor that names
+    // none of the branch's says the same whether another branch has it or none.
+    operationId: "listBranchCampaigns",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: followerCells(ofBranch(200)),
+      },
+      {
+        name: "after the competitor's plan",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: ({ world }) => Promise.resolve({ query: { cursor: `r.${planted(world).campaigns.competitor}` } }),
+        cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "after a plan that isn't there",
+        database: "answers",
+        params: branchCasesAt("first"),
+        request: () => Promise.resolve({ query: { cursor: `r.${unknownId("pl")}` } }),
+        cells: followerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the merchant's second branch's: none",
+        database: "answers",
+        params: branchCasesAt("second"),
+        cells: shopCells({ "staff.owner": ofBranch(200), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the shop's that's paid",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "the competitor's",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.competitorBranch }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // One plan, followed (M14; T7, T9, T10, T20): the same people, its numbers and its terms, and never a buyer.
+    operationId: "getBranchCampaign",
+    states: [
+      {
+        name: "the first branch's",
+        database: "answers",
+        params: planAt("first", "first"),
+        cells: followerCells(ofBranch(200)),
+      },
+      {
+        name: "one published at another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        cells: followerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        cells: followerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the first branch's, asked for at the merchant's second",
+        database: "answers",
+        params: planAt("second", "first"),
+        cells: shopCells({ "staff.owner": ofBranch(404, "NOT_FOUND"), "cashier.other_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      { name: "at an unknown branch", database: "answers", params: planAt("unknown", "first"), cells: shopCells({}) },
+      {
+        name: "one of the first branch's its shop cancelled",
+        database: "answers",
+        params: planAt("first", "over"),
+        cells: followerCells(ofBranch(200)),
+      },
+      {
+        name: "one decided, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one of that shop's Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, and why`,
+        database: "answers" as const,
+        params: planAt("paid", which),
+        cells: paidCells(ofBranch(200), ofBranch(200)),
+      })),
+    ],
+  },
+  {
+    // « Confirmer cette adresse » (M14; FQ176; T7, T9, T18, T20): its branch's owner and managers, on a plan published at
+    // another address than the branch has now. The answer is the plan's page, for its shop.
+    operationId: "confirmCampaignAddress",
+    states: [
+      {
+        name: "another address than the shop that's paid has now",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("unread"),
+        cells: paidCells(ofBranch(409, "PREVIEW_STALE")),
+      },
+      {
+        name: "a plan published at the address that shop had before",
+        database: "answers",
+        params: planAt("paid", "moved"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: planAt("paid", "movedTwice"),
+        request: planMoved("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "one that's collected where its branch is",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planMoved("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planMoved("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        request: planMoved("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        request: planMoved("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: planAt("unknown", "first"),
+        request: planMoved("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Annuler le plan » (M14; spec §12; T7, T9, T20, T36): its branch's owner and managers, while it runs. The answer
+    // says what goes back, and never to whom.
+    operationId: "cancelBranchCampaign",
+    states: [
+      {
+        name: "a plan that runs, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "leaving"),
+        request: planCancelled("fresh"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: planAt("paid", "again"),
+        request: planCancelled("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "one of the first branch's, cancelled already",
+        database: "answers",
+        params: planAt("first", "over"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one decided already, of the shop that's paid",
+        database: "answers",
+        params: planAt("paid", "sold"),
+        request: planCancelled("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: planAt("first", "first"),
+        request: planCancelled("keyless"),
+        cells: managerCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the competitor's, asked for at the first branch",
+        database: "answers",
+        params: planAt("first", "competitor"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: planAt("first", "unknown"),
+        request: planCancelled("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, at its own branch",
+        database: "answers",
+        params: (world) => ({
+          branch_id: planted(world).shops.competitorBranch,
+          campaign_id: planted(world).campaigns.competitor,
+        }),
+        request: planCancelled("fresh"),
+        cells: shopCells({ "seller.competing_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: planAt("unknown", "first"),
+        request: planCancelled("fresh"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Bons plans » (B15, B04; FQ134; T7, T9, T10, T19): the zones' plans that run, for anyone alike, of the shops whose
+    // page is public: never the first branch's or the competitor's here, nor one that has ended, nor why one takes nobody.
+    operationId: "listCampaigns",
+    states: [
+      {
+        name: "the world's zone, the shop that's paid's, the first branch's and the competitor's",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a page of one, after a public plan",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({
+            query: { zone_id: world.ids.zone, limit: "1", cursor: planted(world).campaigns.shown },
+          }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "the requests place's zone, which has none, and one that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [planted(world).requests.zone, unknownId("zon")] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "after a plan that isn't there",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: unknownId("pl") } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "after the first branch's plan, which isn't there for anyone else",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: world.ids.zone, cursor: planted(world).campaigns.first } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // A plan's page (B16, W01; T7, T9, T10, T16): the same for anyone, its shop's staff and its competitors included, and
+    // once it has ended too. A shop's whose page isn't public is missing, to its own staff too: they read it as theirs.
+    operationId: "getCampaign",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "one that shop cancelled",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.ended }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "one published at another address than that shop has now: both",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.moved }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "one decided, at its final price",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.sold }),
+        cells: everyRole(everyone(200)),
+      },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "the competitor's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.competitor }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ campaign_id: unknownId("pl") }),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The same page for someone signed in to the app (B16; T18): and whether its shop is outside their own zones.
+    operationId: "getMyCampaign",
+    states: [
+      {
+        name: "the shop that's paid's",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.shown }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the one both buyers have a place in, each reading their own",
+        database: "answers",
+        params: buyersPlan("joined"),
+        request: placeStill("joined", "confirmed"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "one that shop cancelled, where the owning buyer had paid",
+        database: "answers",
+        params: buyersPlan("ended"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "one decided, where the owning buyer counted and the other's money never came",
+        database: "answers",
+        params: buyersPlan("sold"),
+        request: placeStill("sold", "counted"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      ...(["stopped", "withdrawn"] as const).map((which) => ({
+        name: `one Mon Bro ${which === "stopped" ? "stopped" : "cancelled, where the owning buyer had paid"}, never why`,
+        database: "answers" as const,
+        params: buyersPlan(which),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      })),
+      {
+        name: "one whose shop has moved since and said so",
+        database: "answers",
+        params: buyersPlan("resettled"),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "the first branch's, whose page isn't public",
+        database: "answers",
+        params: (world) => ({ campaign_id: planted(world).campaigns.first }),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ campaign_id: unknownId("pl") }),
+        cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A Plan d'achat's page (B33, W04; T7, T9, T12): the same for anyone, its creator and its members included, once it
+    // has ended too, its creator's name then gone after seven days. One Mon Bro removed is missing, to all.
+    operationId: "getBuyingPlan",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
+      ...(["removed", "unknown"] as const).map((which) => ({
+        name: which === "removed" ? "one Mon Bro removed" : "one that isn't there",
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      })),
+    ],
+  },
+  {
+    // The open plans of some zones (B15, B32; T9, T17, T19, T66): the same for everyone, those who are in one included.
+    operationId: "listBuyingPlans",
+    states: [
+      {
+        name: "the plans' two zones",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: [...planted(world).buyingPlans.zones] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "those for their product, one a page",
+        database: "answers",
+        request: ({ world }) => {
+          const { zones, wanted } = planted(world).buyingPlans;
+          return Promise.resolve({ query: { zone_id: [...zones], entry_id: wanted, limit: "1" } });
+        },
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a zone where they're switched off, and one that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [planted(world).buyingPlans.quietZone, unknownId("zon")] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: "nothing" } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The offers that answer a Plan d'achat (B33, B34, W04; spec §8; ADR-111; T9, T73): the same for everyone, each as
+    // « Bons plans » shows it, once the plan has ended too; of one Mon Bro removed, missing to all.
+    operationId: "listBuyingPlanProposals",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
+      ...(["removed", "unknown"] as const).map((which) => ({
+        name: which === "removed" ? "one Mon Bro removed" : "one that isn't there",
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      })),
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: queried({ cursor: "nothing" }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The same offers for someone signed in to the app (B33, B34; T9, T18), with what's their own of each.
+    operationId: "listMyBuyingPlanProposals",
+    states: [
+      ...(["open", "closed"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: buyingCells(self(200)),
+      })),
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(200), self(200)),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: queried({ cursor: "nothing" }),
+        cells: buyingCells(self(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // The Plans d'achat a shop could answer (M23; spec §8; T7, T20, T65): whoever answers requests or publishes offers
+    // there, and the ones the predicate admits the branch to alone; each catalog seller role's branch lacks one of its
+    // terms, and lists none.
+    operationId: "listBranchBuyingPlans",
+    states: [
+      {
+        name: "the shop's that sells what they ask for",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "the same, one a page",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: queried({ limit: "1" }),
+        cells: paidCells(ofBranch(200)),
+      },
+      {
+        name: "the requests place's: the one sought there",
+        database: "answers",
+        params: leadAt("place"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the rival's, its plans not permitted: none",
+        database: "answers",
+        params: leadAt("rival"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(200) }),
+      },
+      {
+        name: "the first branch's, its merchant not approved: none",
+        database: "answers",
+        params: branchCasesAt("first"),
+        cells: proposerCells(ofBranch(200)),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `${role}'s branch: none`,
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).requests.sellers[role] }),
+        cells: shopCells({ [role]: ofBranch(200) }),
+      })),
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        params: branchCasesAt("paid"),
+        request: queried({ cursor: "nothing" }),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      { name: "an unknown branch's", database: "answers", params: branchCasesAt("unknown"), cells: shopCells({}) },
+    ],
+  },
+  {
+    // One of them (M23; T7, T10, T12, T65): any the predicate doesn't admit the branch to is missing, as one that isn't
+    // there.
+    operationId: "getBranchBuyingPlan",
+    states: [
+      {
+        name: "one its shop answered",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "open"),
+        cells: paidCells(ofBranch(200)),
+      },
+      ...(["closed", "forgotten", "removed", "quiet", "sought", "unknown"] as const).map((which): State => ({
+        name: { ...BUYING_READ, removed: "one Mon Bro removed", sought: "one in another city", unknown: "no plan" }[
+          which
+        ],
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, which),
+        cells: paidCells(ofBranch(404, "NOT_FOUND")),
+      })),
+      {
+        name: "the one sought in the requests place's zone, at its branch",
+        database: "answers",
+        params: wantedAt(PLACE_BRANCH, "sought"),
+        cells: shopCells({ "seller.eligible_branch": ofBranch(200) }),
+      },
+      {
+        name: "the same, at the rival's",
+        database: "answers",
+        params: wantedAt((w) => w.requests.rival, "sought"),
+        cells: shopCells({ "seller.competing_branch": ofBranch(404, "NOT_FOUND") }),
+      },
+      {
+        name: "one open in its zone, at the first branch, its merchant not approved",
+        database: "answers",
+        params: wantedAt(FIRST_BRANCH, "open"),
+        cells: proposerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      ...CATALOG_SELLERS.map((role): State => ({
+        name: `the one sought there, at ${role}'s branch`,
+        database: "answers",
+        params: wantedAt((w) => w.requests.sellers[role], "sought"),
+        cells: shopCells({ [role]: ofBranch(404, "NOT_FOUND") }),
+      })),
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: wantedAt(() => unknownId("brn"), "open"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Répondre avec ce plan » (M23; spec §8; FQ185; T7, T20, T54, T65): by whoever publishes offers there, with an offer
+    // of that address's own; what the predicate doesn't admit it to is missing.
+    operationId: "proposeBranchCampaign",
+    states: [
+      {
+        name: "the shop that's paid, with the offer it runs",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "asking"),
+        request: proposes("asking"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "askingTwice"),
+        request: proposes("askingTwice", "shown", "replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "the same key with another offer",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "askingOther"),
+        request: proposes("askingOther", "unknown", "mismatch"),
+        cells: paidCells(ofBranch(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "one it answered already",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "open"),
+        request: proposes("open"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      ...(["competitor", "unknown"] as const).map((which): State => ({
+        name: which === "unknown" ? "an offer that isn't there" : "the competitor's offer",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "asking"),
+        request: proposes("asking", which),
+        cells: paidCells({ ...ofBranch(404, "NOT_FOUND"), hides: "campaign_id" }),
+      })),
+      ...(["closed", "removed", "sought", "unknown"] as const).map((which): State => ({
+        name: {
+          closed: "one that closed",
+          removed: "one Mon Bro removed",
+          sought: "one in another city",
+          unknown: "none",
+        }[which],
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, which),
+        request: proposes(which),
+        cells: paidCells(ofBranch(404, "NOT_FOUND")),
+      })),
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: wantedAt(PAID_BRANCH, "leaving"),
+        request: proposes("leaving", "shown", "keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "the first branch's own offer, its merchant not approved",
+        database: "answers",
+        params: wantedAt(FIRST_BRANCH, "leaving"),
+        request: proposes("leaving", "first"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "the requests place's, whose sales clerk may not answer",
+        database: "answers",
+        params: wantedAt(PLACE_BRANCH, "sought"),
+        request: proposes("sought"),
+        cells: shopCells({ "seller.eligible_branch": FORBIDDEN_PRO }),
+      },
+      {
+        name: "at an unknown branch",
+        database: "answers",
+        params: wantedAt(() => unknownId("brn"), "leaving"),
+        request: proposes("leaving"),
+        cells: shopCells({}),
+      },
+    ],
+  },
+  {
+    // « Mon plan » and « Plan rejoint » (B15, Accueil; T12), one Mon Bro removed among them: nobody else reads it there.
+    operationId: "listMyBuyingPlans",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "one a page",
+        database: "answers",
+        request: queried({ limit: "1" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        request: queried({ cursor: "open.nothing" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // The same page for someone signed in to the app (B33; T12), with what they are in it and their own zones.
+    operationId: "getMyBuyingPlan",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: buyingCells(self(200)),
+      })),
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(200), self(200)),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Publier le plan » (B32; T12, T18, T54): in the buyer's own city, which the two buyers alone chose here.
+    operationId: "createBuyingPlan",
+    states: [
+      {
+        name: "a product in the zones they can collect in",
+        database: "answers",
+        request: startsPlan(0),
+        cells: startersCells(self(201)),
+      },
+      {
+        name: "the same product again: their own plan for it, by its id",
+        database: "answers",
+        request: startsPlan(0),
+        cells: startersCells(self(409, "BUYING_PLAN_LIMIT")),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: startsPlan(1, "replay"),
+        cells: startersCells(self(201)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        request: startsPlan(2, "mismatch"),
+        cells: startersCells(self(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: startsPlan(0, "keyless"),
+        cells: buyingCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a product that isn't there",
+        database: "answers",
+        request: startsPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Rejoindre le plan » and « Modifier » (B33; P01, P04; T7, T12, T18, T29): their own zones, and how many they are.
+    operationId: "setBuyingPlanMembership",
+    states: [
+      {
+        name: "one that's open, which its creator is in for good",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "one", undefined, 0),
+        cells: buyingCells(self(200), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "with more zones, from an older page",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "both", 99),
+        cells: buyingCells(self(409, "VERSION_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "with a zone that isn't the plan's",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "elsewhere"),
+        cells: buyingCells(self(422, "INVALID_REQUEST"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one its creator closed, whose members may still change their zones",
+        database: "answers",
+        params: buyingPlan("closed"),
+        request: membership("closed", "both"),
+        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
+      },
+      {
+        name: "one where they're switched off, which takes nobody new",
+        database: "answers",
+        params: buyingPlan("quiet"),
+        request: membership("quiet", "theirs"),
+        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
+      },
+      {
+        name: "one Mon Bro removed",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: membership("removed", "both"),
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: membership("unknown", "one"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "one", undefined, 60),
+        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Quitter le plan » (B33; P04; T7, T54): nothing is said, and again changes nothing.
+    operationId: "leaveBuyingPlan",
+    states: [
+      {
+        name: "one that's open, which its creator never leaves",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", undefined, undefined, 0),
+        cells: buyingCells(self(204), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "from an older page, by whoever is in it still",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: membership("open", undefined, 99),
+        cells: {
+          ...buyingCells(self(204), self(409, "STATE_CONFLICT"), self(409, "VERSION_CONFLICT")),
+          "buyer.other": self(409, "VERSION_CONFLICT"),
+        },
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: membership("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: membership("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(204)),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", undefined, undefined, 60),
+        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Fermer le plan » (B33; P06; T7, T54): its creator's alone, which everyone who reads the plan may be told.
+    operationId: "closeBuyingPlan",
+    states: [
+      {
+        name: "one that's open",
+        database: "answers",
+        params: buyingPlan("closing"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: buyingPlan("closingTwice"),
+        request: async ({ world, role, credentials, inject }) => {
+          const { headers } = keyed(false);
+          if (role === "plan.creator") {
+            const first = await inject({
+              method: "POST",
+              url: `/v1/buying-plans/${planted(world).buyingPlans.closingTwice}/closure`,
+              headers: { authorization: `Bearer ${credentials?.access ?? ""}`, ...headers },
+            });
+            if (first.statusCode !== 201) throw new Error(`privacy: the first closure answered ${first.body}`);
+          }
+          return { headers };
+        },
+        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyingPlan("open"),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that had ended",
+        database: "answers",
+        params: buyingPlan("forgotten"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one Mon Bro removed",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        // Its member left it, in the row before: for them too it isn't there.
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Annuler ma participation » (B20; F06; T7, T9, T39, T54), for its buyer alone. Last: each of the two leaves.
+    operationId: "cancelParticipation",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        cells: placeCells("buyer.owner", self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: () => ({ participation_id: unknownId("par") }),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: byKind(UNAUTHENTICATED, NOT_FOUND_SELF, UNAUTHENTICATED),
+      },
+      {
+        name: "in a plan its shop cancelled",
+        database: "answers",
+        params: placeAt("cancelled"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "that counted in a plan since decided",
+        database: "answers",
+        params: placeAt("counted"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "paid by the owning buyer",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(201)),
+      },
+      {
+        name: "being paid by the other buyer",
+        database: "answers",
+        params: placeAt("buyer.other"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.other", self(201)),
+      },
+      {
+        name: "the owning buyer's, who left",
+        database: "answers",
+        params: placeAt("buyer.owner"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: placeCells("buyer.owner", self(409, "STATE_CONFLICT")),
+      },
+    ],
+  },
+  {
+    // « Je ne peux pas fournir » (M16; FQ140; T7, T9, T20, T36, T39, T54): whoever may publish its branch's plans, on a
+    // purchase a plan made. After every read of that purchase: it ends here. The reason goes to nobody.
+    operationId: "reportPurchaseNotSupplied",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("keyless"),
+        cells: paidCells(ofBranch(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a purchase no plan made",
+        database: "answers",
+        params: counterAt("counter"),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: (world) => ({ branch_id: planted(world).shops.branch, purchase_id: unknownId("pur") }),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one a plan of another shop made, asked for at the first branch",
+        database: "answers",
+        params: (world) => ({ ...collectedAt(world), branch_id: planted(world).shops.branch }),
+        request: notSupplied("fresh"),
+        cells: managerCells(ofBranch(404, "NOT_FOUND")),
+      },
+      {
+        name: "one its plan made, the same key again",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("replay"),
+        cells: paidCells(ofBranch(201)),
+      },
+      {
+        name: "that one, which has ended",
+        database: "answers",
+        params: collectedAt,
+        request: notSupplied("fresh"),
+        cells: paidCells(ofBranch(409, "STATE_CONFLICT")),
       },
     ],
   },
