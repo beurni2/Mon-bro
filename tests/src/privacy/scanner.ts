@@ -64,6 +64,8 @@ const ERROR_FIELDS = [
   "failed_checks",
   // Their own open Plan d'achat for the same product, to open it instead (BUYING_PLAN_LIMIT; FQ179).
   "buying_plan_id",
+  // The shop's zone, one of those of the Plan d'achat they're in, that they'd have to add to theirs (ZONE_NOT_ACCEPTED; T18).
+  "zone",
 ];
 
 /** A staff grant's fields (the contract's StaffGrant), for its owner and for the person who accepted it. */
