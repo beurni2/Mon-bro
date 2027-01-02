@@ -83,7 +83,7 @@ const amountSaid = (francs: number): Said => ({ text: formatAmount(francs), spok
 /** The same words by ear. */
 const same = (text: string): Said => ({ text, spoken: text });
 /** « 14 000 F »: a plan's prices, as the mockups write them. What is paid or comes back keeps « F CFA » (T48). */
-const priceSaid = (francs: number): Said => ({ text: formatAmountShort(francs), spoken: spokenAmount(francs) });
+export const priceSaid = (francs: number): Said => ({ text: formatAmountShort(francs), spoken: spokenAmount(francs) });
 
 /** « Ouvre le vendredi 4 décembre à 18 h », in full by ear (T4). */
 const opensSaid = ({ opensAt }: Pick<PlanCard, "opensAt">, now: number): Said => ({
@@ -189,7 +189,7 @@ const SHORT_MONTHS: Readonly<Record<string, string>> = {
 };
 
 /** The day an end without its hour is said to be: at midnight, the one that has just passed. */
-const lastDay = (at: string) => new Date(Date.parse(at) - 1).toISOString();
+export const lastDay = (at: string) => new Date(Date.parse(at) - 1).toISOString();
 export const endsAtMidnight = (at: string) => formatDay(at, { now: at }) !== formatDay(lastDay(at), { now: at });
 
 /** « Fin le 1er janv. », and « à 20 h » on the plan's page. */

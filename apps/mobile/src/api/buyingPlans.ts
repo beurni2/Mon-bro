@@ -1,0 +1,234 @@
+// Plans d'achat as a buyer or a guest reads them (Stage 7, slice 2; B15, B33, B34; spec §7, §8, §29; T7, T9, T12, T18,
+// T19, T29, T34, T52; docs/plans/stage-7-app.md): those of some zones, those the buyer started or joined, and one with the
+// Plans d'offre shops answered it with. Every count is the server's, and counts people. What's kept is listed here (T9):
+// nobody is named but the plan's creator, and the only zones of a person are the reader's own.
+import type { QueryClient } from "@tanstack/react-query";
+
+import { card, participated, type PlanCard } from "./plans.ts";
+import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
+import { buyerImage, type BuyerEntry, type BuyerImage } from "./requests.ts";
+import type { Send } from "./session.ts";
+import {
+  isBuyingPlan,
+  isBuyingPlanPage,
+  isBuyingPlanProposalPage,
+  isMyBuyingPlan,
+  isMyBuyingPlanPage,
+  isMyBuyingPlanProposalPage,
+  type BuyingPlanBody,
+  type BuyingPlanPageBody,
+  type BuyingPlanProposalPageBody,
+  type MyBuyingPlanBody,
+  type MyBuyingPlanPageBody,
+  type MyBuyingPlanProposalPageBody,
+} from "./shapes.ts";
+
+/** One thing the product must be; `yes`: a yes-or-no's answer. */
+export type WantedDetail = {
+  label: string;
+  display: string;
+  yes?: boolean;
+  /** « au moins », « au plus »: how a shop's product is compared with a number. */
+  bound?: "at_least" | "at_most";
+};
+
+/** A Plan d'achat on a line. */
+export type WantedCard = {
+  id: string;
+  state: BuyingPlanBody["state"];
+  entry: BuyerEntry;
+  details: WantedDetail[];
+  condition: BuyingPlanBody["condition"];
+  /** « Prix souhaité »: nobody sells at it (T29). */
+  desired: number;
+  /** The first name its creator agreed to show; null once it isn't shown any more. */
+  creator: string | null;
+  /** People who want it, its creator among them; never pieces (T12). */
+  interested: number;
+  /** The shops' offers open or about to open. */
+  proposals: number;
+  takesMembers: boolean;
+  endsAt: string;
+};
+
+/** Its creator, or someone who joined it. */
+export type WantedRole = "creator" | "member";
+export type MyWanted = { plan: WantedCard; role: WantedRole };
+
+/** A shop's offer for it. `inZones`: its shop is in the reader's zones for this plan; null for who isn't in it. */
+export type Proposal = {
+  plan: PlanCard;
+  inZones: boolean | null;
+  /** Where the reader's own place in it stands: `confirmed` on the partner's word alone (T34); null without one. */
+  place: "confirmed" | "checking" | null;
+};
+
+export type TheirWanted = WantedCard & {
+  /** Where people can collect: its zones open now, in its creator's order. */
+  zones: string[];
+  role: WantedRole | null;
+  /** The reader's own zones for this plan, once they're in it (T12, T18). */
+  myZones: string[];
+  /** In the order the shops answered (T73). */
+  offers: Proposal[];
+  serverTime: string;
+};
+
+export type WantedCards = { items: WantedCard[]; serverTime: string };
+export type MyWanteds = { items: MyWanted[]; serverTime: string };
+
+const detail = (one: BuyingPlanBody["details"][number]): WantedDetail => ({
+  label: one.label,
+  display: one.display,
+  ...(one.type === "boolean" ? { yes: one.value } : {}),
+  ...(one.type === "number" && one.comparison !== "equal" ? { bound: one.comparison } : {}),
+});
+
+const entry = ({ product }: Pick<BuyingPlanBody, "product">, photos?: readonly BuyerImage[]): BuyerEntry => ({
+  kind: product.kind,
+  id: product.entry_id,
+  title: product.title,
+  ...(product.brand ? { brand: product.brand } : {}),
+  attributes: [],
+  required: [],
+  ...(product.image ? { image: buyerImage(product.image) } : {}),
+  ...(photos && photos.length > 0 ? { photos } : {}),
+});
+
+const wanted = (body: BuyingPlanPageBody["items"][number], photos?: readonly BuyerImage[]): WantedCard => ({
+  id: body.id,
+  state: body.state,
+  entry: entry(body, photos),
+  details: body.details.map(detail),
+  condition: body.condition,
+  desired: body.desired_xof,
+  creator: body.creator_name ?? null,
+  interested: body.interested,
+  proposals: body.proposals,
+  takesMembers: body.takes_members,
+  endsAt: body.ends_at,
+});
+
+/** The most pages read in one go: a hundred each, far more than the pilot has. */
+const MOST_PAGES = 5;
+
+type Page = { items: unknown[]; next_cursor?: string; server_time: string };
+type Reading = Parameters<typeof fetched>[1];
+/** Every page of a list, one after the other; the last one's time is the read's. */
+async function everyPage<T extends Page>(
+  send: Send,
+  request: Reading,
+  guard: (value: unknown) => value is T,
+): Promise<{ items: T["items"]; serverTime: string; at: string | null }> {
+  const items: T["items"] = [];
+  let cursor: string | undefined;
+  for (let page = 1; ; page += 1) {
+    const query = { ...request.query, limit: 100, ...(cursor ? { cursor } : {}) };
+    const answer: Fetched<T> = await fetched(send, { ...request, query }, guard);
+    items.push(...answer.data.items);
+    cursor = answer.data.next_cursor;
+    if (!cursor || page === MOST_PAGES) return { items, serverTime: answer.data.server_time, at: answer.at };
+  }
+}
+/** One that comes on two pages, since others start some meanwhile, is one. */
+const once = <T>(all: readonly T[], idOf: (one: T) => string): T[] =>
+  [...new Map([...all].reverse().map((one) => [idOf(one), one])).values()].reverse();
+
+/** `GET /v1/buying-plans`: the open ones of some zones (`zonesKey`), the newest first, in the server's order. */
+export const buyingPlansQuery = (send: Send, zones: string) => async (): Promise<Fetched<WantedCards>> => {
+  const { items, serverTime, at } = await everyPage<BuyingPlanPageBody>(
+    send,
+    { method: "GET", path: "/v1/buying-plans", query: { zone_id: zones.split(",") } },
+    isBuyingPlanPage,
+  );
+  return { data: { items: once(items, ({ id }) => id).map((one) => wanted(one)), serverTime }, at };
+};
+
+/** `GET /v1/me/buying-plans`: those they started or joined, whatever their zones are now, in the server's order. */
+export const myBuyingPlansQuery = (send: Send) => async (): Promise<Fetched<MyWanteds>> => {
+  const { items, serverTime, at } = await everyPage<MyBuyingPlanPageBody>(
+    send,
+    { method: "GET", path: "/v1/me/buying-plans" },
+    isMyBuyingPlanPage,
+  );
+  const mine = once(items, ({ plan }) => plan.id).map(({ plan, role }) => ({ plan: wanted(plan), role }));
+  return { data: { items: mine, serverTime }, at };
+};
+
+/** One that's gone leaves the lists read before, which the phone keeps too (T7). */
+export function forgetBuyingPlan(client: QueryClient, planId: string) {
+  for (const { queryKey } of client.getQueryCache().findAll({ queryKey: ["buying-plans"] }))
+    changeKept<WantedCards>(client, queryKey, (kept) => ({
+      ...kept,
+      data: { ...kept.data, items: kept.data.items.filter(({ id }) => id !== planId) },
+    }));
+}
+
+/** One that Mon Bro removed, one that never was, and an id outside the contract's pattern, alike (T7). */
+const isGone = ({ failure }: FailureError) =>
+  failure.kind === "missing" || (failure.kind === "invalid" && failure.param === "buying_plan_id");
+
+type Read = { body: BuyingPlanBody; mine: MyBuyingPlanBody | null; offers: Proposal[]; at: string | null };
+
+async function readByAnyone(send: Send, planId: string): Promise<Read> {
+  const params = { buying_plan_id: planId };
+  const [plan, answers] = await Promise.all([
+    fetched<BuyingPlanBody>(send, { method: "GET", path: "/v1/buying-plans/{buying_plan_id}", params }, isBuyingPlan),
+    everyPage<BuyingPlanProposalPageBody>(
+      send,
+      { method: "GET", path: "/v1/buying-plans/{buying_plan_id}/proposals", params },
+      isBuyingPlanProposalPage,
+    ),
+  ]);
+  const offers = once(answers.items, ({ id }) => id).map((one) => ({ plan: card(one), inZones: null, place: null }));
+  return { body: plan.data, mine: null, offers, at: plan.at };
+}
+
+async function readForMe(send: Send, planId: string): Promise<Read> {
+  const params = { buying_plan_id: planId };
+  const [plan, answers] = await Promise.all([
+    fetched<MyBuyingPlanBody>(
+      send,
+      { method: "GET", path: "/v1/me/buying-plans/{buying_plan_id}", params },
+      isMyBuyingPlan,
+    ),
+    everyPage<MyBuyingPlanProposalPageBody>(
+      send,
+      { method: "GET", path: "/v1/me/buying-plans/{buying_plan_id}/proposals", params },
+      isMyBuyingPlanProposalPage,
+    ),
+  ]);
+  const offers = once(answers.items, ({ campaign }) => campaign.id).map((one) => ({
+    plan: card(one.campaign),
+    inZones: one.in_my_zones ?? null,
+    place: participated(one.participation_state),
+  }));
+  return { body: plan.data.plan, mine: plan.data, offers, at: plan.at };
+}
+
+/** One plan and its shops' offers, read together: as anyone reads them, or with what's theirs once signed in; null when
+ * there's none (T7). */
+export const buyingPlanQuery =
+  (send: Send, planId: string, signedIn: boolean) => async (): Promise<Fetched<TheirWanted | null>> => {
+    let read: Read;
+    try {
+      read = await (signedIn ? readForMe : readByAnyone)(send, planId);
+    } catch (error) {
+      if (error instanceof FailureError && isGone(error)) return { data: null, at: null };
+      throw error;
+    }
+    const { body, mine, offers, at } = read;
+    // Another plan is never shown as this one.
+    if (body.id !== planId) throw new FailureError({ kind: "unavailable" });
+    return {
+      data: {
+        ...wanted(body, body.images?.map(buyerImage)),
+        zones: body.zones.map(({ name }) => name),
+        role: mine?.role ?? null,
+        myZones: mine?.zones?.map(({ name }) => name) ?? [],
+        offers,
+        serverTime: body.server_time,
+      },
+      at,
+    };
+  };

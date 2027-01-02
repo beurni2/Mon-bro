@@ -24,7 +24,8 @@ export type Destination =
   | `/prix-du-jour/${string}`
   | `/trouve-moi-ca/article/${string}`
   | `/boutique/${string}`
-  | `/plans-d-offre/${string}`;
+  | `/plans-d-offre/${string}`
+  | `/plans-d-achat/${string}`;
 
 /** A pack's page in Le Prix du Jour, by an id like the catalog's: letters, digits, « _ » and « - » alone. */
 const PACK = /^\/prix-du-jour\/(?!zones$|demandes$|alertes$)[A-Za-z0-9_-]{1,80}$/u;
@@ -70,9 +71,16 @@ export const shopProductReview = (publicId: string, variantId: string, priceId: 
 const PLAN = /^\/plans-d-offre\/[A-Za-z0-9_-]{1,80}$/u;
 const isPlan = (value: unknown): value is `/plans-d-offre/${string}` => typeof value === "string" && PLAN.test(value);
 
-/** One of the pages anyone may see, a guest among them: a pack's, a shop's or a Plan d'offre's. */
-export type OpenPage = `/prix-du-jour/${string}` | `/boutique/${string}` | `/plans-d-offre/${string}`;
-export const isOpenPage = (path: string): path is OpenPage => PACK.test(path) || isShop(path) || isPlan(path);
+/** A Plan d'achat, by its id. */
+const WANTED = /^\/plans-d-achat\/[A-Za-z0-9_-]{1,80}$/u;
+const isWanted = (value: unknown): value is `/plans-d-achat/${string}` =>
+  typeof value === "string" && WANTED.test(value);
+
+/** One of the pages anyone may see, a guest among them: a pack's, a shop's, a Plan d'offre's or a Plan d'achat's. */
+export type OpenPage =
+  `/prix-du-jour/${string}` | `/boutique/${string}` | `/plans-d-offre/${string}` | `/plans-d-achat/${string}`;
+export const isOpenPage = (path: string): path is OpenPage =>
+  PACK.test(path) || isShop(path) || isPlan(path) || isWanted(path);
 
 export const priceReview = (variantId: string, priceId: string) =>
   `/prix-du-jour/${variantId}/reserver?prix=${priceId}` as const;
@@ -84,6 +92,7 @@ export const HOME: Destination = "/accueil";
 /** The place a `next` parameter names, if it's one of the app's; Accueil otherwise. */
 export function destinationOf(next: unknown): Destination {
   const value = Array.isArray(next) ? (next as unknown[])[0] : next;
-  if (isPack(value) || isListed(value) || isShop(value) || isShopProduct(value) || isPlan(value)) return value;
+  if (isPack(value) || isListed(value) || isShop(value) || isShopProduct(value) || isPlan(value) || isWanted(value))
+    return value;
   return (DESTINATIONS as readonly unknown[]).includes(value) ? (value as Destination) : HOME;
 }

@@ -85,6 +85,8 @@ describe("the destination", () => {
     "/boutique/sto_01J-awa",
     // A Plan d'offre, back from signing in to join it (B16).
     "/plans-d-offre/pl_01J-tcl_43",
+    // A Plan d'achat, back from signing in to join it (B33).
+    "/plans-d-achat/pa_7Qm4Tz2Wc8",
     // Trouve-moi ça's results, a product found at a shop and the review of its price there (ADR-097).
     "/trouve-moi-ca/resultats",
     "/trouve-moi-ca/article/var_01J-tcl_43?prix=qte_1&zone=zon_gounghin",
@@ -121,6 +123,9 @@ describe("the destination", () => {
     "/plans-d-offre/pl_1/payer",
     "/plans-d-offre/pl_1?de=pl_2",
     "/plans-d-offre/../moi",
+    "/plans-d-achat",
+    "/plans-d-achat/pa_1/rejoindre",
+    "/plans-d-achat/pa_1?zone=zon_1",
     "/favoris",
     "/prix-du-jour/alertes/alerte",
     "/prix-du-jour/demandes/alerte",

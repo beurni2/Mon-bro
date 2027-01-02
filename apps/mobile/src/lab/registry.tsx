@@ -36,7 +36,10 @@ import {
 } from "../screens/MyPreferences.tsx";
 import { Join, type JoinProps } from "../screens/Join.tsx";
 import { PlanPage, PlanTerms, type LeaveProps, type PlanPageProps } from "../screens/Plan.tsx";
-import { Plans, type PlansProps } from "../screens/Plans.tsx";
+import { Plans, type BuyingSide, type PlansProps } from "../screens/Plans.tsx";
+import { BuyingPlanPage, type BuyingPlanPageProps } from "../screens/BuyingPlan.tsx";
+import type { TheirWanted } from "../api/buyingPlans.ts";
+import { wantedLineOf, wantedViewOf } from "../plans/buyingWords.ts";
 import {
   InactiveStep,
   InterestsStep,
@@ -354,6 +357,7 @@ import {
   labEditor,
   labShopPlans,
   labPlans,
+  labWanted,
   labQuotes,
   labSaved,
   labShopCases,
@@ -3117,6 +3121,28 @@ const join = (
 );
 const planLines = (items: readonly TheirPlan[]) =>
   items.flatMap((one) => planLineOf(one, Date.parse(labPlans.now), one.serverTime) ?? []);
+const wantedNow = Date.parse(labWanted.now);
+/** Debby's: their own freezer and the television they joined, then Karim's generator. */
+const buyingSide = (more: Partial<BuyingSide> = {}): BuyingSide => ({
+  mine: [labWanted.joined, labWanted.mine].flatMap((one) => wantedLineOf(one, wantedNow, one.role) ?? []),
+  mineStopped: null,
+  plans: [labWanted.generator].flatMap((one) => wantedLineOf(one, wantedNow) ?? []),
+  stopped: null,
+  stale: null,
+  onOpen: noop,
+  ...more,
+});
+const buyingPlan = (one: TheirWanted, more: Partial<BuyingPlanPageProps> = {}) => (
+  <BuyingPlanPage
+    onBack={noop}
+    view={wantedViewOf(one, wantedNow)}
+    gone={null}
+    stopped={null}
+    stale={null}
+    onOffer={noop}
+    {...more}
+  />
+);
 const plans = (more: Partial<PlansProps> = {}) => (
   <WithTabs active="bons-plans">
     <Plans
@@ -3130,6 +3156,7 @@ const plans = (more: Partial<PlansProps> = {}) => (
       stopped={null}
       stale={null}
       onOpen={noop}
+      buying={buyingSide()}
       {...more}
     />
   </WithTabs>
@@ -4385,7 +4412,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   // Stage 6, slice 2: handoff 8's F02 to F04, the rest from these pages and the components.
   "B15-plans-d-offre": () => plans(),
   "B15-aucun-plan-dans-tes-zones": () => plans({ plans: [] }),
-  "B15-aucun-plan-d-achat": () => plans({ kind: "buying" }),
+  "B15-aucun-plan-d-achat": () => plans({ kind: "buying", buying: buyingSide({ mine: [], plans: [] }) }),
+  // Stage 7, slice 2: today's parts, for what handoff 9's frames say (ADR-114).
+  "B15-plans-d-achat": () => plans({ kind: "buying" }),
   "B15-je-participe": () => plans({ mine: myPlans, plans: planLines(labPlans.items.slice(1)) }),
   "B15-participations-non-lues": () => plans({ mineStopped: { kind: "failed", onRetry: noop } }),
   "B15-complet": () => plans({ plans: planLines([labPlans.full, labPlans.scheduled]) }),
@@ -4393,6 +4422,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-chargement": () => plans({ plans: null, stopped: { kind: "loading" } }),
   "B15-lecture-impossible": () => plans({ plans: null, stopped: { kind: "failed", onRetry: noop } }),
   "B15-hors-connexion": () => plans({ stale: plansStale }),
+  "B33-detail": () => buyingPlan(labWanted.tv),
+  "B33-plan-rejoint": () => buyingPlan(labWanted.joined),
+  "B33-mon-plan": () => buyingPlan(labWanted.mine),
+  "B33-cloture": () => buyingPlan(labWanted.closed),
+  "B33-retire": () => buyingPlan(labWanted.removed),
+  "B33-hors-connexion": () =>
+    buyingPlan(labWanted.tv, {
+      stale: { reason: "offline", refreshedAt: refreshedOf(labWanted.now), onRetry: noop },
+    }),
   "B16-paliers-acompte": () => plan(labPlans.fan),
   "B16-paiement-integral": () => plan(labPlans.rice),
   // Built from components: the fan with four photos.

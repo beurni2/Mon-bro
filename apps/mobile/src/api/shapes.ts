@@ -31,6 +31,9 @@ import type {
   BranchReservationPage,
   BuyerOffer,
   BuyerUpload,
+  BuyingPlan,
+  BuyingPlanPage,
+  BuyingPlanProposalPage,
   Campaign,
   CampaignPage,
   CampaignJoined,
@@ -88,6 +91,9 @@ import type {
   ParticipationCancelled,
   Payment,
   PaymentCheck,
+  MyBuyingPlan,
+  MyBuyingPlanPage,
+  MyBuyingPlanProposalPage,
   MyCampaign,
   PaymentPage,
   PayoutAccountChange,
@@ -285,6 +291,13 @@ export type PaymentPageBody = Static<typeof PaymentPage>;
 export type CampaignPageBody = Static<typeof CampaignPage>;
 export type CampaignBody = Static<typeof Campaign>;
 export type MyCampaignBody = Static<typeof MyCampaign>;
+/** Stage 7 (B15, B33, B34): Plans d'achat, as anyone reads them and as someone in them does. */
+export type BuyingPlanBody = Static<typeof BuyingPlan>;
+export type BuyingPlanPageBody = Static<typeof BuyingPlanPage>;
+export type BuyingPlanProposalPageBody = Static<typeof BuyingPlanProposalPage>;
+export type MyBuyingPlanBody = Static<typeof MyBuyingPlan>;
+export type MyBuyingPlanPageBody = Static<typeof MyBuyingPlanPage>;
+export type MyBuyingPlanProposalPageBody = Static<typeof MyBuyingPlanProposalPage>;
 export type CampaignQuoteBody = Static<typeof CampaignQuote>;
 export type CampaignJoinedBody = Static<typeof CampaignJoined>;
 /** A shop's own plans (Stage 6, slice 7): what it may publish, a draft checked, and one published. */
@@ -3340,3 +3353,80 @@ export const isBranchPlan = (value: unknown): value is BranchCampaignBody => {
     isInstant(value.server_time)
   );
 };
+
+/** What a Plan d'achat wants (T64), and one thing it must be. */
+const isWantedProduct = (value: unknown) =>
+  isObject(value) &&
+  oneOf("family", "variant")(value.kind) &&
+  isText(value.entry_id) &&
+  isText(value.title) &&
+  isOptional(value.brand, isText) &&
+  isOptional(value.image, isCatalogImage);
+const isWantedDetail = (value: unknown) =>
+  isObject(value) &&
+  oneOf("choice", "number", "boolean")(value.type) &&
+  isText(value.key) &&
+  isText(value.label) &&
+  isText(value.display) &&
+  isTypedValue(value.type, value.value) &&
+  (value.type !== "number" || oneOf("equal", "at_least", "at_most")(value.comparison));
+
+/** A Plan d'achat on a line (B15; T12, T29): people who want it, never pieces, and a price nobody sells at. */
+const isBuyingPlanLine = (value: unknown): value is Fields =>
+  isObject(value) &&
+  isText(value.id) &&
+  oneOf("open", "closed", "removed")(value.state) &&
+  isWantedProduct(value.product) &&
+  isListOf(value.details, isWantedDetail) &&
+  oneOf("new", "used", "either")(value.condition) &&
+  isWhole(value.desired_xof, 1) &&
+  isOptional(value.creator_name, isText) &&
+  isWhole(value.interested, 0) &&
+  isWhole(value.proposals, 0) &&
+  typeof value.takes_members === "boolean" &&
+  (value.state === "open" || !value.takes_members) &&
+  isInstant(value.ends_at) &&
+  isOptional(value.ended_at, isInstant);
+
+/** `GET /v1/buying-plans` (B15). */
+export const isBuyingPlanPage = (value: unknown): value is BuyingPlanPageBody =>
+  isPageOf(value, isBuyingPlanLine) && isObject(value) && isInstant(value.server_time);
+
+/** `GET /v1/buying-plans/{buying_plan_id}` (B33). */
+export const isBuyingPlan = (value: unknown): value is BuyingPlanBody =>
+  isBuyingPlanLine(value) &&
+  areCatalogImages(value.images) &&
+  isListOf(value.zones, isRef) &&
+  isInstant(value.server_time);
+
+const isBuyingPlanRole = oneOf("creator", "member");
+
+/** `GET /v1/me/buying-plans`: those they started or joined. */
+export const isMyBuyingPlanPage = (value: unknown): value is MyBuyingPlanPageBody =>
+  isPageOf(value, (one) => isObject(one) && isBuyingPlanLine(one.plan) && isBuyingPlanRole(one.role)) &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/me/buying-plans/{buying_plan_id}`: the same plan, with their own zones in it once they're in (T12). */
+export const isMyBuyingPlan = (value: unknown): value is MyBuyingPlanBody =>
+  isObject(value) &&
+  isBuyingPlan(value.plan) &&
+  isOptional(value.role, isBuyingPlanRole) &&
+  (value.role === undefined ? value.zones === undefined : isListOf(value.zones, isRef)) &&
+  isWhole(value.version, 1);
+
+const isProposalPage = (value: unknown, item: (one: unknown) => boolean) =>
+  isPageOf(value, item) && isObject(value) && isWhole(value.total, 0) && isInstant(value.server_time);
+
+/** `GET /v1/buying-plans/{buying_plan_id}/proposals`, and the same for someone signed in (B34). */
+export const isBuyingPlanProposalPage = (value: unknown): value is BuyingPlanProposalPageBody =>
+  isProposalPage(value, isCampaignCard);
+export const isMyBuyingPlanProposalPage = (value: unknown): value is MyBuyingPlanProposalPageBody =>
+  isProposalPage(
+    value,
+    (one) =>
+      isObject(one) &&
+      isCampaignCard(one.campaign) &&
+      isOptional(one.in_my_zones, isFlag) &&
+      isOptional(one.participation_state, isText),
+  );
