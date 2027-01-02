@@ -1019,3 +1019,13 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ177. Which zones of Ouagadougou `dev` has.**
     - Decided by the founder on 1 January 2027 (« Add these 24 », on a card): beside Gounghin, Ouaga 2000, Patte d’Oie and Pissy, 24 more: Balkuy, Bendogo, Bilbalogo, Cissin, Dapoya, Dassasgho, Hamdalaye, Kalgondin, Kamsonghin, Karpala, Kilwin, Kossodo, Koulouba, Larlé, Nagrin, Paspanga, Rimkieta, Samandin, Somgandé, Tampouy, Tanghin, Wemtenga, Zogona and Zone du Bois (`db/seed/ouagadougou_zones.sql`).
     - Studio opens and closes a zone and can't create one: a new one is a seed on `dev`. The names were written from general knowledge, some checked in a press copy of the city's law of 2009, which spells a few otherwise (« Dassosgho »). The pilot's zones and their spelling stay FQ20's.
+- **FQ184. « Mes plans »: a page of its own, or the buyer's plans first in the tab.**
+    - Ux §09's B35 has three views, created, joined and paid. The app already shows the Plans d'offre someone joined first in « Les bons plans », and what they paid in Mes réservations and Mes paiements. Raised by the app lane's Stage 7 plan.
+    - **Default:** no page of its own. The Plans d'achat someone started or joined come first on their side of the tab, whatever their zones are now.
+    - The other reading: one page in three parts, as handoff 9 drew it, reached from the tab's title.
+    - Needed by: Stage 7, the app's slice 2.
+- **FQ185. Whether a shop may answer a Plan d'achat with a Plan d'offre it already has running.**
+    - FQ175 allows one Plan d'offre at a time for a product at an address. So a shop whose plan for this product is running couldn't answer buyers who want exactly that, nor answer two Plans d'achat for one product.
+    - **Default:** yes, in one tap, « Proposer mon plan en cours ». The plan keeps its terms, its stock and its end. This departs from spec §29, where a plan is tied to one Plan d'achat at most, when it's published: the link can come later, and to several. Without one running, the shop creates a Plan d'offre as today.
+    - The other reading: only a plan created for that Plan d'achat counts as an answer; the shop waits for the end of the other.
+    - Needed by: Stage 7, the server's answers and the app's slice 5.
