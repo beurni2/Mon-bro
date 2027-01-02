@@ -91,7 +91,7 @@ describe("starting one (B32; P01, P05)", () => {
     const product = planOf(await buying.started(ben));
     expect(product["product"]).toMatchObject({ kind: "variant", brand: "Écranor", pack: { count: 1 } });
     expect((product["details"] as Json[]).map((one) => [one["label"], one["display"], one["comparison"]])).toEqual([
-      ["Écran", "43 pouces", "at_least"],
+      ["Écran", "43 pouces", "equal"],
       ["Wi-Fi", "Oui", undefined],
     ]);
     expect(refused(await buying.start(awa, buying.body({ details: [size(43)], creator_name: "Awa" })))).toEqual([

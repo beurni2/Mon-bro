@@ -144,7 +144,10 @@ export const planRows = (tx: Tx, rest: Rest, now: ServerNow, userId: string | nu
   `;
 };
 
-/** What the product must be: a family's, as its creator asked; an exact variant's own, as its version says. */
+/**
+ * What the product must be: a family's, as its creator asked, each number compared as its category says; an exact variant's
+ * own, as its version says, and then a number is exactly what it is.
+ */
 function detailsOf(row: PlanRow): Record<string, unknown>[] {
   const asked = new Map<string, ValueInput>(
     (row.kind === "family" ? row.details : row.product.attributes).map((value) => [value.key, value]),
@@ -159,7 +162,7 @@ function detailsOf(row: PlanRow): Record<string, unknown>[] {
         label: attribute.label,
         display: valueDisplay(attribute, value),
         value: value.value,
-        ...(attribute.type === "number" ? { comparison: attribute.comparison } : {}),
+        ...(attribute.type === "number" ? { comparison: row.kind === "family" ? attribute.comparison : "equal" } : {}),
       },
     ];
   });

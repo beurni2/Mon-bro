@@ -115,6 +115,16 @@ const suggestionPriced = {
   version: 1,
   created_at: "2026-12-02T08:00:00Z",
 };
+/** Suggested while starting a Plan d'achat, which begins with the product (B32). */
+const suggestionPlanned = {
+  id: "csg_ventilateur_solaire",
+  suggested: { product_name: "Ventilateur solaire sur pied" },
+  feature: "buying_plans",
+  status: "submitted",
+  exchanges: [],
+  version: 1,
+  created_at: "2026-12-02T08:20:00Z",
+};
 const suggestionAsked = {
   ...suggestion,
   status: "needs_information",
@@ -171,6 +181,7 @@ export const SUBMISSION_EXAMPLES: Record<string, Examples> = {
   suggestCatalogProduct: {
     submitted: { summary: "Ben suggests the Télésahel 43TS", value: suggestion },
     daily_prices: { summary: "Ben suggests a pack of rice from Le Prix du Jour", value: suggestionPriced },
+    buying_plans: { summary: "Ben suggests a solar fan while starting a Plan d'achat", value: suggestionPlanned },
   },
   listMyCatalogSuggestions: {
     ben: { summary: "Ben's suggestions", value: { items: [suggestionAsked] } },

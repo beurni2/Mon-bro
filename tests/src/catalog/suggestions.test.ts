@@ -180,7 +180,7 @@ describe("a buyer's suggestion (suggestCatalogProduct)", () => {
     expect(bare.json<Json>()["suggested"]).toEqual({ product_name: "Moustiquaire imprégnée" });
   });
 
-  it("keeps the feature it was made in when that's Le Prix du Jour, for its buyer and Studio (FQ68; T66)", async () => {
+  it("keeps the feature it was made in when that isn't Trouve-moi ça, for its buyer and Studio (FQ68; T66)", async () => {
     const suggestion = await made({ feature: "daily_prices" });
     expect(suggestion["feature"]).toBe("daily_prices");
     expect(suggestion["suggested"]).not.toHaveProperty("feature");
@@ -198,6 +198,10 @@ describe("a buyer's suggestion (suggestCatalogProduct)", () => {
     const answered = await answerIt(awa.access, idOf(suggestion), { message: "25 kg", suggested: corrected }, 2);
     expect(answered.json<Json>()).toMatchObject({ status: "submitted", feature: "daily_prices" });
     expect((await studioRead(idOf(suggestion))).json<Json>()["feature"]).toBe("daily_prices");
+    // One made while starting a Plan d'achat says so too.
+    const planned = await made({ feature: "buying_plans" });
+    expect(planned["feature"]).toBe("buying_plans");
+    expect((await studioRead(idOf(planned))).json<Json>()["feature"]).toBe("buying_plans");
     // Trouve-moi ça's says nothing, and no other feature is one.
     const plain = await made();
     expect(plain).not.toHaveProperty("feature");

@@ -97,6 +97,9 @@ async function checked(
 
 // ---- Reading.
 
+/** The feature it was made in, when that isn't Trouve-moi ça (`SuggestionFeature`; T66). */
+type SuggestedFrom = "daily_prices" | "buying_plans";
+
 interface SuggestionRow {
   id: string;
   buyer_id: string;
@@ -106,7 +109,7 @@ interface SuggestionRow {
   details: string | null;
   attributes: ValueInput[] | null;
   schema_attributes: Attribute[] | null;
-  feature: "daily_prices" | null;
+  feature: SuggestedFrom | null;
   status: "submitted" | "needs_information" | "resolved" | "rejected";
   version: number;
   entry_id: string | null;
@@ -457,15 +460,15 @@ function callerId(request: FastifyRequest): string {
  * A buyer's suggestion of a product the catalog lacks (suggestCatalogProduct; B06 / Produit à suggérer;
  * cat §6.3; FQ55), as one command (T54): the receipt; the clock and the policy (any account signed in to
  * the app); the description checked (`checked`); then the suggestion, waiting for Studio, with the feature it
- * was made in when that's Le Prix du Jour, its name folded
- * for Studio's duplicate groups. Nothing reaches any shop; no event, since Studio's queue reads the table.
+ * was made in when that isn't Trouve-moi ça, its name folded for Studio's duplicate groups. Nothing reaches
+ * any shop; no event, since Studio's queue reads the table.
  */
 export async function suggestCatalogProduct(
   deps: Deps,
   request: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply> {
-  const body = request.body as Described & { readonly feature?: "daily_prices" };
+  const body = request.body as Described & { readonly feature?: SuggestedFrom };
   const key = idempotencyKey(request.headers["idempotency-key"]);
   if (key === undefined) return problem(reply, "INVALID_REQUEST", { param: "Idempotency-Key" });
   const receipt = {

@@ -4,7 +4,8 @@
 // it says what the simulated partner does by itself. It never says what became of a payment, nor calls the partner:
 // `dev`'s worker does, and the partner's own word confirms the money. Nor does it send a payout: an operator does, in
 // Studio; it only chooses how the partner answers a shop's next one. A Plan d'offre fills with sample buyers, who join it
-// by the app's own routes (./sample-buyers.ts; docs/plans/stage-6-sample-buyers.md).
+// by the app's own routes (./sample-buyers.ts; docs/plans/stage-6-sample-buyers.md); and so does a Plan d'achat, where no
+// money is (docs/plans/stage-7-sample-members.md).
 //
 // What it's told and what it prints are public (the runs of a public repository): our references, states, made-up sums
 // and ids that are public already. A buyer is named by their number's place among `dev`'s test numbers (T13).
@@ -49,6 +50,9 @@ const ACTS = {
   join: ["plan", "buyers", "answer"],
   leave: ["plan", "buyers"],
   plan: ["plan"],
+  interest: ["plan", "people"],
+  "lose-interest": ["plan", "people"],
+  demand: ["plan"],
 } as const satisfies Record<string, readonly string[]>;
 type ActName = keyof typeof ACTS;
 export const MONEY_ACTS = Object.keys(ACTS) as readonly ActName[];
@@ -107,8 +111,8 @@ export async function playMoney(deps: MoneyDeps, acts: readonly Act[], say: (lin
     await buyers?.close();
   }
 }
-/** Those about a plan, which its sample buyers do. */
-const PLAN_ACTS: ReadonlySet<ActName> = new Set(["join", "leave", "plan"]);
+/** Those about a Plan d'offre, or a Plan d'achat, which its sample buyers do. */
+const PLAN_ACTS: ReadonlySet<ActName> = new Set(["join", "leave", "plan", "interest", "lose-interest", "demand"]);
 
 async function playEach(
   deps: MoneyDeps,
@@ -298,23 +302,29 @@ async function playEach(
       }
       case "join":
       case "leave":
-      case "plan": {
+      case "plan":
+      case "interest":
+      case "lose-interest":
+      case "demand": {
         if (buyers === undefined) throw new Error("money: no sample buyers for an act about a plan");
         const planId = need("plan");
-        const count = (): number => {
-          const text = need("buyers");
+        const count = (key: "buyers" | "people"): number => {
+          const text = need(key);
           const many = /^[1-9]\d?$/u.test(text) ? Number(text) : 0;
           if (many < 1 || many > MOST_SAMPLES)
-            throw new MoneyScriptError(`${name}: buyers is a number from 1 to ${String(MOST_SAMPLES)}`);
+            throw new MoneyScriptError(`${name}: ${key} is a number from 1 to ${String(MOST_SAMPLES)}`);
           return many;
         };
         const told = (line: string) => {
           say(`${name}: ${line}`);
         };
         try {
-          if (name === "join") await buyers.join(planId, count(), one("answer", ANSWERS, "paid"), told);
-          else if (name === "leave") await buyers.leave(planId, count(), told);
-          else told(await buyers.standing(planId));
+          if (name === "join") await buyers.join(planId, count("buyers"), one("answer", ANSWERS, "paid"), told);
+          else if (name === "leave") await buyers.leave(planId, count("buyers"), told);
+          else if (name === "plan") told(await buyers.standing(planId));
+          else if (name === "interest") await buyers.want(planId, count("people"), told);
+          else if (name === "lose-interest") await buyers.unwant(planId, count("people"), told);
+          else told(await buyers.demand(planId));
         } catch (error) {
           throw error instanceof SampleRefused ? new MoneyScriptError(`${name}: ${error.message}`) : error;
         }

@@ -692,8 +692,8 @@ const suggestedInput = {
 
 export const SuggestionFeature = named(
   "SuggestionFeature",
-  "The feature the buyer suggested it from, when it isn't Trouve-moi ça: daily_prices, from Le Prix du Jour, where they want its price compared (FQ68). Absent for Trouve-moi ça, so each feature's page speaks of its own (T66).",
-  Type.Enum(["daily_prices"]),
+  "The feature the buyer suggested it from, when it isn't Trouve-moi ça: daily_prices, from Le Prix du Jour, where they want its price compared (FQ68); buying_plans, while starting a Plan d'achat (B32). Absent for Trouve-moi ça, so each feature's page speaks of its own (T66).",
+  Type.Enum(["daily_prices", "buying_plans"]),
 );
 
 export const CatalogSuggestionCreate = named(
