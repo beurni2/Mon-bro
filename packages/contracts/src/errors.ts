@@ -5,7 +5,7 @@
 // spec §28's statuses and a message in each body.
 import Type from "typebox";
 
-import { count, version } from "./common.ts";
+import { count, id, version, ZoneRef } from "./common.ts";
 import { named, opt } from "./registry.ts";
 import strings from "../strings/shared.errors.json" with { type: "json" };
 
@@ -104,6 +104,14 @@ export const ERRORS = {
   PLACE_LIMIT: [
     409,
     "The account takes places in Plans d'offre without paying for them as often as one may (FQ174): nothing was held or charged. With `retry_after_seconds`, it took three in this plan and may take another then. Without it, two places of other plans wait for its payment now: paid, given back or past their five minutes, they make room.",
+  ],
+  BUYING_PLAN_LIMIT: [
+    409,
+    "The account starts Plans d'achat as often as one may (FQ179): nothing was published. Said in this order: with `buying_plan_id`, it has one open for this product already, that one; with neither field, five are open, and closing one makes room; with `retry_after_seconds`, it started three in twenty-four hours, and may start the next then.",
+  ],
+  ZONE_NOT_ACCEPTED: [
+    409,
+    "The buyer came from a Plan d'achat, and the shop's zone, one of the plan's, isn't among those they accepted for it (T18): `zone` names it, and nothing was held or charged. Ask « Ajouter … à ce plan ? », add it (`setBuyingPlanMembership`), then ask for the quote again.",
   ],
   PICKUP_CODE_REFUSED: [
     422,
@@ -226,7 +234,7 @@ export const ApiError = named(
         minimum: 1,
         maximum: 86_400,
         description:
-          "With RATE_LIMITED, INTENT_LIMIT for a day's requests and PLACE_LIMIT for the tries in one plan: the seconds to wait.",
+          "With RATE_LIMITED, INTENT_LIMIT for a day's requests, PLACE_LIMIT for the tries in one plan and BUYING_PLAN_LIMIT for a day's plans: the seconds to wait.",
       }),
     ),
     available: opt(
@@ -234,6 +242,8 @@ export const ApiError = named(
         "With STOCK_CONFLICT: the free stock now, or for a discrepancy the units on hand. Joining a Plan d’offre, how many pieces this buyer could take now, never more than it allows one buyer.",
       ),
     ),
+    buying_plan_id: opt(id("With BUYING_PLAN_LIMIT: the buyer's own open plan for the same product.")),
+    zone: opt(ZoneRef),
     missing: opt(
       Type.Array(VerificationItem, { minItems: 1, description: "With VERIFICATION_INCOMPLETE: what's missing." }),
     ),

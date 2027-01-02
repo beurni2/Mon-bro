@@ -260,6 +260,11 @@ export const CampaignPublication = named(
     registration_id: id("What the plan sells, as previewed."),
     terms: CampaignTerms,
     terms_hash: Type.String({ pattern: "^[0-9a-f]{64}$", description: "The preview's." }),
+    buying_plan_id: opt(
+      id(
+        "The Plan d'achat this plan answers (M23; ADR-111): it's listed among its proposals from its publication. One this branch can't answer with this product now, whatever the reason, NOT_FOUND naming it (T7); one it answers already, STATE_CONFLICT naming it. Nothing is published then: sent again without it, the plan is the shop's own.",
+      ),
+    ),
   }),
 );
 

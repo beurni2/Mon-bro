@@ -764,6 +764,24 @@ export const CATALOG_V2_EXAMPLES: Record<string, Examples> = {
         server_time: SERVER_TIME,
       },
     },
+    wanted: {
+      summary: "Archiving Télésahel 43TS, for which one Plan d'achat is open (Stage 7)",
+      value: {
+        preview_id: "prv_archive_telesahel_43ts_wanted",
+        entry: ref(studioTelesahel, telesahelCard.title),
+        affected: {
+          variants: 0,
+          registrations: 1,
+          open_requests: 0,
+          open_offers: 0,
+          reservations: 0,
+          units: 2,
+          open_buying_plans: 1,
+        },
+        expires_at: "2026-12-02T08:55:00Z",
+        server_time: SERVER_TIME,
+      },
+    },
   },
   archiveCatalogEntry: {
     archived: {

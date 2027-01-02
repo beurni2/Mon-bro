@@ -4,7 +4,7 @@
 // part is named, nor any payment (T13). A price, a date, a place or a close is never changed here.
 import Type from "typebox";
 
-import { BranchRef, count, input, instant, noteText, serverTime, timedPage, totalXof } from "../common.ts";
+import { BranchRef, count, id, input, instant, noteText, serverTime, timedPage, totalXof } from "../common.ts";
 import { named, opt, tagged } from "../registry.ts";
 import { CampaignIfCancelled, publicTerms, shopCardFields } from "./branch-campaigns.ts";
 import { CampaignNext, ParticipationEnd } from "./campaigns.ts";
@@ -134,6 +134,18 @@ export const StudioCampaign = named(
           by: Type.Enum(["shop", "mon_bro"], { description: "Who: the shop itself, or Mon Bro (`decisions`)." }),
         },
         { description: "With `cancelled`." },
+      ),
+    ),
+    answers: opt(
+      Type.Array(
+        Type.Object({
+          buying_plan_id: id("`getStudioBuyingPlan`."),
+          title: Type.String({ description: "Its product's title." }),
+        }),
+        {
+          description:
+            "The Plans d'achat it answers, the last answered first, ended ones included (ADR-111). Empty for a shop's own. Optional until Studio reads it.",
+        },
       ),
     ),
     decisions: Type.Array(

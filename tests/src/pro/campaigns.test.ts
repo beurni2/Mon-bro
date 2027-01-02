@@ -243,6 +243,18 @@ describe("publishing a plan (publishBranchCampaign; M13)", () => {
       "terms.closes_at",
     ]);
   });
+
+  it("publishes nothing in answer to a Plan d'achat this branch can't answer, and its own once the shop says so (T7)", async () => {
+    const at = await planning.ready();
+    const asked = await read(at);
+    expect(said(await publish(at, { ...asked, buying_plan_id: uid("pa") }))).toEqual([
+      404,
+      "NOT_FOUND",
+      "buying_plan_id",
+    ]);
+    expect([await plansOf(at), await units(at)]).toEqual([0, [38, 38, 0]]);
+    expect((await publish(at, asked)).statusCode).toBe(201);
+  });
 });
 
 describe("two at once, and one that waits (T24)", () => {

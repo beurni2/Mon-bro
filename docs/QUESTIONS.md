@@ -1024,13 +1024,13 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** after thirty days, by the server's clock, or when its creator closes it. Its page says the date. The offers already made go on, and its creator may start another.
     - The other readings: sixty days; until its creator closes it, however long.
     - Needed by: Stage 7's contract.
-    - Asked of the founder on 2 January 2027, on one card with the lanes' other questions.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
 - **FQ179. How many Plans d'achat one person may start.**
     - Everyone reads a Plan d'achat, and starting one is free. FQ173 gives requests ten a day and ten open, which shops alone read.
     - **Default:** three in twenty-four hours, five open, and one open for the same product. Joining has no such limit.
     - The other readings: as for requests; no limit.
     - Needed by: Stage 7's contract.
-    - Asked of the founder on 2 January 2027, on one card with the lanes' other questions.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
 - **FQ180. Whether a published Plan d'achat can be corrected, or left by its creator.**
     - The build specification proposes to lock the product and the price once others have joined or a shop has answered, and lets the creator « close and republish corrected details » (spec §29).
     - **Default:** never corrected, from its publication. Its creator closes it and starts another: one rule, the same for everyone, and whoever joined knows that what they joined hasn't moved. Their zones are the plan's, for good (ADR-112), and they don't leave their plan: closing it is their way out.
@@ -1041,13 +1041,13 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Default:** where the buyer can collect, and nothing else (ADR-110). They choose how many pieces, and accept a maximum, on a shop's offer. Joining limits nothing: they have one place in an offer (T32), and may take part in two shops' offers, each reviewed and paid apart (ADR-112).
     - The other readings: a number of pieces wanted, which shops would read as a total; the private maximum too; one offer paid for each Plan d'achat.
     - Needed by: Stage 7's contract.
-    - Asked of the founder on 2 January 2027, on one card with the lanes' other questions.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
 - **FQ182. AI, search and sorts in Plans d'achat.**
     - The AI specification guides the creation of a plan and searches among plans by text or voice (ai §9.1). FQ61 gave the buyer two sorts of the offers made to a plan, by total and by recency.
     - **Default:** none of them in Stage 7 (ADR-110). The product is chosen with the search that exists, the tab lists the plans in the buyer's zones, and a plan's offers stand in the order the shops answered. The sorts come when a plan has more answers than a screen holds.
     - The other readings: a search by words, without a model; the whole of ai §9.1.
     - Needed by: Stage 7's contract.
-    - Asked of the founder on 2 January 2027, on one card with the lanes' other questions.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
 - **FQ183. What becomes of a Plan d'achat that ends, or whose creator, product or zone goes.**
     - No specification says it, but that an old link still explains the outcome (spec §21; T16).
     - **Default:** its creator's account deleted (Stage 8), the plan closes and its name is no longer shown. Its product merged, it reads as what the product became; archived, nobody new joins or answers, as FQ78 has it. One of its zones closed, the zone leaves the plan's pages and counts nobody until Studio opens it again. In every case the offers already made go on. And once a plan has ended, its creator's first name goes after seven days, or once none of its offers is open any more if that's later; its page stays, without the name.

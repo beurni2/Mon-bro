@@ -69,6 +69,8 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
       ...["decisions"],
       ...["unsettled", "left_late", "your_part"],
       ...["at", "by", "act", "reason", "server_time"],
+      // The Plans d'achat it answers, by what they want: never who wants it (ADR-111).
+      ...["answers", "buying_plan_id", "title"],
     ];
     expect(own("listStudioCampaigns", "StudioCampaignSummary")).toEqual([...line].sort());
     expect(own("getStudioCampaign", "StudioCampaign")).toEqual([...line, ...page].sort());
