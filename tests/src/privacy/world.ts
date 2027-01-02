@@ -358,7 +358,8 @@ export type PlantedBuyingPlan =
   | "asking"
   | "askingTwice"
   | "askingOther"
-  | "sought";
+  | "sought"
+  | "reported";
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
 export type PlantedPlan =
@@ -536,7 +537,8 @@ export interface PlantedWorld extends World {
       | "price_inquiries"
       | "details_reports"
       | "campaign_places"
-      | "buying_plan_members",
+      | "buying_plan_members"
+      | "buying_plan_reports",
   ): Promise<void>;
   /**
    * Room for the role's account to open a request (FQ173): every request it keeps open expires, until `reopened`. The
@@ -814,6 +816,8 @@ export interface PlantedWorld extends World {
    * the world's and another of its city, and are for the product the shop that's paid sells in its plan `shown`, which
    * answers `open` (0122). `sought`, in the requests place's zone, asks what the request `Requests["catalog"]` does: the
    * place's branch could answer it, and no catalog seller role's (T65). `products` can each start one, nobody having yet.
+   * `reported` was, by the other buyer and by an account that plays no role, and waits for Studio with both its `reports`;
+   * the other buyer reported `closed` and `removed` too, which Studio decided (0124; FQ186).
    */
   readonly buyingPlans: Readonly<Record<PlantedBuyingPlan, string>> & {
     readonly zones: readonly [string, string];
@@ -822,7 +826,10 @@ export interface PlantedWorld extends World {
     /** Where `quiet` can be collected. */
     readonly quietZone: string;
     readonly products: readonly { readonly entry_id: string; readonly version: number }[];
+    readonly reports: readonly [string, string];
   };
+  /** The version Studio holds of one: each report and each decision makes one more. */
+  studioPlanVersion(planId: string): Promise<number>;
   /** The version someone holds of a planted Plan d'achat: 1 if they were never in it. */
   membershipVersion(role: PersonRole, planId: string): Promise<number>;
   /** A registration's version now. */
@@ -2230,6 +2237,8 @@ const PLANS_IN_S06: Reading = {
   roles: STUDIO,
   onlyIn: ["listStudioCampaigns", "getStudioCampaign", "decideStudioCampaign"],
 };
+/** The line of one that answers a Plan d'achat, on that plan's page in S05: support's and administration's (FQ186). */
+const ANSWER_IN_S05: Reading = { roles: ["studio.support", "studio.admin"], onlyIn: ["getStudioBuyingPlan"] };
 /** The one alone, with why Mon Bro stopped, resumed or cancelled it. */
 export const ONE_PLAN_IN_S06: Reading = { roles: STUDIO, onlyIn: ["getStudioCampaign", "decideStudioCampaign"] };
 
@@ -2278,6 +2287,22 @@ const toItsShops = (which: PlantedBuyingPlan): Reading => ({
   roles: [which === "sought" ? "seller.eligible_branch" : "staff.owner"],
   onlyIn: ["listBranchBuyingPlans", "getBranchBuyingPlan", "proposeBranchCampaign"],
 });
+const STUDIO_PLANS_REPORTED: readonly PlantedBuyingPlan[] = ["reported", "closed", "removed", "leaving"];
+/**
+ * Where Studio's support and admin read a Plan d'achat (S05; FQ186): its page, each of them; the lists of those that run and
+ * those that ended; the queue, for the ones somebody reported (`leaving` while the matrix plays), which says no price; a
+ * decision's answer, for the one that's decided. Its id, beside that, on the page of the offer that answers it (S06).
+ */
+const inStudio = (which: PlantedBuyingPlan, what: "id" | "name" | "price"): Reading[] => [
+  inS05(
+    ...["listStudioBuyingPlans", "getStudioBuyingPlan"],
+    ...(what !== "price" && STUDIO_PLANS_REPORTED.includes(which) ? ["listStudioBuyingPlanReports"] : []),
+    ...(which === "reported" ? ["decideStudioBuyingPlan"] : []),
+  ),
+  ...(what === "id" && which === "open" ? [ONE_PLAN_IN_S06] : []),
+];
+/** A report of one, its note and what was decided, on its page in Studio alone (T13): nobody else learns there was one. */
+export const ONE_PLAN_IN_S05 = inS05("getStudioBuyingPlan", "decideStudioBuyingPlan");
 /** Whoever is in each, in the list of theirs: everyone signed in to the app joins `leaving` while the matrix plays (T12). */
 const inTheirs = (which: PlantedBuyingPlan): Reading => ({
   roles:
@@ -5697,9 +5722,10 @@ export async function plantWorld(
         await record(tx, keeper, pack, "received", pieces, null, AT);
         const now = await clock.sample(tx);
         const at = new Date(Number(now.epochMicroseconds / 1000n)).toISOString();
-        const inPublic = <T extends Sentinel>(one: T): T => ({
+        // `shown` answers a Plan d'achat, whose page in Studio has its line: its id and what it costs at most, now.
+        const inPublic = <T extends Sentinel>(one: T, inLine = false): T => ({
           ...one,
-          alsoTo: shown ? [PLANS_IN_PUBLIC, PLANS_IN_S06] : PLANS_IN_S06,
+          alsoTo: shown ? [PLANS_IN_PUBLIC, PLANS_IN_S06, ...(inLine ? [ANSWER_IN_S05] : [])] : PLANS_IN_S06,
         });
         const prices = [
           inPublic(priceSentinel(`${label}'s first price`, readers)),
@@ -5719,11 +5745,11 @@ export async function plantWorld(
         const staff = which === "competitor" ? C_STAFF : FIRST_BRANCH_STAFF;
         const itsId = shopSentinel(`${label}'s id`, [ids[which]], readers);
         sentinels.push(
-          high,
+          inPublic(high, true),
           low,
           starting,
           deposit,
-          shown ? inPublic(itsId) : { ...itsId, alsoTo: [inStockHistory(staff), PLANS_IN_S06] },
+          shown ? inPublic(itsId, true) : { ...itsId, alsoTo: [inStockHistory(staff), PLANS_IN_S06] },
           {
             ...shopSentinel(`${label}'s terms' hash`, [hash], []),
             ...(shown ? { alsoTo: PLAN_QUOTED } : {}),
@@ -5835,7 +5861,7 @@ export async function plantWorld(
         const readable = which !== "removed";
         const label = `the Plan d'achat ${which}`;
         const open = ended === undefined && which !== "quiet" && which !== "forgotten";
-        const inPublic = <T extends Sentinel>(one: T, said = true): T => ({
+        const inPublic = <T extends Sentinel>(one: T, what: "id" | "name" | "price", said = true): T => ({
           ...one,
           ...(said
             ? {
@@ -5843,13 +5869,15 @@ export async function plantWorld(
                   readable ? BUYING_IN_PUBLIC : BUYING_REMOVED,
                   inTheirs(which),
                   ...(open ? [toItsShops(which)] : []),
+                  ...inStudio(which, what),
                 ],
               }
             : {}),
         });
-        const name = inPublic(nameSentinel(`${label}'s creator's name`, []), readable && which !== "forgotten");
-        const price = inPublic(priceSentinel(`${label}'s price`, []));
-        sentinels.push(name, price, inPublic(shopSentinel(`${label}'s id`, [id], [])));
+        const named = readable && which !== "forgotten";
+        const name = inPublic(nameSentinel(`${label}'s creator's name`, []), "name", named);
+        const price = inPublic(priceSentinel(`${label}'s price`, []), "price");
+        sentinels.push(name, price, inPublic(shopSentinel(`${label}'s id`, [id], []), "id"));
         const started = isoOf(hoursAgo(now, days * 24));
         const { entry_id: entry, version: number, details } = asked(which);
         await tx`
@@ -5869,15 +5897,45 @@ export async function plantWorld(
             await tx`INSERT INTO app.buying_plan_member_zone (buying_plan_id, user_id, zone_id)
                      VALUES (${id}, ${who}, ${zoneId})`;
         }
+        const waiting = which === "closed" || which === "removed" ? await reported(id, other, label) : undefined;
         if (ended)
           await tx`UPDATE app.buying_plan SET state = ${ended.state}, ended_at = ${isoOf(hoursAgo(now, ended.hours))}
                    WHERE id = ${id}`;
+        if (waiting !== undefined) await judged(id, which === "removed" ? "removed" : "kept", waiting, label);
         return id;
+      };
+      /** Somebody's report of a plan, with a note, now: its id. */
+      const reported = async (planId: string, who: string, label: string): Promise<string> => {
+        const id = random("pap");
+        const note = { ...nameSentinel(`a note reporting ${label}`, []), alsoTo: ONE_PLAN_IN_S05 };
+        sentinels.push(note, { ...shopSentinel(`a report of ${label}'s id`, [id], []), alsoTo: ONE_PLAN_IN_S05 });
+        await tx`INSERT INTO app.buying_plan_report (id, buying_plan_id, user_id, reason, note, created_at)
+                 VALUES (${id}, ${planId}, ${who}, 'contact_details', ${note.name}, ${isoOf(now)})`;
+        return id;
+      };
+      /** What Studio's admin decided of its one report, and why. */
+      const judged = async (planId: string, outcome: "kept" | "removed", reportId: string, label: string) => {
+        const id = random("pad");
+        const why = { ...nameSentinel(`why ${label} was ${outcome}`, []), alsoTo: ONE_PLAN_IN_S05 };
+        sentinels.push(why, { ...shopSentinel(`the decision on ${label}'s id`, [id], []), alsoTo: ONE_PLAN_IN_S05 });
+        await tx`INSERT INTO app.buying_plan_decision (id, buying_plan_id, outcome, reason, decided_by, decided_at,
+                                                       reports_decided)
+                 VALUES (${id}, ${planId}, ${outcome}, ${why.name}, ${studioUsers["studio.admin"]}, ${isoOf(now)}, 1)`;
+        await tx`UPDATE app.buying_plan_report SET decision_id = ${id} WHERE id = ${reportId}`;
       };
       const [TWO, FORTY] = [2, 40];
       const open = await planted("open", TWO);
       await tx`INSERT INTO app.buying_plan_proposal (buying_plan_id, campaign_id, answered_by, answered_at)
                VALUES (${open}, ${shown}, ${staffUsers["staff.owner"]}, ${isoOf(now)})`;
+      const waits = await planted("reported", TWO);
+      const [starter] = await tx<{ reference: string }[]>`
+        SELECT reference FROM app.app_user WHERE id = ${people[0]}`;
+      if (starter === undefined) throw new Error("privacy: the plans' creator has no account");
+      sentinels.push({
+        ...shopSentinel("the account reference of whoever started the plans", [starter.reference], []),
+        alsoTo: inS05("getStudioBuyingPlan", "listStudioBuyingPlanReports", "decideStudioBuyingPlan"),
+      });
+      const mine = "the Plan d'achat reported";
       return {
         open,
         closed: await planted("closed", TWO, { state: "closed", hours: 24 }),
@@ -5891,6 +5949,7 @@ export async function plantWorld(
         askingTwice: await planted("askingTwice", TWO),
         askingOther: await planted("askingOther", TWO),
         sought: await planted("sought", TWO),
+        ...{ reported: waits, reports: [await reported(waits, other, mine), await reported(waits, stranger, mine)] },
         ...{ zones, products, wanted: wanted.entry_id, quietZone: quiet.id },
       };
     });
@@ -9244,6 +9303,13 @@ export async function plantWorld(
     visibleTo: ["studio.admin", "studio.support"],
     onlyIn: ["getStudioOverview"],
   });
+  // Of the Plans d'achat somebody reported (FQ186).
+  sentinels.push({
+    label: "the overview's count of the Plans d'achat reported",
+    forms: [`"buying_plan_reports":`],
+    visibleTo: ["studio.admin", "studio.support"],
+    onlyIn: ["getStudioOverview"],
+  });
   // And of the prices cut by more than half (ADR-099).
   sentinels.push({
     label: "the overview's count of the prices cut by more than half",
@@ -9405,6 +9471,12 @@ export async function plantWorld(
         await record(tx, keeper, pack, "received", 10, null, AT);
       });
       return registration;
+    },
+    async studioPlanVersion(planId) {
+      const [row] = await sql<{ version: number }[]>`
+        SELECT (1 + (SELECT count(*) FROM app.buying_plan_report WHERE buying_plan_id = ${planId})
+                  + (SELECT count(*) FROM app.buying_plan_decision WHERE buying_plan_id = ${planId}))::int AS version`;
+      return row?.version ?? 1;
     },
     async membershipVersion(role, planId) {
       const [row] = await sql<{ version: number }[]>`

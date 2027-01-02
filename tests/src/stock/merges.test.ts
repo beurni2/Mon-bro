@@ -168,6 +168,7 @@ describe("previewing a merge (previewVariantMerge)", () => {
         registrations_doubled: 0,
         registrations_ended: 0,
         open_requests: 0,
+        open_buying_plans: 0,
         open_offers: 0,
       },
       expires_at: expires,

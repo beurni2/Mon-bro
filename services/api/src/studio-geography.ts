@@ -22,7 +22,7 @@ import { audit, idempotencyKey, lockGeography, outbox, requestHash, runCommand, 
 import type { Deps } from "./deps.ts";
 import { geographyVersion } from "./geography.ts";
 import { newId } from "./ids.ts";
-import { openRequestsReaching } from "./open-requests.ts";
+import { openPlansReaching, openRequestsReaching } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import type { ServerNow } from "./time/clock.ts";
 import { contractInstant, fromMicros, later, pgInstant } from "./time/instants.ts";
@@ -38,6 +38,8 @@ interface Impact {
   readonly branches: number;
   readonly buyers: number;
   readonly open_requests: number;
+  /** Shown with the preview and not kept with it: like the requests, they don't make it stale. */
+  readonly open_buying_plans: number;
 }
 
 /** The target's kind for the action, and the state the action leaves it in. */
@@ -62,8 +64,9 @@ export const AFFECTED_SHOWN = 10;
 
 /**
  * Who the change touches, counted at `now`: the branches in the zone, or in a zone of the locality; the
- * buyers whose Mes zones hold it; and the open requests that reach it (./open-requests.ts). A request is
- * made under the geography's lock, shared, so none is made while a change holds it whole.
+ * buyers whose Mes zones hold it; and the open requests that reach it, and the open Plans d'achat with it among
+ * theirs (./open-requests.ts). Each is made under the geography's lock, shared, so none is made while a change holds it
+ * whole.
  */
 async function impactOf(
   tx: postgres.TransactionSql,
@@ -77,12 +80,21 @@ async function impactOf(
           SELECT (SELECT count(*)::int FROM app.branch WHERE locality_id = ${targetId}) AS branches,
                  (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE locality_id = ${targetId}) AS buyers,
                  (${openRequestsReaching(tx, tx`SELECT id FROM app.zone WHERE locality_id = ${targetId}`, now)})
-                   AS open_requests`
+                   AS open_requests,
+                 (${openPlansReaching(tx, tx`SELECT id FROM app.zone WHERE locality_id = ${targetId}`, now)})
+                   AS open_buying_plans`
       : await tx<Impact[]>`
           SELECT (SELECT count(*)::int FROM app.branch WHERE zone_id = ${targetId}) AS branches,
                  (SELECT count(DISTINCT user_id)::int FROM app.buyer_zone WHERE zone_id = ${targetId}) AS buyers,
-                 (${openRequestsReaching(tx, tx`SELECT id FROM app.zone WHERE id = ${targetId}`, now)}) AS open_requests`;
-  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: row?.open_requests ?? 0 };
+                 (${openRequestsReaching(tx, tx`SELECT id FROM app.zone WHERE id = ${targetId}`, now)}) AS open_requests,
+                 (${openPlansReaching(tx, tx`SELECT id FROM app.zone WHERE id = ${targetId}`, now)})
+                   AS open_buying_plans`;
+  return {
+    branches: row?.branches ?? 0,
+    buyers: row?.buyers ?? 0,
+    open_requests: row?.open_requests ?? 0,
+    open_buying_plans: row?.open_buying_plans ?? 0,
+  };
 }
 
 /** The first affected branches, by name (Studio's BranchRef: a branch's id, merchant, name and zone). */

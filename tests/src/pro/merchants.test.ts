@@ -569,7 +569,7 @@ describe("Studio sees the branches (S01; spec §19)", () => {
       payload: { action: "archive_zone", target_id: market.id },
     });
     expect(preview.json<Json>()).toMatchObject({
-      impact: { branches: 2, buyers: 0, open_requests: 0 },
+      impact: { branches: 2, buyers: 0, open_requests: 0, open_buying_plans: 0 },
       affected_branches: [
         { merchant_id: a.merchantId, name: "Awa Marché", zone: { id: market.id, name: market.name } },
         { id: a.branchId, merchant_id: a.merchantId, name: "Maison Awa", zone: { id: market.id, name: market.name } },

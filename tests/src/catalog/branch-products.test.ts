@@ -545,6 +545,7 @@ describe("Studio's counts of registrations (getStudioCatalogEntry, previewCatalo
       variants: 0,
       registrations: 2,
       open_requests: 0,
+      open_buying_plans: 0,
       open_offers: 0,
       reservations: 0,
       units: 0,
@@ -733,6 +734,7 @@ describe("a merge moves registrations and lines condition by condition (ADR-052,
       registrations_doubled: 1,
       registrations_ended: 0,
       open_requests: 0,
+      open_buying_plans: 0,
       open_offers: 0,
     });
     const merged = await merge(previewed.json<Json>()["preview_id"] as string);

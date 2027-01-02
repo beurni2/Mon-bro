@@ -177,7 +177,7 @@ describe("a product archived while it's reserved (cat §2.3, §5.3; T72; FQ78)",
 
   it("counts before it what's reserved and on the shelves; a reservation made since makes its preview stale, a sale doesn't", async () => {
     const one = await offered();
-    const nothing = { variants: 0, registrations: 1, open_requests: 0, campaigns: 0 };
+    const nothing = { variants: 0, registrations: 1, open_requests: 0, open_buying_plans: 0, campaigns: 0 };
     const before = await archivePreview(one.product);
     expect(before.affected).toEqual({ ...nothing, open_offers: 1, reservations: 0, units: 3 });
     const reservation = made(await reserve(one));
@@ -226,6 +226,7 @@ describe("a family archived (cat §2.3; T65)", () => {
       variants: 1,
       registrations: 0,
       open_requests: 1,
+      open_buying_plans: 0,
       open_offers: 1,
       reservations: 0,
       units: 0,
@@ -252,6 +253,7 @@ describe("an offer whose product Studio merged since (T27, T64, T72)", () => {
       registrations_doubled: 0,
       registrations_ended: 0,
       open_requests: 0,
+      open_buying_plans: 0,
       open_offers: 1,
     });
     const agreed = (await buyerReads(one))["product"];

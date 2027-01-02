@@ -64,7 +64,7 @@ import { dailyPack, dailyPackUse, endDailyPack, type DailyPack, type DailyPackUs
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
-import { openOffersEndedBy, openRequestsNaming } from "./open-requests.ts";
+import { openOffersEndedBy, openPlansNaming, openRequestsNaming } from "./open-requests.ts";
 import { heldReservations } from "./reservation-holds.ts";
 import { send } from "./respond.ts";
 import { lockVariants } from "./stock-ledger.ts";
@@ -584,6 +584,8 @@ interface Affected {
   readonly units: number;
   /** Absent from a preview made before they were counted, which reads as stale. */
   readonly campaigns?: number;
+  /** Absent from a preview made before they were counted, which reads as stale. */
+  readonly open_buying_plans?: number;
   /** What rests on it in Le Prix du Jour, for a variant followed there; else absent. */
   readonly daily_pack?: DailyPackUse;
 }
@@ -602,12 +604,15 @@ interface Affected {
  * The reservations held of it, each still handed over once it's archived (db/migrations/0075), and its units
  * on hand, which nothing but those handovers moves any more (FQ78); a reservation waits for the variant's lock.
  * The Plans d'offre not decided yet that sell it, each of which goes on to its close (T72); a publication waits for the
- * variant's lock too. For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
+ * variant's lock too. The open Plans d'achat for it, which nobody joins or answers any more, while the offers already made
+ * go on (FQ183): like a request, one published while the archive applies reads as one published just before it.
+ * For a variant Le Prix du Jour follows, what rests on it there, which the archive ends (./daily-packs.ts).
  */
 async function affectedBy(tx: Tx, row: EntryRow, now: ServerNow): Promise<Affected> {
-  const [open] = await tx<{ open_requests: number; open_offers: number }[]>`
+  const [open] = await tx<{ open_requests: number; open_offers: number; open_buying_plans: number }[]>`
     SELECT (${openRequestsNaming(tx, row.id, now)}) AS open_requests,
-           (${openOffersEndedBy(tx, row.id, now)}) AS open_offers`;
+           (${openOffersEndedBy(tx, row.id, now)}) AS open_offers,
+           (${openPlansNaming(tx, row.id, now)}) AS open_buying_plans`;
   if (open === undefined) throw new Error("catalog-publish: an archive's counts went missing");
   if (row.kind === "family") {
     const [counted] = await tx<{ variants: number }[]>`
@@ -642,6 +647,7 @@ const sameAffected = (a: Affected, b: Affected): boolean =>
   a.registrations === b.registrations &&
   a.open_requests === b.open_requests &&
   a.open_offers === b.open_offers &&
+  a.open_buying_plans === b.open_buying_plans &&
   a.reservations === b.reservations &&
   a.campaigns === b.campaigns &&
   a.daily_pack?.registrations === b.daily_pack?.registrations;

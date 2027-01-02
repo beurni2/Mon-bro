@@ -1,5 +1,6 @@
-// Open requests and offers, counted for Studio's previews (S01's geography changes, S14's switches, S02's
-// archives; slices 3 and 4, docs/plans/stage-2-requests.md section 4, docs/plans/stage-2-offers.md). A
+// Open requests, offers and Plans d'achat, counted for Studio's previews (S01's geography changes, S14's switches,
+// S02's archives and merges; docs/plans/stage-2-requests.md section 4, docs/plans/stage-2-offers.md,
+// docs/plans/stage-7-api.md section 6). A
 // request is open while it reads active at the server's instant (T1; `app.intent_state`, db/migrations/0027):
 // a reserved one takes no new offer while its hold lasts, and a closed, expired, fulfilled or removed one
 // none at all. Counts only, never a request's or an offer's details (T8).
@@ -45,6 +46,28 @@ export function openRequestsNaming(
       AND app.intent_state(i.state, i.expires_at, i.reserved_until, ${pgInstant(now.epochMicroseconds)}) = 'active'
   `;
 }
+
+/** The Plans d'achat `p` open at `now`: a plan ends at its last moment, whoever writes it (T1, T55). */
+const openPlans = (tx: postgres.TransactionSql, now: ServerNow) => tx`
+  SELECT count(*)::int FROM app.buying_plan p
+  WHERE p.state = 'open' AND p.ends_at > ${pgInstant(now.epochMicroseconds)}`;
+
+/** The open Plans d'achat with any zone `zones` selects (a query of zone ids) among theirs, as one count. */
+export const openPlansReaching = (
+  tx: postgres.TransactionSql,
+  zones: postgres.PendingQuery<postgres.Row[]>,
+  now: ServerNow,
+): postgres.PendingQuery<postgres.Row[]> => tx`
+  ${openPlans(tx, now)} AND EXISTS (
+    SELECT FROM app.buying_plan_zone pz WHERE pz.buying_plan_id = p.id AND pz.zone_id IN (${zones}))`;
+
+/** The open Plans d'achat for the catalog entry `entryId`, or for a variant merged into it, as one count. */
+export const openPlansNaming = (
+  tx: postgres.TransactionSql,
+  entryId: string,
+  now: ServerNow,
+): postgres.PendingQuery<postgres.Row[]> => tx`
+  WITH RECURSIVE ${named(tx, entryId)} ${openPlans(tx, now)} AND p.entry_id IN (SELECT id FROM named)`;
 
 /**
  * The open offers that sell the variant `variantId`, as one count: by their current version's snapshot

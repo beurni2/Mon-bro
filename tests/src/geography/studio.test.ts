@@ -85,14 +85,14 @@ describe("previewing a change (S01; ux §27)", () => {
     expect(zone).toMatchObject({
       action: "archive_zone",
       target_id: place.zone,
-      impact: { branches: 0, buyers: 2, open_requests: 0 },
+      impact: { branches: 0, buyers: 2, open_requests: 0, open_buying_plans: 0 },
       affected_branches: [],
       geography_version: before,
     });
     const now = Date.parse(zone["server_time"] as string);
     expect(Date.parse(zone["expires_at"] as string) - now).toBe(10 * 60_000);
     const locality = await previewed(admin.access, "deactivate_locality", place.locality);
-    expect(locality["impact"]).toEqual({ branches: 0, buyers: 2, open_requests: 0 });
+    expect(locality["impact"]).toEqual({ branches: 0, buyers: 2, open_requests: 0, open_buying_plans: 0 });
     expect(await versionNow(kit)).toBe(before);
     const [still] = await kit.sql<{ active: boolean }[]>`SELECT active FROM app.zone WHERE id = ${place.zone}`;
     expect(still?.active).toBe(true);
@@ -119,7 +119,7 @@ describe("previewing a change (S01; ux §27)", () => {
       },
     );
     expect(answer.statusCode).toBe(200);
-    expect(answer.json<Json>()["impact"]).toEqual({ branches: 0, buyers: 2, open_requests: 0 });
+    expect(answer.json<Json>()["impact"]).toEqual({ branches: 0, buyers: 2, open_requests: 0, open_buying_plans: 0 });
   });
 
   it("answers a target of another kind, or none, NOT_FOUND naming it; an action its target is already in, INVALID_REQUEST naming the action", async () => {

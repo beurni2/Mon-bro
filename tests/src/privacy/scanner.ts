@@ -417,6 +417,12 @@ const SCANNED_BUYING_PLAN = {
   BuyingPlanBooleanDetail: ["type", "key", "label", "display", "value"],
 } as const;
 
+/** The same line in Studio, with all its zones, when it started and how many of its reports wait (S05; FQ186). */
+const SCANNED_STUDIO_BUYING_PLAN_LINE = [
+  ...SCANNED_BUYING_PLAN.BuyingPlanSummary,
+  ...["zones", "started_at", "open_reports"],
+];
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 const AUDIENCES: Readonly<
   Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
@@ -1876,6 +1882,7 @@ const AUDIENCES: Readonly<
       "late_since",
       "details_reports",
       "price_drops",
+      "buying_plan_reports",
       "server_time",
     ],
     // What Mon Bro does by itself and hasn't done, for administrators alone: counts and times.
@@ -1899,7 +1906,7 @@ const AUDIENCES: Readonly<
       "expires_at",
       "server_time",
     ],
-    Impact: ["branches", "buyers", "open_requests"],
+    Impact: ["branches", "buyers", "open_requests", "open_buying_plans"],
     BranchRef: ["id", "merchant_id", "name", "zone"],
     ZoneRef: ["id", "name"],
     GeographyChange: ["id", "action", "target_id", "reason", "by", "geography_version", "effective_at"],
@@ -2053,6 +2060,7 @@ const AUDIENCES: Readonly<
       "registrations_ended",
       "open_requests",
       "open_offers",
+      "open_buying_plans",
       "daily_pack",
     ],
     VariantMerge: ["id", "source", "target", "reason", "by", "movements", "merged_at"],
@@ -2354,6 +2362,7 @@ const AUDIENCES: Readonly<
       "registrations",
       "open_requests",
       "open_offers",
+      "open_buying_plans",
       "reservations",
       "units",
       "campaigns",
@@ -2798,8 +2807,9 @@ const AUDIENCES: Readonly<
         "left_late",
         "cancelled",
       ],
-      ...["decisions", "your_part", "server_time"],
+      ...["decisions", "answers", "your_part", "server_time"],
     ],
+    "StudioCampaign.answers": ["buying_plan_id", "title"],
     "StudioCampaign.cancelled": ["at", "by"],
     "StudioCampaign.decisions": ["act", "reason", "by", "at"],
     StudioCampaignStock: ["kept", "sold", "given_back", "short"],
@@ -2812,6 +2822,25 @@ const AUDIENCES: Readonly<
     CampaignPickup: ["place", "from", "until"],
     CampaignNext: ["missing", "unit_xof"],
     CampaignIfCancelled: ["buyers", "pieces", "back_xof"],
+    // S05's Plans d'achat (FQ186): what anyone reads, whoever started it by their account reference, the offers that answer
+    // it, its reports and what was decided. Never who reported it, a member, or where one of them can collect.
+    StudioBuyingPlanPage: ["items", "next_cursor", "server_time"],
+    StudioBuyingPlanSummary: SCANNED_STUDIO_BUYING_PLAN_LINE,
+    StudioBuyingPlan: [
+      ...SCANNED_STUDIO_BUYING_PLAN_LINE,
+      ...["images", "creator", "offers", "reports", "decisions", "version", "server_time"],
+    ],
+    StudioBuyingPlanReport: ["id", "state", "reason", "note", "received_at"],
+    StudioBuyingPlanDecision: ["id", "outcome", "reason", "by", "decided_at", "reports_decided"],
+    StudioBuyingPlanReportPage: ["items", "next_cursor", "server_time"],
+    StudioBuyingPlanReportSummary: [
+      ...["buying_plan_id", "title", "condition", "creator_name", "creator", "plan_state", "reasons", "reports"],
+      ...["state", "outcome", "first_reported_at"],
+    ],
+    BuyingPlanProduct: SCANNED_BUYING_PLAN.BuyingPlanProduct,
+    BuyingPlanChoiceDetail: SCANNED_BUYING_PLAN.BuyingPlanChoiceDetail,
+    BuyingPlanNumberDetail: SCANNED_BUYING_PLAN.BuyingPlanNumberDetail,
+    BuyingPlanBooleanDetail: SCANNED_BUYING_PLAN.BuyingPlanBooleanDetail,
     // S05's checks of the day's prices (FQ118 to FQ121): the price drawn, its shop, where to go, and what was found.
     StudioPriceCheckPage: ["items", "honoured", "different_amount", "unavailable", "next_cursor", "server_time"],
     StudioPriceCheckSummary: [
@@ -3206,6 +3235,10 @@ const branchPlanSquares: SignedPlace[] = [
   ...buyingPlanSquares("branch"),
   squares("branch", "matches", "[]", "variant", "image"),
 ];
+const studioPlanSquares: SignedPlace[] = [
+  ...buyingPlanSquares("studio"),
+  squares("studio", "offers", "[]", "product", "variant", "image"),
+];
 /** Private photos at `at` (the contract's PrivatePhoto): each its own checked copy and its own small one (T52). */
 const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
   { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
@@ -3456,6 +3489,9 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listStudioCampaigns: [squares("studio", "items", "[]", "product", "variant", "image")],
   getStudioCampaign: [squares("studio", "product", "variant", "image")],
   decideStudioCampaign: [squares("studio", "product", "variant", "image")],
+  listStudioBuyingPlans: [squares("studio", "items", "[]", "product", "image")],
+  getStudioBuyingPlan: studioPlanSquares,
+  decideStudioBuyingPlan: studioPlanSquares,
   getStudioPayment: [squares("studio", "order", "for", "variant", "image")],
   checkStudioPayment: [squares("studio", "payment", "order", "for", "variant", "image")],
   // A purchase's product, at the version reserved (T72), to its buyer and on the shop's boards (M12, M16): its variant's

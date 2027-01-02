@@ -16,6 +16,9 @@ export const DAY_MS = 86_400_000;
 export const member = (answer: LightMyRequestResponse): Json => answered(answer);
 export const planOf = (mine: Json) => mine["plan"] as Json;
 export const zonesOf = (of: Json) => (of["zones"] as Json[] | undefined)?.map(idOf);
+/** An answer but for some of its fields. */
+export const but = (one: Json, ...fields: string[]): Json =>
+  Object.fromEntries(Object.entries(one).filter(([field]) => !fields.includes(field)));
 /** What a refusal says: its status, its code, and each fact beside them. */
 export const refused = (answer: LightMyRequestResponse): unknown[] => {
   const { code, message, request_id: request, ...facts } = answer.json<Json>();
