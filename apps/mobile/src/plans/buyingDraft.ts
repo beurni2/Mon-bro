@@ -39,6 +39,11 @@ let carried: BuyingDraft | null = null;
 export function carryDraft(draft: BuyingDraft) {
   carried = draft;
 }
+/** Once signed in (B02): any other sign-in than the one « Publier » opened forgets it, so it never goes into the account of
+ * whoever signs in next (as `settleGuestDraft`, src/requests/draft.ts). */
+export function settleCarried(take: boolean) {
+  if (!take) carried = null;
+}
 
 export function useBuyingDraft(signedIn: boolean, focused: boolean) {
   const client = useQueryClient();

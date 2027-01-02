@@ -278,7 +278,7 @@ test("a name that can't be shown to everyone is asked again (T13)", async () => 
   expect(screen).toHavePathname("/plans-d-achat/pa_1");
 });
 
-test("an answer that never comes: the same plan again is the same one, and it survives a restart (T54)", async () => {
+test("an answer that never comes: the same plan again is the same one, its key kept on the phone (T54)", async () => {
   await open(planPage(TV_FAMILY.id, true));
   await type("create-plan-price", "90000");
   reply("POST /v1/buying-plans", (next) => {
@@ -289,8 +289,8 @@ test("an answer that never comes: the same plan again is the same one, and it su
   expect(notice()).toHaveTextContent(tb("buying.create.lost"));
   expect(screen.getByTestId("create-plan-price").props.value).toBeTruthy();
   await settle(1_500);
-  const draft = phoneText("tag-ben").includes("buying-draft");
-  expect(draft).toBe(true);
+  // On the phone: the key it went under, for the next time the app opens.
+  expect(phoneText("tag-ben")).toContain(creates()[0]?.key);
   await publish();
   const [first, second] = creates();
   expect(second?.key).toBe(first?.key);
@@ -391,14 +391,19 @@ test("a guest fills it, signs in at the button, finds it as it was, and presses 
   await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
   await press("signin-code-submit");
   await settle(1_000);
+  // A new person has neither a name nor Mes zones yet: asked over the page, their choices as a guest proposed (B03).
+  expect(screen).toHavePathname("/preferences");
+  expect(creates()).toEqual([]);
+  await type("prefs-name-field", "Ben");
+  await press("prefs-continue");
+  await press("prefs-restored-continue");
+  await press("prefs-skip");
   expect(screen).toHavePathname("/plans-d-achat/creer/plan");
   expect(price()).toBe("90 000");
-  expect(creates()).toEqual([]);
-  // A new person has no name yet: asked here, where everyone will see it.
-  await type("create-plan-name", "Ben");
   expect(screen.getByTestId("create-plan-seen")).toHaveTextContent(/Plan lancé par Ben/u);
   await publish();
   expect(creates()[0]?.body).toMatchObject({ condition: "used", desired_xof: 90_000, zone_ids: [gounghin.id] });
+  expect(screen).toHavePathname("/plans-d-achat/pa_1");
 });
 
 test("the place a sign-in comes back to is this page alone", () => {
@@ -482,4 +487,133 @@ test("the session ended by the server while it's being written: nothing of it is
   expect(SecureStore.__items.has("mb.session")).toBe(false);
   expect(queryClient.getQueryData(keys.buyingDraft()) ?? null).toBeNull();
   expect(screen.queryByDisplayValue(/90/u)).toBeNull();
+});
+
+/** A guest presses « Publier », then signs in. */
+async function asGuest() {
+  await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
+  await renderRouter(app, { initialUrl: planPage(TV_FAMILY.id) });
+  await settle();
+  await type("create-plan-price", "90000");
+  await publish();
+}
+async function signIn() {
+  await type("signin-phone", "70123427");
+  await press("signin-number-submit");
+  await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
+  await press("signin-code-submit");
+  await settle(1_000);
+}
+
+test("their city left unsaid: « Publier » asks for it first, and nothing is sent (T18)", async () => {
+  await asGuest();
+  await signIn();
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  if (screen.queryByTestId("create-plan") === null) throw new Error("not back on the page");
+  await type("create-plan-name", "Ben");
+  await publish();
+  expect(screen).toHavePathname("/preferences");
+  expect(creates()).toEqual([]);
+});
+
+test("what a guest wrote goes through the sign-in « Publier » opened alone (T19)", async () => {
+  await asGuest();
+  await act(() => {
+    void testRouter.navigate("/connexion?next=%2Fmoi");
+  });
+  await settle();
+  world.profile = { ...ben(), zones: [gounghin] };
+  await signIn();
+  await act(() => {
+    void testRouter.navigate("/plans-d-achat/creer");
+  });
+  await settle();
+  expect(screen.getByTestId("create-plan-find")).toBeTruthy();
+  expect(screen.queryByTestId("create-plan-resume")).toBeNull();
+});
+
+test("no zone yet: chosen from the page, the plans already there are said (ai §9.2)", async () => {
+  const near = wanted({ entryId: TV_FAMILY.id });
+  await open(planPage(TV_FAMILY.id), []);
+  expect(screen.queryByTestId("create-plan-also")).toBeNull();
+  world.profile = { ...ben(), zones: [gounghin] };
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: keys.me() });
+  });
+  await settle();
+  await press("create-plan-also");
+  expect(screen).toHavePathname(`/plans-d-achat/${near.id}`);
+});
+
+test("those already shown aren't said again on the page", async () => {
+  wanted({ entryId: TV_FAMILY.id });
+  await open(planPage(TV_FAMILY.id));
+  await press("create-plan-mine");
+  expect(screen.getByTestId("create-plan")).toBeTruthy();
+  expect(screen.queryByTestId("create-plan-also")).toBeNull();
+});
+
+test("a profile that can't be read: said, with another try", async () => {
+  const read = [1, 2, 3, 4, 5, 6].map(() => refusal(503, "INTERNAL"));
+  world.replies.set("GET /v1/me", read);
+  await open(planPage(TV_FAMILY.id));
+  await settle(20_000);
+  expect(screen.queryByTestId("create-plan")).toBeNull();
+  expect(screen.getByTestId("create-plan-waiting")).toBeTruthy();
+  world.replies.delete("GET /v1/me");
+  await fireEvent.press(screen.getByText(tb("prefs.retry")));
+  await settle(1_000);
+  expect(screen.getByTestId("create-plan")).toBeTruthy();
+});
+
+test("while it's published nothing else opens, and two presses are one", async () => {
+  await open(planPage(TV_FAMILY.id));
+  await type("create-plan-price", "90000");
+  let answer: () => void = () => undefined;
+  reply(
+    "POST /v1/buying-plans",
+    (next) =>
+      new Promise<Response>((resolve) => {
+        answer = () => {
+          resolve(next());
+        };
+      }),
+  );
+  const button = screen.getByTestId("create-plan-publish");
+  await act(() => {
+    void fireEvent.press(button);
+    void fireEvent.press(button);
+  });
+  await settle();
+  expect(creates()).toHaveLength(1);
+  await press("create-plan-zones");
+  await press("create-plan-change");
+  expect(screen).toHavePathname("/plans-d-achat/creer/plan");
+  await act(() => {
+    answer();
+  });
+  await settle();
+  expect(screen).toHavePathname("/plans-d-achat/pa_1");
+});
+
+test("« Ton plan commencé » isn't offered while they have a plan for that product (FQ179)", async () => {
+  await open(planPage(TV_FAMILY.id, true));
+  await type("create-plan-price", "90000");
+  reply("POST /v1/buying-plans", (next) => {
+    next();
+    return lost();
+  });
+  await publish();
+  await act(() => {
+    void testRouter.navigate("/plans-d-achat/creer");
+  });
+  await settle();
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ["my-buying-plans"] });
+  });
+  await settle();
+  expect(screen.queryByTestId("create-plan-resume")).toBeNull();
 });

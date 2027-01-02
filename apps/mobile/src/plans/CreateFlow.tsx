@@ -10,7 +10,7 @@
 //   again, under their own name (T19).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { buyingLikeQuery, createBuyingPlan, planStarted } from "../api/buyingPlans.ts";
@@ -26,6 +26,7 @@ import { tb } from "../copy/index.ts";
 import { stoppedOf } from "../daily/read.ts";
 import { useMyZones } from "../daily/zones.tsx";
 import { creatingPlan } from "../nav/destination.ts";
+import { usePreferencesGate } from "../prefs/gate.tsx";
 import { failureOf, saveProfile } from "../prefs/save.ts";
 import { matches } from "../prefs/search.ts";
 import { useAsked } from "../requests/asked.ts";
@@ -68,6 +69,12 @@ const LIST = { pathname: "/bons-plans", params: { kind: "buying" } } as const;
 
 const useSignedIn = () => useSession().session.status === "signedIn";
 
+/** Their own open plans for a product. */
+const ownOpen = (items: ReturnType<typeof useMine>["items"], entryId: string) =>
+  items.flatMap(({ plan, role }) =>
+    role === "creator" && plan.state === "open" && plan.entry.id === entryId ? [plan.id] : [],
+  );
+
 /** B32 · its product. */
 export function CreateFindScreen() {
   const router = useRouter();
@@ -75,6 +82,7 @@ export function CreateFindScreen() {
   const online = useOnline();
   const signedIn = useSignedIn();
   const { draft } = useBuyingDraft(signedIn, useIsFocused());
+  const theirs = useMine(signedIn);
   const [words, setWords] = useState("");
   const [searched, setSearched] = useState("");
   const search = useQuery({
@@ -123,13 +131,16 @@ export function CreateFindScreen() {
             }
           : null
       }
+      // Not while they have an open plan for that product: there's no second (FQ179).
       resume={
-        draft && {
-          title: draft.title,
-          onPress: () => {
-            open(draft.entryId, true);
-          },
-        }
+        draft && ownOpen(theirs.items, draft.entryId).length === 0
+          ? {
+              title: draft.title,
+              onPress: () => {
+                open(draft.entryId, true);
+              },
+            }
+          : null
       }
     />
   );
@@ -164,7 +175,9 @@ export function CreatePlanScreen() {
   const router = useRouter();
   const send = useApi();
   const online = useOnline();
-  const { produit, mien } = useLocalSearchParams<{ produit?: string; mien?: string }>();
+  const { produit, mien, vus } = useLocalSearchParams<{ produit?: string; mien?: string; vus?: string }>();
+  // A first sign-in has neither a name nor Mes zones yet: asked over the page, which stays as it was (B03).
+  usePreferencesGate();
   const entryId = entryOfRoute(produit);
   const written = useWritten(entryId);
   const { mine } = written;
@@ -182,9 +195,7 @@ export function CreatePlanScreen() {
   const now = Date.parse(read?.serverTime ?? "") || 0;
   const roleOf = (id: string) => theirs.items.find(({ plan }) => plan.id === id)?.role ?? null;
   const plans = (read?.items ?? []).flatMap((one) => wantedLineOf(one, now, roleOf(one.id)) ?? []);
-  const ownIds = theirs.items.flatMap(({ plan, role }) =>
-    role === "creator" && plan.state === "open" && plan.entry.id === entryId ? [plan.id] : [],
-  );
+  const ownIds = ownOpen(theirs.items, entryId);
   const waits =
     (near !== "" && !read && !like.isError && like.fetchStatus === "fetching") || theirs.stopped?.kind === "loading";
   const back = () => {
@@ -229,16 +240,33 @@ export function CreatePlanScreen() {
         }}
         onMine={() => {
           // A page of its own, so Back comes to those that exist.
-          router.push({ pathname: PLAN, params: { produit: entryId, mien: "1" } });
+          router.push({
+            pathname: PLAN,
+            params: { produit: entryId, mien: "1", vus: plans.map(({ id }) => id).join(",") },
+          });
         }}
       />
     );
+  // Nothing is said of their zones or their name before those are read.
+  if (mine.kind === "offline" || mine.kind === "failed")
+    return <CreateWaiting onBack={back} onAnother={another} stopped={{ kind: mine.kind, onRetry: mine.retry }} />;
   if (!formed) return <CreateWaiting onBack={back} onAnother={another} stopped={{ kind: "loading" }} />;
-  return <Form {...ready} written={written} seen={plans.map(({ id }) => id)} onBack={back} onAnother={another} />;
+  return (
+    <Form
+      {...ready}
+      written={written}
+      seen={typeof vus === "string" ? vus.split(",") : []}
+      onBack={back}
+      onAnother={another}
+    />
+  );
 }
 
 type Came =
-  | { kind: "lost" | "refused" | "moved" | "closed" | "conflict" | "zoneGone" | "noPhoto" | "gone"; wait?: undefined }
+  | {
+      kind: "lost" | "refused" | "moved" | "answers" | "closed" | "conflict" | "zoneGone" | "noPhoto" | "gone";
+      wait?: undefined;
+    }
   | { kind: "tooMany"; wait: number | null }
   | { kind: "limitSame"; planId: string; wait?: undefined }
   | { kind: "limitOpen"; wait?: undefined }
@@ -285,7 +313,7 @@ function Form({
   product: ComposeProduct;
   schema: readonly SchemaAttribute[];
   written: Written;
-  /** The plans they were shown before this page. */
+  /** The plans « Un plan existe déjà » showed them. */
   seen: readonly string[];
   onBack: () => void;
   onAnother: () => void;
@@ -302,6 +330,8 @@ function Form({
   const [tried, setTried] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** Two presses at once are one. */
+  const sending = useRef(false);
   const [came, setCame] = useState<Came | null>(null);
   const [sent, setSent] = useState(0);
   const [done, setDone] = useState<string | null>(null);
@@ -335,10 +365,10 @@ function Form({
   const like = useQuery({
     queryKey: keys.buyingLike(product.id, key),
     queryFn: buyingLikeQuery(send, product.id, key),
-    // Only for zones of this plan's own: those of Mes zones were shown before.
-    enabled: key !== "" && draft?.zones != null,
+    enabled: key !== "",
   });
-  const also = draft?.zones == null ? undefined : like.data?.data.items.find(({ id }) => !seen.includes(id));
+  // One they haven't been shown: in a zone chosen here, or begun since this one was.
+  const also = like.data?.data.items.find(({ id }) => !seen.includes(id));
 
   const errors: CreateErrors = {
     answers: badAttributes(open, kept, needed),
@@ -347,13 +377,16 @@ function Form({
     name: !asks ? null : name === "" ? "missing" : name === refusedName ? "refused" : null,
   };
   const wrong = errors.answers.length > 0 || errors.price !== null || errors.zones || errors.name !== null;
+  /** Nothing else is done while it's published, nor once it is. */
+  const stuck = busy || done !== null;
   const write = (next: Partial<BuyingDraft>) => {
-    if (busy) return;
+    if (stuck) return;
     // What the last press came to spoke of the plan as it was; a wait goes on.
     setCame((was) => (was?.kind === "tooMany" || was?.kind === "limitDay" ? was : null));
     written.change(product.id, product.title, next);
   };
   const onZones = () => {
+    if (stuck) return;
     // No city and no zone yet: chosen once for the whole app, as from « Les bons plans ».
     if (written.mine.kind === "none" && draft?.zones == null) router.push("/mes-zones");
     else {
@@ -375,7 +408,7 @@ function Form({
   });
 
   async function publish() {
-    if (busy || !online) return;
+    if (sending.current || stuck || !online) return;
     setTried(true);
     setAttempt((count) => count + 1);
     if (wrong) return;
@@ -393,7 +426,13 @@ function Form({
       return;
     }
     if (me === null) return;
+    // B03 was left halfway: the server takes a plan from an account with its city (T18).
+    if (!me.locality) {
+      router.push({ pathname: "/preferences", params: { next: creatingPlan(product.id) } });
+      return;
+    }
     const still = here();
+    sending.current = true;
     setBusy(true);
     setCame(null);
     setSent((count) => count + 1);
@@ -415,6 +454,7 @@ function Form({
       }
       await put(body(), still);
     } finally {
+      sending.current = false;
       if (still()) setBusy(false);
     }
   }
@@ -457,7 +497,14 @@ function Form({
         // The catalogue moved on (T64): read again, and looked at again before it's sent.
         void client.invalidateQueries({ queryKey: keys.composeEntry(product.id) });
         void client.invalidateQueries({ queryKey: keys.categorySchema(product.categoryId) });
-        setCame({ kind: failure.kind === "missing" ? "gone" : "moved" });
+        setCame({
+          kind:
+            failure.kind === "missing"
+              ? "gone"
+              : failure.param === "version" || open.length === 0
+                ? "moved"
+                : "answers",
+        });
       } else if (failure.kind === "invalid" && failure.param === "creator_name") {
         // Changed elsewhere since it was read, or one that can't be shown to everyone.
         const fresh = await client
@@ -492,7 +539,9 @@ function Form({
       onBack={onBack}
       entry={entryOf({ ...product, kind: product.kind === "family" ? "family" : "variant" })}
       line={productLine(product)}
-      onChange={onAnother}
+      onChange={() => {
+        if (!stuck) onAnother();
+      }}
       open={open}
       answers={answers}
       onAnswers={(next) => {
@@ -540,7 +589,7 @@ function Form({
         also
           ? {
               onPress: () => {
-                router.push({ pathname: "/plans-d-achat/[id]", params: { id: also.id } });
+                if (!stuck) router.push({ pathname: "/plans-d-achat/[id]", params: { id: also.id } });
               },
             }
           : null
@@ -554,7 +603,7 @@ function Form({
               ? words.title
               : null
       }
-      busy={busy || done !== null}
+      busy={stuck}
       onPublish={() => {
         void publish();
       }}

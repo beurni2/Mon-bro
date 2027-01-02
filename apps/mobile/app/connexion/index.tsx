@@ -7,7 +7,8 @@
 // answers. A complete profile's account keeps its own zones, so a guest's choices on the phone are
 // deleted (src/prefs/guest.ts). A guest's Trouve-moi ça draft goes into the account only when this
 // sign-in is one its pages opened (`next` is one of them); any other sign-in deletes it
-// (src/requests/draft.ts `settleGuestDraft`). Someone already signed in who reaches it (by a link,
+// (src/requests/draft.ts `settleGuestDraft`), and so a Plan d'achat they were writing (src/plans/buyingDraft.ts
+// `settleCarried`). Someone already signed in who reaches it (by a link,
 // say) goes to the destination: a second sign-in would replace a session without ending it.
 import { useQueryClient } from "@tanstack/react-query";
 import { Redirect, Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -17,7 +18,8 @@ import { keys } from "../../src/api/keys.ts";
 import { meQuery } from "../../src/api/profile.ts";
 import { settleGuestDraft } from "../../src/requests/draft.ts";
 import { useAndroidBack } from "../../src/nav/back.ts";
-import { destinationOf, isOfSearch } from "../../src/nav/destination.ts";
+import { destinationOf, isOfCreating, isOfSearch } from "../../src/nav/destination.ts";
+import { settleCarried } from "../../src/plans/buyingDraft.ts";
 import { clearGuestChoices } from "../../src/prefs/guest.ts";
 import { SignInCode } from "../../src/screens/SignInCode.tsx";
 import { SignInNumber } from "../../src/screens/SignInNumber.tsx";
@@ -40,6 +42,7 @@ export default function SignIn() {
     if (me?.data.profile_complete) await clearGuestChoices();
     const tag = (await readSession().catch(() => null))?.cache_tag;
     if (tag) await settleGuestDraft(client, tag, isOfSearch(destination)).catch(() => undefined);
+    settleCarried(isOfCreating(destination));
     if (router.canDismiss()) router.dismissAll();
     router.replace(destination);
   });

@@ -4258,6 +4258,8 @@ function wantedCommand(method: string, path: string, body: unknown): Response | 
       return refusal(422, "INVALID_REQUEST", { param: "details" });
     if (sent.creator_name !== world.profile.display_name || /\d/u.test(sent.creator_name))
       return refusal(422, "INVALID_REQUEST", { param: "creator_name" });
+    // The server takes the zones of the account's own city alone.
+    if (!world.profile.locality) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
     const zones = sent.zone_ids.flatMap((id) => world.openZones.find((zone) => zone.id === id) ?? []);
     if (zones.length !== sent.zone_ids.length) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
     const open = world.wanted.filter((one) => one.role === "creator" && wantedState(one) === "open");

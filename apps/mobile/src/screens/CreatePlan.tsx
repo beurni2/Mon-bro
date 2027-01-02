@@ -7,6 +7,7 @@
 // - the zones, for this plan alone.
 // Nothing is decided here: src/plans/CreateFlow.tsx holds it all.
 import { formatAmount } from "@monbro/domain/format";
+import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
@@ -22,6 +23,7 @@ import {
   type SchemaAttribute,
   type Terms,
 } from "../requests/terms.ts";
+import { useAnnounceRefusal, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
@@ -264,6 +266,10 @@ export function CreateForm(props: CreateFormProps) {
   const { entry, errors, attempt, answers, zones, ask, notice, also, waits } = props;
   const firstAnswer = errors.answers[0];
   const shown = budgetGrouped(props.desired);
+  const zonesBlock = useRef<Focusable>(null);
+  const zonesFirst = errors.zones && firstAnswer === undefined && errors.price === null;
+  useFocusOnAttempt(attempt, zonesFirst, null, zonesBlock);
+  useAnnounceRefusal(errors.zones ? "zones" : null, tb("buying.create.zonesMissing"), attempt, zonesFirst);
   return (
     <Screen
       title={tb("buying.title")}
@@ -362,7 +368,7 @@ export function CreateForm(props: CreateFormProps) {
         attempt={attempt}
         testID="create-plan-price"
       />
-      <View style={styles.stack}>
+      <View style={styles.stack} ref={zonesBlock}>
         <Txt variant="strong">{tb("buying.create.where")}</Txt>
         <Card>
           <RowLink
@@ -378,7 +384,7 @@ export function CreateForm(props: CreateFormProps) {
           />
         </Card>
         {errors.zones ? (
-          <Txt variant="sub" tone="critical" accessibilityRole="alert" testID="create-plan-zones-error">
+          <Txt variant="sub" tone="critical" testID="create-plan-zones-error">
             {tb("buying.create.zonesMissing")}
           </Txt>
         ) : null}

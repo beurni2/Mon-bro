@@ -82,6 +82,7 @@ const isWanted = (value: unknown): value is `/plans-d-achat/${string}` =>
 const CREATING = /^\/plans-d-achat\/creer\/plan\?produit=[A-Za-z0-9_-]{1,80}&mien=1$/u;
 const isCreating = (value: unknown): value is `/plans-d-achat/${string}` =>
   typeof value === "string" && CREATING.test(value);
+export const isOfCreating = (destination: Destination) => isCreating(destination);
 export const creatingPlan = (entryId: string) => `/plans-d-achat/creer/plan?produit=${entryId}&mien=1` as const;
 
 /** One of the pages anyone may see, a guest among them: a pack's, a shop's, a Plan d'offre's or a Plan d'achat's. */
