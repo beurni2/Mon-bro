@@ -88,6 +88,17 @@ const openZones = (tx: Tx, chosen: Rest) => tx`
    JOIN app.zone z ON z.id = pz.zone_id
    WHERE z.active AND l.active)`;
 
+/** The product of the plan `b` as it's shown: the variant it was merged into since, if it was, at the version that's out. */
+const itsProduct = (tx: Tx) => tx`
+  JOIN app.catalog_entry e ON e.id = COALESCE(app.variant_now(b.entry_id), b.entry_id)
+  CROSS JOIN LATERAL (${versionNumbered(
+    tx,
+    tx`e.id`,
+    tx`(CASE WHEN e.id = b.entry_id THEN b.entry_version
+             ELSE (SELECT max(n.number) FROM app.catalog_version n
+                   WHERE n.entry_id = e.id AND n.state = 'published') END)`,
+  )}) product`;
+
 /**
  * The plans `rest` selects (a fragment after WHERE, on the plan `b`), as they stand at `now`, and what's `userId`'s in
  * each. Its product is the version it was published with; once Studio merged that variant into another, what it became,
@@ -122,15 +133,8 @@ export const planRows = (tx: Tx, rest: Rest, now: ServerNow, userId: string | nu
                ON c.buying_plan_id = b.id AND c.user_id = mine.user_id AND c.zone_id = a.zone_id) END AS answered_us
     FROM app.buying_plan b
     JOIN app.locality l ON l.id = b.locality_id
-    JOIN app.catalog_entry e ON e.id = COALESCE(app.variant_now(b.entry_id), b.entry_id)
+    ${itsProduct(tx)}
     CROSS JOIN LATERAL (SELECT app.buying_plan_state(b.state, b.ends_at, ${at}) AS state) stands
-    CROSS JOIN LATERAL (${versionNumbered(
-      tx,
-      tx`e.id`,
-      tx`(CASE WHEN e.id = b.entry_id THEN b.entry_version
-               ELSE (SELECT max(n.number) FROM app.catalog_version n
-                     WHERE n.entry_id = e.id AND n.state = 'published') END)`,
-    )}) product
     CROSS JOIN LATERAL (SELECT ${openZones(
       tx,
       tx`(SELECT every.zone_id FROM app.buying_plan_zone every WHERE every.buying_plan_id = b.id)`,
@@ -187,6 +191,19 @@ function named(row: PlanRow, now: ServerNow): boolean {
   return ended === null || now.epochMicroseconds < ended + NAME_KEPT_US || row.proposals > 0;
 }
 
+/** That name, for as long as it's shown. */
+export const nameShown = (row: PlanRow, now: ServerNow): { readonly creator_name?: string } =>
+  named(row, now) ? { creator_name: row.creator_name } : {};
+
+/** Its product's title. */
+export const planTitle = (row: Pick<PlanRow, "product">): string => contentOf(row.product).title;
+/** The titles of `plans`, by their ids. */
+export async function planTitles(tx: Tx, plans: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const rows = await tx<Pick<PlanRow, "id" | "product">[]>`
+    SELECT b.id, product.version AS product FROM app.buying_plan b ${itsProduct(tx)} WHERE b.id = ANY(${plans})`;
+  return new Map(rows.map((row) => [row.id, planTitle(row)]));
+}
+
 /** What people want, whoever reads it: on a plan's line, and on the shops' (M23). */
 export const wantedOf = (row: PlanRow, deps: Storage, now: ServerNow): Record<string, unknown> => ({
   id: row.id,
@@ -194,7 +211,7 @@ export const wantedOf = (row: PlanRow, deps: Storage, now: ServerNow): Record<st
   details: detailsOf(row),
   condition: row.condition,
   desired_xof: row.desired_xof,
-  ...(named(row, now) ? { creator_name: row.creator_name } : {}),
+  ...nameShown(row, now),
 });
 
 /** A plan on a line (the contract's BuyingPlanSummary). */

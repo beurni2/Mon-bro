@@ -369,6 +369,9 @@ const BUYING_PLAN_PAGE = {
   ...BUYING_PLAN_PARTS,
 } as const;
 
+/** The same line in Studio, with all its zones, when it started and how many of its reports wait (S05). */
+const STUDIO_BUYING_PLAN_LINE = [...BUYING_PLAN_LINE, "zones:ZoneRef[]", "started_at", "open_reports"] as const;
+
 /** What a followed shop did, whatever it is (ADR-099): when, its public page, and how many more like it that day. */
 const NEWS_FIELDS = ["type", "id", "shop:DailyPriceShop", "at", "more"] as const;
 
@@ -2071,6 +2074,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "queues:StudioQueue[]",
       "environment",
       "details_reports",
+      "buying_plan_reports",
       "price_drops",
       "ai_spending:StudioAiSpendingLine",
       "finance:StudioFinanceWork",
@@ -2098,7 +2102,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "expires_at",
       "server_time",
     ],
-    Impact: ["branches", "buyers", "open_requests"],
+    Impact: ["branches", "buyers", "open_requests", "open_buying_plans"],
     BranchRef: ["id", "merchant_id", "name", "zone:ZoneRef"],
     ZoneRef: ["id", "name"],
     GeographyChange: ["id", "action", "target_id", "reason", "by:Operator", "geography_version", "effective_at"],
@@ -2254,6 +2258,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "registrations_ended",
       "open_requests",
       "open_offers",
+      "open_buying_plans",
       "daily_pack:DailyPackUse",
     ],
     VariantMerge: ["id", "source:VariantRef", "target:VariantRef", "reason", "by:Operator", "movements", "merged_at"],
@@ -2679,6 +2684,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "units",
       "daily_pack:DailyPackUse",
       "campaigns",
+      "open_buying_plans",
     ],
     CatalogArchive: ["id", "entry:StudioCatalogEntryRef", "reason", "by:Operator", "archived_at"],
     // The photo library (S02 / Photothèque; cat §4; ADR-046): the upload's signed URL, to the admin
@@ -3425,11 +3431,13 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "unsettled",
       "left_late",
       "cancelled:StudioCampaign.cancelled",
+      "answers:StudioCampaign.answers[]",
       "decisions:StudioCampaign.decisions[]",
       "your_part",
       "server_time",
     ],
     "StudioCampaign.cancelled": ["at", "by"],
+    "StudioCampaign.answers": ["buying_plan_id", "title"],
     "StudioCampaign.decisions": ["act", "reason", "by:Operator", "at"],
     StudioCampaignStock: ["kept", "sold", "given_back", "short"],
     StudioCampaignClose: ["listed", "to_check", "decided_at", "not_counted:StudioCampaignClose.not_counted[]"],
@@ -3485,6 +3493,38 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ],
     PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
     PickupMove: ["address", "landmark"],
+    // S05's Plans d'achat (spec §19; FQ186): what anyone reads of one, all its zones, who started it by their account
+    // reference alone, the offers that answer it, its reports and its decisions. Never a member, where anyone can collect,
+    // nor who reported it (T12, T13).
+    StudioBuyingPlanPage: ["items:StudioBuyingPlanSummary[]", "next_cursor", "server_time"],
+    StudioBuyingPlanSummary: STUDIO_BUYING_PLAN_LINE,
+    StudioBuyingPlan: [
+      ...STUDIO_BUYING_PLAN_LINE,
+      "images:CatalogImage[]",
+      "creator",
+      "offers:StudioCampaignSummary[]",
+      "reports:StudioBuyingPlanReport[]",
+      "decisions:StudioBuyingPlanDecision[]",
+      "version",
+      "server_time",
+    ],
+    StudioBuyingPlanReport: ["id", "state", "reason", "note", "received_at"],
+    StudioBuyingPlanDecision: ["id", "outcome", "reason", "by:Operator", "decided_at", "reports_decided"],
+    StudioBuyingPlanReportPage: ["items:StudioBuyingPlanReportSummary[]", "next_cursor", "server_time"],
+    StudioBuyingPlanReportSummary: [
+      "buying_plan_id",
+      "title",
+      "condition",
+      "creator_name",
+      "creator",
+      "plan_state",
+      "reasons[]",
+      "reports",
+      "state",
+      "outcome",
+      "first_reported_at",
+    ],
+    ...BUYING_PLAN_PARTS,
     // S05's reported requests (spec §19; slice 8's part 4; FQ69, FQ74): a request's terms, photos and reports,
     // the buyer by their account reference alone, its offers by branch with their totals, its decisions; never
     // its budget (T8), a name or a number (T13).

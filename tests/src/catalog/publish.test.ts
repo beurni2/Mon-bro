@@ -790,6 +790,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
       variants: 0,
       registrations: 0,
       open_requests: 0,
+      open_buying_plans: 0,
       open_offers: 0,
       reservations: 0,
       units: 5,
@@ -817,7 +818,7 @@ describe("archiving (previewCatalogArchive, archiveCatalogEntry)", () => {
     await kit.sql`
       INSERT INTO app.catalog_archive_preview (id, operator_id, entry_id, entry_version, affected, created_at, expires_at)
       VALUES (${expiring}, ${admin.id}, ${familyId}, ${fam["version"] as number},
-              ${kit.sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, reservations: 0, units: 0 })},
+              ${kit.sql.json({ variants: 0, registrations: 0, open_requests: 0, open_offers: 0, open_buying_plans: 0, reservations: 0, units: 0, campaigns: 0 })},
               ${new Date(at - 11 * 60_000).toISOString()}, ${new Date(at - 60_000).toISOString()})`;
     const expired = await archive(expiring);
     expect([expired.statusCode, codeOf(expired)]).toEqual([409, "PREVIEW_STALE"]);

@@ -170,6 +170,8 @@ export type Request =
    * its creator alone, FORBIDDEN to the others. Who reads one is ./buying-plans.ts's.
    */
   | { readonly action: "buying_plan.close"; readonly creatorId: string }
+  /** Reporting one the caller reads (reportBuyingPlan; B33; spec §19): anyone but its creator, FORBIDDEN to them. */
+  | { readonly action: "buying_plan.report"; readonly creatorId: string }
   /**
    * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
    * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
@@ -555,6 +557,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
     case "buying_plan.close":
       return actor.userId === request.creatorId ? ALLOW : refuse("FORBIDDEN");
+    case "buying_plan.report":
+      return actor.userId === request.creatorId ? refuse("FORBIDDEN") : ALLOW;
     case "guidance.own":
       return actor.userId === request.buyerId && request.mode === request.routeMode ? ALLOW : refuse("NOT_FOUND");
     case "case.own":

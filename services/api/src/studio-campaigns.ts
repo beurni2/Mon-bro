@@ -10,6 +10,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import type { Actor } from "./authz/actor.ts";
+import { planTitles } from "./buying-plan-view.ts";
 import { cancellationIn, decisionsOf, stopIn, type Act } from "./campaign-decisions.ts";
 import { endCampaign, lockCampaign, type LockedCampaign } from "./campaign-end.ts";
 import { campaignPage } from "./campaign-list.ts";
@@ -77,7 +78,7 @@ const record = (
   });
 
 /** A plan on its line in Studio (the contract's StudioCampaignSummary): its shop's own line, and its branch. */
-const lineOf = async (tx: Tx, deps: Pick<Deps, "storage">, row: CampaignRow, now: ServerNow) => ({
+export const lineOf = async (tx: Tx, deps: Pick<Deps, "storage">, row: CampaignRow, now: ServerNow) => ({
   ...branchCardOf(row, deps),
   branch: await readBranchRef(tx, row.branch_id),
   late: row.state === "verifying" && now.epochMicroseconds > BigInt(row.closes_us) + LATE_AFTER_US,
@@ -209,6 +210,22 @@ async function leftLateOf(tx: Tx, { id, cancel_before_us: until }: CampaignRow):
 }
 
 /**
+ * The Plans d'achat it answers (ADR-111), ended and removed ones too, the last answered first: each by its id and its
+ * product's title, as its own page in Studio says it (./studio-buying-plans.ts).
+ */
+async function answersOf(tx: Tx, { id }: CampaignRow): Promise<Record<string, unknown>[]> {
+  const given = await tx<{ id: string }[]>`
+    SELECT q.buying_plan_id AS id FROM app.buying_plan_proposal q WHERE q.campaign_id = ${id}
+    ORDER BY q.answered_at DESC, q.buying_plan_id COLLATE "C"`;
+  if (given.length === 0) return [];
+  const titles = await planTitles(
+    tx,
+    given.map((one) => one.id),
+  );
+  return given.map((one) => ({ buying_plan_id: one.id, title: titles.get(one.id) }));
+}
+
+/**
  * A plan's page (the contract's StudioCampaign). The caller holds the plan, at least shared, and read `now` after it. So no
  * place is taken, paid or given back, and nothing ends, while its parts are read one after the other: they add up. What
  * only shares that lock, the jobs that carry an end out and the purchases after it (ADR-079), changes no two of them.
@@ -239,6 +256,7 @@ async function pageOf(tx: Tx, deps: Pick<Deps, "storage">, id: string, viewer: R
           },
         }
       : {}),
+    answers: await answersOf(tx, row),
     decisions: decisions.map(({ act, reason, decided_by: by, name, decided_us: at }) => ({
       act,
       reason,

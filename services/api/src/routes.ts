@@ -39,6 +39,7 @@ import {
 } from "./buying-plans.ts";
 import { listBuyingPlans, listMyBuyingPlans } from "./buying-plan-lists.ts";
 import { listBuyingPlanProposals, listMyBuyingPlanProposals } from "./buying-plan-proposals.ts";
+import { reportBuyingPlan } from "./buying-plan-reports.ts";
 import { getBranchBuyingPlan, listBranchBuyingPlans, proposeBranchCampaign } from "./branch-buying-plans.ts";
 import { getCampaign, getMyCampaign, listCampaigns, listMyParticipations } from "./campaigns.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
@@ -148,6 +149,12 @@ import {
   recordVerifiedOwnerName,
 } from "./studio-verification.ts";
 import { decideBranchCheck, getStudioBranchCheck, listStudioBranchChecks } from "./studio-branch-checks.ts";
+import {
+  decideStudioBuyingPlan,
+  getStudioBuyingPlan,
+  listStudioBuyingPlanReports,
+  listStudioBuyingPlans,
+} from "./studio-buying-plans.ts";
 import { decideStudioCampaign, getStudioCampaign, listStudioCampaigns } from "./studio-campaigns.ts";
 import { decideCatalogProposal, getStudioCatalogProposal, listStudioCatalogProposals } from "./studio-catalog.ts";
 import {
@@ -675,6 +682,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   setBuyingPlanMembership,
   leaveBuyingPlan,
   closeBuyingPlan,
+  reportBuyingPlan,
+  listStudioBuyingPlans,
+  listStudioBuyingPlanReports,
+  getStudioBuyingPlan,
+  decideStudioBuyingPlan,
   listMyParticipations,
   createCampaignQuote,
   joinCampaign,
@@ -697,13 +709,7 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
  * (docs/plans/stage-7-api.md section 9). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {
-  reportBuyingPlan: "stage 7, slice 7",
-  listStudioBuyingPlans: "stage 7, slice 7",
-  listStudioBuyingPlanReports: "stage 7, slice 7",
-  getStudioBuyingPlan: "stage 7, slice 7",
-  decideStudioBuyingPlan: "stage 7, slice 7",
-};
+export const PLANNED: Readonly<Record<string, string>> = {};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

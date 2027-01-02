@@ -54,6 +54,7 @@ export async function getStudioOverview(
         review_reports: number;
         message_reports: number;
         details_reports: number;
+        buying_plan_reports: number;
       }[]
     >`
       SELECT count(*) FILTER (WHERE active)::int AS active, count(*) FILTER (WHERE NOT active)::int AS inactive,
@@ -67,7 +68,9 @@ export async function getStudioOverview(
              (SELECT count(DISTINCT intent_id)::int FROM app.intent_report WHERE decision_id IS NULL) AS intent_reports,
              (SELECT count(*)::int FROM app.review_report WHERE decided_at IS NULL) AS review_reports,
              (SELECT count(*)::int FROM app.thread_message_report WHERE decided_at IS NULL) AS message_reports,
-             (SELECT count(*)::int FROM app.product_details_report WHERE decided_at IS NULL) AS details_reports
+             (SELECT count(*)::int FROM app.product_details_report WHERE decided_at IS NULL) AS details_reports,
+             (SELECT count(DISTINCT buying_plan_id)::int FROM app.buying_plan_report WHERE decision_id IS NULL)
+               AS buying_plan_reports
       FROM app.locality
     `;
     const [viewer] = await tx<{ display_name: string | null }[]>`
@@ -95,6 +98,7 @@ export async function getStudioOverview(
       aiSpending: await spendingLine(tx, actor, now),
       // Beside the queues, for who lists them.
       detailsReports: decided("listStudioDetailsReports").allowed ? (counts?.details_reports ?? 0) : undefined,
+      planReports: decided("listStudioBuyingPlanReports").allowed ? (counts?.buying_plan_reports ?? 0) : undefined,
       priceDrops: decided("listStudioPriceDrops").allowed ? await priceDropsToLookAt(tx, now) : undefined,
       finance: decided("listStudioPaymentsToCheck").allowed ? await financeWork(tx, deps, now, !everyCase) : undefined,
       lateSince: decided("getStudioServiceHealth").allowed ? await lateSince(tx, now) : undefined,
@@ -110,6 +114,7 @@ export async function getStudioOverview(
     queues: answer.queues,
     environment: deps.environment,
     details_reports: answer.detailsReports,
+    buying_plan_reports: answer.planReports,
     price_drops: answer.priceDrops,
     ai_spending: answer.aiSpending,
     finance: answer.finance,

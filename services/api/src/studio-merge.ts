@@ -34,7 +34,7 @@ import { dailyPack, dailyPackUse, endDailyPack } from "./daily-packs.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
 import { dispatchNewlyAdmitted } from "./leads.ts";
-import { openOffersNaming, openRequestsNaming } from "./open-requests.ts";
+import { openOffersNaming, openPlansNaming, openRequestsNaming } from "./open-requests.ts";
 import {
   covering,
   lineOrder,
@@ -209,9 +209,10 @@ export async function previewVariantMerge(
     const removed = both
       .filter((row) => row.variant_id === source.id)
       .map((row) => removedByMerge(row, both, target.id, takes));
-    const [open] = await tx<{ open_requests: number; open_offers: number }[]>`
+    const [open] = await tx<{ open_requests: number; open_offers: number; open_buying_plans: number }[]>`
       SELECT (${openRequestsNaming(tx, source.id, now)}) AS open_requests,
-             (${openOffersNaming(tx, source.id, now)}) AS open_offers`;
+             (${openOffersNaming(tx, source.id, now)}) AS open_offers,
+             (${openPlansNaming(tx, source.id, now)}) AS open_buying_plans`;
     if (open === undefined) throw new Error("studio-merge: a preview's counts went missing");
     const followed = await dailyPack(tx, source.id);
     const id = newId("vmp");

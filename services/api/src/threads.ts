@@ -486,7 +486,7 @@ export function accountTurn(
   deps: Deps,
   request: FastifyRequest,
   receipt: { readonly callerId: string; readonly operationId: string; readonly key: string },
-  scope: "thread_messages" | "thread_reports" | "details_reports",
+  scope: "thread_messages" | "thread_reports" | "details_reports" | "buying_plan_reports",
 ): Promise<Refused | undefined> {
   return deps.sql.begin(async (tx) => {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);

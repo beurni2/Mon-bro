@@ -939,6 +939,8 @@ export async function removeBuyingPlans(tx: TransactionSql, which: PendingQuery<
     "buying_plan_member",
     "buying_plan_member_zone",
     "buying_plan_proposal",
+    "buying_plan_decision",
+    "buying_plan_report",
   ];
   await unkept(tx, [...tables, "campaign_quote"], async () => {
     // What a buyer accepted relies on no plan that isn't there.

@@ -31,7 +31,7 @@ import { photosMoved } from "./branch-photo-jobs.ts";
 import { audit, idempotencyKey, lockSwitches, outbox, requestHash, runCommand, type Outcome } from "./command.ts";
 import type { Deps } from "./deps.ts";
 import { newId } from "./ids.ts";
-import { openRequestsReaching } from "./open-requests.ts";
+import { openPlansReaching, openRequestsReaching } from "./open-requests.ts";
 import { send } from "./respond.ts";
 import { PREVIEW_MINUTES } from "./studio-geography.ts";
 import { studioActor } from "./studio-verification.ts";
@@ -69,6 +69,7 @@ interface Impact {
   readonly branches: number;
   readonly buyers: number;
   readonly open_requests: number;
+  readonly open_buying_plans: number;
 }
 
 /** A scope as Studio shows it: its own name now, and a branch's zone. */
@@ -135,8 +136,9 @@ async function switchAt(
  * Who a switch reaches, counted at `now`: the branches in the locality or the zone, of the merchant, or
  * the branch itself; the buyers whose Mes zones are in that locality or hold that zone, or, for a
  * merchant or a branch, hold a zone one of its branches is in; and, for the requests' switch alone, the
- * open requests that reach one of those zones (./open-requests.ts): no other feature touches a request.
- * A request is made under the switches' lock, shared, so none is made while a change holds it whole.
+ * open requests that reach one of those zones, and for the Plans d'achat's alone, the open ones with one of them among
+ * theirs (./open-requests.ts): no other feature touches either.
+ * Each is made under the switches' lock, shared, so none is made while a change holds it whole.
  */
 async function impactOf(
   tx: postgres.TransactionSql,
@@ -145,7 +147,7 @@ async function impactOf(
   scopeId: string,
   now: ServerNow,
 ): Promise<Impact> {
-  if (scope === "platform") return { branches: 0, buyers: 0, open_requests: 0 };
+  if (scope === "platform") return { branches: 0, buyers: 0, open_requests: 0, open_buying_plans: 0 };
   const zones = tx`
     SELECT id FROM app.zone
     WHERE (${scope} = 'locality' AND locality_id = ${scopeId}) OR (${scope} = 'zone' AND id = ${scopeId})
@@ -163,9 +165,15 @@ async function impactOf(
             WHERE (${scope} = 'locality' AND locality_id = ${scopeId})
                OR (${scope} = 'zone' AND zone_id = ${scopeId})
                OR (${scope} IN ('merchant', 'branch') AND zone_id IN (SELECT zone_id FROM reached))) AS buyers,
-           ${key === "requests" ? tx`(${openRequestsReaching(tx, zones, now)})` : tx`0`} AS open_requests
+           ${key === "requests" ? tx`(${openRequestsReaching(tx, zones, now)})` : tx`0`} AS open_requests,
+           ${key === "buying_plans" ? tx`(${openPlansReaching(tx, zones, now)})` : tx`0`} AS open_buying_plans
   `;
-  return { branches: row?.branches ?? 0, buyers: row?.buyers ?? 0, open_requests: row?.open_requests ?? 0 };
+  return {
+    branches: row?.branches ?? 0,
+    buyers: row?.buyers ?? 0,
+    open_requests: row?.open_requests ?? 0,
+    open_buying_plans: row?.open_buying_plans ?? 0,
+  };
 }
 
 /** A scope's name and a branch's zone, as the contract's switches carry them. */

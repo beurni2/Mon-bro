@@ -19,12 +19,13 @@ The founder, 2 January 2027, 02:33 UTC: "You can start stage 7 now". The scope i
 
 | Table | What it holds | What never changes |
 |---|---|---|
-| `app.buying_plan` | The product (a published family or exact variant, and its version), its required details, the condition, the price hoped for, for one piece; the locality; the creator and the name they agreed to show; when it started and when it ends; the state (`open`, `closed`, `removed`), since when and why | Everything but the state and its end (FQ180) |
+| `app.buying_plan` | The product (a published family or exact variant, and its version), its required details, the condition, the price hoped for, for one piece; the locality; the creator and the name they agreed to show; when it started and when it ends; the state (`open`, `closed`, `removed`) and since when | Everything but the state and its end (FQ180) |
 | `app.buying_plan_zone` | The plan's zones | All of it |
 | `app.buying_plan_member` | One row for a buyer and a plan, for good: in it or not, since when, its version | Whose it is |
 | `app.buying_plan_member_zone` | That buyer's zones for this plan, replaced together | |
 | `app.buying_plan_proposal` | One row for a Plan d'achat and a Plan d'offre that answers it, and when | All of it (ADR-111) |
-| `app.buying_plan_report` | Who reported the plan, why, when, and what Studio decided | What was reported |
+| `app.buying_plan_report` | Who reported the plan, why, when, and the decision that settled it, once | What was reported |
+| `app.buying_plan_decision` | What Studio decided, for how many reports, by whom, when and why: kept as it is, or removed, which is once and for good | All of it |
 
 - **The creator is the first member,** in the publication's own transaction (P01). One list of zones is asked, and it's both the plan's and theirs, for good: everyone reads it, and they agreed to that. They neither change it nor leave their plan: they close it (FQ180).
 - **The end is read from the clock** (T1, T55): a plan is open while its state is `open`, and now is before its end. No job closes it, so a late worker never leaves one open.
@@ -95,7 +96,7 @@ One audience for each read, as for Plans d'offre (T9): public ones carry nothing
 | `listMyBuyingPlans` | Those I started or joined, whatever my zones are now: open ones, and ended ones for the while below. With the time of the last offer in my zones for that plan, so that Accueil can say that a shop answered |
 | `listBranchBuyingPlans`, `getBranchBuyingPlan` | M23, by T65's predicate: the line with the branch's own count; the page with each zone's count, the branch's products that fit, each with its running Plan d'offre if it has one, and the answer already given. Once the plan ends, both answer as if it weren't there; the shop follows its answer on its own Plan d'offre's page |
 | `listStudioBuyingPlans` | Studio's list of the plans, open or ended |
-| `listStudioBuyingPlanReports`, `getStudioBuyingPlan` | S05: the reported plans, one line each, to decide or decided; and one plan, as in section 3. An ended plan can still be reported and removed |
+| `listStudioBuyingPlanReports`, `getStudioBuyingPlan` | S05: the reported plans, one line each, to decide or decided; and one plan, as in section 3. An ended plan can still be reported and removed. Reading them leaves no trace in the audit trail, as for a reported request: what's there is public or counted, and the offers are on their line in S06, without their page. Each decision is in it |
 
 - **After its end,** a plan stays among « mine », and keeps its creator's first name, for seven days, or as long as one of its offers is live if that's longer. Then it leaves those lists, and the name goes, so that nobody's first name stays public for ever. The page itself stays, W04 included: an old link still says what became of it (T16). Participations and receipts have their own pages (P06).
 - **A plan removed** is there for its members and its creator alone, who read that it was removed, and `NOT_FOUND` for everyone else.

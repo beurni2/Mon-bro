@@ -26,6 +26,7 @@ import {
   CORRECTIONS,
   ONE_DIFFERENCE,
   ONE_PAYOUT,
+  ONE_PLAN_IN_S05,
   ONE_PLAN_IN_S06,
   ONE_REFUND,
   OPEN_FOR_LEADS,
@@ -795,6 +796,52 @@ const startersCells = (buyers: Cell): Record<ActiveRole, Cell> => ({
   ...buyingCells(self(422, "ZONE_NOT_ACTIVE")),
   ...{ "buyer.owner": buyers, "buyer.other": buyers },
 });
+
+/**
+ * « Signaler » a Plan d'achat (B33; FQ186), under a fresh key, that key and body sent just before, or without a key; `turns`
+ * says how many reports the account already sent in ten minutes. The note is for Studio's two, on the plan's page alone.
+ */
+const reportsPlan =
+  (which: PlantedBuyingPlan | "unknown", kind: "fresh" | "replay" | "keyless" = "fresh", turns = 0) =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const label = `what ${role} writes reporting a Plan d'achat (${which}, ${kind})`;
+    const note = { ...nameSentinel(label, []), alsoTo: ONE_PLAN_IN_S05 };
+    const body = { reason: "contact_details", note: note.name };
+    const { headers } = keyed(kind === "keyless");
+    if (isPerson(role)) await planted(world).readLimit(role, turns, "buying_plan_reports");
+    if (kind === "replay" && credentials && isPerson(role)) {
+      const { buying_plan_id: planId } = buyingPlan(which)(world);
+      const first = await inject({
+        ...{ method: "POST", url: `/v1/buying-plans/${planId}/reports`, payload: body },
+        headers: { authorization: `Bearer ${credentials.access}`, ...headers },
+      });
+      if (first.statusCode !== (role === "plan.creator" ? 403 : 201))
+        throw new Error(`privacy: ${role}'s first report of a Plan d'achat answered ${first.body}`);
+    }
+    return { body, headers, sentinels: [note] };
+  };
+/**
+ * What Studio decides of the Plan d'achat `which` (S05; FQ186) at the version it stands at, or `version`: `keep` the one
+ * of the two reports planted that `naming` says, or `remove` the plan, for a reason of the caller's own.
+ */
+const plansDecided =
+  (
+    which: PlantedBuyingPlan | "unknown",
+    outcome: "kept" | "removed",
+    naming: 0 | 1,
+    { keyless = false, version }: { keyless?: boolean; version?: number } = {},
+  ) =>
+  async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    const label = `why ${role} would leave ${which} ${outcome}${keyless ? ", keyless" : ""}`;
+    const why = { ...nameSentinel(label, []), alsoTo: ONE_PLAN_IN_S05 };
+    const now = which === "unknown" ? 1 : await w.studioPlanVersion(w.buyingPlans[which]);
+    return {
+      body: { outcome, report_ids: [w.buyingPlans.reports[naming]], reason: why.name },
+      headers: { ...keyed(keyless).headers, "if-match": current(version ?? now) },
+      sentinels: [why],
+    };
+  };
 
 /** What Studio decides of a plan (S06), each caller for a reason of theirs, which Studio alone reads here. */
 const planDecided =
@@ -6132,6 +6179,120 @@ export const MATRIX: readonly Row[] = [
         params: buyersPlan("unknown"),
         request: planDecided("stop"),
         cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // The Plans d'achat (S05; spec §19; FQ186; T7, T9, T12): support's and administration's, those that run or those that
+    // ended, as anyone reads them, with all their zones and how many of their reports wait. Finance FORBIDDEN.
+    operationId: "listStudioBuyingPlans",
+    states: [
+      { name: "those that run", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "those that ended",
+        database: "answers",
+        request: queried({ view: "ended" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // Those somebody reported (S05; FQ186): a line each, whoever started it by their account reference, never who reported.
+    operationId: "listStudioBuyingPlanReports",
+    states: [
+      { name: "the queue", database: "answers", cells: DOSSIER_CELLS(studio(200)) },
+      {
+        name: "the decided ones",
+        database: "answers",
+        request: queried({ state: "decided" }),
+        cells: DOSSIER_CELLS(studio(200)),
+      },
+      {
+        name: "a cursor that isn't one",
+        database: "answers",
+        request: queried({ cursor: "not a place" }),
+        cells: DOSSIER_CELLS(studio(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // One of them (S05; T7, T12, T13): its reports with their notes, the offers that answer it and what was decided; never
+    // who reported it, nor anyone who is in it.
+    operationId: "getStudioBuyingPlan",
+    states: [
+      ...(["reported", "open", "closed", "forgotten", "removed", "quiet"] as const).map((which) => ({
+        name: `the Plan d'achat: ${which}`,
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: DOSSIER_CELLS(studio(200)),
+      })),
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        cells: DOSSIER_CELLS(studio(404, "NOT_FOUND")),
+      },
+    ],
+  },
+  {
+    // « Garder » and « Retirer » (S05; FQ186; T7, T54): administration's alone, at the version read, for a reason. Last, the
+    // one reported is kept for one of its reports, then removed for the other.
+    operationId: "decideStudioBuyingPlan",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyingPlan("reported"),
+        request: plansDecided("reported", "kept", 0, { keyless: true }),
+        cells: ADMIN_ONLY(studio(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "from an older page",
+        database: "answers",
+        params: buyingPlan("reported"),
+        request: plansDecided("reported", "removed", 0, { version: 1 }),
+        cells: ADMIN_ONLY(studio(409, "VERSION_CONFLICT")),
+      },
+      {
+        name: "one whose reports it doesn't name",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: plansDecided("open", "removed", 0),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: plansDecided("unknown", "removed", 0),
+        cells: ADMIN_ONLY(studio(404, "NOT_FOUND")),
+      },
+      {
+        name: "the one reported, kept for one of its two",
+        database: "answers",
+        params: buyingPlan("reported"),
+        request: plansDecided("reported", "kept", 0),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "then removed for the other",
+        database: "answers",
+        params: buyingPlan("reported"),
+        request: plansDecided("reported", "removed", 1),
+        cells: ADMIN_ONLY(studio(201)),
+      },
+      {
+        name: "one removed already",
+        database: "answers",
+        params: buyingPlan("reported"),
+        request: plansDecided("reported", "kept", 1),
+        cells: ADMIN_ONLY(studio(409, "STATE_CONFLICT")),
       },
     ],
   },
@@ -21347,6 +21508,64 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: buyingPlan("leaving"),
         request: membership("leaving", "one", undefined, 60),
+        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Signaler » (B33; spec §19; FQ186; T7, T12, T46, T54): anyone's but its creator's; the answer is the caller's own
+    // report, and the plan says nothing of it to anyone.
+    operationId: "reportBuyingPlan",
+    states: [
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: reportsPlan("leaving", "keyless"),
+        cells: buyingCells(self(422, "INVALID_REQUEST"), self(403, "FORBIDDEN")),
+      },
+      {
+        name: "one that's open",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: reportsPlan("leaving"),
+        cells: buyingCells(self(201), self(403, "FORBIDDEN")),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: reportsPlan("leaving", "replay"),
+        cells: buyingCells(self(201), self(403, "FORBIDDEN")),
+      },
+      {
+        name: "one that ended, which Studio had decided to keep",
+        database: "answers",
+        params: buyingPlan("closed"),
+        request: reportsPlan("closed"),
+        cells: buyingCells(self(201), self(403, "FORBIDDEN")),
+      },
+      {
+        name: "one Mon Bro removed",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: reportsPlan("removed"),
+        cells: {
+          ...buyingCells(NOT_FOUND_SELF, self(403, "FORBIDDEN"), self(409, "STATE_CONFLICT")),
+        },
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: reportsPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 20 in 10 minutes",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: reportsPlan("leaving", "fresh", 20),
         cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
       },
     ],

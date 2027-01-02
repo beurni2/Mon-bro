@@ -186,7 +186,12 @@ describe("previewing a switch (S14; ux §27)", () => {
     for (const [scope, scopeId, branches, buyers] of counts) {
       const enabled = scope === "locality";
       const shown = await previewed(admin.access, "requests", scope, scopeId, enabled);
-      expect(shown["impact"], `${scope} ${scopeId}`).toEqual({ branches, buyers, open_requests: 0 });
+      expect(shown["impact"], `${scope} ${scopeId}`).toEqual({
+        branches,
+        buyers,
+        open_requests: 0,
+        open_buying_plans: 0,
+      });
       expect(shown).toMatchObject({ key: "requests", scope, scope_id: scopeId, enabled });
       expect(Date.parse(shown["expires_at"] as string) - Date.parse(shown["server_time"] as string)).toBe(10 * 60_000);
       expect(await written(scopeId)).toEqual({ switches: 0, changes: 0, audits: 0, events: 0 });
@@ -334,7 +339,7 @@ describe("the AI workflows' switches (ai §17; T69; FQ59)", () => {
         scope_id: "platform",
         scope_name: "Mon Bro",
         enabled: !before,
-        impact: { branches: 0, buyers: 0, open_requests: 0 },
+        impact: { branches: 0, buyers: 0, open_requests: 0, open_buying_plans: 0 },
       });
       expect(shown["scope_zone"], key).toBeUndefined();
       const change = await apply(admin.access, shown["preview_id"] as string, "Essai du guidage");
