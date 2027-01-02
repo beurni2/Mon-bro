@@ -10,7 +10,8 @@
 // review of that shop's price, which holds nothing until « Réserver » is pressed there; and watching a pack's
 // price, back on its form, which makes no alert by itself; and keeping a pack or a shop, back on its page,
 // where nothing is kept until the heart is pressed again. Stage 6's is joining a Plan d'offre, back on its page, where
-// nothing is joined until « Je participe » is pressed again.
+// nothing is joined until « Je participe » is pressed again. Stage 7's is joining a Plan d'achat, back on its zones as ticked
+// (src/plans/ZonesFlow.tsx), where nothing is joined until the button is pressed again.
 export const DESTINATIONS = [
   "/accueil",
   "/recherches",
@@ -71,8 +72,8 @@ export const shopProductReview = (publicId: string, variantId: string, priceId: 
 const PLAN = /^\/plans-d-offre\/[A-Za-z0-9_-]{1,80}$/u;
 const isPlan = (value: unknown): value is `/plans-d-offre/${string}` => typeof value === "string" && PLAN.test(value);
 
-/** A Plan d'achat, by its id. */
-const WANTED = /^\/plans-d-achat\/[A-Za-z0-9_-]{1,80}$/u;
+/** A Plan d'achat, by its id, or the zones to join it with. */
+const WANTED = /^\/plans-d-achat\/[A-Za-z0-9_-]{1,80}(\/zones)?$/u;
 const isWanted = (value: unknown): value is `/plans-d-achat/${string}` =>
   typeof value === "string" && WANTED.test(value);
 

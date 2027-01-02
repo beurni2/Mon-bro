@@ -1,9 +1,11 @@
-// Plans d'achat as a buyer or a guest reads them (Stage 7, slice 2; B15, B33, B34; spec §7, §8, §29; T7, T9, T12, T18,
+// Plans d'achat as a buyer or a guest reads them (Stage 7, slices 2 and 3; B15, B33, B34; spec §7, §8, §29; T7, T9, T12, T18,
 // T19, T29, T34, T52; docs/plans/stage-7-app.md): those of some zones, those the buyer started or joined, and one with the
-// Plans d'offre shops answered it with. Every count is the server's, and counts people. What's kept is listed here (T9):
+// Plans d'offre shops answered it with; and joining one, with the zones chosen for it alone, or leaving it. Every count is the server's, and counts people. What's kept is listed here (T9):
 // nobody is named but the plan's creator, and the only zones of a person are the reader's own.
 import type { QueryClient } from "@tanstack/react-query";
 
+import type { Place } from "../prefs/guest.ts";
+import { commandHeaders } from "./commands.ts";
 import { keys } from "./keys.ts";
 import { card, participated, type PlanCard } from "./plans.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
@@ -54,7 +56,12 @@ export type WantedCard = {
 
 /** Its creator, or someone who joined it. */
 export type WantedRole = "creator" | "member";
-export type MyWanted = { plan: WantedCard; role: WantedRole };
+export type MyWanted = {
+  plan: WantedCard;
+  role: WantedRole;
+  /** When a shop last answered it, among the offers open now in their zones for it; null without one. */
+  answeredAt: string | null;
+};
 
 /** A shop's offer for it. `inZones`: its shop is in the reader's zones for this plan; null for who isn't in it. */
 export type Proposal = {
@@ -66,12 +73,16 @@ export type Proposal = {
 
 export type TheirWanted = WantedCard & {
   /** Where people can collect: its zones open now, in its creator's order. */
-  zones: string[];
+  zones: Place[];
   role: WantedRole | null;
   /** The reader's own zones for this plan, once they're in it (T12, T18). */
-  myZones: string[];
+  myZones: Place[];
+  /** Of what's theirs in it, for the next change (T18); null for a guest. */
+  version: number | null;
   /** In the order the shops answered (T73). */
   offers: Proposal[];
+  /** Until when, by the server's clock, every answer is among them. */
+  answersTo: string;
   serverTime: string;
 };
 
@@ -166,7 +177,11 @@ async function readMine(send: Send): Promise<Fetched<MyWanteds>> {
     { method: "GET", path: "/v1/me/buying-plans" },
     isMyBuyingPlanPage,
   );
-  const mine = once(items, ({ plan }) => plan.id).map(({ plan, role }) => ({ plan: wanted(plan), role }));
+  const mine = once(items, ({ plan }) => plan.id).map(({ plan, role, last_proposal_at }) => ({
+    plan: wanted(plan),
+    role,
+    answeredAt: last_proposal_at ?? null,
+  }));
   return { data: { items: mine, serverTime }, at };
 }
 export const myBuyingPlansQuery = (send: Send) => () =>
@@ -185,11 +200,26 @@ export function forgetBuyingPlan(client: QueryClient, planId: string) {
   }));
 }
 
+const place = ({ id, name }: Place): Place => ({ id, name });
+/** The reader's own part in it. */
+const partOf = (mine: MyBuyingPlanBody | null) => ({
+  role: mine?.role ?? null,
+  myZones: mine?.zones?.map(place) ?? [],
+  version: mine?.version ?? null,
+});
+
 /** One that Mon Bro removed, one that never was, and an id outside the contract's pattern, alike (T7). */
 const isGone = ({ failure }: FailureError) =>
   failure.kind === "missing" || (failure.kind === "invalid" && failure.param === "buying_plan_id");
 
-type Read = { body: BuyingPlanBody; mine: MyBuyingPlanBody | null; offers: Proposal[]; at: string | null };
+type Read = {
+  body: BuyingPlanBody;
+  mine: MyBuyingPlanBody | null;
+  offers: Proposal[];
+  /** When the offers were read, by the server's clock. */
+  offersAt: string;
+  at: string | null;
+};
 
 async function readByAnyone(send: Send, planId: string): Promise<Read> {
   const params = { buying_plan_id: planId };
@@ -202,7 +232,7 @@ async function readByAnyone(send: Send, planId: string): Promise<Read> {
     ),
   ]);
   const offers = once(answers.items, ({ id }) => id).map((one) => ({ plan: card(one), inZones: null, place: null }));
-  return { body: plan.data, mine: null, offers, at: plan.at };
+  return { body: plan.data, mine: null, offers, offersAt: answers.serverTime, at: plan.at };
 }
 
 async function readForMe(send: Send, planId: string): Promise<Read> {
@@ -224,7 +254,7 @@ async function readForMe(send: Send, planId: string): Promise<Read> {
     inZones: one.in_my_zones ?? null,
     place: participated(one.participation_state),
   }));
-  return { body: plan.data.plan, mine: plan.data, offers, at: plan.at };
+  return { body: plan.data.plan, mine: plan.data, offers, offersAt: answers.serverTime, at: plan.at };
 }
 
 /** One plan and its shops' offers, read together: as anyone reads them, or with what's theirs once signed in; null when
@@ -238,18 +268,85 @@ export const buyingPlanQuery =
       if (error instanceof FailureError && isGone(error)) return { data: null, at: null };
       throw error;
     }
-    const { body, mine, offers, at } = read;
+    const { body, mine, offers, offersAt, at } = read;
     // Another plan is never shown as this one.
     if (body.id !== planId) throw new FailureError({ kind: "unavailable" });
     return {
       data: {
         ...wanted(body, body.images?.map(buyerImage)),
-        zones: body.zones.map(({ name }) => name),
-        role: mine?.role ?? null,
-        myZones: mine?.zones?.map(({ name }) => name) ?? [],
+        zones: body.zones.map(place),
+        ...partOf(mine),
         offers,
+        // The two are read side by side: the earlier of their times is sure.
+        answersTo: Date.parse(offersAt) < Date.parse(body.server_time) ? offersAt : body.server_time,
         serverTime: body.server_time,
       },
       at,
     };
   };
+
+const MEMBERSHIP = "/v1/buying-plans/{buying_plan_id}/membership";
+
+/** In the plan with these zones and no others, for this plan alone (`PUT …/membership`; T18, T29): joining it, or changing
+ * them. `version`: what was read of theirs. The same zones again answer the same, so it takes no key of its own. */
+export async function joinBuyingPlan(send: Send, planId: string, zoneIds: readonly string[], version: number) {
+  const { data } = await fetched<MyBuyingPlanBody>(
+    send,
+    {
+      method: "PUT",
+      path: MEMBERSHIP,
+      params: { buying_plan_id: planId },
+      headers: commandHeaders(null, version),
+      body: { zone_ids: [...zoneIds] },
+    },
+    isMyBuyingPlan,
+  );
+  if (data.plan.id !== planId || !data.role) throw new FailureError({ kind: "unavailable" });
+  return { ...partOf(data), interested: data.plan.interested };
+}
+
+/** Out of it (`DELETE …/membership`): what was paid to a shop doesn't change. */
+export async function leaveBuyingPlan(send: Send, planId: string, version: number): Promise<void> {
+  await fetched(
+    send,
+    { method: "DELETE", path: MEMBERSHIP, params: { buying_plan_id: planId }, headers: commandHeaders(null, version) },
+    (value): value is null => value === null,
+  );
+}
+
+/** What the server has just said of their part in it, on the phone at once: the plan, and their own list. Both are then
+ * read again. */
+export async function partMoved(
+  client: QueryClient,
+  planId: string,
+  part: Pick<TheirWanted, "role" | "myZones" | "version"> & { interested?: number },
+) {
+  const queryKey = keys.buyingPlan(planId);
+  // One still out was asked before the answer.
+  await Promise.all([
+    client.cancelQueries({ queryKey, exact: true }),
+    client.cancelQueries({ queryKey: keys.myBuyingPlans(), exact: true }),
+  ]);
+  changeKept<TheirWanted | null>(client, queryKey, (kept) =>
+    kept.data
+      ? {
+          ...kept,
+          data: {
+            ...kept.data,
+            ...part,
+            offers: kept.data.offers.map((one) => ({
+              ...one,
+              inZones: part.role === null ? null : part.myZones.some(({ id }) => id === one.plan.shop.zoneId),
+            })),
+          },
+        }
+      : kept,
+  );
+  if (part.role === null)
+    changeKept<MyWanteds>(client, keys.myBuyingPlans(), (kept) => ({
+      ...kept,
+      data: { ...kept.data, items: kept.data.items.filter(({ plan }) => plan.id !== planId) },
+    }));
+  for (const moved of [queryKey, keys.myBuyingPlans(), ["buying-plans"]])
+    void client.invalidateQueries({ queryKey: moved });
+}

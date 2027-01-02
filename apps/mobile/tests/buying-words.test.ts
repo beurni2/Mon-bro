@@ -1,11 +1,12 @@
 // What a Plan d'achat's card and page say (src/plans/buyingWords.ts), away from the screens: ux §09, §10; spec §7, §29.
 import { labWanted } from "../fixtures/lab.ts";
 import type { TheirWanted } from "../src/api/buyingPlans.ts";
-import { wantedLineOf, wantedStage, wantedViewOf } from "../src/plans/buyingWords.ts";
+import { answeredOf, wantedLineOf, wantedStage, wantedViewOf, zonesViewOf } from "../src/plans/buyingWords.ts";
 
 const now = Date.parse(labWanted.now);
 const end = Date.parse(labWanted.tv.endsAt);
 const plain = (text: string | null | undefined) => text?.replace(/\s+/gu, " ") ?? null;
+const places = (...names: string[]) => names.map((name) => ({ id: `zone_${name}`, name }));
 const view = (more: Partial<TheirWanted> = {}, at = now) => wantedViewOf({ ...labWanted.tv, ...more }, at);
 
 test("open until its last instant, closed from it on, whatever the copy says (T1)", () => {
@@ -46,7 +47,7 @@ test("its zones, each named by ear; once in it, the reader's own and never the p
   expect(plain(view().zones?.text)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie et Ouaga 2000");
   expect(plain(wantedViewOf(labWanted.joined, now).zones?.text)).toBe("Tes zones pour ce plan : Gounghin et Pissy");
   expect(view({ zones: [] }).zones).toBeNull();
-  const six = view({ zones: ["Gounghin", "Pissy", "Patte d’Oie", "Ouaga 2000", "Tampouy", "Karpala"] }).zones;
+  const six = view({ zones: places("Gounghin", "Pissy", "Patte d’Oie", "Ouaga 2000", "Tampouy", "Karpala") }).zones;
   expect(plain(six?.text)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie et 3 autres zones");
   expect(plain(six?.spoken)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie, Ouaga 2000, Tampouy, Karpala");
   // None of theirs is open any more: the plan's others aren't said as theirs to collect in.
@@ -124,4 +125,28 @@ test("one that has ended with no offer left says nothing of offers: nobody waits
   expect(view({ offers: [], proposals: 0 }).parts.map(({ title }) => title)).toEqual([
     "Aucune proposition de boutique pour le moment",
   ]);
+});
+
+test("the zones to choose: to join while anyone may, to change once in it; neither for its creator, nor once removed", () => {
+  const choose = (plan: TheirWanted, at = now) => zonesViewOf(plan, at, 1, places("Tampouy"));
+  expect(choose(labWanted.tv)?.noneOfTheirs).toMatch(/Aucune de tes zones/u);
+  expect(choose(labWanted.tv, end)).toBeNull();
+  expect(choose({ ...labWanted.tv, takesMembers: false })).toBeNull();
+  expect(choose(labWanted.joined, end)?.label).toBe("Enregistrer ces zones");
+  expect(choose({ ...labWanted.joined, zones: [] })).toBeNull();
+  expect(choose(labWanted.joined)?.noneOfTheirs).toBeNull();
+  expect([choose(labWanted.mine), choose(labWanted.removed)]).toEqual([null, null]);
+});
+
+test("a shop's answer: the last one, past what they've seen of that plan (T1)", () => {
+  const one = (id: string, answeredAt: string | null) => ({
+    plan: { ...labWanted.tv, id },
+    role: "member" as const,
+    answeredAt,
+  });
+  const mine = [one("pa_a", "2026-12-04T08:00:00Z"), one("pa_b", "2026-12-04T09:00:00Z"), one("pa_c", null)];
+  expect(answeredOf(mine, {})?.id).toBe("pa_b");
+  expect(answeredOf(mine, { pa_b: "2026-12-04T09:00:00.000Z" })?.id).toBe("pa_a");
+  expect(answeredOf(mine, { pa_b: "2026-12-04T08:59:59Z" })?.id).toBe("pa_b");
+  expect(answeredOf(mine, { pa_a: "2026-12-04T10:00:00Z", pa_b: "2026-12-04T10:00:00Z" })).toBeNull();
 });

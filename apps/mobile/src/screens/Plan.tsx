@@ -14,7 +14,7 @@
 // - Once it's decided, a buyer who had a place in it reads what it means for them: src/screens/PlanOutcome.tsx (B21).
 // Every word comes from src/plans/planWords.ts; the flow is src/plans/PlansFlow.tsx.
 import { useRef, type ComponentRef, type Ref, type RefObject } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import type { OverView, PlaceView, PlanOffer, PlanTerm, PlanView } from "../plans/planWords.ts";
@@ -24,12 +24,13 @@ import { Button } from "../ui/Button.tsx";
 import { StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { News, useBroughtUp } from "../ui/News.tsx";
+import { useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { EntryPhotos } from "./Find.tsx";
+import { Leave, type LeaveProps, type LeaveRef } from "./Leave.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Outcome, OutcomeDock } from "./PlanOutcome.tsx";
 import {
@@ -152,75 +153,13 @@ function Over({
   );
 }
 
-/** « Annuler ma participation »: what it does, asked, sent, and what came of the last press. */
-export type LeaveProps = {
-  /** What it does; null once they can't. */
-  asked: Said | null;
-  asking: boolean;
-  busy: boolean;
-  /** What the last press came to; `said`, once each. */
-  notice: { text: string; said: string } | null;
-  /** The server asked them to wait, as `notice` says. */
-  waiting: boolean;
-  offline: boolean;
-  /** The press after which the plan says they left: where it's said comes into view. */
-  left: number | null;
-  /** Their payment, while the plan hasn't been read since a press. */
-  payment: string | null;
-  onAsk: () => void;
-  onConfirm: () => void;
-  onKeep: () => void;
-};
-
-type LeaveRef = Ref<ComponentRef<typeof Pressable> | null> | undefined;
-
-function Leave({ leave, leaveRef }: { leave: LeaveProps; leaveRef: LeaveRef }) {
-  const { asked, notice } = leave;
-  const why = leave.offline ? tb("plan.leave.offline") : leave.waiting ? notice?.text : undefined;
-  const waits = why ? { hint: why, disabled: true } : {};
-  return (
-    <>
-      {leave.offline && asked !== null ? (
-        <Txt variant="sub" testID="plan-leave-waits">
-          {tb("plan.leave.offline")}
-        </Txt>
-      ) : null}
-      <News said={notice?.said ?? null}>
-        <StatusCard icon="warning" title={notice?.text ?? ""} edge="warn" testID="plan-leave-notice" />
-      </News>
-      <News said={asked !== null && leave.asking ? "ask" : null}>
-        <StatusCard icon="warning" title={tb("plan.leave.title")} testID="plan-leave-ask">
-          <Txt accessibilityLabel={asked?.spoken}>{asked?.text}</Txt>
-          <Button
-            label={tb("plan.leave.ask")}
-            onPress={leave.onConfirm}
-            busy={leave.busy}
-            busyLabel={tb("plan.leave.leaving")}
-            {...waits}
-            testID="plan-leave-confirm"
-          />
-          <Button
-            kind="secondary"
-            label={tb("plan.leave.keep")}
-            onPress={leave.onKeep}
-            disabled={leave.busy}
-            testID="plan-leave-keep"
-          />
-        </StatusCard>
-      </News>
-      {asked === null || leave.asking ? null : (
-        <Button
-          kind="text"
-          label={tb("plan.leave.ask")}
-          onPress={leave.onAsk}
-          {...waits}
-          ref={leaveRef}
-          testID="plan-leave"
-        />
-      )}
-    </>
-  );
-}
+const LEAVE = () => ({
+  ask: tb("plan.leave.ask"),
+  title: tb("plan.leave.title"),
+  keep: tb("plan.leave.keep"),
+  leaving: tb("plan.leave.leaving"),
+  offline: tb("plan.leave.offline"),
+});
 
 export type PlanPageProps = {
   onBack: () => void;
@@ -447,7 +386,7 @@ export function PlanPage({
               testID="plan-payment"
             />
           ) : null}
-          {leave ? <Leave leave={leave} leaveRef={leaveRef} /> : null}
+          {leave ? <Leave leave={leave} leaveRef={leaveRef} words={LEAVE()} id="plan-leave" /> : null}
         </>
       ) : null}
     </Screen>

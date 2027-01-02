@@ -1,4 +1,4 @@
-// « Bons plans », second side, and a Plan d'achat's page, to read (Stage 7, slice 2; B15, B33, B34; ux §09, §10; spec §7,
+// « Bons plans », second side, a Plan d'achat's page, and Accueil's line for a shop's answer (Stage 7, slices 2 and 3; B15, B33, B34; ux §09, §10; spec §7,
 // §29; T1, T7, T12, T19, T52, T66; docs/plans/stage-7-app.md; src/screens/Plans.tsx and BuyingPlan.tsx draw them).
 // - Those the buyer started or joined come first, whatever their zones are now; then the others of Mes zones, or of a
 //   guest's kept on this phone (T19), in the server's order (T73).
@@ -6,7 +6,7 @@
 //   back, and at every instant that changes what it says.
 // - Both are kept on the phone for reading offline, with the time of their last refresh (T52).
 // - Nothing of a request or of Le Prix du Jour is read or shown here (T66).
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect } from "react";
 
@@ -21,6 +21,7 @@ import {
   type WantedCard,
 } from "../api/buyingPlans.ts";
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
+import { useInFront } from "../api/focus.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { tb } from "../copy/index.ts";
@@ -28,11 +29,21 @@ import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain } from "../d
 import { useMyZones } from "../daily/zones.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
 import { BuyingPlanPage } from "../screens/BuyingPlan.tsx";
+import type { HomeAnswerProps } from "../screens/HomeAnswer.tsx";
 import type { BuyingSide } from "../screens/Plans.tsx";
 import { useSession } from "../session/SessionProvider.tsx";
-import { myWantedLineOf, wantedLineOf, wantedNews, wantedStage, wantedViewOf } from "./buyingWords.ts";
+import {
+  answeredOf,
+  myWantedLineOf,
+  partNews,
+  wantedLineOf,
+  wantedNews,
+  wantedStage,
+  wantedViewOf,
+} from "./buyingWords.ts";
 import { agedOf, FOLLOW_MS, useNews } from "./follow.ts";
 import { endsOfPlan, pastOfPlan } from "./planWords.ts";
+import { useQuit } from "./useQuit.ts";
 
 /** When an open one ends. */
 const endsOf = (plan: WantedCard) => (plan.state === "open" ? [plan.endsAt] : []);
@@ -65,11 +76,45 @@ function useMine(shown: boolean) {
     readAgain(client, queryKey, queryFn);
   };
   return {
+    items: read?.items ?? [],
     lines: read?.items.flatMap((one) => myWantedLineOf(one, now) ?? []) ?? [],
     stale: plans.length > 0 ? agedOf(query, readAt, now, online, again) : null,
     stopped: signedIn ? stoppedOf(query, online, again) : null,
     again,
   };
+}
+
+/** Accueil's « Une boutique a répondu » (spec §29): the last answer to one of theirs, in a zone they accepted for it, until
+ * they open that plan. */
+export function useHomeAnswer(): HomeAnswerProps | null {
+  const router = useRouter();
+  const { items } = useMine(true);
+  const seen = useQuery<AnswersSeen>({ queryKey: keys.buyingSeen(), queryFn: skipToken }).data;
+  const last = answeredOf(items, seen ?? {});
+  return (
+    last && {
+      line: last.line,
+      onOpen: () => {
+        router.push({ pathname: "/plans-d-achat/[id]", params: { id: last.id } });
+      },
+    }
+  );
+}
+
+/** Until when they've seen the answers to each of theirs, by the server's clock (T1): kept on the phone, for this account. */
+type AnswersSeen = Readonly<Record<string, string>>;
+function useAnswersSeen(plan: TheirWanted | null, focused: boolean) {
+  const client = useQueryClient();
+  const shown = useInFront() && focused && plan !== null && plan.role !== null;
+  const id = plan?.id ?? "";
+  const to = plan?.answersTo ?? "";
+  useEffect(() => {
+    if (!shown) return;
+    const seen = client.getQueryData<AnswersSeen>(keys.buyingSeen()) ?? {};
+    const until = seen[id];
+    if (until === undefined || Date.parse(until) < Date.parse(to))
+      client.setQueryData<AnswersSeen>(keys.buyingSeen(), { ...seen, [id]: to });
+  }, [client, shown, id, to]);
 }
 
 /** B15's Plans d'achat, for the tab; `shown`: its segment is the one chosen. */
@@ -155,9 +200,9 @@ const isFollowed = (plan: TheirWanted | null | undefined) =>
     plan && (plan.state === "open" || plan.offers.some(({ plan: one }) => endsOfPlan(one, plan.serverTime).length > 0)),
   );
 
-/** B33 and B34 · Plan d'achat. */
-export function BuyingPlanScreen() {
-  const router = useRouter();
+/** The plan whose address is open, as the server says it to whoever reads it: for its page, and for its zones'
+ * (src/plans/ZonesFlow.tsx). */
+export function useBuyingPlan() {
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -187,7 +232,41 @@ export function BuyingPlanScreen() {
   const retry = () => {
     readAgain(client, queryKey, queryFn);
   };
+  return {
+    planId,
+    plan,
+    now,
+    gone,
+    online,
+    focused,
+    guest: session.status === "guest",
+    queryKey,
+    queryFn,
+    stopped: gone ? null : stoppedOf(query, online, retry),
+    stale: plan
+      ? isFollowed(plan)
+        ? agedOf(query, readAt, now, online, retry)
+        : staleOf(query, readAt, online, retry)
+      : null,
+  };
+}
+
+/** B33 and B34 · Plan d'achat. */
+export function BuyingPlanScreen() {
+  const router = useRouter();
+  const { planId, plan, now, gone, online, focused, stopped, stale } = useBuyingPlan();
   const view = plan && wantedViewOf(plan, now);
+  const { leaving, leaveRef } = useQuit(planId, plan, focused);
+  useAnswersSeen(plan, focused);
+  const onZones = () => {
+    router.push({ pathname: "/plans-d-achat/[id]/zones", params: { id: planId } });
+  };
+  // That they're in, where, or that they left.
+  useNews(
+    plan && `${String(plan.role)} ${plan.myZones.map((zone) => zone.id).join(",")}`,
+    view ? partNews(view) : undefined,
+    focused,
+  );
   // What it becomes while it's open is said by ear too.
   useNews(
     gone ? "gone" : plan && wantedStage(plan, now),
@@ -205,14 +284,12 @@ export function BuyingPlanScreen() {
       }}
       view={view}
       gone={gone ? { onOthers: toList } : null}
-      stopped={gone ? null : stoppedOf(query, online, retry)}
-      stale={
-        plan
-          ? isFollowed(plan)
-            ? agedOf(query, readAt, now, online, retry)
-            : staleOf(query, readAt, online, retry)
-          : null
-      }
+      stopped={stopped}
+      stale={stale}
+      join={view?.joins ? { onPress: onZones, offline: !online } : null}
+      onZones={view?.changes ? onZones : null}
+      leave={view?.leaves ? leaving : null}
+      leaveRef={leaveRef}
       onOffer={(offerId) => {
         router.push({ pathname: "/plans-d-offre/[id]", params: { id: offerId } });
       }}

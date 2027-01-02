@@ -3403,7 +3403,14 @@ const isBuyingPlanRole = oneOf("creator", "member");
 
 /** `GET /v1/me/buying-plans`: those they started or joined. */
 export const isMyBuyingPlanPage = (value: unknown): value is MyBuyingPlanPageBody =>
-  isPageOf(value, (one) => isObject(one) && isBuyingPlanLine(one.plan) && isBuyingPlanRole(one.role)) &&
+  isPageOf(
+    value,
+    (one) =>
+      isObject(one) &&
+      isBuyingPlanLine(one.plan) &&
+      isBuyingPlanRole(one.role) &&
+      isOptional(one.last_proposal_at, isInstant),
+  ) &&
   isObject(value) &&
   isInstant(value.server_time);
 
