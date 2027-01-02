@@ -28,4 +28,6 @@ export async function placeMoved(client: QueryClient, planId: string) {
   await client.cancelQueries({ queryKey, exact: true });
   forgetPlace(client, planId);
   void client.invalidateQueries({ queryKey, exact: true });
+  // The Plans d'achat it answers say « Tu participes » beside it.
+  void client.invalidateQueries({ queryKey: ["buying-plan"] });
 }

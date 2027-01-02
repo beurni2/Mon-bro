@@ -71,7 +71,13 @@ export const shopProductReview = (publicId: string, variantId: string, priceId: 
 
 /** A Plan d'offre, by its id. */
 const PLAN = /^\/plans-d-offre\/[A-Za-z0-9_-]{1,80}$/u;
+/** The same, from the Plan d'achat it answers. */
+const ANSWER = /^\/plans-d-offre\/[A-Za-z0-9_-]{1,80}\?achat=[A-Za-z0-9_-]{1,80}$/u;
 const isPlan = (value: unknown): value is `/plans-d-offre/${string}` => typeof value === "string" && PLAN.test(value);
+const isAnswer = (value: unknown): value is `/plans-d-offre/${string}` =>
+  typeof value === "string" && ANSWER.test(value);
+export const planPage = (planId: string, wantedId: string | null) =>
+  wantedId === null ? (`/plans-d-offre/${planId}` as const) : (`/plans-d-offre/${planId}?achat=${wantedId}` as const);
 
 /** A Plan d'achat, by its id, or the zones to join it with. */
 const WANTED = /^\/plans-d-achat\/[A-Za-z0-9_-]{1,80}(\/zones)?$/u;
@@ -103,6 +109,6 @@ export function destinationOf(next: unknown): Destination {
   const value = Array.isArray(next) ? (next as unknown[])[0] : next;
   if (isPack(value) || isListed(value) || isShop(value) || isShopProduct(value) || isPlan(value) || isWanted(value))
     return value;
-  if (isCreating(value)) return value;
+  if (isCreating(value) || isAnswer(value)) return value;
   return (DESTINATIONS as readonly unknown[]).includes(value) ? (value as Destination) : HOME;
 }
