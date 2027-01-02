@@ -759,6 +759,9 @@ h3 {
   display: block;
   font-weight: 400;
 }
+.datatable .cell-line.strong {
+  font-weight: 700;
+}
 
 /* F48's rows: the label in secondary text, the value bold at the right, a rule between. */
 .stack {

@@ -21,9 +21,13 @@ const FINANCE_QUEUES = [
   "to_cover_xof",
   "money_cases",
 ] as const satisfies readonly (keyof Finance)[];
-/** The queues counted in a field of their own: the reports of shops' own details (ADR-092), and the price drops held
- * from a shop's followers (ADR-099). Absent for a role that reads none, and until the API counts them. */
-const OWN_QUEUES = ["details_reports", "price_drops"] as const satisfies readonly (keyof OverviewBody)[];
+/** The queues counted in a field of their own: the reports of shops' own details (ADR-092), the reported Plans d'achat
+ * (ADR-116), and the price drops held from a shop's followers (ADR-099). Absent for a role that reads none, and until the API counts them. */
+const OWN_QUEUES = [
+  "details_reports",
+  "buying_plan_reports",
+  "price_drops",
+] as const satisfies readonly (keyof OverviewBody)[];
 type Own = Partial<Pick<OverviewBody, (typeof OWN_QUEUES)[number]>>;
 /** Every queue: the overview's `queues`, those counted apart, and finance's. */
 type QueueName =
@@ -81,6 +85,11 @@ const QUEUES: Readonly<Record<QueueName, Queue>> = {
     href: "/assistance/signalements/details",
     action: "overview.examine",
     operation: "listStudioDetailsReports",
+  },
+  buying_plan_reports: {
+    href: "/assistance/signalements/plans-achat",
+    action: "overview.examine",
+    operation: "listStudioBuyingPlanReports",
   },
   price_drops: {
     href: "/assistance/marche/baisses-de-prix",

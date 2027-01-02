@@ -7,7 +7,7 @@
 // naming `cursor`) reads the first page. Only the fields shown reach the page (src/plans.ts).
 // A session the API no longer takes (401) is signed out at /deconnexion; a role the page lacks (403)
 // shows the refused state and keeps the session.
-import { formatAmount, formatDateTime } from "@monbro/domain/format";
+import { formatDateTime } from "@monbro/domain/format";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -22,7 +22,6 @@ import {
   PLANS,
   plansHref,
   plansQuery,
-  planWords,
   type PlanLine,
 } from "../../../../../src/plans.ts";
 import { cursorIn } from "../../../../../src/review-reports.ts";
@@ -36,10 +35,9 @@ import { ListsOf } from "../../../lists-of.tsx";
 import { PagesOfList } from "../../../pages-of-list.tsx";
 import { Refused } from "../../../refused.tsx";
 import { StatusPanel } from "../../../status.tsx";
+import { PlansTable, type When } from "../../plans-table.tsx";
 
 export const metadata: Metadata = { title: t("plans.list.title") };
-
-type When = (at: string) => string;
 
 export default async function PlansPage({
   searchParams,
@@ -134,56 +132,12 @@ export default async function PlansPage({
         />
       </div>
       {page.items.length > 0 ? (
-        <table className="datatable worklist" aria-label={t(ended ? "plans.list.captionEnded" : "plans.list.caption")}>
-          <thead>
-            <tr>
-              <th scope="col">{t("plans.list.colProduct")}</th>
-              <th scope="col">{t("plans.list.colShop")}</th>
-              <th scope="col">{t("plans.list.colState")}</th>
-              <th scope="col">{t("plans.list.colConfirmed")}</th>
-              <th scope="col">{t("plans.list.colEnd")}</th>
-              <th scope="col">
-                <span className="visually-hidden">{t("plans.list.colAction")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.items.map((plan) => (
-              <tr key={plan.id}>
-                <th scope="row">
-                  {plan.title}
-                  {plan.pack === null ? null : <span className="cell-line secondary">{plan.pack}</span>}
-                </th>
-                <td data-label={t("plans.list.colShop")}>
-                  {plan.shop}
-                  <span className="cell-line secondary">{plan.zone}</span>
-                </td>
-                <td data-label={t("plans.list.colState")}>
-                  {planWords(plan)}
-                  <More plan={plan} when={when} />
-                </td>
-                <td className="figure" data-label={t("plans.list.colConfirmed")}>
-                  {t("plans.list.confirmed", { confirmed: String(plan.confirmed), places: String(plan.places) })}
-                </td>
-                <td className="when" data-label={t("plans.list.colEnd")}>
-                  {/* A cancelled plan ended there. */}
-                  {when(plan.cancelledAt ?? plan.closesAt)}
-                </td>
-                <td className="open">
-                  <Link className="link-button" href={planHref(plan.id, list, cursor)} prefetch={false}>
-                    <span>
-                      {t("plans.list.open")}
-                      <span className="visually-hidden">
-                        {" "}
-                        {t("plans.list.openFor", { product: plan.title, shop: plan.shop, zone: plan.zone })}
-                      </span>
-                    </span>
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PlansTable
+          plans={page.items}
+          caption={t(ended ? "plans.list.captionEnded" : "plans.list.caption")}
+          when={when}
+          hrefOf={(id) => planHref(id, list, cursor)}
+        />
       ) : ended ? (
         <Empty title={t("plans.list.emptyEndedTitle")} words={t("plans.list.emptyEnded")} clear={PLANS} />
       ) : (
@@ -214,15 +168,4 @@ function Late({ plans, when }: { readonly plans: readonly PlanLine[]; readonly w
       </li>
     </ul>
   );
-}
-
-/** When it opens, or its final price: what its state leaves to say. */
-function More({ plan, when }: { readonly plan: PlanLine; readonly when: When }) {
-  const words =
-    plan.state === "scheduled"
-      ? t("plans.list.opens", { when: when(plan.opensAt) })
-      : plan.finalXof === null
-        ? null
-        : t("plans.price.final.value", { price: formatAmount(plan.finalXof) });
-  return words === null ? null : <span className="cell-line secondary">{words}</span>;
 }

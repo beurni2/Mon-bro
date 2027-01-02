@@ -30,6 +30,7 @@
     "priceChecks": "Contrôle des prix",
     "priceDrops": "Baisses de prix",
     "plans": "Plans d’offre",
+    "buyingPlans": "Plans d’achat",
     "payments": "Paiements",
     "refunds": "Remboursements",
     "payouts": "Versements",
@@ -40,7 +41,8 @@
       "requests": "Demandes",
       "reviews": "Avis",
       "messages": "Messages",
-      "details": "Détails"
+      "details": "Détails",
+      "plans": "Plans d’achat"
     },
     "marketLists": "Liste",
     "geography": "Localités et zones",
@@ -2070,169 +2072,6 @@
       "goneTitle": "Contrôle introuvable",
       "gone": "Ce contrôle n’est plus accessible.",
       "failedTitle": "Résultat non enregistré"
-    }
-  },
-  "moderation": {
-    "queue": {
-      "thisZone": "Cette zone",
-      "zoneIn": "{zone} · {locality}"
-    },
-    "request": {
-      "pageTitle": "Demande signalée",
-      "title": "Examiner une demande signalée",
-      "requestTitle": "La demande",
-      "noDescription": "L’acheteur n’a rien écrit.",
-      "detailsTitle": "Détails",
-      "product": "Produit",
-      "wanted": "Absent du catalogue, dans les mots de l’acheteur",
-      "make": "Marque et modèle",
-      "condition": "État",
-      "quantity": "Quantité",
-      "allBrands": "Toutes marques",
-      "atLeast": "au moins {value}",
-      "atMost": "au plus {value}",
-      "preference": "{label}, préférence",
-      "warranty": "Garantie",
-      "alternatives": "Alternatives",
-      "alternativesYes": "Avec accord avant réservation",
-      "alternativesNo": "Uniquement ce produit",
-      "zones": "Zones",
-      "published": "Publiée",
-      "ends": "Fin",
-      "buyer": "Acheteur",
-      "reference": "Référence",
-      "archived": "Cette entrée du catalogue a été archivée depuis : la demande garde la fiche qu’elle nomme.",
-      "photos": "Photos de l’acheteur",
-      "photoLink": "Photo {number}",
-      "photoLabel": "Photo {number}, s’ouvre dans un nouvel onglet",
-      "photoUntil": "Lien valable jusqu’au {time}",
-      "notFoundTitle": "Demande introuvable",
-      "notFound": "Cette demande est introuvable."
-    },
-    "reports": {
-      "title": "Signalements",
-      "from": "{branch} · {time}",
-      "decided": "{branch} · {time} · décidé"
-    },
-    "follow": {
-      "title": "Offres et suivi",
-      "offer": "{amount} · {state}",
-      "noOffers": "Aucune",
-      "offers": "Offres",
-      "threads": "Conversations",
-      "reservations": "Réservations"
-    },
-    "decide": {
-      "title": "Décision",
-      "lead": "Retirer la demande, ou classer ses signalements et la laisser telle quelle.",
-      "leadRemove": "Vous verrez ce que le retrait change avant de confirmer.",
-      "leadDismiss": "Classer les signalements laisse la demande telle quelle.",
-      "remove": "Préparer le retrait",
-      "dismiss": "Classer les signalements",
-      "adminOnly": "Seul un administrateur peut décider de cette demande.",
-      "none": "Rien à décider : aucun signalement n’attend, et la demande ne peut plus être retirée.",
-      "removedOnly": "Rien à décider : la demande est déjà retirée.",
-      "reason": "Motif",
-      "reasonHelp": "Gardé dans le dossier, jamais lu par l’acheteur.",
-      "reasonMissing": "Indiquez le motif de la décision, en 500 caractères au plus."
-    },
-    "remove": {
-      "title": "Retirer la demande",
-      "line": "La demande quitte la file de chaque boutique. C’est définitif.",
-      "offers": "Offres",
-      "offer": "{branch} · {amount}",
-      "offersEffect": "Plus aucune nouvelle réservation.",
-      "threads": "Conversations",
-      "threadsEffect": "{count}, en lecture seule",
-      "reservations": "Réservations",
-      "reservationsEffect": "{count}, conservées telles quelles",
-      "reservationsEffectOne": "1, conservée telle quelle",
-      "confirm": "Confirmer le retrait",
-      "saving": "Retrait en cours…",
-      "validFor": "Aperçu valable encore {time}",
-      "expired": "Délai de l’aperçu dépassé",
-      "unknownTitle": "Réponse non reçue",
-      "unknown": "Le service n’a pas répondu : la demande a peut-être été retirée. Confirmez à nouveau sans rien modifier : le retrait ne sera fait qu’une fois.",
-      "failedTitle": "Retrait non fait",
-      "previewFailedTitle": "Aperçu indisponible",
-      "maybeRemoved": "Un envoi précédent est resté sans réponse : la demande a peut-être été retirée. Relisez la demande avant de recommencer.",
-      "staleTitle": "Aperçu périmé",
-      "stale": "Le délai de l’aperçu est dépassé, ou ce que le retrait touche a changé. Refaites l’aperçu avant de retirer la demande.",
-      "nothing": "Rien n’a été retiré.",
-      "previewAgain": "Refaire l’aperçu",
-      "none": "Aucune"
-    },
-    "dismiss": {
-      "title": "Classer les signalements",
-      "one": "Le signalement sera classé ; la demande restera telle quelle.",
-      "many": "Les {count} signalements seront classés ; la demande restera telle quelle.",
-      "oldest": "Les {count} plus anciens seulement : les suivants restent à examiner.",
-      "confirm": "Confirmer le classement",
-      "saving": "Classement en cours…",
-      "unknownTitle": "Réponse non reçue",
-      "unknown": "Le service n’a pas répondu : les signalements ont peut-être été classés. Confirmez à nouveau sans rien modifier : le classement ne sera fait qu’une fois.",
-      "failedTitle": "Classement non fait",
-      "maybeDismissed": "Un envoi précédent est resté sans réponse : les signalements ont peut-être été classés."
-    },
-    "changed": {
-      "title": "La demande a changé",
-      "dismiss": "Un signalement est arrivé ou a été décidé entre-temps : rien n’a été classé. Relisez la demande avant de décider.",
-      "remove": "La demande a été retirée, fermée par l’acheteur ou terminée entre-temps : rien n’a été retiré. Relisez la demande avant de décider.",
-      "dismissUncertain": "Un signalement est arrivé ou a été décidé entre-temps. Relisez la demande avant de décider.",
-      "removeUncertain": "La demande a été retirée, fermée par l’acheteur ou terminée entre-temps. Relisez la demande avant de décider.",
-      "maybeYours": "Un envoi précédent est resté sans réponse : la décision enregistrée est peut-être la vôtre.",
-      "typed": "Votre motif, non enregistré",
-      "reread": "Relire la demande"
-    },
-    "decided": {
-      "title": "Décision enregistrée",
-      "removedCard": "Demande retirée",
-      "removed": "La demande ne reçoit plus de nouvelles offres ni de nouvelles réservations.",
-      "dismissedCard": "Signalements classés",
-      "dismissed": "La demande reste telle quelle.",
-      "reports": "Signalements décidés",
-      "suspended": "Offres suspendues",
-      "when": "Enregistré",
-      "by": "{name} · {time}",
-      "reason": "Motif",
-      "toRecord": "Voir la demande"
-    },
-    "history": {
-      "title": "Historique",
-      "line": "{name} · {time}",
-      "reportsOne": "1 signalement décidé",
-      "reports": "{count} signalements décidés"
-    },
-    "conditions": {
-      "new": "Neuf",
-      "used": "D’occasion",
-      "either": "Neuf ou d’occasion"
-    },
-    "states": {
-      "active": "En cours",
-      "reserved": "Réservée",
-      "closed": "Fermée par l’acheteur",
-      "expired": "Expirée",
-      "fulfilled": "Terminée",
-      "removed": "Retirée par Mon Bro"
-    },
-    "offerStates": {
-      "sent": "Offre envoyée",
-      "to_reconfirm": "À reconfirmer",
-      "reserved": "Offre réservée",
-      "withdrawn": "Offre retirée",
-      "expired": "Offre expirée",
-      "declined": "Offre déclinée",
-      "ended": "Offre terminée"
-    },
-    "outcomes": {
-      "dismissed": "Signalements classés",
-      "removed": "Demande retirée"
-    },
-    "warranties": {
-      "required": "Obligatoire",
-      "preferred": "Souhaitée",
-      "not_needed": "Non précisée"
     }
   },
   "indexing": {

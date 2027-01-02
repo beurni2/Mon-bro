@@ -14,7 +14,7 @@
 import { packText } from "./catalog.ts";
 import { cleanReason, REASON_MAX } from "./command.ts";
 import { REPORT_REASONS, REPORT_STATES, type ReportReason, type ReportState } from "./review-reports.ts";
-import { t } from "./strings.ts";
+import { t } from "./details-strings.ts";
 
 /** A request's state (the contract's IntentState). */
 export type IntentState = "active" | "reserved" | "closed" | "expired" | "fulfilled" | "removed";

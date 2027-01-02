@@ -117,6 +117,35 @@ describe("the decision", () => {
     expect(resultIn(again)).toEqual({ kind: "done" });
   });
 
+  it("decides a reported Plan d'achat on what its page read: its version and its reports (ADR-116; T54)", async () => {
+    const read = { version: 2, reports: ["bpx_mock_1"] };
+    const removal = { ...KEPT, outcome: "hidden" } as const;
+    const send = (from: DecisionState, seen = read) =>
+      decide(from, "plan", "pa_same", removal, "tok", undefined, undefined, seen);
+    called.mockResolvedValueOnce(unreachable);
+    const first = stateIn(await send(UNSENT));
+    expect(called.mock.calls[0]?.[0]).toBe("decideStudioBuyingPlan");
+    expect(sentWith()).toMatchObject({
+      method: "post",
+      path: "/v1/studio/buying-plans/pa_same/decisions",
+      ifMatch: 2,
+      body: { outcome: "removed", report_ids: ["bpx_mock_1"], reason: REASON },
+    });
+    // The same words on the same page: the same key, whose answer settles it.
+    called.mockResolvedValueOnce(ok(contractExample("decideStudioBuyingPlan", "removed")));
+    expect(resultIn(await send(stateOf(first)))).toEqual({ kind: "done" });
+    expect(sentWith(1)?.idempotencyKey).toBe(sentWith()?.idempotencyKey);
+    // A report came since: refused, read again, and what was decided on it is another command.
+    called.mockResolvedValueOnce(refusal(409, "VERSION_CONFLICT"));
+    const moved = await send(UNSENT);
+    expect(resultIn(moved)).toEqual({ kind: "conflict", uncertain: false });
+    expect(rereads(moved)).toBe(true);
+    called.mockResolvedValueOnce(ok(contractExample("decideStudioBuyingPlan", "removed")));
+    await send(stateOf(stateIn(moved)), { version: 3, reports: ["bpx_mock_1", "bpx_2"] });
+    expect(sentWith(3)?.idempotencyKey).not.toBe(sentWith(2)?.idempotencyKey);
+    expect(sentWith(3)).toMatchObject({ ifMatch: 3, body: { report_ids: ["bpx_mock_1", "bpx_2"] } });
+  });
+
   it("sends nothing while the choice or the reason is missing, or the reason is too long", async () => {
     const none = await run(UNSENT, { outcome: null, reason: "" });
     expect(resultIn(none)).toEqual({ kind: "missing", fields: ["outcome", "reason"] });

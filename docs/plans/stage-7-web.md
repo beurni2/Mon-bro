@@ -81,7 +81,8 @@ The founder's Studio specification puts these plans in two places, and keeps wha
 
 **One plan.**
 - What everyone sees of it, in W04's order, with the way to its public page, unless it was removed.
-- The offers made to it, each opening its page in Studio (S06), which says in return which Plans d'achat it answers, for the roles that may open them: finance reads S06 and not these.
+- The product's photographs aren't shown again: they are the catalogue's own, and the public page has them.
+- The offers made to it (beside a decision five at most, those that still take buyers first, and the way to them all), each opening its page in Studio (S06), which says in return which Plans d'achat it answers, for the roles that may open them: finance reads S06 and not these.
 - The account behind it by its masked reference, as on a reported request (T13). Nobody who joined is named, nor their zones: counts alone.
 - From « Signalements »: the reports, why, what was added, when, never who (T9); then the decision, or what was decided, by whom, when and why. From « Activité du marché », when a report waits: one line that leads there.
 

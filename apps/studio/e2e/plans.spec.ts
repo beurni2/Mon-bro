@@ -80,7 +80,12 @@ test("S06 / Plans d'offre: those still to end, then those that ended, and the wa
   await signedIn(context, { listStudioCampaigns: "example=web-plans-first-page" });
   await page.goto("/assistance/marche/prix-du-jour");
   const lists = page.getByRole("navigation", { name: "Liste", exact: true });
-  await expect(lists.getByRole("link")).toHaveText(["Contrôle des prix", "Baisses de prix", "Plans d’offre"]);
+  await expect(lists.getByRole("link")).toHaveText([
+    "Contrôle des prix",
+    "Baisses de prix",
+    "Plans d’offre",
+    "Plans d’achat",
+  ]);
   await lists.getByRole("link", { name: "Plans d’offre" }).click();
   await expect(page).toHaveURL(`${BASE}${LIST}`);
   await expect(title(page)).toHaveText("Plans d’offre");

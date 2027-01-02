@@ -322,6 +322,47 @@ test.describe("before the page's scripts run", () => {
     expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  test("the decision on a reported Plan d'achat goes to Studio's server with its key and what its page read, never to the address (ADR-116; T13, T54)", async ({
+    page,
+    context,
+  }) => {
+    await signIn(context, {
+      getStudioBuyingPlan: "example=reported",
+      decideStudioBuyingPlan: "example=removed",
+    });
+    const here = "/assistance/signalements/plans-achat/pa_2Kd9Hs6Vx3";
+    await page.goto(here);
+    await expect(title(page)).toHaveText("Examiner un plan signalé");
+    expect(refused).toBeGreaterThan(0);
+    const reason = "Le plan demande un produit qui n’est pas celui de la fiche.";
+    await page.getByRole("radio", { name: /^Retirer le plan/u }).check();
+    await page.getByRole("textbox", { name: "Motif" }).fill(reason);
+    const checked = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Vérifier la décision" }).click();
+    await checked;
+    await expect(page.getByRole("heading", { name: "Vérifiez avant de confirmer" })).toBeVisible();
+    expect((await seenByApi()).filter((r) => r.method === "POST")).toEqual([]);
+    // A report came since: the decision names what the page read, its version and its report, and isn't taken.
+    await mock(context, {
+      getStudioBuyingPlan: "example=reported",
+      decideStudioBuyingPlan: "example=web-wanted-moved",
+    });
+    const pressed = page.waitForResponse(pressedTo(here));
+    await page.getByRole("button", { name: "Confirmer et retirer le plan" }).click();
+    await pressed;
+    await expect(page).toHaveURL(`${BASE}${here}`);
+    await expect(page.getByRole("heading", { name: "Le plan a changé" })).toBeVisible();
+    const posts = (await seenByApi()).filter(
+      (r) => r.method === "POST" && r.path === "/v1/studio/buying-plans/pa_2Kd9Hs6Vx3/decisions",
+    );
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({
+      ifMatch: '"2"',
+      body: { outcome: "removed", report_ids: ["bpx_mock_1"], reason },
+    });
+    expect(posts[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/u);
+  });
+
   test("a price's check goes to Studio's server with the key its page holds, never to the address (spec §35; T13, T54)", async ({
     page,
     context,

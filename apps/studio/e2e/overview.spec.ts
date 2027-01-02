@@ -42,6 +42,7 @@ test("each queue is a line: its name, how many wait, and one thing to do", async
     /^Avis signalés\s*1 à traiter\s*Examiner\s:\sAvis signalés$/u,
     /^Messages signalés\s*2 à traiter\s*Examiner\s:\sMessages signalés$/u,
     /^Détails de boutiques signalés\s*1 à traiter\s*Examiner\s:\sDétails de boutiques signalés$/u,
+    /^Plans d’achat signalés\s*1 à traiter\s*Examiner\s:\sPlans d’achat signalés$/u,
     /^Baisses de prix à vérifier\s*2 à traiter\s*Examiner\s:\sBaisses de prix à vérifier$/u,
   ]);
   // One link a queue, to the list where they wait; nothing else to press but "Actualiser".
@@ -54,11 +55,12 @@ test("each queue is a line: its name, how many wait, and one thing to do", async
     ["Examiner : Avis signalés", "/assistance/signalements/avis"],
     ["Examiner : Messages signalés", "/assistance/signalements/messages"],
     ["Examiner : Détails de boutiques signalés", "/assistance/signalements/details"],
+    ["Examiner : Plans d’achat signalés", "/assistance/signalements/plans-achat"],
     ["Examiner : Baisses de prix à vérifier", "/assistance/marche/baisses-de-prix"],
   ] as const) {
     await expect(page.locator("main").getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
   }
-  await expect(page.locator("main").getByRole("link")).toHaveCount(10);
+  await expect(page.locator("main").getByRole("link")).toHaveCount(11);
   await expect(page.locator("main").getByRole("button")).toHaveCount(0);
   // The market's figures are Réglages' (docs/plans/studio-redesign.md, section 4), not a work list's.
   await expect(page.getByText(/Localités ouvertes|Boutiques actives|Participations payantes/u)).toHaveCount(0);
@@ -297,7 +299,7 @@ test("when the API doesn't answer, the page says so, shows no count, and keeps t
   await plant(context, "__Host-mb_session", studioSession());
   await mock(context, { getStudioOverview: "example=web-overview-queues" });
   await page.goto("/a-traiter");
-  await expect(rows(page)).toHaveCount(9);
+  await expect(rows(page)).toHaveCount(10);
   // A status the contract doesn't define: Prism answers outside the contract's error body.
   await mock(context, { getStudioOverview: "code=502" });
   await page.getByRole("link", { name: "Actualiser" }).click();
@@ -310,7 +312,7 @@ test("when the API doesn't answer, the page says so, shows no count, and keeps t
   await shoot(page, "S01-bureau-indisponible");
   await mock(context, { getStudioOverview: "example=web-overview-queues" });
   await failed.getByRole("link", { name: "Réessayer" }).click();
-  await expect(rows(page)).toHaveCount(9);
+  await expect(rows(page)).toHaveCount(10);
   // Opened afresh and refused, there is no earlier time to give, and none is made up.
   await mock(context, { getStudioOverview: "code=429, example=RATE_LIMITED" });
   await page.goto("/a-traiter");
@@ -323,7 +325,7 @@ test("when the API doesn't answer, the page says so, shows no count, and keeps t
   await mock(context, { getStudioOverview: "example=web-overview-queues" });
   await expect(page.getByText("Environnement dev", { exact: true })).toHaveCount(0);
   await failed.getByRole("link", { name: "Réessayer" }).click();
-  await expect(rows(page)).toHaveCount(9);
+  await expect(rows(page)).toHaveCount(10);
   await expect(page.getByText("Environnement dev", { exact: true })).toBeVisible();
   await expect(page.locator(".bar-viewer").getByText("Ben · Administration", { exact: true })).toBeVisible();
 });

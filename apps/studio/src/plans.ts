@@ -8,6 +8,7 @@
 import { packBeside } from "./catalog.ts";
 import { pickPack } from "./intents.ts";
 import {
+  agree,
   amount,
   count,
   each,
@@ -21,7 +22,6 @@ import {
   pickPage,
   record,
   text,
-  unread,
   whole,
   yourPartIn,
   type YourPart,
@@ -133,6 +133,8 @@ export interface Seen {
 export interface Plan extends PlanLine {
   /** The shop's id, for the way to its page alone. */
   readonly merchantId: string;
+  /** The Plans d'achat it answers, the last answered first; none for a shop's own (ADR-111). */
+  readonly answers: readonly { readonly id: string; readonly title: string }[];
   /** The most pieces one buyer may take: 1 for one each. */
   readonly maxEach: number;
   readonly condition: "new" | "used";
@@ -193,10 +195,6 @@ export function settlesLate({ unsettled, close, cancelled, serverTime }: Plan): 
 /** Whether someone may still take part, or will: neither closed nor cancelled. */
 export const isBeforeEnd = (state: PlanState): boolean => state === "scheduled" || state === "open";
 
-/** The answer contradicts itself: it isn't one Studio can show. */
-function agree(holds: boolean): void {
-  if (!holds) unread();
-}
 const sum = (numbers: readonly number[]): number => numbers.reduce((all, one) => all + one, 0);
 const price = (value: unknown): number | null => {
   const xof = amount(value);
@@ -204,7 +202,8 @@ const price = (value: unknown): number | null => {
 };
 const size = price;
 
-function pickLine(value: unknown): PlanLine {
+/** One plan on its line (StudioCampaignSummary), here and on the page of a Plan d'achat it answers (./buying-plans.ts). */
+export function pickLine(value: unknown): PlanLine {
   const plan = record(value);
   const variant = record(record(plan["product"])["variant"]);
   const branch = record(plan["branch"]);
@@ -391,6 +390,10 @@ export const pickPlan = (value: unknown): Plan | null =>
     return {
       ...line,
       merchantId: must(record(plan["branch"])["merchant_id"], idOf),
+      answers: each(plan["answers"] ?? [], (answered) => {
+        const wanted = record(answered);
+        return { id: must(wanted["buying_plan_id"], idOf), title: must(wanted["title"], text) };
+      }),
       maxEach,
       condition: must(record(plan["product"])["condition"], oneOf(["new", "used"] as const)),
       warrantyMonths: must(plan["warranty_months"], count),

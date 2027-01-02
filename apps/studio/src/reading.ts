@@ -52,6 +52,11 @@ export function unread(): never {
   throw new Unread();
 }
 
+/** Two things an answer says must agree; else it isn't one Studio can show. */
+export function agree(holds: boolean): void {
+  if (!holds) unread();
+}
+
 /** A field that must be there. */
 export function must<T>(value: unknown, pick: (value: unknown) => T | null): T {
   const picked = pick(value);
