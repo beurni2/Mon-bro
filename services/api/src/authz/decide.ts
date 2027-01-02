@@ -166,6 +166,11 @@ export type Request =
   /** A pack or a shop a buyer keeps (removeFavourite; B26), as the database has it: its buyer alone (T7). */
   | { readonly action: "favourite.own"; readonly buyerId: string }
   /**
+   * Closing a Plan d'achat the caller reads (closeBuyingPlan; B33; spec §7), with who started it as the database has them:
+   * its creator alone, FORBIDDEN to the others. Who reads one is ./buying-plans.ts's.
+   */
+  | { readonly action: "buying_plan.close"; readonly creatorId: string }
+  /**
    * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
    * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
    * alone, on its own mode's route (T66). To anyone else, and to its buyer on another mode's route, it's
@@ -270,6 +275,12 @@ export type Request =
    * `publish_offers` or `view_settlements` there. The branch's other staff are refused; to anyone else it doesn't exist.
    */
   | { readonly action: "branch.campaigns"; readonly branch: BranchFacts }
+  /**
+   * The Plans d'achat a branch could answer, read (listBranchBuyingPlans, getBranchBuyingPlan; M23; T20): whoever holds
+   * `answer_requests` or `publish_offers` there. Which of them it could is the predicate's (./eligibility.ts; T65). The
+   * branch's other staff are refused; to anyone else it doesn't exist.
+   */
+  | { readonly action: "branch.buying_plans"; readonly branch: BranchFacts }
   /**
    * The purchases at a branch's counter, read (listBranchPurchases, getBranchPurchase; M15 to M17; T20): whoever holds
    * `confirm_pickups` there; or `publish_offers` alone, for those its plans made and no other (FQ140), which the read
@@ -542,6 +553,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "reservation.own":
     case "payment.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "buying_plan.close":
+      return actor.userId === request.creatorId ? ALLOW : refuse("FORBIDDEN");
     case "guidance.own":
       return actor.userId === request.buyerId && request.mode === request.routeMode ? ALLOW : refuse("NOT_FOUND");
     case "case.own":
@@ -576,6 +589,10 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "branch.campaigns": {
       const publisher = capableAt(actor.grants, request.branch, "publish_offers", now);
       return publisher.allowed ? publisher : capableAt(actor.grants, request.branch, "view_settlements", now);
+    }
+    case "branch.buying_plans": {
+      const answers = capableAt(actor.grants, request.branch, "answer_requests", now);
+      return answers.allowed ? answers : capableAt(actor.grants, request.branch, "publish_offers", now);
     }
     case "branch.purchases": {
       const counter = capableAt(actor.grants, request.branch, "confirm_pickups", now);

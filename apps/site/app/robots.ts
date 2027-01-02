@@ -8,7 +8,7 @@ const MESSENGERS = ["WhatsApp", "facebookexternalhit", "TelegramBot"];
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: MESSENGERS, allow: ["/plan-offre/", "/boutique/"], disallow: "/" },
+      { userAgent: MESSENGERS, allow: ["/plan-offre/", "/plan-achat/", "/boutique/"], disallow: "/" },
       { userAgent: "*", disallow: "/" },
     ],
   };

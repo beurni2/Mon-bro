@@ -1,4 +1,4 @@
-// The proxy's part in W01 and W03 (proxy.ts, src/api.ts probe): which addresses are a plan's or a shop's,
+// The proxy's part in W01, W03 and W04 (proxy.ts, src/api.ts probe): which addresses are a plan's or a shop's,
 // and which answers send one to the site's missing page. Only the contract's own word for a page the public
 // can't see does; an outage is passed on to the page as unavailable.
 import { statusOf } from "@monbro/contracts";
@@ -26,6 +26,7 @@ describe("pageOf", () => {
     for (const [first, kind] of [
       ["boutique", "storefront"],
       ["plan-offre", "plan"],
+      ["plan-achat", "buyingPlan"],
     ] as const) {
       expect(pageOf(`/${first}/id_1`)).toEqual({ kind, id: "id_1" });
       expect(pageOf(`/${first}/id_1/`)).toEqual({ kind, id: "id_1" });
@@ -42,7 +43,12 @@ describe("pageOf", () => {
     expect(pageOf("/boutique/id_1/affiche")).toEqual({ kind: "storefront", id: "id_1" });
     expect(pageOf("/boutique/id_1/affiche/")).toEqual({ kind: "storefront", id: "id_1" });
     expect(pageOf("/boutique/affiche")).toEqual({ kind: "storefront", id: "affiche" });
-    for (const path of ["/plan-offre/id_1/affiche", "/boutique/id_1/qr", "/boutique/id_1/affiche/x"]) {
+    for (const path of [
+      "/plan-offre/id_1/affiche",
+      "/plan-achat/id_1/affiche",
+      "/boutique/id_1/qr",
+      "/boutique/id_1/affiche/x",
+    ]) {
       expect(pageOf(path), path).toBeNull();
     }
   });
@@ -77,6 +83,13 @@ describe.each([
     param: "campaign_id",
     path: "/v1/campaigns/id_1",
     shown: PATHS["/v1/campaigns/{campaign_id}"].get.responses["200"].content["application/json"].examples.deposit.value,
+  },
+  {
+    kind: "buyingPlan",
+    param: "buying_plan_id",
+    path: "/v1/buying-plans/id_1",
+    shown:
+      PATHS["/v1/buying-plans/{buying_plan_id}"].get.responses["200"].content["application/json"].examples.open.value,
   },
 ] as const)("probe of a $kind", ({ kind, param, path, shown }) => {
   it("is missing for an id outside the pattern, without a call", async () => {

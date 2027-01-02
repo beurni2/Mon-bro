@@ -1,6 +1,7 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
+import type { TheirWanted } from "../src/api/buyingPlans.ts";
 import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem, ShopPlan } from "../src/api/branchPlans.ts";
 import type { PlaceQuote } from "../src/api/joining.ts";
 import type { MyPlace, TheirPlan } from "../src/api/plans.ts";
@@ -4365,4 +4366,149 @@ export const labShops = {
       price: null,
     },
   ],
+};
+
+/** Plans d'achat (B15, B33, B34; Stage 7, slice 2), as the contract's mock has them (packages/contracts/src/fixtures/
+ * buying-plans.ts) on Thursday 3 December 2026 at 10:00: Ben's television, which Debby joined with Gounghin and Pissy and
+ * three shops answered; Karim's generator; Debby's own freezer; and Ben's rice, closed that morning. */
+const wantedAt = "2026-12-03T10:00:00Z";
+const offerFor = (
+  id: string,
+  title: string,
+  shop: TheirPlan["shop"],
+  [maximum, price, lowest]: [number, number, number],
+  [confirmed, places]: [number, number],
+  closesAt: string,
+): TheirPlan =>
+  labPlan({
+    id,
+    entry: planEntry(`var_${id}`, title),
+    shop,
+    price,
+    maximum,
+    lowest,
+    upfront: { kind: "deposit", amount: 20_000, fees: 0, total: 20_000 },
+    confirmed,
+    places,
+    minimum: 1,
+    closesAt,
+  });
+const shopAt = (name: string, zone: { id: string; name: string }): TheirPlan["shop"] => ({
+  publicId: `bq_${zone.id}`,
+  name,
+  zone: zone.name,
+  zoneId: zone.id,
+});
+const awaOffer = offerFor(
+  "pl_televiseur_awa",
+  "Ecranor 43 pouces",
+  shopAt("Maison Awa", gounghin),
+  [120_000, 110_000, 105_000],
+  [8, 15],
+  "2026-12-05T18:00:00Z",
+);
+const wendOffer = offerFor(
+  "pl_televiseur_wend",
+  "Télésahel 43 pouces",
+  shopAt("Wend Électronique", pissy),
+  [118_000, 118_000, 112_000],
+  [5, 12],
+  "2026-12-06T18:00:00Z",
+);
+const issaOffer = offerFor(
+  "pl_televiseur_issa",
+  "Ecranor 43 pouces",
+  shopAt("Boutique Issa", ouaga2000),
+  [115_000, 105_000, 95_000],
+  [6, 20],
+  "2026-12-05T18:00:00Z",
+);
+const tvWanted: TheirWanted = {
+  id: "pa_7Qm4Tz2Wc8",
+  state: "open",
+  entry: { kind: "family", id: "prd_smart_tv_43", title: "Téléviseur 43 pouces", attributes: [], required: [] },
+  details: [
+    { label: "Écran", display: "43 pouces" },
+    { label: "Wi-Fi", display: "Oui", yes: true },
+  ],
+  condition: "new",
+  desired: 110_000,
+  creator: "Ben",
+  interested: 46,
+  proposals: 3,
+  takesMembers: true,
+  endsAt: "2026-12-31T09:20:00Z",
+  zones: [gounghin, pissy, patteDoie, ouaga2000],
+  role: null,
+  myZones: [],
+  version: 1,
+  answersTo: wantedAt,
+  offers: [awaOffer, wendOffer, issaOffer].map((plan) => ({ plan, inZones: null, place: null })),
+  serverTime: wantedAt,
+};
+const wanted = (more: Partial<TheirWanted>): TheirWanted => ({ ...tvWanted, ...more });
+const generatorWanted = wanted({
+  id: "pa_2Kd9Hs6Vx3",
+  entry: { kind: "family", id: "prd_groupe", title: "Groupe électrogène 2 kVA", attributes: [], required: [] },
+  details: [],
+  desired: 160_000,
+  creator: "Karim",
+  interested: 21,
+  proposals: 1,
+  offers: [],
+});
+const freezerWanted = wanted({
+  id: "pa_5Wn8Rb3Jf6",
+  entry: { kind: "family", id: "prd_congelateur", title: "Congélateur 100 L", attributes: [], required: [] },
+  details: [],
+  condition: "either",
+  desired: 95_000,
+  creator: "Debby",
+  interested: 12,
+  proposals: 0,
+  endsAt: "2026-12-24T12:10:00Z",
+  zones: [gounghin, patteDoie],
+  role: "creator",
+  myZones: [gounghin, patteDoie],
+  offers: [],
+});
+export const labWanted = {
+  now: wantedAt,
+  tv: tvWanted,
+  /** Debby joined it, and takes part in Maison Awa's offer. */
+  joined: wanted({
+    interested: 47,
+    role: "member",
+    myZones: [gounghin, pissy],
+    offers: [
+      { plan: awaOffer, inZones: true, place: "confirmed" },
+      { plan: wendOffer, inZones: true, place: null },
+      { plan: issaOffer, inZones: false, place: null },
+    ],
+  }),
+  generator: generatorWanted,
+  mine: freezerWanted,
+  /** Closed by its creator this morning, its one offer going on. */
+  closed: wanted({
+    id: "pa_9Lc5Yp7Md4",
+    state: "closed",
+    entry: { ...labRice.entry, id: "var_riz" },
+    details: [],
+    desired: 11_500,
+    interested: 9,
+    proposals: 1,
+    takesMembers: false,
+    zones: [pissy, gounghin],
+    offers: [{ plan: labRice, inZones: null, place: null }],
+  }),
+  /** Mon Bro removed it: only those who were in it read it, without its creator's name. */
+  removed: {
+    ...generatorWanted,
+    state: "removed" as const,
+    creator: null,
+    takesMembers: false,
+    zones: [patteDoie, ouaga2000],
+    role: "member" as const,
+    myZones: [patteDoie],
+  },
 };

@@ -92,7 +92,7 @@ States to picture in each: empty, loading, error, offline, denied, each status; 
 - joining is a `PUT` with `If-Match`, the version `getMyBuyingPlan` gives, also to someone never in it; the same zones sent twice answer the same; leaving sends `If-Match` too;
 - `last_proposal_at` counts the answers in the member's zones alone;
 - a shop answers through its branch, once for each Plan d'achat; a plan running or a new one write the same link;
-- each answer carries the reader's own `participation`, if any;
+- each answer carries the reader's own `participation_state`, if any;
 - the shop's page has a count for each open zone of the plan, from the same snapshot, never zero since its creator is counted;
 - one switch, `buying_plans`, for the whole feature: off on `dev` until a plan's offer can be paid from it, then on with the founder's yes. Until then the pages are tried on the mock;
 - a plan says `takes_members`, without the cause, and `ends_at`;

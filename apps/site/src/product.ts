@@ -82,6 +82,16 @@ export function productPhotoOf(
   };
 }
 
+/** How wide a photo is asked for, in pixels: across a phone's page, or at the top of a plan's card on its shop's. */
+export const LARGE = { least: 640 };
+
+/** A product's photographs, in their order, the main one first (ADR-084; T72); its main one alone from an answer that
+ * lists none. */
+export function photosOf(images: unknown, main: ProductPhoto | null, storage: string | null): readonly ProductPhoto[] {
+  const listed = Array.isArray(images) ? images.map((image) => productPhotoOf(image, storage, LARGE)) : [];
+  return (listed.length === 0 ? [main] : listed).filter((photo) => photo !== null);
+}
+
 /** The units as the catalog's titles write them ("Huile végétale · 5 L"). */
 const UNITS: Readonly<Record<PackUnit, string>> = { g: "g", kg: "kg", ml: "mL", l: "L" };
 const isUnit = (value: unknown): value is PackUnit => typeof value === "string" && Object.hasOwn(UNITS, value);

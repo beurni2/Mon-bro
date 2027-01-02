@@ -22,6 +22,7 @@ beforeAll(async () => {
   await counter.setUp();
 }, 60_000);
 afterAll(async () => {
+  await places.remove();
   await kit.close();
 });
 

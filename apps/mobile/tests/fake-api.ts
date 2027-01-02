@@ -269,6 +269,8 @@ export const world: {
   packs: FakePack[];
   /** Stage 6, slice 2 (B15, B16): the Plans d'offre there are, in any zone and state. */
   plans: FakePlan[];
+  /** Stage 7, slice 2 (B15, B33, B34): the Plans d'achat there are, in any zone and state. */
+  wanted: FakeWanted[];
   /** Slice 7 (M13): what the shop may publish, and what it published. */
   planDesk: FakePlanDesk;
   /** Slice 3 (B17): the quotes made, by their id, and how many networks the partner takes payments from. */
@@ -425,6 +427,7 @@ export const world: {
   priceTime: SERVER_TIME,
   packs: [],
   plans: [],
+  wanted: [],
   planDesk: openDesk(),
   placeQuotes: new Map(),
   networks: 2,
@@ -4087,6 +4090,183 @@ function listedAnswer(method: string, path: string, body: unknown): Response | n
   });
 }
 
+// Stage 7, slice 2 (B15, B33, B34): Plans d'achat, as the contract describes them (`listBuyingPlans`, `getBuyingPlan`,
+// `listBuyingPlanProposals` and the same under `/v1/me`): a read anyone may make says nothing of who asks (T9).
+export type FakeWanted = {
+  id: string;
+  title: string;
+  /** The brand of an exact variant; a family without it. */
+  brand?: string;
+  details: object[];
+  condition: "new" | "used" | "either";
+  desired: number;
+  creator?: string;
+  interested: number;
+  zones: Place[];
+  state: "open" | "closed" | "removed";
+  takes?: boolean;
+  startedAt: string;
+  endsAt: string;
+  /** The reader's part in it, and their zones for it. */
+  role?: "creator" | "member";
+  mine?: Place[];
+  /** Its zones closed since. */
+  closedZones?: Place[];
+  /** Of what's theirs in it (`If-Match`). */
+  version: number;
+  /** When a shop last answered it, in a zone of theirs. */
+  answeredAt?: string;
+  /** The Plans d'offre that answer it, in the order the shops answered. */
+  offers: FakePlan[];
+};
+/** Ben's television, which 46 people want in Gounghin and Pissy. */
+export function wanted(more: Partial<FakeWanted> = {}): FakeWanted {
+  const n = world.wanted.length + 1;
+  const plan: FakeWanted = {
+    id: `pa_${String(n)}`,
+    title: "Téléviseur 43 pouces",
+    details: [{ type: "boolean", key: "wifi", label: "Wi-Fi", display: "Oui", value: true }],
+    condition: "new",
+    desired: 110_000,
+    creator: "Ben",
+    interested: 46,
+    zones: [gounghin, pissy],
+    state: "open",
+    startedAt: `2026-12-0${String(Math.max(1, 8 - n))}T09:20:00.000Z`,
+    endsAt: "2026-12-31T09:20:00.000Z",
+    version: 1,
+    offers: [],
+    ...more,
+  };
+  world.wanted.push(plan);
+  return plan;
+}
+const offersOf = (plan: FakeWanted) => plan.offers.filter((one) => ["open", "scheduled"].includes(planStateOf(one)));
+const wantedState = (plan: FakeWanted) =>
+  plan.state === "open" && Date.parse(world.priceTime) >= Date.parse(plan.endsAt) ? "closed" : plan.state;
+const wantedLine = (plan: FakeWanted) => ({
+  id: plan.id,
+  state: wantedState(plan),
+  product: {
+    kind: plan.brand ? "variant" : "family",
+    entry_id: `prd_${plan.id}`,
+    version: 1,
+    title: plan.title,
+    ...(plan.brand ? { brand: plan.brand } : {}),
+    ...plantedInPlan,
+  },
+  details: plan.details.map((one) => ({ ...one, ...plantedInPlan })),
+  condition: plan.condition,
+  desired_xof: plan.desired,
+  ...(plan.creator ? { creator_name: plan.creator } : {}),
+  interested: plan.interested,
+  proposals: offersOf(plan).length,
+  takes_members: wantedState(plan) === "open" && plan.takes !== false,
+  ends_at: plan.endsAt,
+  ...(wantedState(plan) === "open" ? {} : { ended_at: world.priceTime }),
+  ...plantedInPlan,
+});
+const wantedBody = (plan: FakeWanted) => ({
+  ...wantedLine(plan),
+  zones: plan.zones.map((zone) => ({ ...zone, ...planted })),
+  server_time: world.priceTime,
+});
+
+const myWantedBody = (plan: FakeWanted) => ({
+  plan: wantedBody(plan),
+  ...(plan.role
+    ? {
+        role: plan.role,
+        zones: (plan.mine ?? plan.zones)
+          .filter(({ id }) => plan.zones.some((zone) => zone.id === id))
+          .map((zone) => ({ ...zone, ...plantedInPlan })),
+      }
+    : {}),
+  version: plan.version,
+});
+
+/** `setBuyingPlanMembership` and `leaveBuyingPlan`: by the version of what's theirs, without a key. */
+function membershipAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const encoded = /^\/v1\/buying-plans\/([^/]+)\/membership$/.exec(path)?.[1];
+  if (encoded === undefined || (method !== "PUT" && method !== "DELETE")) return null;
+  const plan = world.wanted.find((one) => one.id === decodeURIComponent(encoded));
+  if (!plan || (plan.state === "removed" && !plan.role)) return refusal(404, "NOT_FOUND");
+  if (plan.role === "creator") return refusal(409, "STATE_CONFLICT");
+  const stale = ifMatch !== `"${String(plan.version)}"`;
+  const conflict = () => refusal(409, "VERSION_CONFLICT", { current_version: plan.version });
+  if (method === "DELETE") {
+    if (plan.role) {
+      if (stale) return conflict();
+      delete plan.role;
+      delete plan.mine;
+      plan.version += 1;
+      plan.interested -= 1;
+    }
+    return new Response(null, { status: 204 });
+  }
+  const ids = (body as { zone_ids: string[] }).zone_ids;
+  if (ids.length === 0 || new Set(ids).size !== ids.length)
+    return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
+  // As the server: one that never was the plan's is refused before its version, one closed since after it.
+  const ever = [...plan.zones, ...(plan.closedZones ?? [])];
+  if (ids.some((id) => !ever.some((zone) => zone.id === id)))
+    return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
+  const now = (plan.mine ?? plan.zones).map(({ id }) => id);
+  if (plan.role && now.length === ids.length && ids.every((id) => now.includes(id)))
+    return json(200, myWantedBody(plan));
+  if (stale) return conflict();
+  if (plan.state === "removed" || (!plan.role && (wantedState(plan) !== "open" || plan.takes === false)))
+    return refusal(409, "STATE_CONFLICT");
+  const zones = ids.flatMap((id) => plan.zones.find((zone) => zone.id === id) ?? []);
+  if (zones.length !== ids.length) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
+  if (!plan.role) plan.interested += 1;
+  Object.assign(plan, { role: "member", mine: zones, version: plan.version + 1 });
+  return json(200, myWantedBody(plan));
+}
+
+function wantedAnswer(method: string, path: string, query: URLSearchParams): Response | null {
+  const route = /^\/v1(\/me)?\/buying-plans(?:\/([^/]+)(\/proposals)?)?$/.exec(path);
+  if (method !== "GET" || !route) return null;
+  const [, mine, encoded, proposals] = route;
+  const timed = (page: object) => json(200, { ...page, server_time: world.priceTime });
+  if (encoded === undefined) {
+    if (mine) {
+      const items = world.wanted
+        .filter((one) => one.role)
+        .map((one) => ({
+          plan: wantedLine(one),
+          role: one.role,
+          ...(one.answeredAt ? { last_proposal_at: one.answeredAt } : {}),
+          ...plantedInPlan,
+        }));
+      return timed(paged(items, query));
+    }
+    const zones = query.getAll("zone_id");
+    if (zones.length === 0) return refusal(422, "INVALID_REQUEST", { param: "zone_id" });
+    const items = world.wanted
+      .filter((one) => wantedState(one) === "open" && one.zones.some(({ id }) => zones.includes(id)))
+      .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+      .map(wantedLine);
+    return timed(paged(items, query));
+  }
+  const id = decodeURIComponent(encoded);
+  if (!/^[A-Za-z0-9_-]{1,80}$/u.test(id)) return refusal(422, "INVALID_REQUEST", { param: "buying_plan_id" });
+  const plan = world.wanted.find((one) => one.id === id);
+  if (!plan || (plan.state === "removed" && !(mine && plan.role))) return refusal(404, "NOT_FOUND");
+  if (!proposals) return json(200, mine ? myWantedBody(plan) : wantedBody(plan));
+  const items = offersOf(plan).map((one) =>
+    mine
+      ? {
+          campaign: planCardBody(one),
+          ...(plan.role ? { in_my_zones: (plan.mine ?? plan.zones).some(({ id: zone }) => zone === one.zone.id) } : {}),
+          ...(one.place && one.place.state !== "ended" ? { participation_state: one.place.state } : {}),
+          ...plantedInPlan,
+        }
+      : planCardBody(one),
+  );
+  return timed({ ...paged(items, query), total: items.length });
+}
+
 // Stage 6, slice 2 (B15, B16): Plans d'offre, as the contract describes them (`listCampaigns`, `getCampaign`,
 // `getMyCampaign`): those of the zones asked, open or about to, the soonest to close first; the price of the
 // step the count has reached (T30); each state by the server's time (T1), no price once it's decided (T37).
@@ -7276,6 +7456,8 @@ export function answer(
     dayAnswer(method, path, query) ??
     listedAnswer(method, path, body) ??
     plansAnswer(method, path, query, body) ??
+    wantedAnswer(method, path, query) ??
+    membershipAnswer(method, path, ifMatch, body) ??
     shopPlansAnswer(method, path, body) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
@@ -7382,6 +7564,7 @@ export async function installFakeApi(): Promise<void> {
   world.unpriced = new Map();
   world.packs = [];
   world.plans = [];
+  world.wanted = [];
   world.planDesk = openDesk();
   world.placeQuotes = new Map();
   world.networks = 2;

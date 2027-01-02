@@ -181,6 +181,10 @@ export const UNIONS: Readonly<
     key: "type",
     members: { choice: "ChoiceRequirement", number: "NumberRequirement", boolean: "BooleanRequirement" },
   },
+  BuyingPlanDetail: {
+    key: "type",
+    members: { choice: "BuyingPlanChoiceDetail", number: "BuyingPlanNumberDetail", boolean: "BuyingPlanBooleanDetail" },
+  },
 };
 
 /** A Plan d'offre's line, for its shop and for Mon Bro (T9, T10): its numbers, and why it takes nobody new. */
@@ -321,6 +325,50 @@ const PLAN_PAGE = {
   CampaignPickup: ["place:PickupPlace", "from", "until"],
 } as const;
 
+/** What a Plan d'achat asks for, whoever reads it: never who is in it, nor where anyone can collect (T9, T12). */
+const BUYING_PLAN_TERMS = [
+  "id",
+  "product:BuyingPlanProduct",
+  "details:BuyingPlanDetail[]",
+  "condition",
+  "desired_xof",
+  // The name its creator agreed to show, never their account.
+  "creator_name",
+] as const;
+/** A Plan d'achat's line (B15, B32). */
+const BUYING_PLAN_LINE = [
+  "state",
+  ...BUYING_PLAN_TERMS,
+  "interested",
+  "proposals",
+  "takes_members",
+  "ends_at",
+  "ended_at",
+] as const;
+/** Its product and what it must be. */
+const BUYING_PLAN_PARTS = {
+  BuyingPlanProduct: [
+    "kind",
+    "entry_id",
+    "version",
+    "title",
+    "brand",
+    "model",
+    "grade",
+    "pack:Pack",
+    "image:CatalogImage",
+  ],
+  BuyingPlanChoiceDetail: ["type", "key", "label", "display", "value"],
+  BuyingPlanNumberDetail: ["type", "key", "label", "display", "value", "comparison"],
+  BuyingPlanBooleanDetail: ["type", "key", "label", "display", "value"],
+} as const;
+/** Its page (B33, W04) and its line, the same for everyone. */
+const BUYING_PLAN_PAGE = {
+  BuyingPlanSummary: BUYING_PLAN_LINE,
+  BuyingPlan: [...BUYING_PLAN_LINE, "images:CatalogImage[]", "zones:ZoneRef[]", "server_time"],
+  ...BUYING_PLAN_PARTS,
+} as const;
+
 /** What a followed shop did, whatever it is (ADR-099): when, its public page, and how many more like it that day. */
 const NEWS_FIELDS = ["type", "id", "shop:DailyPriceShop", "at", "more"] as const;
 
@@ -419,12 +467,23 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],
+    BuyingPlanPage: ["items:BuyingPlanSummary[]", "next_cursor", "server_time"],
+    BuyingPlanProposalPage: ["items:CampaignSummary[]", "total", "next_cursor", "server_time"],
     ...PLAN_PAGE,
     PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
     PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
+    ...BUYING_PLAN_PAGE,
   },
   self: {
+    // A Plan d'achat as everyone reads it, and what's theirs in it: their zones, which nobody else reads (T12).
+    MyBuyingPlan: ["plan:BuyingPlan", "role", "zones:ZoneRef[]", "version"],
+    MyBuyingPlanPage: ["items:MyBuyingPlanSummary[]", "next_cursor", "server_time"],
+    MyBuyingPlanSummary: ["plan:BuyingPlanSummary", "role", "last_proposal_at"],
+    // An offer as everyone reads it, whether they can collect there, and where their own place in it stands.
+    MyBuyingPlanProposalPage: ["items:MyBuyingPlanProposal[]", "total", "next_cursor", "server_time"],
+    MyBuyingPlanProposal: ["campaign:CampaignSummary", "in_my_zones", "participation_state"],
+    ...BUYING_PLAN_PAGE,
     // A plan as everyone reads it, whether its shop is outside their zones (B16; T18), and their own place alone.
     MyCampaign: ["campaign:Campaign", "participation:Participation", "outside_my_zones"],
     MyParticipationPage: ["items:MyParticipation[]", "next_cursor", "server_time"],
@@ -1591,6 +1650,32 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
       "opens_at",
     ],
     ...CAMPAIGN_SHAPES,
+    // A Plan d'achat the predicate admits it to (M23; T65): what people want, how many still do and where they can
+    // collect. Never one of them, the public's own count, nor another shop's answer (T10, T12).
+    BranchBuyingPlanPage: ["items:BranchBuyingPlanSummary[]", "next_cursor", "server_time"],
+    BranchBuyingPlanSummary: [...BUYING_PLAN_TERMS, "zone:ZoneRef", "interested_here", "ends_at", "answered"],
+    BranchBuyingPlan: [
+      ...BUYING_PLAN_TERMS,
+      "zone:ZoneRef",
+      "interested_here",
+      "ends_at",
+      "images:CatalogImage[]",
+      "interested",
+      "zones:BuyingPlanZoneCount[]",
+      "matches:BuyingPlanMatch[]",
+      "answer:BranchBuyingPlan.answer",
+      "server_time",
+    ],
+    BuyingPlanZoneCount: ["zone:ZoneRef", "interested"],
+    BuyingPlanMatch: [
+      "registration_id",
+      "variant:CatalogVariantSummary",
+      "condition",
+      "campaign:BuyingPlanMatch.campaign",
+    ],
+    "BuyingPlanMatch.campaign": ["id", "can_answer"],
+    "BranchBuyingPlan.answer": ["campaign_id", "answered_at"],
+    ...BUYING_PLAN_PARTS,
     // One it published, followed (M14, M18): its numbers and its terms, and no buyer (T9, T10).
     BranchCampaignPage: ["items:BranchCampaignSummary[]", "next_cursor", "server_time"],
     BranchCampaignSummary: [...CAMPAIGN_LINE],

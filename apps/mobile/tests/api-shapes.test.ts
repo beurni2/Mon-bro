@@ -9,6 +9,7 @@ import { alertsQuery, createAlert, updateAlert } from "../src/api/alerts.ts";
 import { beingCheckedQuery, checkPayment, paymentQuery, paymentsQuery } from "../src/api/payments.ts";
 import { joinPlan, quotePlace } from "../src/api/joining.ts";
 import { leavePlan, myPlansQuery, planQuery, plansQuery } from "../src/api/plans.ts";
+import { buyingPlanQuery, buyingPlansQuery, myBuyingPlansQuery } from "../src/api/buyingPlans.ts";
 import { favouritesQuery, savingsQuery } from "../src/api/saved.ts";
 import { accountQuery } from "../src/api/payoutAccount.ts";
 import { shopCase, shopCaseQuery, shopCasesQuery } from "../src/api/shopCases.ts";
@@ -38,6 +39,12 @@ import {
   isBranchCampaign,
   isBranchPlan,
   isBranchPlanPage,
+  isBuyingPlan,
+  isBuyingPlanPage,
+  isBuyingPlanProposalPage,
+  isMyBuyingPlan,
+  isMyBuyingPlanPage,
+  isMyBuyingPlanProposalPage,
   isCampaign,
   isCampaignJoined,
   isMyParticipationPage,
@@ -2604,6 +2611,82 @@ test("the payout account: its network, two digits and whose it is, and nothing m
   expect(read.data.account?.state).toBe("checking");
   expect(read.data.holders).toEqual(["shop"]);
   expect(JSON.stringify(read)).not.toContain("SENTINEL");
+});
+
+test("every example of a Plan d'achat passes its guard, and one that doesn't hold together is refused (B15, B33, B34)", async () => {
+  type Body = Record<string, unknown>;
+  const pages = examples("listBuyingPlans") as Body[];
+  const plans = examples("getBuyingPlan") as Body[];
+  const mine = examples("getMyBuyingPlan") as Body[];
+  const mines = examples("listMyBuyingPlans") as Body[];
+  const answers = examples("listBuyingPlanProposals") as Body[];
+  const mineAnswers = examples("listMyBuyingPlanProposals") as Body[];
+  for (const some of [pages, plans, mine, mines, answers, mineAnswers]) expect(some.length).toBeGreaterThan(1);
+  for (const value of pages) expect(isBuyingPlanPage(value)).toBe(true);
+  for (const value of plans) expect(isBuyingPlan(value)).toBe(true);
+  for (const value of mine) expect(isMyBuyingPlan(value)).toBe(true);
+  for (const value of mines) expect(isMyBuyingPlanPage(value)).toBe(true);
+  for (const value of answers) expect(isBuyingPlanProposalPage(value)).toBe(true);
+  for (const value of mineAnswers) expect(isMyBuyingPlanProposalPage(value)).toBe(true);
+
+  const [plan] = plans as [Body];
+  for (const bad of [
+    { id: undefined },
+    { state: "asleep" },
+    { product: undefined },
+    { details: undefined },
+    { condition: "any" },
+    { desired_xof: "110000" },
+    { desired_xof: 110_000.5 },
+    { desired_xof: 0 },
+    { interested: -1 },
+    { proposals: undefined },
+    { takes_members: undefined },
+    // Nobody joins one that has ended.
+    { state: "closed", takes_members: true },
+    { ends_at: "demain" },
+    { zones: undefined },
+    { zones: [{ id: "zone_gounghin" }] },
+    { server_time: undefined },
+  ])
+    expect([bad, isBuyingPlan({ ...plan, ...bad })]).toEqual([bad, false]);
+  const inIt = mine.find((one) => one.role !== undefined) as Body;
+  for (const bad of [{ role: "admin" }, { zones: undefined }, { role: undefined }, { version: 0 }, { plan: undefined }])
+    expect([bad, isMyBuyingPlan({ ...inIt, ...bad })]).toEqual([bad, false]);
+  const [three] = answers as [Body];
+  expect(isBuyingPlanProposalPage({ ...three, total: undefined })).toBe(false);
+  expect(isBuyingPlanProposalPage({ ...three, items: [{ ...(three.items as Body[])[0], state: "asleep" }] })).toBe(
+    false,
+  );
+
+  // What's kept of each holds its own fields alone (T9): nothing a later server adds, at any depth.
+  const deep = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(deep)
+      : typeof value === "object" && value !== null
+        ? { ...Object.fromEntries(Object.entries(value).map(([key, one]) => [key, deep(one)])), members: "SENTINELLE" }
+        : value;
+  const send = (byPath: Record<string, unknown>) => (request: { path: string }) =>
+    Promise.resolve({ kind: "ok" as const, status: 200, body: deep(byPath[request.path]), serverTime: null });
+  const paths = {
+    "/v1/buying-plans": pages[0],
+    "/v1/me/buying-plans": mines[0],
+    "/v1/buying-plans/{buying_plan_id}": plan,
+    "/v1/buying-plans/{buying_plan_id}/proposals": three,
+    "/v1/me/buying-plans/{buying_plan_id}": inIt,
+    "/v1/me/buying-plans/{buying_plan_id}/proposals": mineAnswers[0],
+  };
+  const answering = send(paths);
+  const kept = [
+    await buyingPlansQuery(answering, "zone_gounghin")(),
+    await myBuyingPlansQuery(answering)(),
+    await buyingPlanQuery(answering, plan.id as string, false)(),
+    await buyingPlanQuery(answering, (inIt.plan as Body).id as string, true)(),
+  ];
+  for (const one of kept) {
+    expect(one.data).not.toBeNull();
+    expect(JSON.stringify(one)).not.toContain("SENTINELLE");
+  }
 });
 
 test("the lowest a plan's price can go is an amount, no higher than its price, and its last step's (T28)", () => {

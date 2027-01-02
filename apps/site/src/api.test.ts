@@ -2,9 +2,10 @@
 // but `Accept`, an unknown, an unpublished and a malformed id alike (T7, T16), and every other
 // answer, a broken one or none in time, "Service indisponible".
 import { statusOf } from "@monbro/contracts";
-import { describe, expect, it } from "vitest";
+import openapi from "@monbro/contracts/openapi.json" with { type: "json" };
+import { describe, expect, it, vi } from "vitest";
 
-import { readRecording, readReviews, readStorefront, recordVisit } from "./api.ts";
+import { readBuyingPlan, readOffers, readRecording, readReviews, readStorefront, recordVisit } from "./api.ts";
 import { apiUrl, MOCK_API_URL, storagePrefix } from "./config.ts";
 import { contentSecurityPolicy } from "./headers.ts";
 
@@ -217,6 +218,60 @@ describe("readReviews", () => {
   it("reads a broken page as unavailable", async () => {
     const { fetch } = fake(() => json(200, { items: [] }));
     expect(await readReviews("sf_1", { env: ENV, fetch })).toEqual({ kind: "unavailable" });
+  });
+});
+
+describe("readBuyingPlan and readOffers", () => {
+  const PATH = "/v1/buying-plans/{buying_plan_id}";
+  const PLAN = openapi.paths[PATH].get.responses["200"].content["application/json"].examples.open.value;
+  const PAGE = openapi.paths[`${PATH}/proposals`].get.responses["200"].content["application/json"].examples.three.value;
+
+  it("ask for the plan and its first hundred offers with nothing but Accept", async () => {
+    const plan = fake(() => json(200, PLAN));
+    expect(await readBuyingPlan("pa_1", { env: ENV, fetch: plan.fetch })).toMatchObject({
+      kind: "ok",
+      value: { title: "Smart TV 43 pouces", interested: 46 },
+    });
+    const offers = fake(() => json(200, PAGE));
+    expect(await readOffers("pa_1", { env: ENV, fetch: offers.fetch })).toMatchObject({
+      kind: "ok",
+      value: { total: 3, more: false },
+    });
+    expect([...plan.calls, ...offers.calls].map(({ url }) => url)).toEqual([
+      `${API}/v1/buying-plans/pa_1`,
+      `${API}/v1/buying-plans/pa_1/proposals?limit=100`,
+    ]);
+    for (const { init } of [...plan.calls, ...offers.calls]) {
+      expect(init).toMatchObject({ method: "GET", cache: "no-store", credentials: "omit", redirect: "error" });
+      expect(init?.headers).toEqual({ accept: "application/json" });
+      expect(init?.body).toBeUndefined();
+    }
+  });
+
+  it("wait less for the offers than for the plan, which stands without them", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { fetch } = fake(() => json(200, PAGE));
+    await readBuyingPlan("pa_1", { env: ENV, fetch });
+    await readOffers("pa_1", { env: ENV, fetch });
+    expect(timeout.mock.calls).toEqual([[10_000], [4_000]]);
+    timeout.mockRestore();
+  });
+
+  it("read the two codes of a missing plan, and nothing else, as missing (T7)", async () => {
+    for (const read of [readBuyingPlan, readOffers]) {
+      for (const [body, kind] of [
+        [{ code: "NOT_FOUND", message: "x", request_id: "r" }, "missing"],
+        [{ code: "INVALID_REQUEST", message: "x", request_id: "r", param: "buying_plan_id" }, "missing"],
+        [{ code: "INVALID_REQUEST", message: "x", request_id: "r", param: "limit" }, "unavailable"],
+      ] as const) {
+        const { fetch } = fake(() => json(statusOf(body.code), body));
+        expect((await read("pa_1", { env: ENV, fetch })).kind, JSON.stringify(body)).toBe(kind);
+      }
+      const { calls, fetch } = fake(() => json(200, {}));
+      expect((await read("a/b", { env: ENV, fetch })).kind).toBe("missing");
+      expect(calls).toEqual([]);
+      expect((await read("pa_1", { env: ENV, fetch })).kind).toBe("unavailable");
+    }
   });
 });
 

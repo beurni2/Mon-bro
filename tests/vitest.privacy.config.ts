@@ -10,6 +10,6 @@ export default defineConfig({
     testTimeout: 30_000,
     // As many as the matrix's parts (./src/privacy/matrix-part.ts `PARTS`): a part that has played its rows keeps its
     // worker until every other has, so a part without one would start only after them all.
-    maxWorkers: 4,
+    maxWorkers: 5,
   },
 });

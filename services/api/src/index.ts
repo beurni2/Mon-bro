@@ -16,6 +16,8 @@ export {
 } from "./authz/decide.ts";
 export { project, WHITELISTS, type Audience } from "./authz/projections.ts";
 export {
+  admittedBuyingPlans,
+  buyingPlanMatches,
   eligibleBranches,
   isEligible,
   matchingRegistrations,

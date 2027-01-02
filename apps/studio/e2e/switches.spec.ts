@@ -330,6 +330,53 @@ test("closing Plans d'offre, or their payments, says what becomes of those runni
   await expect(what(page)).not.toContainText("historiques");
 });
 
+test("closing Plans d'achat in a city stops buyers and shops; at a zone, its shops alone", async ({
+  page,
+  context,
+}) => {
+  await open(page, context, HERE, { previewFeatureSwitch: "example=web-buying-plans-off" });
+  await page.getByRole("button", { name: "Désactiver Plans d’achat · Ouagadougou", exact: true }).click();
+  await expect(title(page)).toHaveText(/^Désactiver «\sPlans d’achat\s»$/u);
+  await expect(fact(what(page), "Plans d’achat concernés")).toHaveText("12");
+  await expect(what(page).getByRole("paragraph")).toHaveText([
+    "Personne ne pourra plus créer ni rejoindre un Plan d’achat ici. Les boutiques ne verront plus ces plans et ne pourront plus y répondre.",
+    /^Les acheteurs voient toujours ceux qui existent\s: ils peuvent encore changer leurs zones, quitter un plan ou fermer le leur\. Les Plans d’offre qui répondent déjà à un Plan d’achat continuent\.$/u,
+    "Le changement inverse reste possible ensuite, avec un nouvel aperçu et un motif.",
+  ]);
+  await accessible(page);
+  await shoot(page, "S14-desactiver-les-plans-achat", ["1280", "390"]);
+
+  await open(page, context, NEW, {
+    previewFeatureSwitch: "example=web-pissy-buying-plans-off",
+    applyFeatureSwitch: "example=web-pissy-buying-plans-switched-off",
+  });
+  await ask(page, "buying_plans", "zone:zone_pissy", "Désactiver");
+  await expect(place(page)).toHaveText("Zone · Pissy · Ouagadougou");
+  await expect(what(page)).not.toContainText("Acheteurs concernés");
+  // None, said all the same: it's what this switch is about.
+  await expect(fact(what(page), "Plans d’achat concernés")).toHaveText("0");
+  await expect(what(page).getByRole("paragraph")).toHaveText([
+    "Les boutiques concernées ne verront plus les Plans d’achat et ne pourront plus y répondre. Pour les acheteurs, rien ne change.",
+    "Les Plans d’offre qui répondent déjà à un Plan d’achat continuent.",
+    "Le changement inverse reste possible ensuite, avec un nouvel aperçu et un motif.",
+  ]);
+  await reasonField(page).fill("Essai à Pissy.");
+  await confirmOff(page).click();
+  await expect(page.getByRole("region", { name: "Fonction désactivée" })).toHaveText(
+    /^Fonction désactivée\s*Les boutiques concernées ne voient plus les Plans d’achat\. Pour les acheteurs, rien ne change\.$/u,
+  );
+
+  await open(page, context, NEW, {
+    listFeatureSwitches: "example=web-switches-none",
+    previewFeatureSwitch: "example=web-buying-plans-on",
+  });
+  await ask(page, "buying_plans", "locality:loc_ouagadougou", "Activer");
+  await expect(title(page)).toHaveText(/^Activer «\sPlans d’achat\s»$/u);
+  await expect(what(page)).toContainText(
+    "Les Plans d’achat en cours pourront de nouveau être rejoints dans les zones ouvertes, et leurs boutiques pourront y répondre.",
+  );
+});
+
 test("a new switch whose preview fails keeps what was chosen, and says why", async ({ page, context }) => {
   await open(page, context, NEW, { previewFeatureSwitch: "code=502" });
   await ask(page, "offer_plans", "zone:zone_pissy", "Activer");

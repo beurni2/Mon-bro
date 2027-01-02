@@ -17,6 +17,7 @@
 // turn: ./intents.ts, predicateTurn; createPriceInquiry takes price_inquiries': ./price-inquiries.ts,
 // askingTurn; createReservation at a price takes price_reservations': ./price-reservations.ts, pricingTurn;
 // createCampaignQuote and joinCampaign take campaign_places': ./campaign-join.ts, joiningTurn;
+// setBuyingPlanMembership and leaveBuyingPlan take buying_plan_members': ./buying-plans.ts, memberTurn;
 // sendThreadMessage takes thread_messages', reportThreadMessage thread_reports' and
 // reportShopDetails (./shop-details.ts) details_reports': ./threads.ts, accountTurn; reportIntent takes intent_reports': ./leads.ts, reportTurn; reissuePickupCode takes
 // pickup_reissues': ./reservations.ts, reissueTurn; redeemPurchase counts its own attempts, the staff
@@ -101,6 +102,8 @@ export const READ_LIMITS = {
    * contract says so. How many places it may hold without paying is ./campaign-join.ts's (`placeLimit`).
    */
   campaign_places: { reads: 60, window: 10 * MINUTE },
+  /** setBuyingPlanMembership and leaveBuyingPlan (B33; FQ179): an account's joins, changes of zones and leavings; the contract says so. */
+  buying_plan_members: { reads: 60, window: 10 * MINUTE },
   /**
    * The searches that found nothing counted for Studio (./ai/unmet.ts; FQ94), so one account can neither fill
    * the table nor weigh on its numbers. Nobody is refused anything: past it, a search is only not counted.

@@ -266,7 +266,7 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await expect(moved).toContainText(/Unités en stock\s*2/u);
   await expect(moved).toContainText(/Mises en vente par les boutiques, y compris celles en pause\s*1/u);
   await expect(page.getByRole("region", { name: "Ce que la fusion retire" })).toHaveCount(0);
-  const open = page.getByRole("region", { name: "Demandes et offres ouvertes" });
+  const open = page.getByRole("region", { name: "Ce qui est encore ouvert" });
   await expect(open.locator("dd")).toHaveText(["1", "1"]);
   await expect(open.locator("p")).toHaveText([
     "Les demandes continuent avec le produit gardé.",
@@ -311,6 +311,17 @@ test("a preview shows what the merge moves, and the merge goes out only with the
   await shoot(page, "S02-fusion-faite");
 });
 
+test("a merge counts the duplicate's Plans d'achat, which go on for the product kept", async ({ page, context }) => {
+  await openMerge(page, context, { previewVariantMerge: "example=tv_wanted" });
+  await page.getByRole("button", { name: "Prévisualiser la fusion" }).click();
+  const open = page.getByRole("region", { name: "Ce qui est encore ouvert" });
+  await expect(open.locator("dt")).toHaveText(["Demandes ouvertes", "Offres ouvertes", "Plans d’achat en cours"]);
+  await expect(open.locator("dd")).toHaveText(["1", "1", "1"]);
+  await expect(open.locator("p").last()).toHaveText("Un Plan d’achat continue avec le produit gardé.");
+  await accessible(page);
+  await shoot(page, "S02-fusion-plans-achat", ["1280", "390"]);
+});
+
 test("a merge that removes registrations counts them apart from those it moves, and says why (T65)", async ({
   page,
   context,
@@ -324,7 +335,7 @@ test("a merge that removes registrations counts them apart from those it moves, 
     /^1 mise en vente\s: le produit gardé n’accepte pas son état \(neuf ou occasion\)\. La boutique ne le vendra plus dans cet état\.$/u,
     /^2 mises en vente\s: leurs boutiques ont déjà le produit gardé, qui reste en vente ou en pause comme avant\.$/u,
   ]);
-  await expect(page.getByRole("region", { name: "Demandes et offres ouvertes" }).locator("dd")).toHaveText(["2", "3"]);
+  await expect(page.getByRole("region", { name: "Ce qui est encore ouvert" }).locator("dd")).toHaveText(["2", "3"]);
   await accessible(page);
   await shoot(page, "S02-fusion-retire");
 

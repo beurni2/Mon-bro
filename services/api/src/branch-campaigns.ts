@@ -13,6 +13,7 @@ import type postgres from "postgres";
 import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { previewOf, publisher, soldBy } from "./campaign-drafts.ts";
+import { answerRefused, answerWith, lockBuyingPlan } from "./buying-plan-answers.ts";
 import { decisionsOf } from "./campaign-decisions.ts";
 import { closeAt, endCampaign, lockCampaign } from "./campaign-end.ts";
 import { campaignPage } from "./campaign-list.ts";
@@ -111,7 +112,9 @@ export async function keyless(deps: Deps, reply: FastifyReply, mayReplay: MayRep
  * counts as made just after, and holds the shop's payouts by itself (FQ129). In turn: a shop or an address that may not
  * publish, STATE_CONFLICT; a product that a plan published there meanwhile sells already, PREVIEW_STALE (FQ175); fewer
  * free units than places, with those of lapsed reservations given back, STOCK_CONFLICT (A09); terms with any other
- * problem, or that no longer say what the hash names, PREVIEW_STALE.
+ * problem, or that no longer say what the hash names, PREVIEW_STALE. In answer to a Plan d'achat, its lock comes before
+ * them all, and a plan this branch can't answer with that product, or answers already, is refused before those
+ * (./buying-plan-answers.ts); the plan and its answer are written together, or neither.
  */
 export async function publishBranchCampaign(
   deps: Deps,
@@ -131,11 +134,14 @@ export async function publishBranchCampaign(
     if (wrong !== null) return { refusal: "INVALID_REQUEST", facts: { param: `terms.${wrong}` } };
     const sells = await registered(tx, branchId, registrationId);
     if (sells === undefined) return { refusal: "INVALID_REQUEST", facts: { param: "registration_id" } };
-    // No Plan d'achat exists yet: refused, never published as if it answered none (docs/plans/stage-7-api.md, slice 5).
-    if (body.buying_plan_id !== undefined) return { refusal: "NOT_FOUND", facts: { param: "buying_plan_id" } };
+    const answering = body.buying_plan_id === undefined ? null : { id: body.buying_plan_id, registrationId };
+    // Before any lock too: a plan that isn't this shop's to answer is never held for it.
+    const early = answering && (await answerRefused(tx, branchId, answering, first.now));
+    if (early) return early;
 
     await lockGeography(tx, "shared");
     await lockSwitches(tx, "shared");
+    if (answering) await lockBuyingPlan(tx, answering.id);
     const product = (await lockVariants(tx, [sells.variantId], "share")).get(sells.variantId);
     await tx`SELECT 1 FROM app.branch_product WHERE id = ${registrationId} FOR SHARE`;
     const locked = await lockLine(tx, { branchId, ...sells });
@@ -148,6 +154,8 @@ export async function publishBranchCampaign(
     if ("refusal" in who) return who;
     const { now } = who;
 
+    const late = answering && (await answerRefused(tx, branchId, answering, now));
+    if (late) return late;
     if (!(await mayPublish(tx, merchantId, deps.partner, branchId)).allowed) return { refusal: "STATE_CONFLICT" };
     const sold = await soldBy(tx, branchId, registrationId, now);
     // Merged while this waited: its units are on another line, and the shop read another product (T64). Its registration
@@ -216,6 +224,8 @@ export async function publishBranchCampaign(
       payload: { branch_id: branchId },
     });
     await closeAt(tx, campaignId, terms.closes, now);
+    if (answering)
+      await answerWith(tx, { id: answering.id, campaignId, branchId, personId: receipt.callerId }, request.id, now);
     return pageOf(deps, tx, branchId, campaignId, now);
   });
 }
@@ -317,15 +327,23 @@ export async function confirmCampaignAddress(
   });
 }
 
-/** Whoever follows the plans of the branch the path names (T20): FORBIDDEN to its other staff, NOT_FOUND to anyone else. */
-async function follower(deps: Deps, tx: Tx, request: FastifyRequest): Promise<{ readonly now: ServerNow } | Refused> {
+/**
+ * Whoever may read, at the branch the path names, what `action` covers (T20): its published plans, or the Plans d'achat it
+ * could answer. FORBIDDEN to its other staff, NOT_FOUND to anyone else.
+ */
+export async function follower(
+  deps: Deps,
+  tx: Tx,
+  request: FastifyRequest,
+  action: "branch.campaigns" | "branch.buying_plans" = "branch.campaigns",
+): Promise<{ readonly now: ServerNow } | Refused> {
   const { branch_id: branchId } = request.params as { branch_id: string };
   const branch = await branchFacts(tx, branchId);
   if (branch === null) {
     const who = await allowed(deps, tx, request, { action: "app.call" }, false);
     return "refusal" in who ? who : { refusal: "NOT_FOUND" };
   }
-  return allowed(deps, tx, request, { action: "branch.campaigns", branch }, false);
+  return allowed(deps, tx, request, { action, branch }, false);
 }
 
 /** One plan as its shop follows it (getBranchCampaign; M14, M15). Another branch's answers as one that isn't there (T7). */

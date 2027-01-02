@@ -18,6 +18,8 @@
 //   time.
 // - Le Prix du Jour (Stage 3, slice 4b; handoff 6's F01): three packs with their prices in Mes zones, and
 //   « Comparer » (src/screens/HomePrices.tsx).
+// - « Une boutique a répondu » to one of their Plans d'achat (Stage 7, slice 3; spec §29; src/screens/HomeAnswer.tsx): one
+//   line, over « Les bons plans », until that plan is opened.
 // - Les bons plans: the running plans the buyer takes part in, then others of their zones, two in all, and « Voir
 //   tout » (Stage 6, slices 5 and 11; src/screens/MyPlans.tsx). Nothing when there's none.
 import { Pressable, StyleSheet, View } from "react-native";
@@ -30,6 +32,7 @@ import { color, radius } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
 import { Wordmark } from "../ui/Wordmark.tsx";
 import type { ReservationCardView } from "../requests/reservationWords.ts";
+import { HomeAnswer, type HomeAnswerProps } from "./HomeAnswer.tsx";
 import { HomePrices, type HomePricesProps } from "./HomePrices.tsx";
 import { HomeShops, type HomeShopsProps } from "./HomeShops.tsx";
 import { HomePlans, type HomePlansProps } from "./MyPlans.tsx";
@@ -52,11 +55,25 @@ export type HomeProps = {
   payment?: PaymentCardProps | null | undefined;
   /** The buyer's pickups due today, each opening « Ma réservation ». */
   pickups?: { cards: readonly ReservationCardView[]; onOpen: (reservationId: string) => void } | null | undefined;
+  /** A shop answered one of their Plans d'achat. */
+  answer?: HomeAnswerProps | null | undefined;
   plans?: HomePlansProps | null | undefined;
   prices: HomePricesProps;
 };
 
-export function Home({ name, zones, onZones, stale, onFind, payment, pickups, shops, plans, prices }: HomeProps) {
+export function Home({
+  name,
+  zones,
+  onZones,
+  stale,
+  onFind,
+  payment,
+  pickups,
+  shops,
+  answer,
+  plans,
+  prices,
+}: HomeProps) {
   // « Simulation » is said once, by the first that has it: the payment, the pickups, then the plans (T44).
   const paying = payment?.card.simulated ?? false;
   const collecting = pickups?.cards.some((card) => card.simulated) ?? false;
@@ -95,6 +112,7 @@ export function Home({ name, zones, onZones, stale, onFind, payment, pickups, sh
         <Txt style={styles.searchWords}>{tb("home.find")}</Txt>
       </Pressable>
       {shops ? <HomeShops {...shops} /> : null}
+      {answer ? <HomeAnswer {...answer} /> : null}
       {plans ? <HomePlans {...plans} simulated={plans.simulated && !paying && !collecting} /> : null}
       <HomePrices {...prices} />
     </Screen>

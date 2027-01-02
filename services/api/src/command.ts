@@ -615,6 +615,9 @@ export interface OutboxEvent {
     | "thread.message_hidden"
     | "product_details.reported"
     | "product_details.hidden"
+    | "buying_plan.started"
+    | "buying_plan.closed"
+    | "buying_plan.answered"
     | "intent.removed"
     | "daily_pack.followed"
     | "daily_pack.ended"
@@ -664,7 +667,8 @@ export interface OutboxEvent {
     | "refund"
     | "campaign"
     | "participation"
-    | "product_details";
+    | "product_details"
+    | "buying_plan";
   readonly aggregateId: string;
   readonly aggregateVersion: number;
   readonly requestId: string;

@@ -5,8 +5,20 @@
 import type { Campaign, CampaignSummary, CampaignTier, CatalogVariantSummary } from "@monbro/contracts";
 import type { Static } from "typebox";
 
-import { field, isInstant, isPublicId, isSize, microseconds, record, refName, words, type Fields } from "./answer.ts";
-import { packWords, productPhotoOf, states, type ProductPhoto } from "./product.ts";
+import {
+  field,
+  isCount,
+  isInstant,
+  isPublicId,
+  isSize,
+  microseconds,
+  oneOf,
+  record,
+  refName,
+  words,
+  type Fields,
+} from "./answer.ts";
+import { LARGE, packWords, photosOf, productPhotoOf, states, type ProductPhoto } from "./product.ts";
 
 type PlanBody = Static<typeof Campaign>;
 type SummaryBody = Static<typeof CampaignSummary>;
@@ -89,10 +101,6 @@ export interface Plan {
     readonly until: string;
   };
 }
-
-const oneOf = <T extends string>(all: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && (all as readonly string[]).includes(value);
-const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 /** The plan's states before its decision, when its price can still move. */
 export const isRunning = (state: PlanState): boolean =>
@@ -218,9 +226,6 @@ function isCounted(state: PlanState, confirmed: number, minimum: number, steps: 
   return state !== "successful" || confirmed >= minimum;
 }
 
-/** How wide a photo is asked for, in pixels: across a phone's page, or at the top of a plan's card on its shop's. */
-const LARGE = { least: 640 };
-
 function productOf(
   value: unknown,
   storage: string | null,
@@ -237,14 +242,8 @@ function productOf(
   return { title, pack: states(title, pack) ? null : pack, photo, condition };
 }
 
-/** The photos of the version the plan sells, in their order (T72); its main one alone from an API that lists
- * none. */
-function photosOf(images: unknown, main: ProductPhoto | null, storage: string | null): readonly ProductPhoto[] {
-  const listed = Array.isArray(images) ? images.map((image) => productPhotoOf(image, storage, LARGE)) : [];
-  return (listed.length === 0 ? [main] : listed).filter((photo) => photo !== null);
-}
-
-function shopOf(value: unknown): Plan["shop"] | null {
+/** The shop a plan sells at: its page's id, its name and its zone. */
+export function shopOf(value: unknown): Plan["shop"] | null {
   const shop = record(value);
   if (shop === null) return null;
   const publicId = words(field(shop, "public_id" satisfies keyof ShopBody));

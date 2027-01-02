@@ -39,12 +39,12 @@ The address says the feature, beside `/plan-offre/` (T66). It's shared, so it ne
 
 From the top, while the plan is open:
 1. « Plan d’achat » in the header. The product's one to five photos, as on W01, « Photo représentative » when it is one (T71).
-2. « Téléviseur 43 pouces », « Smart TV · Wi-Fi · Neuf » (or « D’occasion », or « Neuf ou d’occasion », Studio's words for a buyer who takes either), « Plan lancé par Ben ».
-3. « Prix souhaité » and « 110 000 F CFA », always together, never in W01's price panel, on yellow or with « dès ».
+2. « Téléviseur 43 pouces », « Neuf · Smart TV · Wi-Fi » (or « D’occasion », or « Neuf ou d’occasion », Studio's words for a buyer who takes either), the condition first as in the app, then the brand if the name leaves it out, and nothing that the name already says; « Plan lancé par Ben ».
+3. « Prix souhaité » and « 110 000 F CFA », always together, on the template's pale coral, never in W01's price panel, on yellow or with « dès ».
 4. « 46 acheteurs intéressés »: people, never pieces.
-5. The plan's zones: four at most by name; past four, the first three and « et 12 autres zones », which opens the whole list without a script (ADR-113). Under them « Jusqu’au 25 janvier », as in the app: a plan ends thirty days after its start, if its creator hasn't closed it (FQ178).
-6. « Aucun paiement pour rejoindre ce plan. », with « Pour rejoindre ce plan, ouvre l’application Mon Bro, puis « Bons plans » et « Plans d’achat ». Choisis l’une de ses zones pour le voir. »: the app lists the plans of the zones chosen. Then « Partager », the one filled button, where the browser can share.
-7. « 3 propositions de boutiques »: « Simulation — aucun argent réel » once (T44), then a card for each, in the order the shops answered (T73). It's the shop page's own card, with the shop and its zone in it, since they differ here; the price's words are ADR-106's. Each opens that offer's page. When the server gives them by page, « Voir les autres propositions » is a link that needs no script. None yet: « Aucune proposition de boutique pour le moment ».
+5. The plan's zones: four at most by name; past four, the first three and « et 12 autres zones », which opens the whole list without a script (ADR-113). Under them « Jusqu’au 25 janvier », as in the app: a plan ends thirty days after its start, if its creator hasn't closed it (FQ178). On that day, with its hour (T4): « Jusqu’au 25 janvier à 09:20 ».
+6. « Aucun paiement pour rejoindre ce plan. », with « Ouvre l’application Mon Bro, puis « Bons plans » et « Plans d’achat ». Choisis l’une des zones de ce plan pour le voir. »: the app lists the plans of the zones chosen. Then « Partager », the one filled button, where the browser can share.
+7. « 3 propositions de boutiques »: « Simulation — aucun argent réel » once (T44), then a card for each, in the order the shops answered (T73). It's the shop page's own card, with the shop and its zone in it, since they differ here; the price's words are ADR-106's. Each opens that offer's page: « Voir l’offre », since « ce plan » here is the Plan d'achat. Three at once; « Voir les autres propositions » opens the others in place, without a script. The page asks the server for a hundred, says so when there are more, and doesn't wait long for them: without them the plan stands, and the page says « Propositions indisponibles ». None yet: « Aucune proposition de boutique pour le moment ».
 8. When the page was read.
 
 The same page, changed in one place:
@@ -53,7 +53,7 @@ The same page, changed in one place:
 |---|---|
 | One person, as on the day it starts: its creator, who doesn't leave it | « 1 acheteur intéressé ». No count of nobody: a plan without its creator is a closed one (Stage 8) |
 | Nobody can join for now (the contract's one flag) | « On ne peut pas rejoindre ce plan pour le moment. » in place of point 6's words, never why |
-| Closed, by its creator or its end date | « Plan fermé », « On ne peut plus le rejoindre. » first; point 6 goes, and the date under the zones. The offers stay listed; over them, « Les offres des boutiques restent ouvertes. » when all of them still take buyers, « Des offres de boutiques restent ouvertes. » for some, « Une offre de boutique reste ouverte. » for one, and nothing for none. « Partager » only while one does. Seven days after its end, or once its last offer is over if that's later, the server no longer gives its creator's first name: the page, its picture and its link then say « Plan lancé par un acheteur ». So does a plan whose creator's account was deleted, which closes it (Stage 8) |
+| Closed, by its creator or its end date | « Plan fermé », « On ne peut plus le rejoindre. » first; point 6 goes, and the date under the zones. The offers stay listed; over them, « Les offres des boutiques restent ouvertes. » when all of them still take buyers, « Des offres de boutiques restent ouvertes. » for some, « Une offre de boutique reste ouverte. » for one, and nothing for none. Without an offer, the section goes too: no shop can answer it any more. « Partager » only while one does. Seven days after its end, or once its last offer is over if that's later, the server no longer gives its creator's first name: the page, its picture and its link then say « Plan lancé par un acheteur ». So does a plan whose creator's account was deleted, which closes it (Stage 8) |
 | Removed by Studio, unknown, or malformed | The site's one missing page, the same for all three (T7). A closed plan keeps its page: an old link still says what became of it (T16) |
 | The server doesn't answer, or answers what the page can't read | « Service indisponible » |
 
@@ -63,7 +63,7 @@ The same page, changed in one place:
 
 ### The picture
 
-The founder's own template (`design/reference/brand/templates/Mon_Bro_Share_Buying_Plan`), 1 200 by 630, pale coral panel included: « Plan d’achat », the product, « Plan lancé par Ben », « Prix souhaité » and its amount, « 47 acheteurs intéressés », « 3 propositions de boutiques » when there's one or more, and the hour it was read, « 4 décembre à 15 h · Rejoindre le plan dans Mon Bro », or « Voir le plan dans Mon Bro » whenever nobody can join. What changes from the template, each by a rule: « F CFA » in full (T48); Source Sans 3; the condition under the name when it isn't new (T4); « Exemple » gone. Closed: « Plan d’achat · Fermé ».
+The founder's own template (`design/reference/brand/templates/Mon_Bro_Share_Buying_Plan`), 1 200 by 630, pale coral panel included: « Plan d’achat », the product, « Plan lancé par Ben », « Prix souhaité » and its amount, « 47 acheteurs intéressés », « 3 propositions de boutiques » when there's one or more, and the hour it was read, « 4 décembre à 15 h · Rejoindre le plan dans Mon Bro », or « Voir le plan dans Mon Bro » whenever nobody can join. What changes from the template, each by a rule: « F CFA » in full (T48); Source Sans 3; the condition under the name when it isn't new, and the brand or the pack when the name leaves it out (T4); « Exemple » gone. Closed: « Plan d’achat · Fermé ».
 
 It shows no shop's price and no payment, so « Simulation » isn't on it: the page says it over the offers. The link's title is « Téléviseur 43 pouces · Plan d’achat lancé par Ben », and its description « Un Plan d’achat réunit des acheteurs qui veulent le même produit. Chacun décide seul. » A messenger keeps both for a long time, so they say what stays true: no amount, no count, no invitation to join.
 
@@ -106,7 +106,7 @@ Each comes the day the contract brings it, in whichever branch is open, and neve
 
 ## 4. The slices, in order
 
-One branch and one pull request at a time, each built on the contract's mock, then read against the api lane's server before `dev`. The server slices named here are the api lane's draft's; its plan, `docs/plans/stage-7-api.md`, has the last word.
+One branch and one pull request at a time, each built on the contract's mock, then read against the api lane's server before `dev`. Slice 4 went before slice 3, which waits for the reports and the removal on `dev`: a page that isn't told how many Plans d'achat a change touches says nothing of them. The server slices named here are the api lane's draft's; its plan, `docs/plans/stage-7-api.md`, has the last word.
 
 | # | Branch | What | Needs (api) | Done when |
 |---|---|---|---|---|

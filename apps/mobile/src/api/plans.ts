@@ -221,6 +221,15 @@ const place = (body: ParticipationBody): MyPlace => {
   };
 };
 
+/** Where a buyer's place stands, from its state alone: a Plan d'achat's list says no more (Stage 7). One this version doesn't
+ * know is still being checked (T34). */
+export const participated = (state: string | undefined): "confirmed" | "checking" | null =>
+  state === undefined || state === "ended"
+    ? null
+    : state === "confirmed" || state === "counted"
+      ? "confirmed"
+      : "checking";
+
 const movedFrom = (place: CampaignBody["pickup"]["place"]): NonNullable<TheirPlan["moved"]> | null => {
   const to = movedTo(place);
   return to ? { to, from: place.address } : null;

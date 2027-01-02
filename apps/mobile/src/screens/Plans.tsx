@@ -1,58 +1,117 @@
 // B15 · Les bons plans: the segment between Plans d'offre and Plans d'achat (src/ui/Segment.tsx), then the plans of the buyer's zones, the soonest to close
 // first, each on its card (src/screens/PlanTile.tsx; the founder's mockups of 29 December 2026, ADR-086; ux §10).
 // The running plans the buyer takes part in come first, whatever their zones (slice 5).
-// None in the zones: handoff 2's F07, with the zones under it. « Élargir la recherche » and « Créer un Plan d'achat »
-// (F07, F08) come with what they open: until then the line says what will appear.
+// None in the zones: handoff 2's F07, with the zones under it.
+// Plans d'achat (Stage 7, slice 2; src/screens/BuyingPlan.tsx) are the same list with their own cards: those the buyer
+// started or joined, then the others. « Créer un Plan d'achat » comes with what it opens.
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
 import { zonesLine } from "../prefs/words.ts";
+import type { WantedLineView } from "../plans/buyingWords.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
 import { StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { Segment } from "../ui/Segment.tsx";
 import { Txt } from "../ui/Txt.tsx";
+import { BuyingPlanTile } from "./BuyingPlan.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { Simulated } from "./Payments.tsx";
 import { MyPlanTile, PlanTile } from "./PlanTile.tsx";
 
 export type PlanKind = "offers" | "buying";
 
-export type PlansProps = {
-  kind: PlanKind;
-  zones?: readonly string[] | undefined;
-  onKind: (kind: PlanKind) => void;
-  /** The running ones the buyer takes part in. */
-  mine: readonly MyPlanView[];
+/** One side of the page: `Mine` is a plan of theirs, `Line` another's. */
+type Side<Mine, Line> = {
+  /** Those they take part in, started or joined. */
+  mine: readonly Mine[];
   /** Why theirs can't be said, when the plans of their zones can. */
   mineStopped: DayStopped | null;
-  /** The other Plans d'offre, in the server's order; null until they're read. */
-  plans: readonly PlanLineView[] | null;
-  /** One of them at least is the simulated partner's (T44). */
-  simulated: boolean;
+  /** The others, in the server's order; null until they're read. */
+  plans: readonly Line[] | null;
   stopped: DayStopped | null;
   stale: DayStale | null;
   onOpen: (id: string) => void;
 };
 
-export function Plans({
+export type BuyingSide = Side<WantedLineView, WantedLineView>;
+
+export type PlansProps = Side<MyPlanView, PlanLineView> & {
+  kind: PlanKind;
+  zones?: readonly string[] | undefined;
+  onKind: (kind: PlanKind) => void;
+  /** One of the Plans d'offre at least is the simulated partner's (T44). */
+  simulated: boolean;
+  /** The Plans d'achat. */
+  buying: BuyingSide;
+};
+
+/** Each side's own words. */
+const WORDS = {
+  offers: {
+    loading: () => tb("plans.loading"),
+    failed: () => tb("plans.failed"),
+    mineFailed: () => tb("plans.mineFailed"),
+    noZones: () => tb("plans.noZones"),
+    none: () => tb("plans.noOffers"),
+    noneBody: () => tb("plans.noOffersBody"),
+  },
+  buying: {
+    loading: () => tb("buying.loading"),
+    failed: () => tb("buying.failed"),
+    mineFailed: () => tb("buying.mineFailed"),
+    noZones: () => tb("buying.noZones"),
+    none: () => tb("buying.none"),
+    noneBody: () => tb("buying.noneBody"),
+  },
+} as const;
+
+function List<Mine, Line>({
   kind,
-  zones,
-  onKind,
-  mine,
-  mineStopped,
-  plans,
-  simulated,
-  stopped,
-  stale,
-  onOpen,
-}: PlansProps) {
+  side: { mine, mineStopped, plans, stopped, stale },
+  simulated = false,
+  where,
+  drawMine,
+  draw,
+}: {
+  kind: PlanKind;
+  side: Side<Mine, Line>;
+  simulated?: boolean;
+  where: ReactNode;
+  drawMine: (plan: Mine) => ReactNode;
+  draw: (plan: Line, index: number) => ReactNode;
+}) {
+  const words = WORDS[kind];
+  return (
+    <>
+      {stale ? <Stale stale={stale} failed={words.failed()} body={null} /> : null}
+      {simulated ? <Simulated /> : null}
+      {mine.map(drawMine)}
+      {mineStopped ? <Stopped stopped={mineStopped} failed={words.mineFailed()} /> : null}
+      {stopped ? (
+        <Stopped stopped={stopped} loading={words.loading()} failed={words.failed()} noZones={words.noZones()} />
+      ) : null}
+      {plans?.length ? (
+        plans.map(draw)
+      ) : plans && mine.length === 0 && !mineStopped ? (
+        <StatusCard icon={kind === "offers" ? "tag" : "bag"} title={words.none()}>
+          <Txt>{words.noneBody()}</Txt>
+          {where}
+        </StatusCard>
+      ) : null}
+    </>
+  );
+}
+
+export function Plans({ kind, zones, onKind, simulated, buying, ...offers }: PlansProps) {
   const where = zones && zones.length > 0 ? <Txt variant="sub">{zonesLine(zones)}</Txt> : null;
+  const { mine, plans, onOpen } = offers;
   return (
     <Screen testID="plans" tabbed>
       <View style={styles.major}>
         <Txt variant="title">{tb("plans.title")}</Txt>
-        {kind === "offers" && (mine.length > 0 || plans?.length) ? null : <Txt variant="sub">{tb("plans.lead")}</Txt>}
+        {kind === "buying" || mine.length > 0 || plans?.length ? null : <Txt variant="sub">{tb("plans.lead")}</Txt>}
       </View>
       <Segment
         options={[
@@ -64,35 +123,22 @@ export function Plans({
         testID="plans"
       />
       {kind === "offers" ? (
-        <>
-          {stale ? <Stale stale={stale} failed={tb("plans.failed")} body={null} /> : null}
-          {simulated ? <Simulated /> : null}
-          {mine.map((plan) => (
-            <MyPlanTile key={plan.id} plan={plan} onOpen={onOpen} />
-          ))}
-          {mineStopped ? <Stopped stopped={mineStopped} failed={tb("plans.mineFailed")} /> : null}
-          {stopped ? (
-            <Stopped
-              stopped={stopped}
-              loading={tb("plans.loading")}
-              failed={tb("plans.failed")}
-              noZones={tb("plans.noZones")}
-            />
-          ) : null}
-          {plans?.length ? (
-            plans.map((plan, index) => <PlanTile key={plan.id} plan={plan} first={index === 0} onOpen={onOpen} />)
-          ) : plans && mine.length === 0 && !mineStopped ? (
-            <StatusCard icon="tag" title={tb("plans.noOffers")}>
-              <Txt>{tb("plans.noOffersBody")}</Txt>
-              {where}
-            </StatusCard>
-          ) : null}
-        </>
+        <List
+          kind="offers"
+          side={offers}
+          simulated={simulated}
+          where={where}
+          drawMine={(plan) => <MyPlanTile key={plan.id} plan={plan} onOpen={onOpen} />}
+          draw={(plan, index) => <PlanTile key={plan.id} plan={plan} first={index === 0} onOpen={onOpen} />}
+        />
       ) : (
-        <StatusCard icon="bag" title={tb("plans.noBuying")}>
-          <Txt>{tb("plans.noBuyingBody")}</Txt>
-          {where}
-        </StatusCard>
+        <List
+          kind="buying"
+          side={buying}
+          where={where}
+          drawMine={(plan) => <BuyingPlanTile key={plan.id} plan={plan} onOpen={buying.onOpen} />}
+          draw={(plan) => <BuyingPlanTile key={plan.id} plan={plan} onOpen={buying.onOpen} />}
+        />
       )}
     </Screen>
   );

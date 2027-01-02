@@ -4676,7 +4676,6 @@
                             "current": false
                           }
                         ],
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -4800,7 +4799,6 @@
                             "current": false
                           }
                         ],
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -5960,7 +5958,6 @@
                       "minimum": 10,
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -6279,7 +6276,6 @@
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
-                          "starting_xof": 15000,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z"
@@ -6434,7 +6430,6 @@
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
-                          "starting_xof": 15000,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z"
@@ -6709,7 +6704,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -6982,7 +6976,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "units_missing"
@@ -7098,7 +7091,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "address_changed"
@@ -7218,7 +7210,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -7338,7 +7329,6 @@
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -7461,7 +7451,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "shop_restricted",
@@ -7578,7 +7567,6 @@
                       "minimum": 1,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -7692,7 +7680,6 @@
                       "minimum": 1,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -7811,7 +7798,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -7921,7 +7907,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -8040,7 +8025,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -8159,7 +8143,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -8506,7 +8489,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -8616,7 +8598,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -8890,7 +8871,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -9185,7 +9165,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -31681,7 +31660,6 @@
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
                           "lowest_xof": 10000,
-                          "starting_xof": 15000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -31829,7 +31807,6 @@
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
                           "lowest_xof": 10000,
-                          "starting_xof": 15000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -32063,7 +32040,6 @@
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -32183,7 +32159,6 @@
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -32303,7 +32278,6 @@
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -32658,7 +32632,6 @@
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -32778,7 +32751,6 @@
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -32898,7 +32870,6 @@
                       "provisional_xof": 10000,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -33014,7 +32985,6 @@
                       "provisional_xof": 13500,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -33246,7 +33216,6 @@
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -33361,7 +33330,6 @@
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "final_xof": 10000,
                       "upfront": {
                         "kind": "deposit",
@@ -33578,7 +33546,6 @@
                       "minimum": 10,
                       "maximum_xof": 13500,
                       "lowest_xof": 10000,
-                      "starting_xof": 15000,
                       "upfront": {
                         "kind": "deposit",
                         "amount_xof": 3000,
@@ -50472,7 +50439,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -50595,7 +50561,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -50718,7 +50683,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -50855,7 +50819,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -50991,7 +50954,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51128,7 +51090,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51269,7 +51230,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51406,7 +51366,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51544,7 +51503,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51681,7 +51639,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -51946,7 +51903,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52084,7 +52040,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52221,7 +52176,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52358,7 +52312,6 @@
                         "provisional_xof": 10000,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52492,7 +52445,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52630,7 +52582,6 @@
                         "provisional_xof": 13500,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52767,7 +52718,6 @@
                         "provisional_xof": 12000,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -52899,7 +52849,6 @@
                         "provisional_xof": 12000,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -53030,7 +52979,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53296,7 +53244,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53427,7 +53374,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53559,7 +53505,6 @@
                         "minimum": 1,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53691,7 +53636,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53821,7 +53765,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -53952,7 +53895,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "final_xof": 10000,
                         "upfront": {
                           "kind": "deposit",
@@ -54337,7 +54279,6 @@
                         "minimum": 10,
                         "maximum_xof": 13500,
                         "lowest_xof": 10000,
-                        "starting_xof": 15000,
                         "upfront": {
                           "kind": "deposit",
                           "amount_xof": 3000,
@@ -55794,7 +55735,6 @@
                             "provisional_xof": 13500,
                             "maximum_xof": 13500,
                             "lowest_xof": 10000,
-                            "starting_xof": 15000,
                             "upfront": {
                               "kind": "deposit",
                               "amount_xof": 3000,
@@ -58963,7 +58903,6 @@
                             "provisional_xof": 13500,
                             "maximum_xof": 13500,
                             "lowest_xof": 10000,
-                            "starting_xof": 15000,
                             "upfront": {
                               "kind": "deposit",
                               "amount_xof": 3000,
@@ -71847,7 +71786,6 @@
                           "provisional_xof": 13500,
                           "maximum_xof": 13500,
                           "lowest_xof": 10000,
-                          "starting_xof": 15000,
                           "upfront": {
                             "kind": "deposit",
                             "amount_xof": 3000,
@@ -78721,7 +78659,6 @@
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
-                          "starting_xof": 15000,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z",
@@ -78862,7 +78799,6 @@
                           "minimum": 10,
                           "provisional_xof": 12000,
                           "maximum_xof": 13500,
-                          "starting_xof": 15000,
                           "opens_at": "2026-12-01T09:05:00Z",
                           "stops": [],
                           "closes_at": "2026-12-04T18:00:00Z",
@@ -79185,7 +79121,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -79677,7 +79612,6 @@
                       "minimum": 10,
                       "provisional_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -79805,7 +79739,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "units_missing"
@@ -79939,7 +79872,6 @@
                       "minimum": 1,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80071,7 +80003,6 @@
                       "minimum": 1,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80209,7 +80140,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80342,7 +80272,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -80486,7 +80415,6 @@
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80634,7 +80562,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80785,7 +80712,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -80918,7 +80844,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81056,7 +80981,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81194,7 +81118,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81332,7 +81255,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81470,7 +81392,6 @@
                       "minimum": 10,
                       "final_xof": 10000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81608,7 +81529,6 @@
                       "minimum": 10,
                       "final_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -81887,7 +81807,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -82026,7 +81945,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -82155,7 +82073,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -82465,7 +82382,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [
                         "stopped"
@@ -82609,7 +82525,6 @@
                       "minimum": 10,
                       "provisional_xof": 12000,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -82759,7 +82674,6 @@
                       "max_each": 1,
                       "minimum": 10,
                       "maximum_xof": 13500,
-                      "starting_xof": 15000,
                       "opens_at": "2026-12-01T09:05:00Z",
                       "stops": [],
                       "closes_at": "2026-12-04T18:00:00Z",
@@ -124056,12 +123970,6 @@
             "maximum": 1000000000,
             "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
-          },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
@@ -124317,12 +124225,6 @@
             "minimum": 1,
             "maximum": 1000000000,
             "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
-          },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",
@@ -128847,12 +128749,6 @@
             "maximum": 1000000000,
             "description": "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
-          },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
@@ -129920,12 +129816,6 @@
             "maximum": 1000000000,
             "description": "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28). In whole F CFA."
           },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
-          },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
@@ -130056,7 +129946,6 @@
           "minimum",
           "warranty_months",
           "tiers",
-          "starting_xof",
           "upfront",
           "deposit_xof",
           "opens_at",
@@ -130348,12 +130237,6 @@
           },
           "pickup": {
             "$ref": "#/components/schemas/CampaignPickup"
-          },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): the first of `tiers` is the plan's « Prix de départ ». In whole F CFA."
           },
           "opens_at": {
             "type": "string",
@@ -137937,7 +137820,7 @@
         }
       },
       "MyBuyingPlanPage": {
-        "description": "The plans they started or joined, whatever Mes zones are now: open ones first, then the last started or joined, then id. One that ended stays seven days, or while one of its offers is open if that's longer (FQ183).",
+        "description": "The plans they started or joined, whatever Mes zones are now: open ones first, then the last started or joined, then id. One that ended stays seven days, or while one of its offers is open if that's longer (FQ183). One that ends between two pages may be there twice.",
         "type": "object",
         "required": [
           "items",
@@ -146709,12 +146592,6 @@
             "maximum": 1000000000,
             "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
           },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
-          },
           "final_xof": {
             "type": "integer",
             "minimum": 1,
@@ -147278,12 +147155,6 @@
             "minimum": 1,
             "maximum": 1000000000,
             "description": "« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085). In whole F CFA."
-          },
-          "starting_xof": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 1000000000,
-            "description": "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it. In whole F CFA."
           },
           "final_xof": {
             "type": "integer",

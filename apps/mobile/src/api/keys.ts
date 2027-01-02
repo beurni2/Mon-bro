@@ -178,6 +178,12 @@ export const keys = {
   plan: (planId: string) => ["plan", planId] as const,
   /** Slice 5 (B04, B15): the plans the buyer takes part in that aren't decided yet. */
   myPlans: () => ["my-plans"] as const,
+  /** Stage 7 (B15, B33, B34): the Plans d'achat of some zones, those the buyer started or joined, and one with its
+   * shops' offers. */
+  buyingPlans: (zones: string) => ["buying-plans", zones] as const,
+  myBuyingPlans: () => ["my-buying-plans"] as const,
+  buyingPlan: (planId: string) => ["buying-plan", planId] as const,
+  buyingSeen: () => ["buying-seen"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
   placeQuote: (planId: string, quantity: number) => ["place-quote", planId, quantity] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
@@ -210,6 +216,14 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   // Slice 5 (B04, B15): the running plans the buyer takes part in, read offline: each as anyone reads it in a list, and
   // where their place stands alone (`MyPlan`): no payment, no amount paid (T14).
   ["my-plans"],
+  // Stage 7 (B15, B33, B34): the Plans d'achat of some zones, the buyer's own and those opened, read offline with the time of
+  // their last refresh (T52), their fields whitelisted (src/api/buyingPlans.ts). Of the buyer: whether they started or
+  // joined it, their zones for it, and that they take part in one of its offers; no payment, no amount paid (T14).
+  ["buying-plans", "*"],
+  ["my-buying-plans"],
+  ["buying-plan", "*"],
+  // Until when they've seen the shops' answers to each of theirs (src/plans/answered.ts): plan ids and the server's times.
+  ["buying-seen"],
 ];
 
 /** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's

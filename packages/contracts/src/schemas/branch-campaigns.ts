@@ -14,7 +14,6 @@ import {
   CampaignState,
   CampaignTier,
   CampaignUpfront,
-  STARTING,
 } from "./campaigns.ts";
 import { currency, PaymentKind, simulated } from "./payments.ts";
 import { BranchCheckState, CampaignEligibility } from "./pro.ts";
@@ -137,7 +136,6 @@ export const CampaignTermsField = named(
     "minimum",
     "warranty_months",
     "tiers",
-    "starting_xof",
     "upfront",
     "deposit_xof",
     "opens_at",
@@ -221,7 +219,6 @@ export const CampaignWillSay = named(
     max_each: atLeast(1, "« Jusqu’à 3 par personne »: 1 for one each."),
     minimum: atLeast(1, "1, unless the draft still gives one."),
     ...publicTerms,
-    starting_xof: opt(amountXof("No longer said (ADR-107): the first of `tiers` is the plan's « Prix de départ ».", 1)),
     opens_at: opt(instant("Absent: as soon as it's published.")),
   }),
 );
@@ -302,7 +299,6 @@ export const shopCardFields = {
   ),
   provisional_xof: opt(amountXof("« Prix provisoire ». Absent once the plan is decided or cancelled (T37).", 1)),
   maximum_xof: amountXof("« Maximum »: the price of the first of `tiers`, always beside the other (T28; ADR-085).", 1),
-  starting_xof: opt(amountXof(STARTING, 1)),
   final_xof: opt(amountXof("« Prix final »: with `successful` alone (T36).", 1)),
   opens_at: instant("When it opens, or opened."),
   stops: Type.Array(CampaignStop, {

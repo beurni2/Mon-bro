@@ -10,9 +10,9 @@
 // its buyer describes in their own words. The same predicate then takes any registration of a product of that category
 // too, and nothing else of it changes (db/migrations/0109).
 //
-// It covers Trouve-moi ça's demand (a request: the `requests` switch and the `answer_requests` activity) and
-// Demander le prix's (a price asked for: `daily_prices` and `confirm_daily_prices`; db/migrations/0051), the
-// demand naming its feature; a Plan d'achat's gives it its own switch and activity with its slice.
+// It covers Trouve-moi ça's demand (a request: the `requests` switch and the `answer_requests` activity), Demander le
+// prix's (a price asked for: `daily_prices` and `confirm_daily_prices`; db/migrations/0051) and a Plan d'achat's
+// (`buying_plans`, and `offer_plans`, which Plans d'offre ask for; db/migrations/0122), the demand naming its feature.
 //
 // It reads at the caller's statement time and takes no lock. A command that acts on the answer takes its
 // locks first, in T24's order (ADR-053: the registration after the catalog variant), and asks after them,
@@ -43,7 +43,7 @@ type Importance = "required" | "preferred";
 /** A demand's terms, as the predicate reads them. */
 export interface Demand {
   /** Whose demand it is, for the switch and the activity it needs: a request's unless it says otherwise. */
-  readonly feature?: "requests" | "daily_prices";
+  readonly feature?: "requests" | "daily_prices" | "buying_plans";
   /**
    * The catalog entry it names: a published family or exact variant (a merged variant reads as what it became). Null
    * for a request in its buyer's own words, which names a category instead.
@@ -382,6 +382,77 @@ export async function registrationCounts(
     FROM pg_catalog.unnest(${[...entryIds]}::text[]) WITH ORDINALITY AS asked (id, place)
     ORDER BY asked.place`;
   return rows.map((row) => ({ entryId: row.entry_id, registrations: row.registrations }));
+}
+
+/** A Plan d'achat's demand, as its feature: its own switch, and the activity Plans d'offre ask for. */
+const PLANS = "buying_plans";
+
+/**
+ * The Plans d'achat the predicate admits `branchId` to at `at` (a database instant: the server's clock, T1), as SQL to
+ * read from: `id`, and `ends_at`; `only` one when given (M23; spec §8; T65). One that's open then, in the branch's zone,
+ * whose terms it meets: a plan's details are all required, which is how the database reads one that says no importance, and
+ * it never reaches a category's shops. The predicate is asked once for each different set of terms.
+ *
+ * What the branch lists is where the reading starts, with what each product was called before a merge and the family it's
+ * in, so that a city's other plans cost nothing: it only leaves out plans the predicate would refuse. For the planner:
+ * each step is materialized, or the predicate is asked of every plan first; and « open at » (app.buying_plan_state) is
+ * written out, so that the ended plans of its products are passed over without a call for each.
+ */
+export const admittedBuyingPlans = (
+  tx: postgres.TransactionSql,
+  branchId: string,
+  at: string,
+  only?: string,
+): postgres.PendingQuery<postgres.Row[]> => tx`
+  (WITH RECURSIVE listed (id) AS (
+     SELECT r.variant_id::text FROM app.branch_product r
+     WHERE r.branch_id = ${branchId} AND r.state = 'active' AND r.availability <> 'unavailable'
+     UNION
+     SELECT v.id::text FROM listed l JOIN app.variant v ON v.merged_into = l.id
+   ),
+   named AS MATERIALIZED (
+     SELECT l.id FROM listed l
+     UNION
+     SELECT e.family_id::text FROM listed l JOIN app.catalog_entry e ON e.id = l.id WHERE e.family_id IS NOT NULL
+   ),
+   reaching AS MATERIALIZED (
+     SELECT p.id, p.ends_at, p.entry_id::text AS entry, p.condition, p.details, b.zone_id
+     FROM app.branch b
+     CROSS JOIN named n
+     JOIN app.buying_plan p ON p.entry_id = n.id
+     JOIN app.buying_plan_zone z ON z.buying_plan_id = p.id AND z.zone_id = b.zone_id
+     WHERE b.id = ${branchId} AND p.state = 'open' AND p.ends_at > ${at}
+       ${only === undefined ? tx`` : tx`AND p.id = ${only}`}
+   ),
+   terms AS MATERIALIZED (SELECT DISTINCT entry, condition, details, zone_id FROM reaching),
+   admitted AS MATERIALIZED (
+     SELECT t.entry, t.condition, t.details FROM terms t
+     WHERE app.eligible(${branchId}, t.entry, t.details, t.condition,
+                        ARRAY[t.zone_id]::text[], true, ${PLANS}, NULL) IS TRUE
+   )
+   SELECT r.id, r.ends_at FROM reaching r JOIN admitted USING (entry, condition, details))`;
+
+/**
+ * The branch's registrations that are what the Plan d'achat `id` asks for (`app.matching_registrations`), the predicate
+ * asked of it alone: none when it doesn't admit the branch, whatever term fails or whether the plan exists (T7). In
+ * code-point order of their ids.
+ */
+export async function buyingPlanMatches(
+  tx: postgres.TransactionSql,
+  branchId: string,
+  id: string,
+  at: string,
+): Promise<string[]> {
+  const rows = await tx<{ id: string }[]>`
+    SELECT m.id
+    FROM app.buying_plan p
+    CROSS JOIN LATERAL app.matching_registrations(
+      ${branchId}::app.id, p.entry_id, p.details, p.condition,
+      ARRAY(SELECT z.zone_id::text FROM app.buying_plan_zone z WHERE z.buying_plan_id = p.id),
+      app.buying_plan_state(p.state, p.ends_at, ${at}) = 'open', ${PLANS}, NULL) AS m (id)
+    WHERE p.id = ${id}
+    ORDER BY m.id COLLATE "C"`;
+  return rows.map((row) => row.id);
 }
 
 /** The requirements as the database reads them (app.meets_requirements). */

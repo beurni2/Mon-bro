@@ -1,7 +1,7 @@
 // The public site's smoke tests (ci's `web-smoke` step; docs/TECH-DESIGN.md section 9): the built
 // site, run as its image runs it (the standalone server, scripts/start.ts), in Chromium, against a
-// test double of the API (e2e/fake-api.ts) that answers W01's and W03's operations (e2e/plan-fixtures.ts,
-// e2e/fixtures.ts).
+// test double of the API (e2e/fake-api.ts) that answers W01's, W03's and W04's operations
+// (e2e/plan-fixtures.ts, e2e/fixtures.ts, e2e/buying-plan-fixtures.ts).
 // SUPABASE_URL is a synthetic project's: its Storage prefix enters the CSP's img-src, and a test
 // answers its photo requests itself (page.route); the browser knows no address but this machine's, so nothing leaves it.
 import { defineConfig, devices } from "@playwright/test";

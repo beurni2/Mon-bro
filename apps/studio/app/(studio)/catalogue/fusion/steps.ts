@@ -152,6 +152,7 @@ function previewedOf(value: unknown): Previewed | null {
   const ended = count(affected["registrations_ended"]);
   const requests = count(affected["open_requests"]);
   const offers = count(affected["open_offers"]);
+  const buyingPlans = count(affected["open_buying_plans"]);
   const daily = dailyUseOf(affected["daily_pack"]);
   const expiresAt = body["expires_at"];
   const serverTime = body["server_time"];
@@ -171,6 +172,7 @@ function previewedOf(value: unknown): Previewed | null {
         ...(ended === null ? {} : { registrations_ended: ended }),
         ...(requests === null ? {} : { open_requests: requests }),
         ...(offers === null ? {} : { open_offers: offers }),
+        ...(buyingPlans === null ? {} : { open_buying_plans: buyingPlans }),
         ...(daily === null ? {} : { daily_pack: daily }),
       },
       expires_at: expiresAt,

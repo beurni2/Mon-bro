@@ -276,6 +276,60 @@ describe("the harness", () => {
     );
   });
 
+  it("holds a NOT_FOUND cell for what the body names to the answer of an id that doesn't exist, naming its field", async () => {
+    const signedOut: Cell = { status: 401, code: "UNAUTHENTICATED", audience: "everyone" };
+    const hides: Cell = { status: 404, code: "NOT_FOUND", audience: "everyone", hides: "campaign_id" };
+    const its = { campaign_id: "pl_theirs" };
+    const given: Cell = { status: 201, audience: "everyone" };
+    const state = (name: string, body: typeof its, cell: Cell): Row["states"][number] => ({
+      name,
+      database: "answers",
+      params: (w) => ({ branch_id: (w as typeof world).hidden, buying_plan_id: (w as typeof world).hidden }),
+      request: () => Promise.resolve({ body, headers: { "idempotency-key": "00000000-0000-4000-8000-000000000000" } }),
+      cells: byKind(signedOut, cell, cell),
+    });
+    const theirs = state("another shop's", its, hides);
+    const row: Row = {
+      operationId: "proposeBranchCampaign",
+      states: [theirs, state("their own", { campaign_id: "pl_own" }, given)],
+    };
+    /** The path's objects are there for everyone signed in; what the body names isn't, and is told as `tells` does. */
+    const telling =
+      (tells: (reply: Parameters<typeof errorAnswer>[0], id: string) => unknown) => (app: FastifyInstance) => {
+        health(app);
+        app.post<{ Params: { branch_id: string }; Body: { campaign_id: string } }>(
+          "/v1/branches/:branch_id/buying-plans/:buying_plan_id/proposals",
+          (request, reply) => {
+            if (request.headers.authorization === undefined) return errorAnswer(reply, 401, "UNAUTHENTICATED");
+            if (request.params.branch_id !== world.hidden) return errorAnswer(reply, 404, "NOT_FOUND");
+            if (request.body.campaign_id === "pl_own") return reply.code(201).send({});
+            return tells(reply, request.body.campaign_id);
+          },
+        );
+      };
+    const named = (reply: Parameters<typeof errorAnswer>[0], message?: string) =>
+      errorAnswer(reply, 404, "NOT_FOUND", message, { param: "campaign_id" });
+    const t7 = async (tells: Parameters<typeof telling>[0], of = row) =>
+      only(await findings(telling(tells), [HEALTH_ROW, of]), "t7");
+    const signedIn = ACTIVE_ROLES.filter((role) => role !== "guest");
+    const each = (detail: string) =>
+      signedIn.map((role) => `proposeBranchCampaign as ${role}, another shop's: ${detail}`);
+
+    expect(await t7((reply) => named(reply))).toEqual([]);
+    expect(await t7((reply) => errorAnswer(reply, 404, "NOT_FOUND"))).toEqual(
+      each("doesn't name campaign_id, which isn't there"),
+    );
+    expect(
+      await t7((reply, id) =>
+        named(reply, id === its.campaign_id ? "Ce plan est celui d'une autre boutique." : undefined),
+      ),
+    ).toEqual(each("what campaign_id names doesn't answer exactly as a guessed id"));
+    // A path nothing shows they may open: naming the field there would say that it exists.
+    expect(await t7((reply) => named(reply), { ...row, states: [theirs] })).toEqual(
+      each("names campaign_id for a path no state lets the role in at"),
+    );
+  });
+
   it("holds a FORBIDDEN cell of Studio's that says it isn't before the lookup to NOT_FOUND for a guessed id", async () => {
     const plain: Cell = { status: 403, code: "FORBIDDEN", audience: "everyone" };
     /** Beside it, a state in which every role reads another one: `lets` says whether the route has it. */

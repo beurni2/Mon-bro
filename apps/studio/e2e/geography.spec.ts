@@ -232,6 +232,59 @@ test("closing a locality says that new activity stops and existing records stay"
   await shoot(page, "S01-desactiver-une-localite");
 });
 
+test("a change that touches Plans d'achat counts them, and says what becomes of them", async ({ page, context }) => {
+  const plans = fact(what(page), "Plans d’achat concernés");
+  await openGeography(page, context, { previewGeographyChange: "example=archive_patte_doie" });
+  await page.getByRole("button", { name: /^Désactiver Patte d.Oie$/u }).click();
+  await expect(title(page)).toHaveText(/^Désactiver Patte d.Oie$/u);
+  await expect(plans).toHaveText("1");
+  await expect(what(page)).toContainText(
+    "La zone sera retirée des Plans d’achat qui la proposent, et ses boutiques ne pourront plus y répondre, jusqu’à sa réouverture. Un plan sans autre zone ouverte ne pourra plus être rejoint.",
+  );
+  await accessible(page);
+  await shoot(page, "S01-zone-plans-achat", ["1280", "390"]);
+
+  await openGeography(page, context, {
+    listStudioLocalities: "example=web-ouaga2000-closed",
+    previewGeographyChange: "example=web-open-ouaga2000-wanted",
+  });
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await expect(plans).toHaveText("3");
+  await expect(what(page)).toContainText("La zone reviendra dans les Plans d’achat qui la proposent.");
+
+  await openGeography(page, context, { previewGeographyChange: "example=web-close-ouagadougou-wanted" });
+  await page.getByRole("button", { name: "Désactiver Ouagadougou", exact: true }).click();
+  await expect(plans).toHaveText("12");
+  await expect(what(page)).toContainText(
+    "Personne ne pourra plus rejoindre un Plan d’achat de la localité, ni y répondre, jusqu’à sa réouverture.",
+  );
+
+  await openGeography(page, context, {
+    listStudioLocalities: "example=web-ouagadougou-closed",
+    previewGeographyChange: "example=web-open-ouagadougou-wanted",
+  });
+  await page.getByRole("button", { name: "Activer Ouagadougou", exact: true }).click();
+  await expect(plans).toHaveText("12");
+  await expect(what(page)).toContainText(
+    "Les zones ouvertes de la localité reviendront dans les Plans d’achat qui les proposent.",
+  );
+
+  // Nothing of them where nothing changes: a zone of a closed city, and a zone no Plan d'achat offers.
+  await openGeography(page, context, {
+    listStudioLocalities: "example=web-localities-closed-ouaga2000",
+    previewGeographyChange: "example=web-open-ouaga2000-wanted",
+  });
+  await page.getByRole("button", { name: "Activer Ouaga 2000" }).click();
+  await expect(title(page)).toHaveText("Activer Ouaga 2000");
+  await expect(what(page)).toContainText("La zone sera proposée");
+  await expect(what(page)).not.toContainText("Plans d’achat");
+  await openGeography(page, context, { previewGeographyChange: "example=web-close-pissy-unwanted" });
+  await page.getByRole("button", { name: "Désactiver Pissy" }).click();
+  await expect(title(page)).toHaveText("Désactiver Pissy");
+  await expect(what(page)).toContainText("La zone sera retirée");
+  await expect(what(page)).not.toContainText("Plans d’achat");
+});
+
 test("a preview the API no longer takes asks for a new one, with the reason kept", async ({ page, context }) => {
   await openGeography(page, context, { applyGeographyChange: "code=409, example=PREVIEW_STALE" });
   await page.getByRole("button", { name: "Désactiver Pissy" }).click();

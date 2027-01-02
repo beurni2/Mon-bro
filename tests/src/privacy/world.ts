@@ -164,7 +164,14 @@ import {
   writeToSide,
 } from "@monbro/api/testing";
 import type { PendingQuery, Row, Sql, TransactionSql } from "postgres";
-import { removeAccounts, removeCategories, removeDifferences, removePaidOrders, removeSwitches } from "../accounts.ts";
+import {
+  removeAccounts,
+  removeBuyingPlans,
+  removeCategories,
+  removeDifferences,
+  removePaidOrders,
+  removeSwitches,
+} from "../accounts.ts";
 import { sendOut, verifiedAccount } from "../money/payout-rows.ts";
 import {
   confirmPlace,
@@ -213,10 +220,17 @@ export const OFFER_SELLERS = [
 ] as const satisfies readonly ActiveRole[];
 export type OfferSeller = (typeof OFFER_SELLERS)[number];
 
+/**
+ * Stage 7's buyers (TECH-DESIGN section 9): who started the world's Plans d'achat (`PlantedWorld["buyingPlans"]`), who
+ * is in them, and who is in none. Like any buyer who chose no city yet, everywhere else.
+ */
+export const PLAN_ROLES = ["plan.creator", "plan.member", "plan.non_member"] as const satisfies readonly ActiveRole[];
+
 /** The roles that are people signed in to the app: the buyers and the shops' staff. */
 export const PERSON_ROLES = [
   "buyer.owner",
   "buyer.other",
+  ...PLAN_ROLES,
   "seller.eligible_branch",
   "seller.competing_branch",
   "cashier.branch",
@@ -330,6 +344,21 @@ export interface OwnZones {
   readonly open: string;
   readonly archived: string;
 }
+
+/** Which planted Plan d'achat (`PlantedWorld["buyingPlans"]`). */
+export type PlantedBuyingPlan =
+  | "open"
+  | "closed"
+  | "forgotten"
+  | "removed"
+  | "quiet"
+  | "leaving"
+  | "closing"
+  | "closingTwice"
+  | "asking"
+  | "askingTwice"
+  | "askingOther"
+  | "sought";
 
 /** Which planted Plan d'offre (`PlantedWorld["campaigns"]`). */
 export type PlantedPlan =
@@ -506,7 +535,8 @@ export interface PlantedWorld extends World {
       | "guidance_sessions"
       | "price_inquiries"
       | "details_reports"
-      | "campaign_places",
+      | "campaign_places"
+      | "buying_plan_members",
   ): Promise<void>;
   /**
    * Room for the role's account to open a request (FQ173): every request it keeps open expires, until `reopened`. The
@@ -775,6 +805,26 @@ export interface PlantedWorld extends World {
     /** Mon Bro's case about a piece of `sold` its shop said it can't supply, to someone who's no role (0096, 0098; FQ140). */
     readonly unsupplied: string;
   };
+  /**
+   * Plans d'achat of `plan.creator` (B33, W04; T7, T9, T12; db/migrations/0120), `plan.member` and an account that plays
+   * no role being in each: `open`; `closed`, by its creator, yesterday; `forgotten`, ended thirty days after its start, ten
+   * days ago, whose creator's name nobody reads any more (FQ183); `removed` by Mon Bro, for those in it alone; `quiet`, in
+   * a city where « Plans d'achat » are switched off; `leaving`, to join and leave; two to close; and three to answer
+   * (`asking`). Each says its creator's name in words of its own, and a price of its own. They can be collected in `zones`,
+   * the world's and another of its city, and are for the product the shop that's paid sells in its plan `shown`, which
+   * answers `open` (0122). `sought`, in the requests place's zone, asks what the request `Requests["catalog"]` does: the
+   * place's branch could answer it, and no catalog seller role's (T65). `products` can each start one, nobody having yet.
+   */
+  readonly buyingPlans: Readonly<Record<PlantedBuyingPlan, string>> & {
+    readonly zones: readonly [string, string];
+    /** The product they're for. */
+    readonly wanted: string;
+    /** Where `quiet` can be collected. */
+    readonly quietZone: string;
+    readonly products: readonly { readonly entry_id: string; readonly version: number }[];
+  };
+  /** The version someone holds of a planted Plan d'achat: 1 if they were never in it. */
+  membershipVersion(role: PersonRole, planId: string): Promise<number>;
   /** A registration's version now. */
   registrationVersion(id: string): Promise<number>;
   /**
@@ -2189,7 +2239,11 @@ export const ONE_PLAN_IN_S06: Reading = { roles: STUDIO, onlyIn: ["getStudioCamp
  */
 const PLANS_IN_PUBLIC = {
   roles: ["guest", ...PERSON_ROLES, ...STUDIO],
-  onlyIn: ["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront", "createCampaignQuote"],
+  onlyIn: [
+    ...["listCampaigns", "getCampaign", "getMyCampaign", "getPublicStorefront", "createCampaignQuote"],
+    // Among the offers that answer a Plan d'achat (B33, B34, W04; ADR-111).
+    ...["listBuyingPlanProposals", "listMyBuyingPlanProposals"],
+  ],
 } as const satisfies Sentinel["alsoTo"];
 
 /** Everyone, on such a plan's page alone: how to find where it's collected (B16, W01). */
@@ -2203,6 +2257,35 @@ const PLAN_QUOTED: Reading = { roles: PERSON_ROLES, onlyIn: ["createCampaignQuot
 const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipations"] };
 /** Where a buyer reads their own place in a plan, or gives it back (B17, B20, B04; T9). */
 const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign", "cancelParticipation"];
+
+/** Where a Plan d'achat is read, by everyone and by who is signed in to the app (B33, W04; ADR-112). */
+const BUYING_READS = [
+  "getBuyingPlan",
+  "getMyBuyingPlan",
+  "setBuyingPlanMembership",
+  "closeBuyingPlan",
+  "listBuyingPlans",
+];
+/** Everyone, in those reads: the plan's id, its creator's name as they agreed to show it, its price (T12). */
+const BUYING_IN_PUBLIC: Reading = { roles: ["guest", ...PERSON_ROLES, ...STUDIO], onlyIn: BUYING_READS };
+/** Whoever is in a plan Mon Bro removed, in its page for them alone (T7). */
+const BUYING_REMOVED: Reading = { roles: ["plan.creator", "plan.member"], onlyIn: ["getMyBuyingPlan"] };
+/**
+ * The shops a plan that's open reaches, in Espace Pro (M23; T65): the one that's paid, whose owner answers; or the requests
+ * place's, for the one sought there.
+ */
+const toItsShops = (which: PlantedBuyingPlan): Reading => ({
+  roles: [which === "sought" ? "seller.eligible_branch" : "staff.owner"],
+  onlyIn: ["listBranchBuyingPlans", "getBranchBuyingPlan", "proposeBranchCampaign"],
+});
+/** Whoever is in each, in the list of theirs: everyone signed in to the app joins `leaving` while the matrix plays (T12). */
+const inTheirs = (which: PlantedBuyingPlan): Reading => ({
+  roles:
+    which === "leaving"
+      ? PERSON_ROLES
+      : ["plan.creator", "plan.member", ...(which === "open" ? (["buyer.other"] as const) : [])],
+  onlyIn: ["listMyBuyingPlans"],
+});
 
 /** Everyone, in the three reads that list prices: one that counts names its branch (B05, B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
@@ -2684,6 +2767,7 @@ export async function plantWorld(
         "staff.suspended_branch",
         ...CATALOG_SELLERS,
         ...OFFER_SELLERS,
+        ...PLAN_ROLES,
       ] as const
     ).map((role): [string, StaffWorldRole] => {
       staffUsers[role] = random("usr");
@@ -3301,6 +3385,7 @@ export async function plantWorld(
   const { inquiries, askers, answered } = await plantInquiries(counted);
   const nobody = await plantNobody();
   const campaigns = { ...plans, ...(await plantPlaces(plans, nobody, staffUsers["staff.owner"])) };
+  const buyingPlans = await plantBuyingPlans(nobody, plans.shown);
   const alerts = await plantAlerts(counted, prices.counted);
   const favourites = await plantFavourites(counted);
   const lowered = await plantLowered();
@@ -3867,7 +3952,7 @@ export async function plantWorld(
             : shop.clerk === "seller.eligibility_lost"
               ? ["restricted", ["confirm_daily_prices"], []]
               : shop.clerk === "seller.eligible_branch" || CATALOG_SELLERS.some((role) => role === shop.clerk)
-                ? ["approved", ["answer_requests", "confirm_daily_prices"], []]
+                ? ["approved", ["answer_requests", "confirm_daily_prices", "offer_plans"], []]
                 : ["approved", ["answer_requests"], []];
         await tx`
           INSERT INTO app.verification (id, merchant_id, status, permitted_activities, requested_items, reason,
@@ -5706,6 +5791,118 @@ export async function plantWorld(
       ...{ stopped, withdrawn, deciding },
       open: { branch: paid.branch, registration },
     };
+  }
+
+  /**
+   * The Plans d'achat (`PlantedWorld["buyingPlans"]`), as createBuyingPlan, setBuyingPlanMembership and closeBuyingPlan
+   * write them, on the database's clock, `stranger` playing no role; `open` answered by the plan `shown`, for whose product
+   * they are (proposeBranchCampaign); and « Plans d'achat » switched on in the world's locality and the requests place's,
+   * by an operator who isn't one of its.
+   */
+  async function plantBuyingPlans(stranger: string, shown: string): Promise<PlantedWorld["buyingPlans"]> {
+    const by = random("usr");
+    const products: { entry_id: string; version: number }[] = [];
+    for (let more = 0; more < 3; more += 1) {
+      const { target } = await plantPair();
+      products.push({ entry_id: target, version: await photographed(target, by) });
+    }
+    const [wanted] = await sql<{ entry_id: string; version: number }[]>`
+      SELECT variant_id AS entry_id, catalog_version AS version FROM app.campaign WHERE id = ${shown}`;
+    const [theirs] = await sql<{ entry_id: string; version: number; details: Parameters<Sql["json"]>[0] }[]>`
+      SELECT entry_id, entry_version AS version,
+             (SELECT jsonb_agg(r - 'importance' - 'source') FROM jsonb_array_elements(requirements) AS r) AS details
+      FROM app.intent_revision WHERE intent_id = ${requests.catalog}`;
+    if (wanted === undefined || theirs === undefined) throw new Error("privacy: no product to want");
+    const far = random("zon");
+    const zones = [zone, far] as const;
+    const people = [staffUsers["plan.creator"], staffUsers["plan.member"], stranger] as const;
+    return sql.begin(async (tx) => {
+      for (const city of [locality, requests.locality]) await switchedOn(tx, "buying_plans", city, by);
+      await tx`INSERT INTO app.zone (id, locality_id, name, active, created_at, updated_at)
+               VALUES (${far}, ${locality}, ${random("Zone")}, true, ${AT}, ${AT})`;
+      const now = await clock.sample(tx);
+      const [quiet] = await tx<{ id: string }[]>`SELECT id FROM app.zone WHERE locality_id = ${listed} LIMIT 1`;
+      if (quiet === undefined) throw new Error("privacy: the city where they're switched off has no zone");
+      const at = (which: PlantedBuyingPlan) => {
+        if (which === "quiet") return { city: listed, zones: [quiet.id] };
+        return which === "sought" ? { city: requests.locality, zones: [requests.zone] } : { city: locality, zones };
+      };
+      const asked = (which: PlantedBuyingPlan) =>
+        which === "sought" ? theirs : { ...wanted, details: [] as Parameters<Sql["json"]>[0] };
+      const planted = async (which: PlantedBuyingPlan, days: number, ended?: { state: string; hours: number }) => {
+        const { city, zones: theirs } = at(which);
+        const id = random("pa");
+        const readable = which !== "removed";
+        const label = `the Plan d'achat ${which}`;
+        const open = ended === undefined && which !== "quiet" && which !== "forgotten";
+        const inPublic = <T extends Sentinel>(one: T, said = true): T => ({
+          ...one,
+          ...(said
+            ? {
+                alsoTo: [
+                  readable ? BUYING_IN_PUBLIC : BUYING_REMOVED,
+                  inTheirs(which),
+                  ...(open ? [toItsShops(which)] : []),
+                ],
+              }
+            : {}),
+        });
+        const name = inPublic(nameSentinel(`${label}'s creator's name`, []), readable && which !== "forgotten");
+        const price = inPublic(priceSentinel(`${label}'s price`, []));
+        sentinels.push(name, price, inPublic(shopSentinel(`${label}'s id`, [id], [])));
+        const started = isoOf(hoursAgo(now, days * 24));
+        const { entry_id: entry, version: number, details } = asked(which);
+        await tx`
+          INSERT INTO app.buying_plan (id, creator_id, creator_name, locality_id, entry_id, entry_version, details,
+                                       condition, desired_xof, started_at, ends_at, state)
+          VALUES (${id}, ${people[0]}, ${name.name}, ${city}, ${entry}, ${number}, ${tx.json(details)},
+                  'new', ${price.amount}, ${started}, ${started}::timestamptz + interval '720 hours', 'open')`;
+        for (const [position, zoneId] of theirs.entries())
+          await tx`INSERT INTO app.buying_plan_zone (buying_plan_id, zone_id, locality_id, position)
+                   VALUES (${id}, ${zoneId}, ${city}, ${position})`;
+        // The other buyer, with a private request and its budget, is in the open one: a place nothing of a request names.
+        for (const who of which === "open" ? [...people, other] : people) {
+          await tx`INSERT INTO app.buying_plan_member (buying_plan_id, user_id, joined_at, version, changed_at)
+                   VALUES (${id}, ${who}, ${started}, 2, ${started})`;
+          // Its creator's are all of them, the others' one each.
+          for (const zoneId of who === people[0] ? theirs : theirs.slice(who === people[1] ? 0 : -1).slice(0, 1))
+            await tx`INSERT INTO app.buying_plan_member_zone (buying_plan_id, user_id, zone_id)
+                     VALUES (${id}, ${who}, ${zoneId})`;
+        }
+        if (ended)
+          await tx`UPDATE app.buying_plan SET state = ${ended.state}, ended_at = ${isoOf(hoursAgo(now, ended.hours))}
+                   WHERE id = ${id}`;
+        return id;
+      };
+      const [TWO, FORTY] = [2, 40];
+      const open = await planted("open", TWO);
+      await tx`INSERT INTO app.buying_plan_proposal (buying_plan_id, campaign_id, answered_by, answered_at)
+               VALUES (${open}, ${shown}, ${staffUsers["staff.owner"]}, ${isoOf(now)})`;
+      return {
+        open,
+        closed: await planted("closed", TWO, { state: "closed", hours: 24 }),
+        forgotten: await planted("forgotten", FORTY),
+        removed: await planted("removed", TWO, { state: "removed", hours: 1 }),
+        quiet: await planted("quiet", TWO),
+        leaving: await planted("leaving", TWO),
+        closing: await planted("closing", TWO),
+        closingTwice: await planted("closingTwice", TWO),
+        asking: await planted("asking", TWO),
+        askingTwice: await planted("askingTwice", TWO),
+        askingOther: await planted("askingOther", TWO),
+        sought: await planted("sought", TWO),
+        ...{ zones, products, wanted: wanted.entry_id, quietZone: quiet.id },
+      };
+    });
+  }
+
+  /** `variantId`'s next version, with the world's approved photo: its number. */
+  async function photographed(variantId: string, by: string): Promise<number> {
+    await sql.begin((tx) => nextVersion(tx, variantId, { by, at: AT, imageId: images.approved }));
+    const [entry] = await sql<{ number: number }[]>`
+      SELECT max(number) AS number FROM app.catalog_version WHERE entry_id = ${variantId} AND state = 'published'`;
+    if (entry === undefined) throw new Error("privacy: a product has no version");
+    return entry.number;
   }
 
   /**
@@ -9209,6 +9406,11 @@ export async function plantWorld(
       });
       return registration;
     },
+    async membershipVersion(role, planId) {
+      const [row] = await sql<{ version: number }[]>`
+        SELECT version FROM app.buying_plan_member WHERE buying_plan_id = ${planId} AND user_id = ${personId(role)}`;
+      return row?.version ?? 1;
+    },
     async readLimit(role, reads, scope = "catalog_counts") {
       await sql`
         INSERT INTO app.read_limit (user_id, scope, window_started_at, reads)
@@ -9296,6 +9498,7 @@ export async function plantWorld(
       },
     },
     campaigns,
+    buyingPlans,
     async registrationVersion(id) {
       const [row] = await sql<{ version: number }[]>`SELECT version FROM app.branch_product WHERE id = ${id}`;
       return row?.version ?? 0;
@@ -9554,6 +9757,10 @@ export async function plantWorld(
       // Those about nothing here: no order takes them with it, and their proofs keep their operators' files.
       const ofNothing = [differences.fee, differences.began, differences.left, differences.put];
       await sql.begin((tx) => removeDifferences(tx, tx`SELECT id FROM app.difference WHERE id = ANY(${ofNothing})`));
+      const cities = [locality, listed, requests.locality];
+      await sql.begin((tx) =>
+        removeBuyingPlans(tx, tx`SELECT id FROM app.buying_plan WHERE locality_id = ANY(${cities})`),
+      );
       await removeAccounts(sql, phones, installations);
       if (guidanceSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_request_guidance", false));
       if (embeddingsSwitched) await sql.begin((tx) => platformSwitch(tx, "ai_embeddings", false));

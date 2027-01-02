@@ -246,7 +246,7 @@ export function ZoneBoxes({
 }
 
 /** « 12 zones sélectionnées », said again to a screen reader as the boxes change, and « Tout sélectionner ». */
-function SelectedLine({
+export function SelectedLine({
   count,
   read,
   all,
