@@ -101,6 +101,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (!was) await switched(false);
+  await places.remove();
   await kit.close();
 });
 

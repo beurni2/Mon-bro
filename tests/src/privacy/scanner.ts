@@ -62,6 +62,8 @@ const ERROR_FIELDS = [
   "available",
   "missing",
   "failed_checks",
+  // Their own open Plan d'achat for the same product, to open it instead (BUYING_PLAN_LIMIT; FQ179).
+  "buying_plan_id",
 ];
 
 /** A staff grant's fields (the contract's StaffGrant), for its owner and for the person who accepted it. */
@@ -394,6 +396,21 @@ const SCANNED_PLAN_PAGE = {
   CampaignPickup: ["place", "from", "until"],
 } as const;
 
+/**
+ * A Plan d'achat as everyone reads it (B33, W04; T12): what its creator published, the name they agreed to show, and how
+ * many want it; never an account, who they are, nor where one of them can collect.
+ */
+const SCANNED_BUYING_PLAN = {
+  BuyingPlan: [
+    ...["state", "id", "product", "details", "condition", "desired_xof", "creator_name", "interested", "proposals"],
+    ...["takes_members", "ends_at", "ended_at", "images", "zones", "server_time"],
+  ],
+  BuyingPlanProduct: ["kind", "entry_id", "version", "title", "brand", "model", "grade", "pack", "image"],
+  BuyingPlanChoiceDetail: ["type", "key", "label", "display", "value"],
+  BuyingPlanNumberDetail: ["type", "key", "label", "display", "value", "comparison"],
+  BuyingPlanBooleanDetail: ["type", "key", "label", "display", "value"],
+} as const;
+
 /** The scanner's own copy of each audience's whitelist: schema name, then the fields it may carry. */
 const AUDIENCES: Readonly<
   Record<Exclude<ScannerAudience, "studio.support">, Readonly<Record<string, readonly string[]>>>
@@ -477,6 +494,7 @@ const AUDIENCES: Readonly<
     PickupPlace: ["address", "landmark", "hours", "moved_to"],
     PickupMove: ["address", "landmark"],
     OpeningHours: ["day", "opens", "closes"],
+    ...SCANNED_BUYING_PLAN,
     Error: ERROR_FIELDS,
   },
   // The caller about themselves: their sign-in's steps, their session, their profile. The number
@@ -485,6 +503,9 @@ const AUDIENCES: Readonly<
     // A plan as everyone reads it, whether its shop is outside their zones (B16; T18), and their own place (B17, B20;
     // T9): never another's, how many are paying, nor the partner's reference.
     MyCampaign: ["campaign", "participation", "outside_my_zones"],
+    // A Plan d'achat as everyone reads it, and what they are in it: their own zones, never another's (T12).
+    MyBuyingPlan: ["plan", "role", "zones", "version"],
+    ...SCANNED_BUYING_PLAN,
     MyParticipationPage: ["items", "next_cursor", "server_time"],
     MyParticipation: ["campaign", "participation"],
     // Why it ended, and how its refund stands, for its buyer alone (T9; the contract's Participation).
@@ -3142,6 +3163,11 @@ const productSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace
   ...cardSquares(audience, ...at),
   squares(audience, ...at, "images", "[]"),
 ];
+/** A Plan d'achat's product's image and its page's photographs. */
+const buyingPlanSquares = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
+  squares(audience, ...at, "product", "image"),
+  squares(audience, ...at, "images", "[]"),
+];
 /** Private photos at `at` (the contract's PrivatePhoto): each its own checked copy and its own small one (T52). */
 const privatePhotos = (audience: ScannerAudience, ...at: string[]): SignedPlace[] => [
   { audience, path: [...at, "[]", "url"], kind: "read", object: { sibling: "id" } },
@@ -3228,6 +3254,12 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
     squares("self", "campaign", "images", "[]"),
   ],
   listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
+  // A Plan d'achat's product, for everyone, and for someone signed in.
+  getBuyingPlan: buyingPlanSquares("everyone"),
+  getMyBuyingPlan: buyingPlanSquares("self", "plan"),
+  createBuyingPlan: buyingPlanSquares("self", "plan"),
+  setBuyingPlanMembership: buyingPlanSquares("self", "plan"),
+  closeBuyingPlan: buyingPlanSquares("self", "plan"),
   // Le Prix du Jour's packs' cards, for everyone.
   listDailyProducts: [squares("everyone", "items", "[]", "variant", "image")],
   // A price's shop's own photos of the product with it: their public copies (ADR-104).
