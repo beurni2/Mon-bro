@@ -222,18 +222,36 @@ test("a guest with no zone is asked for zones in this side's words, and nothing 
   expect(sent("GET", "/v1/buying-plans")).toEqual([]);
 });
 
-test("none in the zones, and a server that has no Plans d'achat yet, both say there's none", async () => {
+test("none in the zones: it says so", async () => {
   wanted({ zones: [ouaga2000] });
   await open(LIST);
   expect(screen.getByText(tb("buying.none"))).toBeTruthy();
 });
-test("a server without them: nothing failed, and nothing is to be tried again", async () => {
-  const missing = () => Promise.resolve(refusal(404, "NOT_FOUND"));
-  reply("GET /v1/buying-plans", missing, missing);
-  reply("GET /v1/me/buying-plans", missing, missing);
+test("a server without them: none, said steadily, and nobody is made to wait nor asks again and again", async () => {
+  const missing = () =>
+    new Promise<Response>((resolve) => {
+      setTimeout(() => {
+        resolve(refusal(404, "NOT_FOUND"));
+      }, 3_000);
+    });
+  reply("GET /v1/buying-plans", ...Array.from({ length: 12 }, () => missing));
+  reply("GET /v1/me/buying-plans", ...Array.from({ length: 12 }, () => missing));
   await open(LIST);
-  expect(screen.getByText(tb("buying.none"))).toBeTruthy();
+  await settle(4_000);
+  const asked = sent("GET", "/v1/buying-plans").length;
+  for (let second = 0; second < 70; second += 1) {
+    await pass(1_000);
+    expect(screen.getByText(tb("buying.none"))).toBeTruthy();
+  }
+  expect(sent("GET", "/v1/buying-plans")).toHaveLength(asked);
   expect(screen.queryByTestId("day-failed")).toBeNull();
+});
+
+test("who's in none is asked about theirs once, as the page opens (T53)", async () => {
+  wanted();
+  await open(LIST);
+  await pass(70_000);
+  expect(sent("GET", "/v1/me/buying-plans")).toHaveLength(1);
 });
 
 test("theirs can't be read: it's said, and nobody is told that there's none", async () => {
@@ -305,7 +323,7 @@ test.each(["pa_inconnu", "pa_1."])(
 );
 
 test("one removed while it's on the list leaves the phone's copy too (T7, T52)", async () => {
-  const tv = wanted();
+  const tv = wanted({ title: "Vélo cargo" });
   const other = wanted();
   await open(LIST);
   world.wanted = [other];
@@ -313,6 +331,20 @@ test("one removed while it's on the list leaves the phone's copy too (T7, T52)",
   await press(`buying-${tv.id}`);
   await press("buying-plan-others");
   expect(cards(/buying-pa_/u)).toEqual([`buying-${other.id}`]);
+  expect(persisted()).not.toContain("Vélo cargo");
+});
+
+test("one they were in, left elsewhere then removed, leaves theirs and the phone's copy too (T7)", async () => {
+  const tv = wanted({ title: "Vélo cargo", role: "member" });
+  const other = wanted({ role: "creator" });
+  await open(LIST);
+  world.wanted = [other];
+  down("/v1/me/buying-plans");
+  await press(`my-buying-${tv.id}`);
+  expect(screen.getByText(tb("buying.gone"))).toBeTruthy();
+  await press("buying-plan-others");
+  expect(cards(/buying-pa_/u)).toEqual([`my-buying-${other.id}`]);
+  expect(phoneText("tag-ben")).not.toContain("Vélo cargo");
 });
 
 test("one that takes nobody for now says so, never why (T9), and nothing of it to who's in it", async () => {

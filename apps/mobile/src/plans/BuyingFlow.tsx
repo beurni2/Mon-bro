@@ -15,6 +15,7 @@ import {
   buyingPlanQuery,
   buyingPlansQuery,
   forgetBuyingPlan,
+  hasNone,
   myBuyingPlansQuery,
   type TheirWanted,
   type WantedCard,
@@ -22,7 +23,6 @@ import {
 import { MOST_ZONES, zonesKey } from "../api/daily.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
-import { FailureError } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { cut, noneIsKnown, staleOf, stoppedOf, unread, useReadAgain } from "../daily/read.ts";
 import { useMyZones } from "../daily/zones.tsx";
@@ -40,9 +40,6 @@ const endsOf = (plan: WantedCard) => (plan.state === "open" ? [plan.endsAt] : []
 const pastOf = (plans: readonly WantedCard[], now: number) =>
   plans.flatMap(endsOf).filter((end) => Date.parse(end) <= now).length;
 
-/** A server that answers « introuvable » to a list has no Plans d'achat yet: there are none, and nothing failed. */
-const isMissing = (error: unknown) => error instanceof FailureError && error.failure.kind === "missing";
-
 /** Those the buyer started or joined; none to a guest. */
 function useMine(shown: boolean) {
   const send = useApi();
@@ -52,7 +49,13 @@ function useMine(shown: boolean) {
   const enabled = useIsFocused() && shown && signedIn;
   const queryKey = keys.myBuyingPlans();
   const queryFn = myBuyingPlansQuery(send);
-  const query = useQuery({ queryKey, queryFn, enabled, refetchInterval: FOLLOW_MS });
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    enabled,
+    // With none to follow, it's read as the page comes to the front, and no more (T53).
+    refetchInterval: ({ state }) => (state.data?.data.items.length === 0 ? false : FOLLOW_MS),
+  });
   const read = signedIn ? query.data?.data : undefined;
   const readAt = read?.serverTime ?? "";
   const plans = read?.items.map(({ plan }) => plan) ?? [];
@@ -64,7 +67,7 @@ function useMine(shown: boolean) {
   return {
     lines: read?.items.flatMap((one) => myWantedLineOf(one, now) ?? []) ?? [],
     stale: plans.length > 0 ? agedOf(query, readAt, now, online, again) : null,
-    stopped: signedIn && !isMissing(query.error) ? stoppedOf(query, online, again) : null,
+    stopped: signedIn ? stoppedOf(query, online, again) : null,
     again,
   };
 }
@@ -82,7 +85,12 @@ export function useBuyingPlans(shown: boolean): BuyingSide {
   const queryKey = keys.buyingPlans(zoneIds);
   const queryFn = buyingPlansQuery(send, zoneIds);
   const enabled = focused && zoneIds !== "";
-  const query = useQuery({ queryKey, queryFn, enabled, refetchInterval: FOLLOW_MS });
+  const query = useQuery({
+    queryKey,
+    queryFn,
+    enabled,
+    refetchInterval: ({ state }) => (state.data && hasNone(state.data.data) ? false : FOLLOW_MS),
+  });
   const read = zoneIds === "" ? undefined : query.data?.data;
   const readAt = read?.serverTime ?? "";
   const items = read?.items ?? [];
@@ -114,7 +122,7 @@ export function useBuyingPlans(shown: boolean): BuyingSide {
     };
   if (zones.kind === "loading") return { ...base, stopped: { kind: "loading" } };
   if (zones.kind !== "ready") return { ...cutOff, stopped: { kind: zones.kind, onRetry: zones.retry } };
-  if (!read && isMissing(query.error)) return { ...base, plans: [], stopped: null };
+  if (read && hasNone(read) && !cut(query, online) && !unread(query)) return { ...base, plans: [], stopped: null };
   if (!read) return { ...cutOff, stopped: stoppedOf(query, online, retry) };
   // « Aucun Plan d'achat » is said from an answer, never from an old copy (src/daily/read.ts).
   if (lines.length === 0 && !noneIsKnown(query, online, now - Date.parse(readAt))) {

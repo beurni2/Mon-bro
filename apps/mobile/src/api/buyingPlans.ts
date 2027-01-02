@@ -4,6 +4,7 @@
 // nobody is named but the plan's creator, and the only zones of a person are the reader's own.
 import type { QueryClient } from "@tanstack/react-query";
 
+import { keys } from "./keys.ts";
 import { card, participated, type PlanCard } from "./plans.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerImage, type BuyerEntry, type BuyerImage } from "./requests.ts";
@@ -134,18 +135,32 @@ async function everyPage<T extends Page>(
 const once = <T>(all: readonly T[], idOf: (one: T) => string): T[] =>
   [...new Map([...all].reverse().map((one) => [idOf(one), one])).values()].reverse();
 
+/** A server that answers « introuvable » to a list has no Plans d'achat yet: there are none, and nothing failed. Without a
+ * time, which says so (`hasNone`). */
+async function orNone<T>(reading: Promise<Fetched<T>>, none: T): Promise<Fetched<T>> {
+  try {
+    return await reading;
+  } catch (error) {
+    if (error instanceof FailureError && error.failure.kind === "missing") return { data: none, at: null };
+    throw error;
+  }
+}
+export const hasNone = ({ serverTime }: { serverTime: string }) => serverTime === "";
+
 /** `GET /v1/buying-plans`: the open ones of some zones (`zonesKey`), the newest first, in the server's order. */
-export const buyingPlansQuery = (send: Send, zones: string) => async (): Promise<Fetched<WantedCards>> => {
+async function readNear(send: Send, zones: string): Promise<Fetched<WantedCards>> {
   const { items, serverTime, at } = await everyPage<BuyingPlanPageBody>(
     send,
     { method: "GET", path: "/v1/buying-plans", query: { zone_id: zones.split(",") } },
     isBuyingPlanPage,
   );
   return { data: { items: once(items, ({ id }) => id).map((one) => wanted(one)), serverTime }, at };
-};
+}
+export const buyingPlansQuery = (send: Send, zones: string) => () =>
+  orNone<WantedCards>(readNear(send, zones), { items: [], serverTime: "" });
 
 /** `GET /v1/me/buying-plans`: those they started or joined, whatever their zones are now, in the server's order. */
-export const myBuyingPlansQuery = (send: Send) => async (): Promise<Fetched<MyWanteds>> => {
+async function readMine(send: Send): Promise<Fetched<MyWanteds>> {
   const { items, serverTime, at } = await everyPage<MyBuyingPlanPageBody>(
     send,
     { method: "GET", path: "/v1/me/buying-plans" },
@@ -153,15 +168,21 @@ export const myBuyingPlansQuery = (send: Send) => async (): Promise<Fetched<MyWa
   );
   const mine = once(items, ({ plan }) => plan.id).map(({ plan, role }) => ({ plan: wanted(plan), role }));
   return { data: { items: mine, serverTime }, at };
-};
+}
+export const myBuyingPlansQuery = (send: Send) => () =>
+  orNone<MyWanteds>(readMine(send), { items: [], serverTime: "" });
 
-/** One that's gone leaves the lists read before, which the phone keeps too (T7). */
+/** One that's gone leaves the lists read before, theirs too, which the phone keeps as well (T7). */
 export function forgetBuyingPlan(client: QueryClient, planId: string) {
   for (const { queryKey } of client.getQueryCache().findAll({ queryKey: ["buying-plans"] }))
     changeKept<WantedCards>(client, queryKey, (kept) => ({
       ...kept,
       data: { ...kept.data, items: kept.data.items.filter(({ id }) => id !== planId) },
     }));
+  changeKept<MyWanteds>(client, keys.myBuyingPlans(), (kept) => ({
+    ...kept,
+    data: { ...kept.data, items: kept.data.items.filter(({ plan }) => plan.id !== planId) },
+  }));
 }
 
 /** One that Mon Bro removed, one that never was, and an id outside the contract's pattern, alike (T7). */

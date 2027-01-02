@@ -178,9 +178,7 @@ export function BuyingPlanPage({ onBack, view, gone, stopped, stale, onOffer }: 
               said={{ text: view.interested, spoken: view.interested }}
               testID="buying-plan-interested"
             />
-            {view.zones ? (
-              <Fact icon="pin" said={{ text: view.zones, spoken: view.zones }} testID="buying-plan-zones" />
-            ) : null}
+            {view.zones ? <Fact icon="pin" said={view.zones} testID="buying-plan-zones" /> : null}
             {view.until ? <Fact icon="calendar" said={view.until} testID="buying-plan-until" /> : null}
           </View>
           {view.parts.map((part) => (

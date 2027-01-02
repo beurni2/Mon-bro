@@ -42,10 +42,15 @@ test("its creator by first name, or « un acheteur » once the name isn't shown 
   expect([view().by, view({ creator: null }).by]).toEqual(["Plan lancé par Ben", "Plan lancé par un acheteur"]);
 });
 
-test("its zones all named; once in it, the reader's own; none when none is open", () => {
-  expect(plain(view().zones)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie et Ouaga 2000");
-  expect(plain(wantedViewOf(labWanted.joined, now).zones)).toBe("Tes zones pour ce plan : Gounghin et Pissy");
+test("its zones, each named by ear; once in it, the reader's own and never the plan's in their place (T18)", () => {
+  expect(plain(view().zones?.text)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie et Ouaga 2000");
+  expect(plain(wantedViewOf(labWanted.joined, now).zones?.text)).toBe("Tes zones pour ce plan : Gounghin et Pissy");
   expect(view({ zones: [] }).zones).toBeNull();
+  const six = view({ zones: ["Gounghin", "Pissy", "Patte d’Oie", "Ouaga 2000", "Tampouy", "Karpala"] }).zones;
+  expect(plain(six?.text)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie et 3 autres zones");
+  expect(plain(six?.spoken)).toBe("Retrait à Gounghin, Pissy, Patte d’Oie, Ouaga 2000, Tampouy, Karpala");
+  // None of theirs is open any more: the plan's others aren't said as theirs to collect in.
+  expect(wantedViewOf({ ...labWanted.joined, myZones: [] }, now).zones).toBeNull();
 });
 
 test("its last day is the day before an end at midnight, and by ear the whole instant (T4, T48)", () => {
@@ -108,6 +113,14 @@ test("one that has ended with no offer left says nothing of offers: nobody waits
   const over = { state: "closed" as const, takesMembers: false, offers: [], proposals: 0 };
   expect(view(over).parts).toEqual([]);
   expect(wantedLineOf({ ...labWanted.tv, ...over }, now, "member")?.proposals).toBeNull();
+  const far = labWanted.joined.offers.filter(({ inZones }) => !inZones);
+  const parts = (state: "open" | "closed") =>
+    wantedViewOf({ ...labWanted.joined, state, offers: far }, now).parts.map(({ id, none }) => [id, none]);
+  expect(parts("open")).toEqual([
+    ["in", true],
+    ["out", false],
+  ]);
+  expect(parts("closed")).toEqual([["out", false]]);
   expect(view({ offers: [], proposals: 0 }).parts.map(({ title }) => title)).toEqual([
     "Aucune proposition de boutique pour le moment",
   ]);

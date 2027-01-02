@@ -159,8 +159,9 @@ export type WantedView = {
   status: PlanStatus | null;
   desired: Said;
   interested: string;
-  /** « Retrait à Gounghin, Pissy et 2 autres zones », or the reader's own once they're in it; null when none is open. */
-  zones: string | null;
+  /** « Retrait à Gounghin, Pissy et 2 autres zones », each named by ear; the reader's own alone once they're in it, never
+   * the plan's in their place (T18); null when none is open. */
+  zones: Said | null;
   /** « Jusqu’au 31 décembre »; null once it has ended. */
   until: Said | null;
   parts: ProposalPart[];
@@ -193,17 +194,17 @@ function partsOf(plan: TheirWanted, now: number): ProposalPart[] {
   const views = (offers: readonly Proposal[]) => offers.flatMap((one) => proposalOf(one, now, plan.serverTime) ?? []);
   const all = views(plan.offers);
   // Nobody is told to wait for an answer to one that has ended.
-  if (all.length === 0 && wantedStage(plan, now) !== "open") return [];
+  const open = wantedStage(plan, now) === "open";
+  if (all.length === 0 && !open) return [];
   if (plan.role === null || all.length === 0)
     return [{ id: "all", title: proposalsSaid(all.length), none: all.length === 0, offers: all }];
   const near = views(plan.offers.filter((one) => one.inZones === true));
   const far = views(plan.offers.filter((one) => one.inZones !== true));
-  return [
-    near.length > 0
-      ? { id: "in", title: tb("buying.inZones"), none: false, offers: near }
-      : { id: "in", title: tb("buying.noneInZones"), none: true, offers: [] },
-    ...(far.length > 0 ? [{ id: "out" as const, title: tb("buying.outOfZones"), none: false, offers: far }] : []),
-  ];
+  const parts: ProposalPart[] = [];
+  if (near.length > 0) parts.push({ id: "in", title: tb("buying.inZones"), none: false, offers: near });
+  else if (open) parts.push({ id: "in", title: tb("buying.noneInZones"), none: true, offers: [] });
+  if (far.length > 0) parts.push({ id: "out", title: tb("buying.outOfZones"), none: false, offers: far });
+  return parts;
 }
 
 /** « Jusqu’au 31 décembre », in full by ear (T4). */
@@ -212,9 +213,13 @@ const untilSaid = (endsAt: string): Said => ({
   spoken: tb("buying.until", { when: formatFullDateTime(endsAt) }),
 });
 
+function zonesSaid({ role, zones: all, myZones }: TheirWanted): Said | null {
+  const [key, zones] = role === null ? (["buying.zones", all] as const) : (["buying.myZones", myZones] as const);
+  if (zones.length === 0) return null;
+  return { text: tb(key, { zones: zonesText(zones) }), spoken: tb(key, { zones: zones.join(", ") }) };
+}
+
 export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
-  const own = plan.role !== null && plan.myZones.length > 0;
-  const zones = own ? plan.myZones : plan.zones;
   const parts = partsOf(plan, now);
   const shown = parts.flatMap(({ offers }) => offers.map(({ id }) => id));
   return {
@@ -226,7 +231,7 @@ export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
     status: statusOf(plan, now),
     desired: priceSaid(plan.desired),
     interested: interestedSaid(plan.interested),
-    zones: zones.length === 0 ? null : tb(own ? "buying.myZones" : "buying.zones", { zones: zonesText(zones) }),
+    zones: zonesSaid(plan),
     until: wantedStage(plan, now) === "open" ? untilSaid(plan.endsAt) : null,
     parts,
     simulated: plan.offers.some(({ plan: one }) => one.simulated && shown.includes(one.id)),
