@@ -322,6 +322,8 @@ describe("a change", () => {
 describe("the state the browser sends back", () => {
   it("is taken when it's a preview or a stale preview as the server made them", () => {
     expect(stateOf(previewing)).toEqual(previewing);
+    const wanted = { ...previewing, preview: { ...PREVIEW, impact: { ...PREVIEW.impact, open_buying_plans: 12 } } };
+    expect(stateOf(wanted)).toEqual(wanted);
     const stale = {
       view: "stale",
       picked: { action: "archive_zone", targetId: "zone_pissy" },
@@ -357,6 +359,10 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...previewing, reason: "x".repeat(601) })).toEqual(LIST);
     const noZone = { ...PREVIEW, affected_branches: [{ id: "br", name: "Wend" }] };
     expect(stateOf({ ...previewing, preview: noZone })).toEqual(LIST);
+    for (const open_buying_plans of ["12", -1, 1.5]) {
+      const impact = { ...PREVIEW.impact, open_buying_plans };
+      expect(stateOf({ ...previewing, preview: { ...PREVIEW, impact } })).toEqual(LIST);
+    }
     expect(stateOf({ view: "stale", picked: { action: "drop_table", targetId: "x" }, reason: "" })).toEqual(LIST);
   });
 });

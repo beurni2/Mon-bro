@@ -1267,6 +1267,48 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       server_time: SERVER_TIME,
     },
   },
+  // The same opening, and closing the whole city, with Plans d'achat open there (Stage 7).
+  "web-open-ouaga2000-wanted": {
+    ...preview,
+    body: {
+      preview_id: "gpv_open_ouaga_2000_wanted",
+      action: "activate_zone",
+      target_id: "zone_ouaga_2000",
+      impact: { branches: 1, buyers: 0, open_requests: 0, open_buying_plans: 3 },
+      affected_branches: [
+        branch("br_boutique_issa_ouaga_2000", "mer_boutique_issa", "Boutique Issa", "zone_ouaga_2000", "Ouaga 2000"),
+      ],
+      geography_version: 1,
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-close-ouagadougou-wanted": {
+    ...preview,
+    body: {
+      preview_id: "gpv_close_ouagadougou_wanted",
+      action: "deactivate_locality",
+      target_id: "loc_ouagadougou",
+      impact: { branches: 6, buyers: 2, open_requests: 0, open_buying_plans: 12 },
+      affected_branches: [],
+      geography_version: 1,
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  "web-open-ouagadougou-wanted": {
+    ...preview,
+    body: {
+      preview_id: "gpv_open_ouagadougou_wanted",
+      action: "activate_locality",
+      target_id: "loc_ouagadougou",
+      impact: { branches: 6, buyers: 0, open_requests: 0, open_buying_plans: 12 },
+      affected_branches: [],
+      geography_version: 1,
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
   // Opening Ouaga 2000 once it's open: the API refuses a change that changes nothing as
   // INVALID_REQUEST naming `action` (services/api/src/studio-geography.ts previewGeographyChange).
   // An error answer, so e2e/geography.spec.ts checks it against the operation's error codes and
@@ -1279,6 +1321,27 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       message: "La demande est incomplète ou mal formée.",
       request_id: "req_web_geography_in_place",
       param: "action",
+    },
+  },
+  // The same zone opened while its city is closed, and a zone closed that no Plan d'achat offers.
+  "web-localities-closed-ouaga2000": {
+    ...localities("/v1/studio/localities"),
+    body: {
+      geography_version: 1,
+      items: [{ id: "loc_ouagadougou", name: "Ouagadougou", active: false, zones: ouagaZones(false) }],
+    },
+  },
+  "web-close-pissy-unwanted": {
+    ...preview,
+    body: {
+      preview_id: "gpv_close_pissy_unwanted",
+      action: "archive_zone",
+      target_id: "zone_pissy",
+      impact: { branches: 0, buyers: 0, open_requests: 0, open_buying_plans: 0 },
+      affected_branches: [],
+      geography_version: 1,
+      expires_at: "2026-12-02T09:10:00Z",
+      server_time: SERVER_TIME,
     },
   },
   // Closing Pissy, with two seconds left, and more branches than it names: "Aperçu périmé" comes
@@ -1819,6 +1882,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
         registrations_ended: 1,
         open_requests: 2,
         open_offers: 3,
+        open_buying_plans: 0,
       },
       expires_at: "2026-12-02T08:55:00Z",
       server_time: SERVER_TIME,
@@ -1924,6 +1988,50 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
   "web-paid-off": {
     ...switchPreview,
     body: { ...pricesPreview("2026-12-02T09:10:00Z", "fsp_paid_off"), key: "paid_joins" },
+  },
+  // Plans d'achat turned off (Stage 7), in the whole city then for Pissy's shops alone.
+  "web-buying-plans-off": {
+    ...switchPreview,
+    body: {
+      ...pricesPreview("2026-12-02T09:10:00Z", "fsp_buying_plans_off_web"),
+      key: "buying_plans",
+      impact: { branches: 6, buyers: 2, open_requests: 0, open_buying_plans: 12 },
+    },
+  },
+  "web-pissy-buying-plans-off": {
+    ...switchPreview,
+    body: {
+      ...pricesPreview("2026-12-02T09:10:00Z", "fsp_pissy_buying_plans_off"),
+      key: "buying_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      impact: { branches: 2, buyers: 5, open_requests: 0, open_buying_plans: 0 },
+    },
+  },
+  "web-pissy-buying-plans-switched-off": {
+    operation: "applyFeatureSwitch",
+    method: "POST",
+    path: "/v1/studio/feature-switch-changes",
+    status: 201,
+    body: {
+      ...pricesOff,
+      id: "fsc_pissy_buying_plans_off",
+      key: "buying_plans",
+      scope: "zone",
+      scope_id: "zone_pissy",
+      scope_name: "Pissy",
+      reason: "Essai à Pissy.",
+    },
+  },
+  "web-buying-plans-on": {
+    ...switchPreview,
+    body: {
+      ...pricesPreview("2026-12-02T09:10:00Z", "fsp_buying_plans_on"),
+      key: "buying_plans",
+      enabled: true,
+      impact: { branches: 6, buyers: 2, open_requests: 0, open_buying_plans: 12 },
+    },
   },
   // The history's way back: Le Prix du Jour turned on again at Ouagadougou.
   "web-prices-on": {
@@ -2789,6 +2897,7 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
         reservations: 0,
         units: 0,
         campaigns: 0,
+        open_buying_plans: 0,
       },
     },
   },
@@ -2846,6 +2955,25 @@ export const WEB_FIXTURES: Readonly<Record<string, WebFixture>> = {
       preview_id: "prv_archive_smart_tv_43_web",
       entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
       affected: { variants: 2, registrations: 0, open_requests: 2, open_offers: 1, reservations: 0, units: 0 },
+      expires_at: "2026-12-02T08:50:00Z",
+      server_time: SERVER_TIME,
+    },
+  },
+  // A general product two Plans d'achat ask for.
+  "web-archive-tv43-wanted": {
+    ...archivePreview,
+    body: {
+      preview_id: "prv_archive_smart_tv_43_wanted",
+      entry: { id: "prd_smart_tv_43", kind: "family", title: "Smart TV 43 pouces" },
+      affected: {
+        variants: 2,
+        registrations: 0,
+        open_requests: 0,
+        open_offers: 0,
+        reservations: 0,
+        units: 0,
+        open_buying_plans: 2,
+      },
       expires_at: "2026-12-02T08:50:00Z",
       server_time: SERVER_TIME,
     },

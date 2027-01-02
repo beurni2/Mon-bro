@@ -105,7 +105,7 @@ Each comes the day the contract brings it, in whichever branch is open, and neve
 
 ## 4. The slices, in order
 
-One branch and one pull request at a time, each built on the contract's mock, then read against the api lane's server before `dev`. The server slices named here are the api lane's draft's; its plan, `docs/plans/stage-7-api.md`, has the last word.
+One branch and one pull request at a time, each built on the contract's mock, then read against the api lane's server before `dev`. Slice 4 went before slice 3, which waits for the reports and the removal on `dev`: a page that isn't told how many Plans d'achat a change touches says nothing of them. The server slices named here are the api lane's draft's; its plan, `docs/plans/stage-7-api.md`, has the last word.
 
 | # | Branch | What | Needs (api) | Done when |
 |---|---|---|---|---|
