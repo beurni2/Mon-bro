@@ -24,6 +24,8 @@ export interface ErrorFacts {
   readonly missing?: readonly string[];
   /** With CATALOG_CHECKS_FAILED: each check that failed, in the contract's CatalogCheckName order. */
   readonly failed_checks?: readonly string[];
+  /** With BUYING_PLAN_LIMIT: the caller's own open plan for that product. */
+  readonly buying_plan_id?: string;
 }
 
 /** The body of an error, as the contract's Error. */

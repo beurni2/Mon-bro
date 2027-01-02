@@ -28,8 +28,6 @@ export interface Terms {
   readonly maxEach?: number;
   /** As the shop writes them: the first from one buyer, each of the others from more than the minimum (ADR-085). */
   readonly steps: readonly Step[];
-  /** The shop's price without the plan, when it gave one: no longer said by the server (ADR-107). */
-  readonly starting?: number;
   readonly deposit?: number;
   readonly fees?: number;
   readonly warrantyMonths: number;
@@ -68,7 +66,6 @@ export const fan: Terms = {
     [20, 12_000],
     [30, 10_000],
   ],
-  starting: 15_000,
   deposit: 3_000,
   warrantyMonths: 6,
   place: {
@@ -91,7 +88,7 @@ export const fanMoved: Terms = {
 };
 /** The same fan in another plan of the shop's, paid in full: five buyers are enough, at 15 000 until the tenth. */
 export const fanInFull: Terms = {
-  ...without(fan, "deposit", "starting"),
+  ...without(fan, "deposit"),
   id: "pl_ventilateur_boutique_a_total",
   minimum: 5,
   steps: [[1, 15_000], [10, 13_500], ...fan.steps.slice(1)],
@@ -213,7 +210,6 @@ export function plan(terms: Terms, now: Now) {
     ...(provisional ? { provisional_xof: price } : {}),
     maximum_xof: maximum,
     lowest_xof: prices.at(-1) ?? 0,
-    ...(terms.starting === undefined ? {} : { starting_xof: terms.starting }),
     ...(state === "successful" ? { final_xof: price } : {}),
     upfront: {
       kind: terms.deposit === undefined ? "full" : "deposit",

@@ -29,11 +29,6 @@ export function pricesAgree(where: string, value: JsonObject): void {
   });
   expect(tiers.at(-1)?.to, where).toBe(value.places);
   expect(tiers[0]?.unit_xof, where).toBe(value.maximum_xof);
-  // No longer said by the server (ADR-107); while an example has one, it's above every price, for the pages that read it.
-  if (value.starting_xof !== undefined) {
-    expect(xof(value, "starting_xof"), where).toBeGreaterThan(xof(value, "maximum_xof"));
-    expect(xof(value, "starting_xof"), where).toBeLessThanOrEqual(2 * xof(value, "maximum_xof"));
-  }
   const online = value.upfront as JsonObject;
   // A deposit never passes the lowest price it can end at (T31).
   if (online.kind === "deposit")

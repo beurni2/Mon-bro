@@ -927,6 +927,19 @@ async function removeCases(tx: TransactionSql, which: PendingQuery<Row[]>): Prom
   );
 }
 
+/** Removes the Plans d'achat `which` selects, with their zones and their members, which 0120 keeps. */
+export async function removeBuyingPlans(tx: TransactionSql, which: PendingQuery<Row[]>): Promise<void> {
+  const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
+  if (ids.length === 0) return;
+  // The members' rows before the plans': the order joining takes them in, whole, since their triggers are set aside.
+  const tables = ["buying_plan", "buying_plan_zone", "buying_plan_member", "buying_plan_member_zone"];
+  await unkept(tx, tables, async () => {
+    for (const table of tables.slice(1).reverse())
+      await tx`DELETE FROM app.${tx(table)} WHERE buying_plan_id = ANY(${ids})`;
+    await tx`DELETE FROM app.buying_plan WHERE id = ANY(${ids})`;
+  });
+}
+
 /** The categories `roots` and every category under them, the deepest first. */
 export async function categoryTree(tx: TransactionSql, roots: readonly string[]): Promise<string[]> {
   const rows = await tx<{ id: string }[]>`
