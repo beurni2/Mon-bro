@@ -1,0 +1,136 @@
+{
+  "title": "Mon Bro · Plans d’achat · Handoff 9",
+  "reference": "aujourd-hui.jpg fourni dans le chat",
+  "frames": [
+    {
+      "title": "B15 / Plans d'achat",
+      "slug": "B15-plans-d-achat",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B15-plans-d-achat.png",
+      "svg": "svg/frames/B15-plans-d-achat.svg"
+    },
+    {
+      "title": "B32 / Prix et zones",
+      "slug": "B32-prix-et-zones",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B32-prix-et-zones.png",
+      "svg": "svg/frames/B32-prix-et-zones.svg"
+    },
+    {
+      "title": "B32 / Un plan existe déjà",
+      "slug": "B32-un-plan-existe-deja",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B32-un-plan-existe-deja.png",
+      "svg": "svg/frames/B32-un-plan-existe-deja.svg"
+    },
+    {
+      "title": "B32 / Publier",
+      "slug": "B32-publier",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B32-publier.png",
+      "svg": "svg/frames/B32-publier.svg"
+    },
+    {
+      "title": "B33 / Détail",
+      "slug": "B33-detail",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 1077,
+      "export_height_pt": 1123,
+      "png": "png/frames/B33-detail.png",
+      "svg": "svg/frames/B33-detail.svg"
+    },
+    {
+      "title": "B33 / Zones du plan",
+      "slug": "B33-zones-du-plan",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B33-zones-du-plan.png",
+      "svg": "svg/frames/B33-zones-du-plan.svg"
+    },
+    {
+      "title": "B34 / Propositions",
+      "slug": "B34-propositions",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 1003,
+      "export_height_pt": 1049,
+      "png": "png/frames/B34-propositions.png",
+      "svg": "svg/frames/B34-propositions.svg"
+    },
+    {
+      "title": "B34 / Ajouter une zone",
+      "slug": "B34-ajouter-une-zone",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 982,
+      "export_height_pt": 1028,
+      "png": "png/frames/B34-ajouter-une-zone.png",
+      "svg": "svg/frames/B34-ajouter-une-zone.svg"
+    },
+    {
+      "title": "B33 / Mon plan",
+      "slug": "B33-mon-plan",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B33-mon-plan.png",
+      "svg": "svg/frames/B33-mon-plan.svg"
+    },
+    {
+      "title": "B33 / Clôturé",
+      "slug": "B33-cloture",
+      "date": "Vendredi 4 décembre 2026",
+      "width_pt": 390,
+      "height_pt": 1068,
+      "export_height_pt": 1114,
+      "png": "png/frames/B33-cloture.png",
+      "svg": "svg/frames/B33-cloture.svg"
+    },
+    {
+      "title": "B35 / Mes plans",
+      "slug": "B35-mes-plans",
+      "date": "Jeudi 3 décembre 2026 · 10 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/B35-mes-plans.png",
+      "svg": "svg/frames/B35-mes-plans.svg"
+    },
+    {
+      "title": "M23 / Demandes",
+      "slug": "M23-demandes",
+      "date": "Jeudi 3 décembre 2026 · 11 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M23-demandes.png",
+      "svg": "svg/frames/M23-demandes.svg"
+    },
+    {
+      "title": "M23 / Répondre",
+      "slug": "M23-repondre",
+      "date": "Jeudi 3 décembre 2026 · 11 h",
+      "width_pt": 390,
+      "height_pt": 844,
+      "export_height_pt": 890,
+      "png": "png/frames/M23-repondre.png",
+      "svg": "svg/frames/M23-repondre.svg"
+    }
+  ]
+}

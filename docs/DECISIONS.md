@@ -1605,6 +1605,22 @@ Alternatives:
 Consequences: « Tout sélectionner » means the zones open that day; one opened later is ticked by hand. The app from before reads 100 zones at most. To undo: the limits, and the lines over the list; an account with more than 50 zones keeps them until its next save.
 Links: B03, B07, B11, B29; ux §04; spec §2, §28; T17, T47, T51, T59, T73; FQ177; `docs/plans/stage-6-all-zones.md`.
 
+## ADR-114 · Plans d'achat take today's pages, not handoff 9's frames · 2027-01-02 · proposed, approved with Stage 7's app plan
+Context: Claude Design drew the Plans d'achat (handoff 9) as the app was on 28 December 2026. Since then the founder redesigned the Plans d'offre (ADR-086), simplified a plan's price (ADR-106) and Espace Pro (ADR-108), and asked that everything be « very simple, easy to navigate and very professional ». The frames draw « Maximum », a deposit on each line, five tabs for the shop and four pages to start a plan.
+Decision:
+- **The pages are built from the parts the app has now,** as ADR-088 decided for the others. Handoff 9 stays the reference for what each page must say and never say.
+- **Starting a plan is the product, then one page.** Plans that already want the product are shown between the two, before anything is typed. What everyone will see is on the page that publishes, in place of a review after it.
+- **A plan has one page,** before and after joining, closed or removed.
+- **The plans someone started or joined come first in the tab,** with no « Mes plans » page (FQ184).
+- **Accueil has the line of a shop's answer, not a part for the plans,** which T53's order lists.
+- **The shop reads them on Accueil,** under the clients' requests and apart from them.
+- **« Prix souhaité » is on pale coral,** on the plan's own page alone: what people hope for never looks like a price someone sells at.
+Alternatives:
+- **Building handoff 9 as drawn:** two looks in one tab, and words the founder has taken away since.
+- **A new handoff:** a day or more for parts that are all drawn already.
+- **Checking for similar plans after the form, as ai §9.1 orders it:** the buyer fills a page to learn they needn't have. The server compares the product and the buyer's zones, and again if they add others; the condition and the price are on the card shown.
+Consequences: the spec's B35 is retired (FQ184, decided), and B32's review page with this decision. The public page (W04) takes the same words. To undo: each page is its own pull request.
+Links: B15, B32 to B35, M23, W04; spec §7, §8, §29; ux §09; ai §9.1, §9.2; T12, T18, T28, T29, T49, T50, T65, T66, T73; KD7; ADR-086, ADR-088, ADR-106, ADR-108, ADR-113; FQ184, FQ185; `docs/plans/stage-7-app.md`.
 ## ADR-110 · Plans d'achat ask no model, have no search, and ask for no number of pieces · 2027-01-02 · approved with its PR
 Context: the AI specification starts a Plan d'achat with a guided conversation, by text or voice, searches the plans the same way, and asks for a quantity and an optional private maximum (ai §9.1); the catalog specification says the same (cat §10.1), and `docs/MILESTONES.md` planned an index of the plans' meanings. Since then the founder has asked, at each page, for something « very simple, easily understandable and navigable », and Trouve-moi ça finds the exact product in one short way (ADR-097).
 Decision:
