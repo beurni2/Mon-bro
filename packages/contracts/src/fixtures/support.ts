@@ -37,7 +37,11 @@ const RESOLVED = "2026-12-03T12:30:00Z";
 const APPEALED = "2026-12-03T13:00:00Z";
 const ANSWERED = "2026-12-03T16:00:00Z";
 
-const debbyAccount = { account_id: "acc_debby", reference: "A8HV-2NZE", phone_suffix: people.debby.phone_suffix };
+export const debbyAccount = {
+  account_id: "acc_debby",
+  reference: "A8HV-2NZE",
+  phone_suffix: people.debby.phone_suffix,
+};
 const caseId = "cas_debby_a";
 const caseReference = "C2XL-9PDF";
 const evidenceId = "upl_case_debby_1";

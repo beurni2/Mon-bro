@@ -305,6 +305,11 @@ export const CampaignQuoteCreate = named(
           "How many pieces: 1 without it, and never more than the plan's `max_each`, or INVALID_REQUEST naming it.",
       }),
     ),
+    buying_plan_id: opt(
+      id(
+        "The Plan d'achat they came from (B34; T18). For someone in it, when this offer answers it and the shop's zone is one of its open ones, that zone must be one of theirs for the plan, or ZONE_NOT_ACCEPTED; once it is, the quote asks nothing about zones (`outside_my_zones` is false). In every other case it's the quote without it, with its own question about the address, and nothing is said of the plan: someone who isn't in it, a plan removed, a zone closed, a shop that moved out of its zones, an offer that doesn't answer it, an id that names nothing (T7).",
+      ),
+    ),
   }),
 );
 

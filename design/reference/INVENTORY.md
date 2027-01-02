@@ -400,7 +400,7 @@ ux §24, §10 · app lane · Stage 6. The spec's variants: Empty zones, either p
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
 | B15 / Plans d'offre | `B15-plans-d-offre` | Plans d'offre (render) | `ux-v1/B15-plans-d-offre.png` | `screens/B15-plans-d-offre.png`, F02 of handoff 8 | built | KD1, KD2, KD15; In handoff 0's brief; Handoff 0's D1: the rice and solar-kit cards show placeholders ("À confirmer"); the build gives each card the first card's anatomy with fixture values and the exact variant (`docs/design/handoff-0/check.md`); handoff 0's F05, older, stays in its folder; In handoff 8's brief (2); Stage 6, slice 2 (`docs/plans/stage-6-app.md`); F02 of handoff 8 received; its check's D1, D2, D3, D4; Built by `app/st6-offers` (`docs/plans/stage-6-app-offers.md`) from F02: `src/screens/Plans.tsx`, `src/plans/PlansFlow.tsx`; « Plus on est nombreux, moins on paie. » only over the empty page (D1), the whole line opens the plan (D2); Redrawn by `app/st6-plans-redesign` from the founder's mockup of 29 December 2026 (ADR-086; `docs/plans/stage-6-app-redesign.md`), in place of F02: `src/screens/PlanTile.tsx`; since `app/st6-bigger-photos` (`docs/plans/stage-6-app-bigger-photos.md`; the founder, 29 December 2026; ADR-091), the product larger, whole, with air round it, and « exacte » gone; since `app/st6-plan-pieces` (ADR-098), pieces reserved are counted, not buyers |
-| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | `screens/B15-plans-d-achat.png`, F06 of handoff 0 | received 0 | KD15; Stage 7; In handoff 0's brief |
+| B15 / Plans d'achat | `B15-plans-d-achat` | Plans d'achat (render) | `ux-v1/B15-plans-d-achat.png` | `screens/B15-plans-d-achat.png`, F01 of handoff 9 | received 9 | KD15; Stage 7; In handoff 0's brief; In handoff 9's brief; F01 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | B15 / Aucun plan dans tes zones | `B15-aucun-plan-dans-tes-zones` | Empty zones |  | `screens/B15-aucun-plan-dans-tes-zones.png`, F07 of handoff 2 | built | Create stays available (from Stage 7, when creating a Plan d'achat exists); Built from components by `app/st0-shell`: Bons plans' Stage 0 state, both segments (Lab states `B15-aucun-plan-dans-tes-zones` and `B15-aucun-plan-d-achat`), with F19's shop and bag pictures, without the create action until Stage 7; for the next handoff; In handoff 2's brief; F07 of handoff 2 received: Stage 0's build from components stays until `app/st1-frames` rebuilds it from the frame; Rebuilt by `app/st1-frames` from F07: "Les bons plans" with "Plus on est nombreux, moins on paie.", the segment, "Aucun Plan d’offre dans tes zones", "Les Plans d’offre des boutiques de tes zones apparaîtront ici." (new copy) and the zones, under F07's tag; F07's line ("Élargis tes zones pour voir les Plans d’offre disponibles.") waits for Mes zones (`app/st1-preferences`), as nothing in the app lets a buyer widen them yet; F07's "Mes plans", "Élargir la recherche" and "Créer un Plan d’achat" are left out until the stages that build them (Stage 7 for creating a Plan d'achat), rather than lead nowhere; since `app/st6-offers`, said from the server's answer alone, never from an old copy |
 | B15 / Plan clôturé | `B15-plan-cloture` | Closed object |  |  | spec only | A plan leaves the list at its last instant, by the server's clock (`tests/plans.test.tsx`), so no line shows one; its page says it (`B16-termine`, `B16-cloture`) |
 | B15 / Filtres restaurés | `B15-filtres-restaures` | Restored filters |  | | spec only | No filter in « Bons plans » in Stage 6, so nothing to restore (FQ134; `docs/plans/stage-6-app.md`) |
@@ -784,7 +784,9 @@ ux §25, §09 · app lane · Stage 7. The spec's variants: Private preview, inva
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B32 / Publier | `B32-publier` | Publish review (render) | `ux-v1/B32-publier.png` | | render · differs | KD15 |
+| B32 / Publier | `B32-publier` | Publish review (render) | `ux-v1/B32-publier.png` | `screens/B32-publier.png`, F04 of handoff 9 | received 9 | KD15; In handoff 9's brief; F04 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). ADR-114 puts it on the page that publishes. |
+| B32 / Un plan existe déjà | `B32-un-plan-existe-deja` | A plan already wants the product |  | `screens/B32-un-plan-existe-deja.png`, F03 of handoff 9 | received 9 | New state; In handoff 9's brief; F03 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
+| B32 / Prix et zones | `B32-prix-et-zones` | Condition, price and zones on one page |  | `screens/B32-prix-et-zones.png`, F02 of handoff 9 | received 9 | New state; In handoff 9's brief; F02 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | B32 / Aperçu privé | `B32-apercu-prive` | Private preview |  | | spec only |  |
 | B32 / Prix souhaité invalide | `B32-prix-souhaite-invalide` | Invalid desired price |  | | spec only |  |
 | B32 / Zones du plan | `B32-zones-du-plan` | Zone snapshot |  | | spec only |  |
@@ -796,12 +798,12 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Accepted zones,
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B33 / Détail | `B33-detail` | Plan detail (render) | `ux-v1/B33-detail.png` | `screens/B33-detail.png`, F15 of handoff 0 | received 0 | KD7; In handoff 0's brief |
-| B33 / Zones du plan | `B33-zones-du-plan` | Accepted zones (render) | `ux-v1/B33-zones-du-plan.png` | | render |  |
+| B33 / Détail | `B33-detail` | Plan detail (render) | `ux-v1/B33-detail.png` | `screens/B33-detail.png`, F05 of handoff 9 | received 9 | KD7; In handoff 0's brief; In handoff 9's brief; F05 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
+| B33 / Zones du plan | `B33-zones-du-plan` | Accepted zones (render) | `ux-v1/B33-zones-du-plan.png` | `screens/B33-zones-du-plan.png`, F06 of handoff 9 | received 9 | In handoff 9's brief; F06 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | B33 / Aucune zone commune | `B33-aucune-zone-commune` | No overlap |  | | spec only |  |
 | B33 / Plan rejoint | `B33-plan-rejoint` | Interested |  | | spec only | No charge (T29) |
-| B33 / Mon plan | `B33-mon-plan` | Owned |  | | spec only |  |
-| B33 / Clôturé | `B33-cloture` | Closed |  | | spec only |  |
+| B33 / Mon plan | `B33-mon-plan` | Owned |  | `screens/B33-mon-plan.png`, F09 of handoff 9 | received 9 | In handoff 9's brief; F09 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
+| B33 / Clôturé | `B33-cloture` | Closed |  | `screens/B33-cloture.png`, F10 of handoff 9 | received 9 | In handoff 9's brief; F10 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 
 ### B34 · Proposals (Propositions)
 
@@ -809,9 +811,9 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Other plan zone
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | `screens/B34-propositions.png`, F16 of handoff 0 | received 0 | KD9, KD15; In handoff 0's brief |
+| B34 / Propositions | `B34-propositions` | Proposals list (render) | `ux-v1/B34-propositions.png` | `screens/B34-propositions.png`, F07 of handoff 9 | received 9 | KD9, KD15; In handoff 0's brief; In handoff 9's brief; F07 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | B34 / Hors de tes zones | `B34-hors-de-tes-zones` | Other plan zones (render) | `ux-v1/B34-hors-de-tes-zones.png` | `screens/B34-hors-de-tes-zones.png`, F17 of handoff 0 | received 0 | KD8; In handoff 0's brief |
-| B34 / Ajouter une zone | `B34-ajouter-une-zone` | Explicit expansion (render) | `ux-v1/B34-ajouter-une-zone.png` | | render | 19 → 20 of 47 (UX13) |
+| B34 / Ajouter une zone | `B34-ajouter-une-zone` | Explicit expansion (render) | `ux-v1/B34-ajouter-une-zone.png` | `screens/B34-ajouter-une-zone.png`, F08 of handoff 9 | received 9 | 19 → 20 of 47 (UX13); In handoff 9's brief; F08 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | B34 / Édition périmée | `B34-edition-perimee` | Stale edition |  | | spec only |  |
 | B34 / Plus de stock | `B34-plus-de-stock` | No stock |  | | spec only |  |
 
@@ -821,7 +823,7 @@ ux §25, §09, §10 · app lane · Stage 7. The spec's variants: Membership and 
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| B35 / Mes plans | `B35-mes-plans` | Créés · Rejoints · Participations payées (render) | `ux-v1/B35-mes-plans.png` | `screens/B35-mes-plans.png`, F18 of handoff 0 | received 0 | KD10; In handoff 0's brief |
+| B35 / Mes plans | `B35-mes-plans` | Créés · Rejoints · Participations payées (render) | `ux-v1/B35-mes-plans.png` | `screens/B35-mes-plans.png`, F11 of handoff 9 | received 9 | KD10; In handoff 0's brief; In handoff 9's brief; F11 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). FQ184 proposes to retire it. |
 | B35 / Participation payée | `B35-participation-payee` | Membership and receipt separate |  | | spec only |  |
 | B35 / Filtre vide | `B35-filtre-vide` | Empty filter |  | | spec only |  |
 | B35 / Plan terminé | `B35-plan-termine` | Ended plan |  | | spec only |  |
@@ -1420,7 +1422,8 @@ ux §26, §10, §16 · app lane · Stage 7. The spec's variants: See unique buye
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | | render · differs | KD15 |
+| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | `screens/M23-repondre.png`, F13 of handoff 9 | received 9 | KD15; In handoff 9's brief; F13 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
+| M23 / Demandes | `M23-demandes` | The shop's Plans d'achat beside its requests |  | `screens/M23-demandes.png`, F12 of handoff 9 | received 9 | New state; In handoff 9's brief; F12 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
 | M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | render · differs | KD15; Aggregates only (T12) |
 | M23 / Proposition publiée | `M23-proposition-publiee` | Track the response |  | | spec only |  |
 

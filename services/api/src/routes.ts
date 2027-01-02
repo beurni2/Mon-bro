@@ -671,9 +671,28 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
 
 /**
  * The operations not built yet, and the slice that builds each: a contract slice may declare one before its route
- * (docs/plans/stage-6-api.md). Until built, each answers as a path the API doesn't serve.
+ * (docs/plans/stage-7-api.md section 9). Until built, each answers as a path the API doesn't serve.
  */
-export const PLANNED: Readonly<Record<string, string>> = {};
+export const PLANNED: Readonly<Record<string, string>> = {
+  createBuyingPlan: "stage 7, slice 3",
+  getBuyingPlan: "stage 7, slice 3",
+  getMyBuyingPlan: "stage 7, slice 3",
+  setBuyingPlanMembership: "stage 7, slice 3",
+  leaveBuyingPlan: "stage 7, slice 3",
+  closeBuyingPlan: "stage 7, slice 3",
+  listBuyingPlans: "stage 7, slice 4",
+  listMyBuyingPlans: "stage 7, slice 4",
+  listBuyingPlanProposals: "stage 7, slice 5",
+  listMyBuyingPlanProposals: "stage 7, slice 5",
+  listBranchBuyingPlans: "stage 7, slice 5",
+  getBranchBuyingPlan: "stage 7, slice 5",
+  proposeBranchCampaign: "stage 7, slice 5",
+  reportBuyingPlan: "stage 7, slice 7",
+  listStudioBuyingPlans: "stage 7, slice 7",
+  listStudioBuyingPlanReports: "stage 7, slice 7",
+  getStudioBuyingPlan: "stage 7, slice 7",
+  decideStudioBuyingPlan: "stage 7, slice 7",
+};
 
 /** Fastify's form of a contract path: `{name}` becomes `:name`. */
 export function fastifyPath(op: Operation): string {

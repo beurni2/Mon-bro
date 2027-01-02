@@ -1024,3 +1024,49 @@ FQ25 gathers the operating values that need calibrating before the pilot.
     - **Decided by the founder on 2 January 2027** (« Yes, these eight », on the api lane's card), the default, as for what a shop says of its products (FQ157): it stays visible until an administrator decides in Studio. Kept, nothing changes. Removed, nobody finds it or can join it any more, those who joined read « Plan retiré », its link says that the page is no longer available, and no shop can answer it; the shops' offers already made don't change and still take buyers.
     - Not taken: hidden at the first report and shown again if it's kept; one person could then hide any plan for a while.
     - Needed by: the api lane's moderation slice and the web lane's `web/st7-studio-plans`.
+- **FQ184. « Mes plans »: a page of its own, or the buyer's plans first in the tab.**
+    - Ux §09's B35 has three views, created, joined and paid. The app already shows the Plans d'offre someone joined first in « Les bons plans », and what they paid in Mes réservations and Mes paiements. Raised by the app lane's Stage 7 plan.
+    - **Default:** no page of its own. The Plans d'achat someone started or joined come first on their side of the tab, whatever their zones are now.
+    - The other reading: one page in three parts, as handoff 9 drew it, reached from the tab's title.
+    - Decided by the founder on 2 January 2027 at 04:08 UTC (« Yes, these eight », on the api lane's card): the default.
+    - Needed by: Stage 7, the app's slice 2.
+- **FQ185. Whether a shop may answer a Plan d'achat with a Plan d'offre it already has running.**
+    - FQ175 allows one Plan d'offre at a time for a product at an address. So a shop whose plan for this product is running couldn't answer buyers who want exactly that, nor answer two Plans d'achat for one product.
+    - **Default:** yes, in one tap, « Proposer mon plan en cours ». The plan keeps its terms, its stock and its end. This departs from spec §29, where a plan is tied to one Plan d'achat at most, when it's published: the link can come later, and to several. Without one running, the shop creates a Plan d'offre as today.
+    - The other reading: only a plan created for that Plan d'achat counts as an answer; the shop waits for the end of the other.
+    - Decided by the founder on 2 January 2027 at 04:08 UTC (« Yes, these eight », on the api lane's card): the default.
+    - Needed by: Stage 7, the server's answers and the app's slice 6.
+- **FQ178. When a Plan d'achat ends by itself.**
+    - The specifications close it when its creator does (spec §7) and speak of an expiry without a length (ai §9.2). A plan nobody closes would go on telling shops of buyers who bought elsewhere.
+    - **Default:** after thirty days, by the server's clock, or when its creator closes it. Its page says the date. The offers already made go on, and its creator may start another.
+    - The other readings: sixty days; until its creator closes it, however long.
+    - Needed by: Stage 7's contract.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
+- **FQ179. How many Plans d'achat one person may start.**
+    - Everyone reads a Plan d'achat, and starting one is free. FQ173 gives requests ten a day and ten open, which shops alone read.
+    - **Default:** three in twenty-four hours, five open, and one open for the same product. Joining has no such limit.
+    - The other readings: as for requests; no limit.
+    - Needed by: Stage 7's contract.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
+- **FQ180. Whether a published Plan d'achat can be corrected, or left by its creator.**
+    - The build specification proposes to lock the product and the price once others have joined or a shop has answered, and lets the creator « close and republish corrected details » (spec §29).
+    - **Default:** never corrected, from its publication. Its creator closes it and starts another: one rule, the same for everyone, and whoever joined knows that what they joined hasn't moved. Their zones are the plan's, for good (ADR-112), and they don't leave their plan: closing it is their way out.
+    - The other readings: the specification's, a correction until someone else joins; a creator who leaves while the plan goes on under their name.
+    - Needed by: Stage 7's contract.
+- **FQ181. What joining a Plan d'achat asks, and whether it limits what's bought after.**
+    - The AI and catalog specifications ask for a quantity and an optional private maximum (ai §9.1; cat §10.1). The AI specification also wants duplicate commitments prevented (ai §9.3, §18.2).
+    - **Default:** where the buyer can collect, and nothing else (ADR-110). They choose how many pieces, and accept a maximum, on a shop's offer. Joining limits nothing: they have one place in an offer (T32), and may take part in two shops' offers, each reviewed and paid apart (ADR-112).
+    - The other readings: a number of pieces wanted, which shops would read as a total; the private maximum too; one offer paid for each Plan d'achat.
+    - Needed by: Stage 7's contract.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
+- **FQ182. AI, search and sorts in Plans d'achat.**
+    - The AI specification guides the creation of a plan and searches among plans by text or voice (ai §9.1). FQ61 gave the buyer two sorts of the offers made to a plan, by total and by recency.
+    - **Default:** none of them in Stage 7 (ADR-110). The product is chosen with the search that exists, the tab lists the plans in the buyer's zones, and a plan's offers stand in the order the shops answered. The sorts come when a plan has more answers than a screen holds.
+    - The other readings: a search by words, without a model; the whole of ai §9.1.
+    - Needed by: Stage 7's contract.
+    - Answered on 2 January 2027, 04:08 UTC: the default, with the lanes' other questions on one card (« Yes, these eight »).
+- **FQ183. What becomes of a Plan d'achat that ends, or whose creator, product or zone goes.**
+    - No specification says it, but that an old link still explains the outcome (spec §21; T16).
+    - **Default:** its creator's account deleted (Stage 8), the plan closes and its name is no longer shown. Its product merged, it reads as what the product became; archived, nobody new joins or answers, as FQ78 has it. One of its zones closed, the zone leaves the plan's pages and counts nobody until Studio opens it again. In every case the offers already made go on. And once a plan has ended, its creator's first name goes after seven days, or once none of its offers is open any more if that's later; its page stays, without the name.
+    - The other readings: the plan goes on without a name; an archived product closes its plans; the name stays for good on an ended plan's page.
+    - Needed by: Stage 7's reads, and Stage 8 for the account.
