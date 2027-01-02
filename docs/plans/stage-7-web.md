@@ -53,8 +53,8 @@ The same page, changed in one place:
 |---|---|
 | One person, as on the day it starts: its creator, who doesn't leave it | « 1 acheteur intéressé ». No count of nobody: a plan without its creator is a closed one (Stage 8) |
 | Nobody can join for now (the contract's one flag) | « On ne peut pas rejoindre ce plan pour le moment. » in place of point 6's words, never why |
-| Closed, by its creator or its end date | « Plan fermé », « On ne peut plus le rejoindre. » first; point 6 goes, and the date under the zones. The offers stay listed; over them, « Les offres des boutiques restent ouvertes. » when all of them still take buyers, « Des offres de boutiques restent ouvertes. » for some, « Une offre de boutique reste ouverte. » for one, and nothing for none. « Partager » only while one does. Once its creator's account is deleted, the plan is closed and says « Plan lancé par un acheteur » (Stage 8), as its picture and its link do |
-| Closed for more than seven days with no offer open, removed by Studio, unknown, or malformed | The site's one missing page, the same for all four (T7): a first name and its zones don't stay public for ever |
+| Closed, by its creator or its end date | « Plan fermé », « On ne peut plus le rejoindre. » first; point 6 goes, and the date under the zones. The offers stay listed; over them, « Les offres des boutiques restent ouvertes. » when all of them still take buyers, « Des offres de boutiques restent ouvertes. » for some, « Une offre de boutique reste ouverte. » for one, and nothing for none. « Partager » only while one does. Seven days after its end, or once its last offer is over if that's later, the server no longer gives its creator's first name: the page, its picture and its link then say « Plan lancé par un acheteur ». So does a plan whose creator's account was deleted, which closes it (Stage 8) |
+| Removed by Studio, unknown, or malformed | The site's one missing page, the same for all three (T7). A closed plan keeps its page: an old link still says what became of it (T16) |
 | The server doesn't answer, or answers what the page can't read | « Service indisponible » |
 
 **Never there:** who joined, how many want it in each zone, a shop's figures, a request or its budget, how many people reported the plan (T9, T12, T13). Opening, sharing or keeping the link joins nobody, accepts no zone and counts nothing (T16).
@@ -77,10 +77,10 @@ The founder's Studio specification puts these plans in two places, and keeps wha
 
 **« Activité du marché », « Plans d’achat »,** beside « Plans d’offre »: what buyers want together, to read. « En cours » (the newest first) and « Terminés ». A line: the product, its condition, « Prix souhaité », « Plan lancé par Ben », how many want it, how many shops answered, since when. Nothing to do there.
 
-**« Signalements », « Plans d’achat »,** beside the four other lists: one line for each reported plan, « À examiner » (the oldest report first), « Décidés », « Tous », with why it was reported and since when. « À traiter » says how many wait. A closed plan can be reported while its page can be read, and waits there like an open one, even once that page is gone.
+**« Signalements », « Plans d’achat »,** beside the four other lists: one line for each reported plan, « À examiner » (the oldest report first), « Décidés », « Tous », with why it was reported and since when. « À traiter » says how many wait. A closed plan can be reported and waits there like an open one, since its page is still public.
 
 **One plan.**
-- What everyone sees of it, in W04's order, with the way to its public page while it has one.
+- What everyone sees of it, in W04's order, with the way to its public page, unless it was removed.
 - The offers made to it, each opening its page in Studio (S06), which says in return which Plans d'achat it answers, for the roles that may open them: finance reads S06 and not these.
 - The account behind it by its masked reference, as on a reported request (T13). Nobody who joined is named, nor their zones: counts alone.
 - From « Signalements »: the reports, why, what was added, when, never who (T9); then the decision, or what was decided, by whom, when and why. From « Activité du marché », when a report waits: one line that leads there.
@@ -121,7 +121,7 @@ What the founder reports on an earlier page comes first, in its own branch.
 
 At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a script. Each is a row of the inventory, added or filled by its slice.
 
-- **W04:** Plan; Une personne; Neuf ou d'occasion; Aucune proposition; Beaucoup de propositions; Beaucoup de zones; Pas de photo; Impossible à rejoindre pour le moment; Sans nom (the account deleted); Clôturé, with offers that all take buyers, with one that does among others, with none that does, and without an offer; Partager; Indisponible; Bureau. Its missing page is the site's.
+- **W04:** Plan; Une personne; Neuf ou d'occasion; Aucune proposition; Beaucoup de propositions; Beaucoup de zones; Pas de photo; Impossible à rejoindre pour le moment; Sans nom (a plan ended long ago, or the account deleted); Clôturé, with offers that all take buyers, with one that does among others, with none that does, and without an offer; Partager; Indisponible; Bureau. Its missing page is the site's.
 - **The picture:** open, without an offer, impossible to join, closed, a long product name with a long first name.
 - **S05:** each list in its choices, and empty; a plan read from the market; a reported plan; a reported plan already closed; support's reading; Garder and Retirer, before, checked and recorded; one already removed; changed meanwhile; no answer; a plan that isn't there; a role that may not; the server that doesn't answer.
 
@@ -131,7 +131,7 @@ At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a 
 - **Wanting isn't paying:** the wanted price is always beside « Prix souhaité » and never in the plan d'offre's price component; « intéressés » and « pièces réservées » never in one sentence or one sum.
 - **Nothing is written** by opening the page, its picture or its share sheet (T16).
 - **True sentences:** nothing invites to join when nobody can, on the page or in its picture; the link's description never does; the sentence over a closed plan's offers counts those that still take buyers; « Simulation » whenever an offer runs on the simulated partner.
-- **Links** (T7): an unknown, a removed, a long closed and a malformed address give the same page, byte for byte but for its nonce.
+- **Links** (T7): an unknown, a removed and a malformed address give the same page, byte for byte but for its nonce.
 - **Order** (T73): the offers as the server gives them, none put forward.
 - **An answer that contradicts itself** (a closed plan one can join, more offers in the list than in the count) is refused rather than half shown.
 - **Studio** (T6, T54): who reads and who decides, from the contract's own roles; the same key after a cut; a decision refused when a report came meanwhile, and not when somebody joined; no decision offered on a plan nobody reported; no way to these plans from S06 for finance.
