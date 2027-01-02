@@ -2172,5 +2172,49 @@
       "left": "10 secondes restantes.",
       "stopped": "Enregistrement arrêté."
     }
+  },
+  "wanted": {
+    "title": "Plans d’achat",
+    "unread": "Les Plans d’achat ne se chargent pas.",
+    "card": "{condition} · Prix souhaité : {price}",
+    "buyers": "{count} acheteurs à {zone}",
+    "buyersOne": "{count} acheteur à {zone}",
+    "answered": "Votre boutique a répondu",
+    "one": {
+      "desired": "Prix souhaité",
+      "count": "{count} acheteurs",
+      "countOne": "{count} acheteur",
+      "here": "peuvent retirer à {zone}, sur {total} intéressés",
+      "hereOne": "peut retirer à {zone}, sur {total} intéressés",
+      "hereAll": "peuvent retirer à {zone}",
+      "hereAllOne": "peut retirer à {zone}",
+      "zones": "Voir les autres zones",
+      "hide": "Masquer les autres zones",
+      "overlap": "Le même acheteur peut compter dans plusieurs zones.",
+      "alone": "Chaque acheteur décidera seul de payer ou non.",
+      "products": "Quel produit proposez-vous ?",
+      "create": "Créer un Plan d’offre",
+      "propose": "Proposer mon plan en cours",
+      "proposing": "Envoi…",
+      "stopped": "Votre Plan d’offre de ce produit ne prend plus d’acheteurs pour le moment. Il ne peut pas répondre.",
+      "see": "Voir votre Plan d’offre",
+      "answeredBody": "Les acheteurs voient votre Plan d’offre dans ce Plan d’achat.",
+      "offline": "Vous pourrez répondre quand la connexion reviendra.",
+      "lost": "Pas encore confirmé. Réessayez.",
+      "cannot": "Votre plan en cours ne peut pas répondre pour le moment.",
+      "forbidden": "Vous n’avez plus le droit de répondre pour cette boutique.",
+      "refused": "Votre réponse n’est pas partie. Réessayez.",
+      "gone": "Ce Plan d’achat n’est plus disponible pour votre boutique.",
+      "back": "Revenir à l’accueil"
+    },
+    "editor": {
+      "answers": "En réponse au Plan d’achat lancé par {name} : {buyers}. Prix souhaité : {price}.",
+      "answersBuyer": "En réponse à un Plan d’achat : {buyers}. Prix souhaité : {price}.",
+      "answersUnread": "En réponse à un Plan d’achat.",
+      "over": "Votre boutique ne peut plus répondre à ce Plan d’achat. Vous pouvez publier votre Plan d’offre sans y répondre.",
+      "refused": "Rien n’est publié : votre boutique ne peut plus répondre à ce Plan d’achat. Vous pouvez publier votre Plan d’offre sans y répondre.",
+      "published": "Il répond au Plan d’achat.",
+      "without": "Publier sans y répondre"
+    }
   }
 }

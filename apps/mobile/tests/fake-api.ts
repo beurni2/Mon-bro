@@ -4123,6 +4123,12 @@ export type FakeWanted = {
   answeredAt?: string;
   /** The Plans d'offre that answer it, in the order the shops answered. */
   offers: FakePlan[];
+  /** The variants a shop sells that are what it wants, as the server's predicate says (T65). */
+  fits?: string[];
+  /** How many can collect in each zone, by its id: everyone without it. */
+  inZone?: Record<string, number>;
+  /** The shops' own plans that answer it, by id (`world.planDesk`), and when. */
+  answers?: { campaign_id: string; answered_at: string }[];
 };
 /** Ben's television, which 46 people want in Gounghin and Pissy. */
 export function wanted(more: Partial<FakeWanted> = {}): FakeWanted {
@@ -4297,6 +4303,93 @@ function wantedCommand(method: string, path: string, body: unknown): Response | 
   if (wantedState(plan) !== "open") return refusal(409, "STATE_CONFLICT");
   plan.state = "closed";
   return json(201, myWantedBody(plan));
+}
+
+/** What of the branch's fits a Plan d'achat (`buyingPlanMatches`), none when the branch couldn't answer it. */
+function matchesAt(branchId: string, plan: FakeWanted) {
+  const zone = world.branches.get(branchId)?.ref.zone;
+  if (wantedState(plan) !== "open" || !zone || !plan.zones.some(({ id }) => id === zone.id)) return [];
+  const answered = answerAt(branchId, plan) !== undefined;
+  return (world.products.get(branchId) ?? [])
+    .filter((row) => row.state === "active" && plan.fits?.includes(String(row.variant.id)))
+    .filter((row) => plan.condition === "either" || plan.condition === row.condition)
+    .map((row) => {
+      const own = world.planDesk.published.find(
+        (one) => one.registration_id === row.id && ["scheduled", "open"].includes(String(one.state)),
+      );
+      return {
+        registration_id: row.id,
+        variant: row.variant,
+        condition: row.condition,
+        ...(own
+          ? {
+              campaign: { id: own.id, can_answer: !answered && !(own.stops as []).length },
+            }
+          : {}),
+      };
+    });
+}
+const answerAt = (branchId: string, plan: FakeWanted) =>
+  plan.answers?.find(({ campaign_id: id }) =>
+    world.planDesk.published.some(
+      (one) =>
+        one.id === id &&
+        ["scheduled", "open"].includes(String(one.state)) &&
+        (one.pickup as { place: { id: string } }).place.id === branchId,
+    ),
+  );
+const branchWantedBody = (branchId: string, plan: FakeWanted) => {
+  const line = wantedLine(plan);
+  const zone = world.branches.get(branchId)?.ref.zone;
+  const { id, product, details, condition, desired_xof, ends_at } = line;
+  return {
+    id,
+    product,
+    details,
+    condition,
+    desired_xof,
+    ends_at,
+    ...(plan.creator ? { creator_name: plan.creator } : {}),
+    zone: { id: zone?.id, name: zone?.name },
+    interested_here: plan.inZone?.[zone?.id ?? ""] ?? plan.interested,
+    ...plantedInPlan,
+  };
+};
+/** `listBranchBuyingPlans`, `getBranchBuyingPlan` and `proposeBranchCampaign` (Stage 7, slice 6; M23; T7, T20, T65). */
+function branchWantedAnswer(path: string, body: unknown): Response | null {
+  const [, branchId = "", id = "", proposing = ""] =
+    /^\/v1\/branches\/([^/]+)\/buying-plans(?:\/([^/]+)(\/proposals)?)?$/u.exec(path) ?? [];
+  if (!branchId) return null;
+  const access = accessAt(branchId);
+  if (!access) return refusal(404, "NOT_FOUND");
+  const publishes = access.capabilities.includes("publish_offers");
+  if (!publishes && (proposing || !access.capabilities.includes("answer_requests"))) return refusal(403, "FORBIDDEN");
+  const here = world.wanted.filter((one) => matchesAt(branchId, one).length > 0);
+  if (!id)
+    return json(200, {
+      items: here
+        .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+        .map((one) => ({ ...branchWantedBody(branchId, one), answered: answerAt(branchId, one) !== undefined })),
+      server_time: world.priceTime,
+    });
+  const plan = here.find((one) => one.id === id);
+  if (!plan) return refusal(404, "NOT_FOUND");
+  if (proposing) {
+    const { campaign_id: campaignId } = body as { campaign_id: string };
+    const own = matchesAt(branchId, plan).find(({ campaign }) => campaign?.id === campaignId);
+    if (!own) return refusal(404, "NOT_FOUND", { param: "campaign_id" });
+    if (!own.campaign?.can_answer) return refusal(409, "STATE_CONFLICT", { param: "campaign_id" });
+    plan.answers = [...(plan.answers ?? []), { campaign_id: campaignId, answered_at: world.priceTime }];
+  }
+  const answer = answerAt(branchId, plan);
+  return json(proposing ? 201 : 200, {
+    ...branchWantedBody(branchId, plan),
+    interested: plan.interested,
+    zones: plan.zones.map((zone) => ({ zone, interested: plan.inZone?.[zone.id] ?? plan.interested })),
+    matches: matchesAt(branchId, plan),
+    ...(answer ? { answer } : {}),
+    server_time: world.priceTime,
+  });
 }
 
 function wantedAnswer(method: string, path: string, query: URLSearchParams): Response | null {
@@ -7490,16 +7583,30 @@ function shopPlansAnswer(method: string, path: string, body: unknown): Response 
       limits: PLAN_LIMITS,
       server_time: world.priceTime,
     });
-  const sent = body as { registration_id: string; terms: SentPlan; terms_hash?: string };
+  const sent = body as {
+    registration_id: string;
+    terms: SentPlan;
+    terms_hash?: string;
+    buying_plan_id?: string;
+  };
   if (method !== "POST") return null;
   const said = planPreview(branchId, sent.registration_id, sent.terms);
   if (rest === "campaign-previews")
     return said ? json(200, said) : refusal(422, "INVALID_REQUEST", { param: "registration_id" });
-  if (!may) return refusal(409, "STATE_CONFLICT");
   if (!said) return refusal(422, "INVALID_REQUEST", { param: "registration_id" });
+  // Judged before the shop's own standing, its units and the terms, as the server does.
+  const answering = world.wanted.find((one) => one.id === sent.buying_plan_id);
+  if (sent.buying_plan_id !== undefined) {
+    const param = { param: "buying_plan_id" };
+    if (!answering || !matchesAt(branchId, answering).some((one) => one.registration_id === sent.registration_id))
+      return refusal(404, "NOT_FOUND", param);
+    if (answerAt(branchId, answering)) return refusal(409, "STATE_CONFLICT", param);
+  }
+  if (!may) return refusal(409, "STATE_CONFLICT");
   if (said.problems.some((one) => one.problem === "not_enough_stock")) return refusal(409, "STOCK_CONFLICT");
   if (said.terms_hash !== sent.terms_hash) return refusal(409, "PREVIEW_STALE");
   const id = `pl_shop_${String(desk.published.length + 1)}`;
+  if (answering) answering.answers = [...(answering.answers ?? []), { campaign_id: id, answered_at: world.priceTime }];
   const plan = {
     id,
     state: "open",
@@ -7556,6 +7663,7 @@ export function answer(
     listedAnswer(method, path, body) ??
     plansAnswer(method, path, query, body) ??
     wantedAnswer(method, path, query) ??
+    branchWantedAnswer(path, body) ??
     membershipAnswer(method, path, ifMatch, body) ??
     wantedCommand(method, path, body) ??
     shopPlansAnswer(method, path, body) ??

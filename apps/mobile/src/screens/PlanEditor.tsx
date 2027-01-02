@@ -12,6 +12,7 @@ import type { PlanReadiness } from "../api/branchPlans.ts";
 import { tp } from "../copy/index.ts";
 import type { EditionView, HeldView, PublishedView } from "../pro/planEdition.ts";
 import { severalEach, type DayChoice, type PlanErrors, type PlanFields, type PlanRow } from "../pro/planForm.ts";
+import type { Answering } from "../pro/wantedWords.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { useAnnounce, useFocusOnAttempt, type Focusable } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
@@ -133,7 +134,27 @@ type Page = {
   offline: boolean;
   /** What the shop's own words filled here, and what they left to write (src/pro/planSaid.ts). */
   said: string | null;
+  /** The Plan d'achat it answers (src/pro/wantedWords.ts); null for one on its own. */
+  answering: Answering | null;
+  /** « Publier sans y répondre ». */
+  onAlone: () => void;
 };
+
+/** Which Plan d'achat it answers, or that the shop can't answer this one any more, with the way to publish without it. */
+const Answers = ({ answering, onAlone }: { answering: Answering | null; onAlone: (() => void) | null }) =>
+  answering ? (
+    <>
+      <Notice
+        icon={answering.over ? "warning" : "person"}
+        testID={answering.over ? "plan-answers-over" : "plan-answers"}
+      >
+        {answering.text}
+      </Notice>
+      {onAlone && !answering.over ? (
+        <Link label={tp("wanted.editor.without")} role="button" onPress={onAlone} testID="plan-alone" />
+      ) : null}
+    </>
+  ) : null;
 
 /** The words' part of a page, once they've been read: before what it's about. */
 const FromWords = ({ said }: { said: string | null }) =>
@@ -278,6 +299,7 @@ export function PlanPieces(props: PlanPiecesProps) {
     <Screen testID="plan-pieces" tabbed header={props.header} dock={<Next page={props} onNext={props.onNext} />}>
       <Txt variant="title">{tp("plans.step")}</Txt>
       <CardHead card={{ ...card, line: [card.line, condition].filter(Boolean).join(" · ") }} />
+      <Answers answering={props.answering} onAlone={props.onAlone} />
       {props.full ? (
         <Notice icon="info" testID="plan-full">
           {tp("plans.full")}
@@ -533,10 +555,12 @@ export function PlanPublish(props: PlanPublishProps) {
           <Notice icon="clock" testID="plan-held">
             {tp("plans.publish.lost")}
           </Notice>
+          <Answers answering={props.answering} onAlone={null} />
           <Held view={held} />
         </>
       ) : (
         <>
+          <Answers answering={props.answering} onAlone={props.onAlone} />
           <FromWords said={props.said} />
           <Picker
             label={tp("plans.publish.endDay")}
@@ -727,12 +751,15 @@ export function PlanPublished({
   header,
   view,
   title,
+  answers,
   onSee,
   onDone,
 }: {
   header: ReactNode;
   view: PublishedView | null;
   title: string;
+  /** It answers a Plan d'achat. */
+  answers: boolean;
   /** Its page (M14); null when only « publié » is known of it. */
   onSee: (() => void) | null;
   onDone: () => void;
@@ -761,6 +788,7 @@ export function PlanPublished({
             <Txt accessibilityLabel={view.until.spoken}>{view.until.text}</Txt>
           </>
         ) : null}
+        {answers ? <Txt testID="plan-answered">{tp("wanted.editor.published")}</Txt> : null}
       </StatusCard>
     </Screen>
   );

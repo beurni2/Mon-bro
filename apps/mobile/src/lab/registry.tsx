@@ -56,6 +56,9 @@ import { AccessDenied, SwitchBranch, type KeepQuestion } from "../screens/Branch
 import { requestsOf } from "../pro/requestWords.ts";
 import { ProHeader, ProNoShop, ProWaiting, type NoShop } from "../screens/Pro.tsx";
 import { CounterDashboard, Dashboard, type RequestsProps } from "../screens/ProHome.tsx";
+import { ShopWantedPage, type ShopWantedPageProps } from "../screens/ShopWanted.tsx";
+import type { ShopWanted } from "../api/branchWanted.ts";
+import { firstChoice, wantedCardsOf, wantedPageOf } from "../pro/wantedWords.ts";
 import { BranchStep, BusinessStep, File, type HoursEditor } from "../screens/Register.tsx";
 import type { PhotoCardProps } from "../screens/Attachments.tsx";
 import { ShopMenu, type ShopMenuProps } from "../screens/ShopMenu.tsx";
@@ -368,6 +371,7 @@ import {
   labEditor,
   labShopPlans,
   labPlans,
+  labShopWanted,
   labWanted,
   labQuotes,
   labSaved,
@@ -711,6 +715,8 @@ const planPage = (fields: PlanFields, problems: readonly PlanProblem[] = [], dep
   refusal: undefined,
   offline: false,
   said: null,
+  answering: null,
+  onAlone: noop,
 });
 const planWaits = (why: PlanWaitsProps["why"]) =>
   shelf(
@@ -2608,6 +2614,25 @@ const dashboard = (counts: ShopCounts | null, more: Partial<ComponentProps<typeo
       {...more}
     />,
   );
+/** M23 as its owner reads it (src/pro/WantedFlow.tsx). */
+const shopWantedPage = (plan: ShopWanted, more: Partial<ShopWantedPageProps> = {}) => {
+  const view = wantedPageOf(plan, wantedNow);
+  return homeTab(
+    <ShopWantedPage
+      header={ownerHeader}
+      view={view}
+      gone={null}
+      stopped={null}
+      stale={null}
+      refreshing={null}
+      chosen={view && firstChoice(view.choices)}
+      onChoose={noop}
+      answer={{ onCreate: noop, onPropose: noop, busy: false, notice: null, waiting: false, offline: false }}
+      onPlan={noop}
+      {...more}
+    />,
+  );
+};
 const counterHome = (more: Partial<ComponentProps<typeof CounterDashboard>> = {}) =>
   homeTab(
     <CounterDashboard
@@ -4757,10 +4782,12 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     dashboard(labDashboard.some, {
       requests: waiting([...labLeads.states, ...labLeads.listCheaper], [labAsked.two, labAsked.oil]),
     }),
+  // Its foot, with the Plans d'achat it could answer (M23 / Demandes).
   "M04-tableau-de-bord-complet-bas": () =>
     atEnd(
       dashboard(labDashboard.some, {
-        requests: waiting([...labLeads.states, ...labLeads.listCheaper], [labAsked.two, labAsked.oil]),
+        requests: waiting(labLeads.list, [labAsked.two]),
+        wanteds: { cards: wantedCardsOf(labShopWanted.lines, wantedNow), failed: null, onOpen: noop },
       }),
     ),
   "M04-aucune-demande": () => dashboard(labDashboard.some, { requests: waiting([]) }),
@@ -5531,10 +5558,15 @@ export const REGISTRY: Record<string, () => ReactNode> = {
         header={ownerHeader}
         view={publishedView(labEditor.published)}
         title=""
+        answers={false}
         onSee={noop}
         onDone={noop}
       />,
     ),
+  // M23 (Stage 7, slice 6): a Plan d'achat this shop could answer, its zones with two products that fit, and answered.
+  "M23-repondre": () => shopWantedPage(labShopWanted.toAnswer),
+  "M23-demande-par-zone": () => shopWantedPage(labShopWanted.running, { open: true }),
+  "M23-proposition-publiee": () => shopWantedPage(labShopWanted.answered),
   "M14-en-cours": () => shopPlan(labShopPlans.running),
   "M14-plusieurs-par-acheteur": () => shopPlan(labShopPlans.several),
   "M14-aucune-reservation": () => shopPlan(labShopPlans.severalNone),

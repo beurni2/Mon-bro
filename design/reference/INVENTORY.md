@@ -1430,10 +1430,10 @@ ux §26, §10, §16 · app lane · Stage 7. The spec's variants: See unique buye
 
 | State | Slug | Spec's variant | Render | Final frame | Status | Notes |
 |---|---|---|---|---|---|---|
-| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | `screens/M23-repondre.png`, F13 of handoff 9 | received 9 | KD15; In handoff 9's brief; F13 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
-| M23 / Demandes | `M23-demandes` | The shop's Plans d'achat beside its requests |  | `screens/M23-demandes.png`, F12 of handoff 9 | received 9 | New state; In handoff 9's brief; F12 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). |
-| M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | render · differs | KD15; Aggregates only (T12) |
-| M23 / Proposition publiée | `M23-proposition-publiee` | Track the response |  | | spec only |  |
+| M23 / Répondre | `M23-repondre` | Respond (render) | `ux-v1/M23-repondre.png` | `screens/M23-repondre.png`, F13 of handoff 9 | built | KD15; In handoff 9's brief; F13 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). Built by `claude/plans-achat-answer-17988912355770` (`docs/plans/stage-7-app-answer.md`, ADR-114), `src/screens/ShopWanted.tsx` `ShopWantedPage`: one button, a new Plan d'offre or the one that runs; M13's two pages say which one they answer. |
+| M23 / Demandes | `M23-demandes` | The shop's Plans d'achat beside its requests |  | `screens/M23-demandes.png`, F12 of handoff 9 | built | New state; In handoff 9's brief; F12 of handoff 9 received: for what the page says; its look is today's (ADR-114, `docs/plans/stage-7-app.md`). Built by `claude/plans-achat-answer-17988912355770` (`docs/plans/stage-7-app-answer.md`, ADR-114), on Accueil, `src/screens/ShopWanted.tsx` `WantedCards`, under the clients' requests (T66); drawn in `M04-tableau-de-bord-complet-bas`. |
+| M23 / Demande par zone | `M23-demande-par-zone` | Zone counts (render) | `ux-v1/M23-demande-par-zone.png` | | built | KD15; Aggregates only (T12); Built by `claude/plans-achat-answer-17988912355770` (`docs/plans/stage-7-app-answer.md`, ADR-114), each zone's count when it's asked for, never added up; several products of the shop that fit are a choice. |
+| M23 / Proposition publiée | `M23-proposition-publiee` | Track the response |  | | built from components | Built by `claude/plans-achat-answer-17988912355770` (`docs/plans/stage-7-app-answer.md`, ADR-114), the page once the shop has answered: « Votre boutique a répondu », and the way to its Plan d'offre. |
 
 ### M24 · Audience of the shop (Mon audience)
 
