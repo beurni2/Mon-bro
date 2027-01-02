@@ -17865,6 +17865,59 @@ export const MATRIX: readonly Row[] = [
     ],
   },
   {
+    // The open plans of some zones (B15, B32; T9, T17, T19, T66): the same for everyone, those who are in one included.
+    operationId: "listBuyingPlans",
+    states: [
+      {
+        name: "the plans' two zones",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: [...planted(world).buyingPlans.zones] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "those for their product, one a page",
+        database: "answers",
+        request: ({ world }) => {
+          const { zones, wanted } = planted(world).buyingPlans;
+          return Promise.resolve({ query: { zone_id: [...zones], entry_id: wanted, limit: "1" } });
+        },
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a zone where they're switched off, and one that isn't there",
+        database: "answers",
+        request: ({ world }) =>
+          Promise.resolve({ query: { zone_id: [planted(world).buyingPlans.quietZone, unknownId("zon")] } }),
+        cells: everyRole(everyone(200)),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        request: ({ world }) => Promise.resolve({ query: { zone_id: world.ids.zone, cursor: "nothing" } }),
+        cells: everyRole(everyone(422, "INVALID_REQUEST")),
+      },
+    ],
+  },
+  {
+    // « Mon plan » and « Plan rejoint » (B15, Accueil; T12), one Mon Bro removed among them: nobody else reads it there.
+    operationId: "listMyBuyingPlans",
+    states: [
+      { name: "each caller's own", database: "answers", cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED) },
+      {
+        name: "one a page",
+        database: "answers",
+        request: queried({ limit: "1" }),
+        cells: byKind(UNAUTHENTICATED, self(200), UNAUTHENTICATED),
+      },
+      {
+        name: "a cursor that names no place",
+        database: "answers",
+        request: queried({ cursor: "open.nothing" }),
+        cells: byKind(UNAUTHENTICATED, self(422, "INVALID_REQUEST"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
     // The same page for someone signed in to the app (B33; T12), with what they are in it and their own zones.
     operationId: "getMyBuyingPlan",
     states: [

@@ -20,7 +20,7 @@ type Rest = postgres.PendingQuery<postgres.Row[]>;
 type Storage = Pick<Deps, "storage">;
 
 /** How long a plan that ended keeps the name of who started it (FQ183). */
-const NAME_KEPT_US = 7n * 86_400_000_000n;
+export const NAME_KEPT_US = 7n * 86_400_000_000n;
 
 /** One thing the product must be, as a plan keeps it: the predicate's terms (T65), all of them required. */
 export type PlanDetail =
@@ -43,7 +43,7 @@ export interface PlanRow {
   readonly creator_id: string;
   readonly creator_name: string;
   readonly state: "open" | "closed" | "removed";
-  /** It started or ended after the time it's read at, which is then read again (`planAt`). */
+  /** It started or ended after the time it's read at, which is then read again (`planAt`, and each list). */
   readonly ahead: boolean;
   readonly kind: Kind;
   readonly entry_id: string;
@@ -60,6 +60,8 @@ export interface PlanRow {
   readonly takes_members: boolean;
   /** What's the reader's own, when one is named: their version, once they have a row; their open zones, while in it. */
   readonly my_version: number | null;
+  /** When they last started or joined it, in it still or not, in microseconds. */
+  readonly joined_us: string | null;
   readonly my_zones: readonly Zone[] | null;
 }
 
@@ -101,6 +103,7 @@ export const planRows = (tx: Tx, rest: Rest, now: ServerNow, userId: string | nu
            stands.state = 'open' AND e.archived_at IS NULL AND collected.zones <> '[]'::jsonb
              AND ${plansOpenIn(tx, tx`b.locality_id`)} AS takes_members,
            mine.version AS my_version,
+           ${micros(tx, tx`mine.joined_at`)} AS joined_us,
            CASE WHEN mine.version IS NOT NULL AND mine.left_at IS NULL THEN ${openZones(
              tx,
              tx`(SELECT c.zone_id FROM app.buying_plan_member_zone c
@@ -200,6 +203,10 @@ export const buyingPlanOf = (row: PlanRow, deps: Storage, now: ServerNow): Recor
   server_time: contractInstant(now.epochMicroseconds),
 });
 
+/** What someone who's in it is: who started it, or who joined it. */
+export const roleOf = (row: PlanRow, userId: string): "creator" | "member" =>
+  row.creator_id === userId ? "creator" : "member";
+
 /** Its page for someone signed in (the contract's MyBuyingPlan), `row` read with their id. */
 export const myBuyingPlanOf = (
   row: PlanRow,
@@ -208,7 +215,7 @@ export const myBuyingPlanOf = (
   now: ServerNow,
 ): Record<string, unknown> => ({
   plan: buyingPlanOf(row, deps, now),
-  ...(row.my_zones === null ? {} : { role: row.creator_id === userId ? "creator" : "member", zones: row.my_zones }),
+  ...(row.my_zones === null ? {} : { role: roleOf(row, userId), zones: row.my_zones }),
   // Someone who was never in it has no row, and reads 1: their first is 2 (0120).
   version: row.my_version ?? 1,
 });

@@ -803,6 +803,8 @@ export interface PlantedWorld extends World {
    */
   readonly buyingPlans: Readonly<Record<PlantedBuyingPlan, string>> & {
     readonly zones: readonly [string, string];
+    /** The product they're for. */
+    readonly wanted: string;
     /** Where `quiet` can be collected. */
     readonly quietZone: string;
     readonly products: readonly { readonly entry_id: string; readonly version: number }[];
@@ -2239,11 +2241,25 @@ const PLACES_TAKEN: Reading = { roles: PERSON_ROLES, onlyIn: ["listMyParticipati
 const MY_PLACES = ["getMyCampaign", "listMyParticipations", "joinCampaign", "cancelParticipation"];
 
 /** Where a Plan d'achat is read, by everyone and by who is signed in to the app (B33, W04; ADR-112). */
-const BUYING_READS = ["getBuyingPlan", "getMyBuyingPlan", "setBuyingPlanMembership", "closeBuyingPlan"];
+const BUYING_READS = [
+  "getBuyingPlan",
+  "getMyBuyingPlan",
+  "setBuyingPlanMembership",
+  "closeBuyingPlan",
+  "listBuyingPlans",
+];
 /** Everyone, in those reads: the plan's id, its creator's name as they agreed to show it, its price (T12). */
 const BUYING_IN_PUBLIC: Reading = { roles: ["guest", ...PERSON_ROLES, ...STUDIO], onlyIn: BUYING_READS };
-/** Whoever is in a plan Mon Bro removed, in their own reads alone (T7). */
+/** Whoever is in a plan Mon Bro removed, in its page for them alone (T7). */
 const BUYING_REMOVED: Reading = { roles: ["plan.creator", "plan.member"], onlyIn: ["getMyBuyingPlan"] };
+/** Whoever is in each, in the list of theirs: everyone signed in to the app joins `leaving` while the matrix plays (T12). */
+const inTheirs = (which: PlantedBuyingPlan): Reading => ({
+  roles:
+    which === "leaving"
+      ? PERSON_ROLES
+      : ["plan.creator", "plan.member", ...(which === "open" ? (["buyer.other"] as const) : [])],
+  onlyIn: ["listMyBuyingPlans"],
+});
 
 /** Everyone, in the three reads that list prices: one that counts names its branch (B05, B10, B11; spec §5, §6). */
 const PRICED_BRANCH = {
@@ -5784,7 +5800,7 @@ export async function plantWorld(
         const label = `the Plan d'achat ${which}`;
         const inPublic = <T extends Sentinel>(one: T, said = true): T => ({
           ...one,
-          ...(said ? { alsoTo: readable ? BUYING_IN_PUBLIC : BUYING_REMOVED } : {}),
+          ...(said ? { alsoTo: [readable ? BUYING_IN_PUBLIC : BUYING_REMOVED, inTheirs(which)] } : {}),
         });
         const name = inPublic(nameSentinel(`${label}'s creator's name`, []), readable && which !== "forgotten");
         const price = inPublic(priceSentinel(`${label}'s price`, []));
@@ -5822,7 +5838,7 @@ export async function plantWorld(
         leaving: await planted("leaving", TWO),
         closing: await planted("closing", TWO),
         closingTwice: await planted("closingTwice", TWO),
-        ...{ zones, products, quietZone: quiet.id },
+        ...{ zones, products, wanted: wanted.entry_id, quietZone: quiet.id },
       };
     });
   }

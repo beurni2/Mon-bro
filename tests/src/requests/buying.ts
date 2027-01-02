@@ -70,6 +70,12 @@ export class Buying {
     });
   }
 
+  /** A variant of the family Studio is still writing. */
+  async draft(family: Json): Promise<Json> {
+    const admin = await operator(this.kit, "admin");
+    return new Catalog(this.kit, this.counter.places, () => admin).variantDraft(idOf(family), `Télé ${word("d")}`);
+  }
+
   /** Studio publishes the entry's next version, under another title. */
   async renamed(entry: Json, title: string): Promise<void> {
     const admin = await operator(this.kit, "admin");

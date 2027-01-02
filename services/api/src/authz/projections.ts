@@ -341,8 +341,9 @@ const BUYING_PLAN_LINE = [
   "ends_at",
   "ended_at",
 ] as const;
-/** Its page (B33, W04), the same for everyone. */
+/** Its page (B33, W04) and its line, the same for everyone. */
 const BUYING_PLAN_PAGE = {
+  BuyingPlanSummary: BUYING_PLAN_LINE,
   BuyingPlan: [...BUYING_PLAN_LINE, "images:CatalogImage[]", "zones:ZoneRef[]", "server_time"],
   BuyingPlanProduct: [
     "kind",
@@ -458,6 +459,7 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
     ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items:CampaignSummary[]", "next_cursor", "server_time"],
+    BuyingPlanPage: ["items:BuyingPlanSummary[]", "next_cursor", "server_time"],
     ...PLAN_PAGE,
     PickupPlace: ["address", "landmark", "hours:OpeningHours[]", "moved_to:PickupMove"],
     PickupMove: ["address", "landmark"],
@@ -467,6 +469,8 @@ export const WHITELISTS: Readonly<Record<Audience, Readonly<Record<string, reado
   self: {
     // A Plan d'achat as everyone reads it, and what's theirs in it: their zones, which nobody else reads (T12).
     MyBuyingPlan: ["plan:BuyingPlan", "role", "zones:ZoneRef[]", "version"],
+    MyBuyingPlanPage: ["items:MyBuyingPlanSummary[]", "next_cursor", "server_time"],
+    MyBuyingPlanSummary: ["plan:BuyingPlanSummary", "role", "last_proposal_at"],
     ...BUYING_PLAN_PAGE,
     // A plan as everyone reads it, whether its shop is outside their zones (B16; T18), and their own place alone.
     MyCampaign: ["campaign:Campaign", "participation:Participation", "outside_my_zones"],
