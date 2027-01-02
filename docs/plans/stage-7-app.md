@@ -29,7 +29,7 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
 1. **Les bons plans, second side** (B15). Each card: the photo, the product, « Plan lancé par Ben », « Prix souhaité », « 47 acheteurs intéressés », how many shops answered. Those they started or joined come first, whatever their zones are now, as joined Plans d'offre do: « Mon plan », « Plan rejoint ». Then the others of their zones, the newest first. « Créer un Plan d'achat ».
 2. **Creating starts with the product** (B32), by the catalogue's search Trouve-moi ça already has, in Les bons plans' own scope (T66). If an open plan wants the same product in one of their zones, « Un plan existe déjà » shows it at once, before anything is typed: open it, or « Créer mon propre plan ». Nothing joins by itself (ai §9.2). A product the catalogue doesn't have: the page that proposes one, as today.
 3. **One page to fill:** the condition, « Prix souhaité », where to collect (their zones, ticked already), then « Tout le monde verra » with the name shown, the price and the zones, « Jamais ton numéro. », and « Publier le Plan d'achat ».
-    - **The name** is their first name, which « Modifier » changes for this plan; without one, the page asks for it. Publishing under that sentence is the consent (T12).
+    - **The name** is the account's first name; without one, the page asks for it. Publishing under that sentence is the consent (T12).
     - **The zones** are both where the plan can be answered and where its creator can collect (spec §29).
     - **Zones beyond theirs** ask the server again: a plan that now fits is one line above the button, « Un plan existe déjà », which opens it.
     - Past the server's limits (the api lane's question: three started a day, five open, one per product), the page says which, and keeps what was typed.
@@ -38,13 +38,14 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
 5. **Joining** asks one thing: « Où peux-tu retirer le produit ? », the plan's zones, ticked where they're also the buyer's. With no zone in common, or none chosen yet, nothing is ticked and the button waits. These zones count for this plan alone (T18). The phone keeps the page through sign-in (T19). Someone who comes by a shared link joins the same way: the zones they tick are their acceptance.
 6. **Joined:** their zones with « Modifier », the answers in their zones, then « Hors de tes zones », each part in the order the shops answered, or by price or recency if the buyer asks, with « Trier » as when comparing offers (T73, FQ61). None yet: « Aucune proposition de boutique pour le moment ». One that's full says so; one that ended or was cancelled leaves the list, as in « Les bons plans ». One they paid for says « Tu participes ». Quietly, « Partager » and « Quitter le plan », which asks once and says that what was paid to a shop doesn't change.
 7. **A shop's answer opens its Plan d'offre,** the page that exists. In a zone the member hasn't accepted for this plan, « Je participe » first asks « Ajouter Ouaga 2000 à ce plan ? », with the address. « Garder mes zones » changes nothing. Checkout keeps Stage 6's pages. Someone who already paid one shop for this plan may still take part in another, by the same review and payment: the plan's page says « Tu participes » on the first, so it's never by mistake. Whether the server should refuse it is the api lane's to settle.
-8. **Their own plan:** « Partager mon plan », and quietly « Fermer mon plan ». It's never edited: its creator closes it and starts another. Its creator closes it rather than leaves it. A closed one says « Plan fermé » first; the shops' offers go on while they're open (P06). One removed by Mon Bro says « Plan retiré » to its members. Anyone signed in but its creator has a quiet « Signaler », as on a shop's details.
+8. **Their own plan:** « Partager mon plan », and quietly « Fermer mon plan ». It's never edited: its creator closes it and starts another. Its creator closes it rather than leaves it. A closed one says « Plan fermé » first, and stays among theirs for seven days, longer while one of its offers is open; the shops' offers go on while they're open (P06). One removed by Mon Bro says « Plan retiré » to its members. Anyone signed in but its creator has a quiet « Signaler », as on a shop's details.
 9. **Accueil says a shop answered** a plan they started or joined, in a zone they accepted for it (spec §29), in one line that opens the plan. It leaves once the plan is opened: the phone keeps the time of the last answer it showed, as the server gave it (T1). This stands in for the push of Stage 5.
 
 **A shop**
 1. **Accueil,** under « Demandes de clients », its own part « Plans d'achat »: the product, the condition, « Prix souhaité », « 38 acheteurs à Gounghin ». Only for a shop T65 lets read it: approved, in one of the plan's zones, listing that product in that condition. Never mixed with the requests (T66).
-2. **The plan** (M23): « 38 acheteurs peuvent retirer à Gounghin, sur 47 intéressés ». The 38 leaves out who has already paid for an answer to this plan, as the server counts (T65). « Voir les autres zones » opens the count of each, with « Le même acheteur peut compter dans plusieurs zones. » No buyer's name but the creator's (T12).
+2. **The plan** (M23): « 38 acheteurs peuvent retirer à Gounghin, sur 47 intéressés ». Both are the shop's own counts, without who has already paid for an answer to this plan (T65), so the second can be lower than the public one. « Voir les autres zones » opens the count of each, with « Le même acheteur peut compter dans plusieurs zones. » No buyer's name but the creator's (T12).
 3. **« Créer un Plan d'offre »** opens the two pages that exist, with the product chosen; several that fit are offered as a choice, each with what it opens. If the one chosen, in that condition, already has a plan running at this address, the button is « Proposer mon plan en cours » (FQ185); one that's full or suspended can't be proposed, and the page says why. Who may publish a plan may answer (T20); the others read without a button.
+   - If the Plan d'achat ended while the shop was writing, the form says so and can publish the Plan d'offre without it.
 4. **Once answered,** the page says so and opens its plan.
 
 ## 4. What is left out, on purpose
@@ -83,6 +84,14 @@ One branch and one pull request each, with pictures and the founder's card. Each
 2 to 5 follow one another; 6 can be built beside them and merges last. After 6, the founder's walk on `dev`: start a plan, join from a second account, answer as Debby Shop, add a zone, pay.
 
 States to picture in each: empty, loading, error, offline, denied, each status; 320 points and 200 % text.
+
+**Agreed with the api lane** (2 January 2027, 02:42 UTC; its plan holds the full shapes):
+- plans that want the same product are `listBuyingPlans` with an `entry_id`;
+- joining is a `PUT` with `If-Match`, « 0 » for someone never in it; the same zones sent twice answer the same;
+- `last_proposal_at` counts the answers in the member's zones alone;
+- a shop answers through its branch, once for each Plan d'achat; a plan running or a new one write the same link;
+- a plan says `takes_members`, without the cause, and `ends_at` if the founder agrees;
+- a quote names the Plan d'achat, and asks nothing more once the zone is added.
 
 ## 7. Risks
 
