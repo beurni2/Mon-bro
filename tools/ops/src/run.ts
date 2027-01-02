@@ -536,7 +536,7 @@ const moneyScript: Script = {
       } catch (error) {
         if (error instanceof MoneyScriptError || error instanceof OpsError) throw refused(error);
         throw new OpsError(
-          `money: failed (${describeDatabaseError(error)}); look at the order (show) or at the plan (plan) before playing that act again`,
+          `money: failed (${describeDatabaseError(error)}); look at the order (show) or at the plan (plan, or demand for a Plan d'achat) before playing that act again`,
         );
       }
     });

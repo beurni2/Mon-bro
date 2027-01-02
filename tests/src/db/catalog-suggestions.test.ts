@@ -187,7 +187,7 @@ describe("a buyer's suggestion (app.catalog_suggestion, 0021)", () => {
           await sqlState(tx, (sp) => sp`UPDATE app.catalog_suggestion SET ${change}, version = 2 WHERE id = ${csg}`),
         ).toBe(REFUSED);
       }
-      // The feature it was made in, on a move that's otherwise allowed (0049).
+      // The feature it was made in, on a move that's otherwise allowed (0049, 0125).
       const moved = (which: string, feature: string | null) =>
         sqlState(
           tx,
@@ -199,7 +199,11 @@ describe("a buyer's suggestion (app.catalog_suggestion, 0021)", () => {
       expect(await moved(csg, null)).toBe("none");
       const priced = await suggest(tx, w, { feature: "daily_prices" });
       expect(await moved(priced, null)).toBe(REFUSED);
+      expect(await moved(priced, "buying_plans")).toBe(REFUSED);
       expect(await moved(priced, "daily_prices")).toBe("none");
+      const planned = await suggest(tx, w, { feature: "buying_plans" });
+      expect(await moved(planned, "daily_prices")).toBe(REFUSED);
+      expect(await moved(planned, "buying_plans")).toBe("none");
     });
   });
 

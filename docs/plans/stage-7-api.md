@@ -155,7 +155,7 @@ Nothing of this stage asks a model. A plan is started from the product search th
 | 5 | `api/st7-answers` | 0122: the predicate's third feature; the shop's list, its counts without whoever paid, and its page; answering, both ways; the offers' list | P02, P07; T65's crossings; spec §8's table | M23, B34 |
 | 6 | `api/st7-join-from-plan` | 0123: a quote that names the Plan d'achat; the zone asked for | P03, P04; UX13 | B34, B17 |
 | 7 | `api/st7-moderation` | 0124: reports, Studio's two lists, page and decision; the counts on S01's and S02's previews; S06's answers | | S05, S06 |
-| 8 | `api/st7-sample-members` | An act of the `ops` scripts that adds sample members to a plan on `dev`, named as samples, on the founder's own yes | | The tries: 47 interested |
+| 8 | `api/st7-sample-members` | An act of the `ops` scripts that adds sample members to a plan on `dev`, named as samples, on the founder's own yes; 0125: a product suggested while starting a plan says so | | The tries: 47 interested |
 
 - The contract goes first, whole, so that the app and the web build everything on the mock.
 - **The switch keeps `dev` honest.** `buying_plans` is closed unless somebody opened it in S14, which is read again before slice 3 merges, and stays closed until slice 6 is there: before it, a buyer could pay a shop outside their zones without being asked (T18). Until then the pages are tried on the mock. Nobody but the founder and their test accounts uses `dev`; where real buyers are, the switch waits for slice 7 too, so that a plan can be reported and removed.

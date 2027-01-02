@@ -3104,12 +3104,13 @@ describe("the request schemas", () => {
     expect(counts.Check({ entry_ids: zones(21) })).toBe(false);
   });
 
-  it("say Le Prix du Jour on a suggestion made there, never on its correction (FQ68; T66)", () => {
+  it("say Le Prix du Jour or a Plan d'achat on a suggestion made there, never on its correction (FQ68; B32; T66)", () => {
     const create = Schema.Compile(CatalogSuggestionCreate);
     const suggested = { product_name: "Riz étuvé, sac de 5 kg" };
     expect(create.Check(suggested)).toBe(true);
     expect(create.Check({ ...suggested, feature: "daily_prices" })).toBe(true);
-    // Trouve-moi ça says nothing, and no other feature takes a suggestion yet.
+    expect(create.Check({ ...suggested, feature: "buying_plans" })).toBe(true);
+    // Trouve-moi ça says nothing, and no other feature takes a suggestion.
     expect(create.Check({ ...suggested, feature: "requests" })).toBe(false);
     const answer = Schema.Compile(CatalogSuggestionAnswer);
     expect(answer.Check({ message: "Le sac de 5 kg.", suggested })).toBe(true);

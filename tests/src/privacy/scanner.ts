@@ -792,8 +792,8 @@ const AUDIENCES: Readonly<
     ReportReceipt: ["id", "received_at"],
     // The buyer's own suggestions of missing products (cat §6.3; FQ55): what they wrote, Studio's
     // requests by what they read, a rejection's reason, the entry's public card, and the part of the app it
-    // was made in when that's Le Prix du Jour; never the operator,
-    // Studio's own note, a resolution's note or the duplicate group.
+    // was made in when that isn't Trouve-moi ça; never the operator, Studio's own note, a resolution's note
+    // or the duplicate group.
     CatalogSuggestionPage: ["items", "next_cursor"],
     CatalogSuggestion: [
       "id",

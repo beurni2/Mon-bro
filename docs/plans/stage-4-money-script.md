@@ -41,6 +41,7 @@ The workflow `ops` offers the script in the next pull request, a CI one of its o
 | `debit` | `branch`, `amount` | The partner debits money nobody asked for |
 | `show` | | Says where the order, its payments and their refunds stand |
 | `join`, `leave`, `plan` | | Sample buyers in a Plan d'offre: `docs/plans/stage-6-sample-buyers.md` |
+| `interest`, `lose-interest`, `demand` | | Sample buyers in a Plan d'achat: `docs/plans/stage-7-sample-members.md` |
 
 `pay`, `price`, `end`, `hand-over` and `show` take `order`, our reference, or mean the order just opened in the same run.
 

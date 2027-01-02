@@ -1,5 +1,6 @@
-// Sample buyers of a Plan d'offre, on `dev` alone (docs/plans/stage-6-sample-buyers.md; ADR-076; T13, T34, T44): thirty
-// people don't try the app together, and a price only steps down as they join. They're accounts named as samples, with no
+// Sample buyers, on `dev` alone (docs/plans/stage-6-sample-buyers.md; ADR-076; T13, T34, T44): thirty people don't try the
+// app together, and a Plan d'offre's price only steps down as they join. The same ones can be interested in a Plan d'achat
+// (docs/plans/stage-7-sample-members.md; T12), which costs nothing. They're accounts named as samples, with no
 // number, so nobody signs in as one. Each joins, pays and leaves as the app does, by the API's own routes, served here for
 // them alone: whatever refuses a buyer refuses them. Nothing here says what became of a payment: `dev`'s worker asks the
 // simulated partner, its page is answered as a buyer would, and the partner's word gives the place.
@@ -110,23 +111,45 @@ export class SampleBuyers {
     ].join(", ");
   }
 
+  /** Where a Plan d'achat stands, as anyone reads it, for the same reason. */
+  async demand(planId: string): Promise<string> {
+    const plan = await this.wanted(planId);
+    return [
+      plan.state,
+      `${String(plan.interested)} interested`,
+      `${String(plan.proposals)} ${plan.proposals === 1 ? "offer" : "offers"}`,
+      ...(plan.takes_members ? [] : ["takes nobody new"]),
+    ].join(", ");
+  }
+  private async wanted(planId: string): Promise<PublicBuyingPlan> {
+    const answer = await this.app.inject({ method: "GET", url: `/v1/buying-plans/${encodeURIComponent(planId)}` });
+    if (answer.statusCode === 200) return answer.json<PublicBuyingPlan>();
+    throw new SampleRefused(
+      answer.statusCode === 404 ? "nobody can read a Plan d'achat of that id" : `HTTP ${String(answer.statusCode)}`,
+    );
+  }
+
   /** Does `what` signed in as `userId`, for as long as it takes. */
-  private async as<T>(userId: string, what: (post: Post) => Promise<T>): Promise<T> {
+  private async as<T>(userId: string, what: (ask: Ask) => Promise<T>): Promise<T> {
     const { sql, clock } = this.deps;
     const token = await sql.begin(async (tx) => {
       const its = await openSession(tx, this.served, userId, "app", this.installation, await clock.sample(tx));
       return its.accessToken;
     });
     try {
-      return await what(async (path, payload) => {
+      return await what(async (method, path, { payload, version } = {}) => {
         const answer = await this.app.inject({
-          method: "POST",
-          url: path,
-          headers: { authorization: `Bearer ${token}`, "idempotency-key": randomUUID() },
+          ...{ method, url: path },
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(method === "POST" ? { "idempotency-key": randomUUID() } : {}),
+            ...(version === undefined ? {} : { "if-match": `"${String(version)}"` }),
+          },
           ...(payload === undefined ? {} : { payload }),
         });
         // A failure of the server's own says nothing more than its status.
         if (answer.statusCode >= 500) return { refused: `HTTP ${String(answer.statusCode)}` };
+        if (answer.statusCode === 204) return { ok: {} };
         const body = answer.json<Json>();
         return answer.statusCode < 300 ? { ok: body } : { refused: String(body["code"]) };
       });
@@ -152,13 +175,7 @@ export class SampleBuyers {
         WHERE r.campaign_id = ${planId} AND r.user_id = ANY(${samples})
           AND (r.ended_at IS NULL OR p.state IN ('pending', 'to_verify'))`;
       const busy = new Set(taken.map(({ user_id: id }) => id));
-      const free = samples.filter((id) => !busy.has(id)).slice(0, count);
-      const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
-      for (const id of free)
-        await tx`
-          INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
-          VALUES (${id}, ${`Exemple ${id.slice(-2)}`}, 1, ${at}, ${at}) ON CONFLICT (id) DO NOTHING`;
-      return free;
+      return there(tx, samples.filter((id) => !busy.has(id)).slice(0, count), clock);
     });
     if (ready.length < count)
       throw new SampleRefused(`only ${String(ready.length)} of the ${String(MOST_SAMPLES)} have no place in it`);
@@ -167,7 +184,7 @@ export class SampleBuyers {
     for (let from = 0; from < ready.length && refused === undefined && so.waiting === 0; from += TOGETHER) {
       const payments: string[] = [];
       for (const id of ready.slice(from, from + TOGETHER)) {
-        const its = await this.as(id, (post) => taking(post, planId));
+        const its = await this.as(id, (ask) => taking(ask, planId));
         if ("refused" in its) {
           refused = its.refused;
           break;
@@ -231,7 +248,7 @@ export class SampleBuyers {
     let left = 0;
     let refused: string | undefined;
     for (const { id, user_id: userId } of places) {
-      const its = await this.as(userId, (post) => post(`/v1/participations/${id}/cancellation`));
+      const its = await this.as(userId, (ask) => ask("POST", `/v1/participations/${id}/cancellation`));
       if ("refused" in its) {
         refused = its.refused;
         break;
@@ -241,6 +258,100 @@ export class SampleBuyers {
     say(`${String(left)} left; ${await this.standing(planId)}`);
     if (refused !== undefined) throw new SampleRefused(`the next one was refused: ${refused}`);
   }
+
+  /**
+   * The next `count` that aren't in the Plan d'achat say they're interested (B33), each for one of its zones, in turn: the
+   * first refused stops the rest.
+   */
+  async want(planId: string, count: number, say: (line: string) => void): Promise<void> {
+    const { sql, clock } = this.deps;
+    const { zones } = await this.wanted(planId);
+    if (zones.length === 0) throw new SampleRefused("none of its zones is open");
+    const ready = await sql.begin(async (tx) => {
+      const inside = new Set(await samplesIn(tx, planId));
+      return there(tx, samples.filter((id) => !inside.has(id)).slice(0, count), clock);
+    });
+    if (ready.length < count)
+      throw new SampleRefused(`only ${String(ready.length)} of the ${String(MOST_SAMPLES)} aren't in it`);
+    await this.each(planId, ready, "joined", say, (ask, version, id) =>
+      ask("PUT", `/v1/buying-plans/${planId}/membership`, {
+        payload: {
+          zone_ids: zones
+            .slice(samples.indexOf(id) % zones.length)
+            .slice(0, 1)
+            .map((zone) => zone.id),
+        },
+        version,
+      }),
+    );
+  }
+
+  /** The last `count` that joined the Plan d'achat leave it. */
+  async unwant(planId: string, count: number, say: (line: string) => void): Promise<void> {
+    await this.wanted(planId);
+    const inside = await this.deps.sql.begin((tx: Tx) => samplesIn(tx, planId));
+    if (inside.length < count) throw new SampleRefused(`only ${String(inside.length)} of them are in it`);
+    await this.each(planId, inside.slice(0, count), "left", say, (ask, version) =>
+      ask("DELETE", `/v1/buying-plans/${planId}/membership`, { version }),
+    );
+  }
+
+  /** Has each of `people` do `what` to the Plan d'achat, at the version they read of their own place in it. */
+  private async each(
+    planId: string,
+    people: readonly string[],
+    did: string,
+    say: (line: string) => void,
+    what: (ask: Ask, version: number, id: string) => Promise<Said>,
+  ): Promise<void> {
+    let done = 0;
+    let refused: string | undefined;
+    for (const id of people) {
+      const its = await this.as(id, async (ask) => {
+        const mine = await ask("GET", `/v1/me/buying-plans/${planId}`);
+        return "refused" in mine ? mine : what(ask, Number(mine.ok["version"]), id);
+      });
+      if ("refused" in its) {
+        refused = its.refused;
+        break;
+      }
+      done += 1;
+    }
+    // Mon Bro may take the plan away meanwhile: what was done is said all the same.
+    const stands = await this.demand(planId).catch((error: unknown) => {
+      if (error instanceof SampleRefused) return error.message;
+      throw error;
+    });
+    say(`${String(done)} ${did}; ${stands}`);
+    if (refused !== undefined) throw new SampleRefused(`the next one was refused: ${refused}`);
+  }
+}
+
+/** `ids`, each with an account, made the first time it's needed. */
+async function there(tx: Tx, ids: readonly string[], clock: Clock): Promise<readonly string[]> {
+  const at = pgInstant((await clock.sample(tx)).epochMicroseconds);
+  for (const id of ids)
+    await tx`
+      INSERT INTO app.app_user (id, display_name, version, created_at, updated_at)
+      VALUES (${id}, ${`Exemple ${id.slice(-2)}`}, 1, ${at}, ${at}) ON CONFLICT (id) DO NOTHING`;
+  return ids;
+}
+/** The samples in a Plan d'achat, the last to join first. */
+async function samplesIn(tx: Tx, planId: string): Promise<string[]> {
+  const rows = await tx<{ user_id: string }[]>`
+    SELECT user_id FROM app.buying_plan_member
+    WHERE buying_plan_id = ${planId} AND user_id = ANY(${samples}) AND left_at IS NULL
+    ORDER BY joined_at DESC, user_id COLLATE "C" DESC`;
+  return rows.map((row) => row.user_id);
+}
+
+/** What's said of a Plan d'achat here, of what everyone reads of it (the contract's BuyingPlan). */
+interface PublicBuyingPlan {
+  readonly state: string;
+  readonly interested: number;
+  readonly proposals: number;
+  readonly takes_members: boolean;
+  readonly zones: readonly { readonly id: string }[];
 }
 
 /** What's said of a plan here, of what everyone reads of it (the contract's Campaign). */
@@ -255,22 +366,27 @@ interface PublicPlan {
 }
 
 type Said = { readonly ok: Json } | { readonly refused: string };
-type Post = (path: string, payload?: Json) => Promise<Said>;
+type Ask = (
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  more?: { readonly payload?: Json; readonly version?: number },
+) => Promise<Said>;
 
 /** The price they're quoted, all of it accepted, then « Payer » (B17). */
-async function taking(post: Post, planId: string): Promise<{ paymentId: string } | { refused: string }> {
-  const quoted = await post(`/v1/campaigns/${planId}/quotes`);
+async function taking(ask: Ask, planId: string): Promise<{ paymentId: string } | { refused: string }> {
+  const quoted = await ask("POST", `/v1/campaigns/${planId}/quotes`);
   if ("refused" in quoted) return quoted;
   const quote = quoted.ok;
   const [network] = quote["networks"] as { id: string }[];
-  const joined = await post(`/v1/campaigns/${planId}/participations`, {
+  const payload = {
     quote_id: quote["id"],
     terms_hash: quote["terms_hash"],
     network_id: network?.id,
     accepts_maximum_xof: quote["maximum_xof"],
     accepts_terms: true,
     ...(quote["outside_my_zones"] === true ? { accepts_pickup_outside_my_zones: true } : {}),
-  });
+  };
+  const joined = await ask("POST", `/v1/campaigns/${planId}/participations`, { payload });
   if ("refused" in joined) return joined;
   return { paymentId: String((joined.ok["participation"] as Json)["payment_id"]) };
 }
