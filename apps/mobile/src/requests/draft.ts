@@ -35,6 +35,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { MOST_ZONES } from "../api/daily.ts";
 import { MOST_MESSAGE } from "../api/guidance.ts";
 import { keys } from "../api/keys.ts";
 import { isOver } from "../session/over.ts";
@@ -145,8 +146,6 @@ export function bodyMark(text: string): string {
 export const requestMark = (draft: FindDraft): string =>
   bodyMark(JSON.stringify([draft.words, priceOf(draft), draft.chosen, draft.terms ?? null, draft.extraZones ?? []]));
 
-/** The most zones a request adds (`extra_zone_ids`). */
-export const MOST_EXTRA_ZONES = 50;
 /** The longest a zone's name kept. */
 const MOST_ZONE_NAME = 80;
 
@@ -266,7 +265,7 @@ function termsOf(value: unknown): Terms | undefined {
 
 /** The zones added as the app wrote them, or undefined for a list it can't trust. */
 function extraZonesOf(value: unknown): ExtraZone[] | undefined {
-  if (!Array.isArray(value) || value.length > MOST_EXTRA_ZONES) return undefined;
+  if (!Array.isArray(value) || value.length > MOST_ZONES) return undefined;
   const zones: ExtraZone[] = [];
   for (const zone of value as unknown[]) {
     if (!isPlace(zone) || zones.some((one) => one.id === zone.id)) return undefined;

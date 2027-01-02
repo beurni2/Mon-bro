@@ -192,6 +192,12 @@ export function MyPreferencesFlow({
           setNone(false);
           places.toggle(id);
         },
+        onAll: () => {
+          if (busy) return;
+          clear();
+          setNone(false);
+          places.toggleAll();
+        },
         search: places.search,
         onSearch: places.setSearch,
         cityClosed: places.cityClosed,

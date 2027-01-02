@@ -25,6 +25,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { stateNow, type OwnIntent } from "../api/intents.ts";
 import type { NewsKept, RequestNews } from "../api/news.ts";
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import { newsRows } from "../requests/newsWords.ts";
 import { countText } from "../requests/terms.ts";
 import { Button } from "../ui/Button.tsx";
@@ -247,7 +248,7 @@ export function Searches({
   const empty = (
     <StatusCard icon="search" title={tb("searches.emptyTitle")} testID="searches-empty">
       <Txt>{tb("searches.emptyBody")}</Txt>
-      {zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null}
+      {zones && zones.length > 0 ? <Txt variant="sub">{zonesLine(zones)}</Txt> : null}
     </StatusCard>
   );
   if (!mine) {

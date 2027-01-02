@@ -21,6 +21,7 @@ import {
   id,
   input,
   instant,
+  MOST_ZONES,
   noteText,
   serverTime,
   version,
@@ -310,7 +311,7 @@ export const IntentGuidanceCreate = named(
     extra_zone_ids: opt(
       Type.Array(id(), {
         minItems: 1,
-        maxItems: 50,
+        maxItems: MOST_ZONES,
         uniqueItems: true,
         description: "As IntentCreate's: an added zone that isn't active answers ZONE_NOT_ACTIVE.",
       }),
@@ -559,7 +560,7 @@ export const DailyPriceGuidance = named(
     filters: DailyPriceFilters,
     zones: Type.Array(ZoneRef, {
       minItems: 1,
-      maxItems: 50,
+      maxItems: MOST_ZONES,
       description: "The zones the session was started with, whose prices `candidates` carry.",
     }),
     candidates: Type.Array(DailyProduct, {
@@ -576,7 +577,7 @@ export const DailyPriceGuidanceCreate = named(
   input({
     zone_ids: Type.Array(id(), {
       minItems: 1,
-      maxItems: 50,
+      maxItems: MOST_ZONES,
       uniqueItems: true,
       description: "As `listDailyProducts`' `zone_id`: one that isn't active answers ZONE_NOT_ACTIVE.",
     }),

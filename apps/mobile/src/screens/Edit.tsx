@@ -9,6 +9,7 @@
 import { StyleSheet, View } from "react-native";
 import type { IntentBody, IntentChangeBody } from "../api/shapes.ts";
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import { isMaterial } from "../requests/edit.ts";
 import {
   budgetOf,
@@ -440,7 +441,7 @@ export function EditReview(props: EditReviewProps) {
           <Txt variant="section" accessibilityRole="header">
             {tb("publish.zones")}
           </Txt>
-          <Txt testID="edit-zones">{props.zones.join(" · ")}</Txt>
+          <Txt testID="edit-zones">{zonesLine(props.zones)}</Txt>
         </Card>
       ) : null}
       {budget !== null ? (

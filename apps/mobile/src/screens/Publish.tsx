@@ -13,6 +13,9 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { MOST_NAMED } from "../daily/dayWords.ts";
+import { matches } from "../prefs/search.ts";
+import { zonesLine } from "../prefs/words.ts";
 import type { Zone } from "../api/intents.ts";
 import {
   type AskedProduct,
@@ -160,7 +163,7 @@ export function ZonesLine({ names, testID }: { names: readonly string[]; testID?
     <View style={styles.inline} testID={testID}>
       <Icon name="pin" color={color.forest} />
       <Txt variant="strong" tone="forest" style={[styles.grow, styles.semibold]}>
-        {names.join(" · ")}
+        {zonesLine(names)}
       </Txt>
     </View>
   );
@@ -209,24 +212,27 @@ export type ZoneChoiceProps = {
 
 /** The zones fixed, those added, then the city's others to tick, under « Rechercher une zone ». */
 export function ZoneChoice(props: ZoneChoiceProps) {
-  const shownOthers = props.others?.filter((zone) =>
-    zone.name.toLowerCase().includes(props.search.trim().toLowerCase()),
-  );
+  const shownOthers = props.others?.filter((zone) => matches(zone.name, props.search));
   return (
     <>
       <Card testID="publish-defaults">
         <Txt variant="section">{props.defaultsTitle ?? tb("publish.defaults")}</Txt>
-        {props.defaults.map((zone) => (
-          <CheckRow
-            key={zone.id}
-            label={zone.name}
-            spoken={tb("publish.defaultSpoken", { zone: zone.name })}
-            checked
-            disabled
-            onPress={() => undefined}
-            testID={`publish-default-${zone.id}`}
-          />
-        ))}
+        {/* Fixed rows can't be used: past four, they're named in a line, the zones to add in reach under it (ADR-113). */}
+        {props.defaults.length > MOST_NAMED ? (
+          <Txt testID="publish-defaults-line">{zonesLine(props.defaults.map((zone) => zone.name))}</Txt>
+        ) : (
+          props.defaults.map((zone) => (
+            <CheckRow
+              key={zone.id}
+              label={zone.name}
+              spoken={tb("publish.defaultSpoken", { zone: zone.name })}
+              checked
+              disabled
+              onPress={() => undefined}
+              testID={`publish-default-${zone.id}`}
+            />
+          ))
+        )}
       </Card>
       {props.extra.length > 0 ? (
         <Card testID="publish-extra">

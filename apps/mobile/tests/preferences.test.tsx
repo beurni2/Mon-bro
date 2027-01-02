@@ -130,7 +130,7 @@ test("a signed-in buyer whose profile is incomplete gets B03 over the tabs at la
   expect(router.getPathname()).toBe("/accueil");
 });
 
-test("no zone can't continue: F15's line and panel, and nothing sent", async () => {
+test("no zone can't continue: the reason over the button, and nothing sent", async () => {
   signedIn();
   world.profile = { ...newAccount(), display_name: "Awa" };
   await renderRouter(app, { initialUrl: "/preferences?next=/moi" });
@@ -139,12 +139,11 @@ test("no zone can't continue: F15's line and panel, and nothing sent", async () 
   expect(screen.queryByText(tb("prefs.zonesCountOne"))).toBeNull();
   await fireEvent.press(screen.getByTestId("prefs-zones-save"));
   expect(screen.getByText(tb("prefs.zonesNone"))).toBeTruthy();
-  expect(screen.getByTestId("prefs-zones-none")).toBeTruthy();
-  expect(screen.getByText(tb("prefs.zonesNoneTitle"))).toBeTruthy();
+  expect(screen.getByTestId("prefs-zones-save-error")).toBeTruthy();
   expect(sent("PUT", "/v1/me/zones")).toEqual([]);
   // A zone ticked clears the refusal, and the save goes.
   await fireEvent.press(screen.getByTestId("prefs-zone-zone_patte_doie"));
-  expect(screen.queryByTestId("prefs-zones-none")).toBeNull();
+  expect(screen.queryByTestId("prefs-zones-save-error")).toBeNull();
   expect(screen.getByText(tb("prefs.zonesCountOne"))).toBeTruthy();
   await fireEvent.press(screen.getByTestId("prefs-zones-save"));
   expect(await screen.findByTestId("prefs-interests")).toBeTruthy();
@@ -479,7 +478,7 @@ test("step 2 holds its save until the zones are read; the keyboard's Next contin
   expect(screen.getByText(tb("prefs.loading"))).toBeTruthy();
   expect(screen.getByTestId("prefs-zones-save").props.accessibilityState).toMatchObject({ disabled: true });
   await fireEvent.press(screen.getByTestId("prefs-zones-save"));
-  expect(screen.queryByTestId("prefs-zones-none")).toBeNull();
+  expect(screen.queryByTestId("prefs-zones-save-error")).toBeNull();
   await act(async () => {
     zones.release(answer("GET", "/v1/zones", new URLSearchParams({ locality_id: ouaga.id }), undefined, undefined));
     await zones.answer;

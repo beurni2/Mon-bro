@@ -6,6 +6,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import type { MyPlanView, PlanLineView } from "../plans/planWords.ts";
 import { StatusCard } from "../ui/Card.tsx";
 import { Screen } from "../ui/Screen.tsx";
@@ -46,7 +47,7 @@ export function Plans({
   stale,
   onOpen,
 }: PlansProps) {
-  const where = zones && zones.length > 0 ? <Txt variant="sub">{zones.join(" · ")}</Txt> : null;
+  const where = zones && zones.length > 0 ? <Txt variant="sub">{zonesLine(zones)}</Txt> : null;
   return (
     <Screen testID="plans" tabbed>
       <View style={styles.major}>

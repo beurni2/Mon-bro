@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
 import { keepsKey, newCommand } from "../api/commands.ts";
+import { MOST_ZONES } from "../api/daily.ts";
 import { addIntentZones, closeIntent, intentQuery, renewIntent, stateNow, type Zone } from "../api/intents.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
@@ -35,7 +36,6 @@ import { AddZones, noticeWords, type ManageBusy, type ManageNotice } from "../sc
 import { RequestWaiting, type RequestStopped } from "../screens/Request.tsx";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useServerNow } from "./CompareFlow.tsx";
-import { MOST_EXTRA_ZONES } from "./draft.ts";
 
 const LIST = "/recherches";
 
@@ -361,7 +361,7 @@ export function AddZonesScreen() {
     setPicked((was) =>
       was.some((one) => one.id === zone.id)
         ? was.filter((one) => one.id !== zone.id)
-        : was.length >= MOST_EXTRA_ZONES
+        : was.length >= MOST_ZONES
           ? was
           : [...was, zone],
     );

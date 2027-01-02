@@ -21,17 +21,17 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
-import { selectedLine } from "../prefs/words.ts";
+import { zonesLine } from "../prefs/words.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
-import { Badge, Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
+import { Badge, Card, Notice, StatusCard } from "../ui/Card.tsx";
 import { Link } from "../ui/Link.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { TextField } from "../ui/TextField.tsx";
 import { color, hairline, radius } from "../ui/theme.ts";
 import { HANG, Room, ROOM_MARGIN, Txt } from "../ui/Txt.tsx";
 import { CityPicker, ZoneBoxes, type CityPickerProps, type ZoneBoxesProps } from "./Places.tsx";
-import { Action, Count, Frame, StoppedPanel, type Frame as FrameProps, type Stopped } from "./Preferences.tsx";
+import { Action, Frame, StoppedPanel, type Frame as FrameProps, type Stopped } from "./Preferences.tsx";
 import { StalePanel, type Stale } from "./Stale.tsx";
 
 /** The city and zones open for changes: the shared components' props, less their testID prefix. */
@@ -41,7 +41,7 @@ export type ZonesEditor = Omit<CityPickerProps, "id" | "busy" | "hint" | "look" 
     cityClosed: boolean;
     /** No active city to choose (as on `dev` before Ouagadougou opens). */
     noCity: boolean;
-    /** A save was asked with no zone ticked (F15's line and panel). */
+    /** A save was asked with no zone ticked (F15's line, over the button). */
     none: boolean;
   };
 
@@ -52,7 +52,6 @@ function Editor({ editor, busy, stopped, id }: { editor: ZonesEditor; busy: bool
         <Txt>{tb("settings.noCity")}</Txt>
       </StatusCard>
     );
-  const count = selectedLine(editor.selected.length);
   return (
     <>
       <CityPicker {...editor} busy={busy} stopped={stopped} id={id} look="button" />
@@ -61,20 +60,8 @@ function Editor({ editor, busy, stopped, id }: { editor: ZonesEditor; busy: bool
           {tb("settings.cityClosed")}
         </Txt>
       ) : (
-        <ZoneBoxes {...editor} stopped={stopped} id={id} />
+        <ZoneBoxes {...editor} stopped={stopped} id={id} listInCard={id === "guest"} />
       )}
-      {editor.none ? (
-        <>
-          <Txt variant="sub" tone="critical">
-            {tb("prefs.zonesNone")}
-          </Txt>
-          <FailurePanel tone="stopped" icon="warning" title={tb("prefs.zonesNoneTitle")} testID={`${id}-zones-none`}>
-            {tb("prefs.zonesNoneBody")}
-          </FailurePanel>
-        </>
-      ) : count ? (
-        <Count>{count}</Count>
-      ) : null}
     </>
   );
 }
@@ -145,6 +132,7 @@ export function Overview(props: OverviewProps) {
           offline={props.offline}
           disabled={loading || unread}
           unread={unread ? listStopped?.kind : undefined}
+          error={editor?.none ? tb("prefs.zonesNone") : undefined}
           testID="settings-save"
         />
       }
@@ -198,7 +186,7 @@ export function Overview(props: OverviewProps) {
             ) : (
               <>
                 {city ? <Txt variant="sub">{city}</Txt> : null}
-                {zones.length > 0 ? <Txt>{zones.join(" · ")}</Txt> : null}
+                {zones.length > 0 ? <Txt>{zonesLine(zones)}</Txt> : null}
               </>
             )}
             {pending ? <Badge label={tb("settings.pending")} testID="settings-pending" /> : null}
@@ -275,7 +263,7 @@ export function LeaveQuestion(props: LeaveProps) {
       {changed.zones ? (
         <Card>
           <Txt variant="section">{tb("settings.zonesTitle")}</Txt>
-          {changed.zones.length > 0 ? <Txt>{changed.zones.join(" · ")}</Txt> : null}
+          {changed.zones.length > 0 ? <Txt>{zonesLine(changed.zones)}</Txt> : null}
           <Txt variant="sub">{tb("settings.pending")}</Txt>
         </Card>
       ) : null}
@@ -371,6 +359,7 @@ export function GuestZones(props: GuestZonesProps): ReactNode {
           busy={busy}
           disabled={editor.noCity || unread}
           unread={unread ? listStopped?.kind : undefined}
+          error={editor.none ? tb("prefs.zonesNone") : undefined}
           testID="guest-zones-save"
         />
       }

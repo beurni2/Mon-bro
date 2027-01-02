@@ -27555,7 +27555,7 @@
                 "description": "An opaque id."
               },
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 200,
               "uniqueItems": true
             }
           },
@@ -36488,7 +36488,7 @@
                 "description": "An opaque id."
               },
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 200,
               "uniqueItems": true
             }
           },
@@ -36987,7 +36987,7 @@
                 "description": "An opaque id."
               },
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 200,
               "uniqueItems": true
             }
           }
@@ -65096,7 +65096,7 @@
                 "description": "An opaque id."
               },
               "minItems": 1,
-              "maxItems": 100,
+              "maxItems": 200,
               "uniqueItems": true
             }
           },
@@ -121844,7 +121844,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "Active zones the request adds to Mes zones (B07: \"Ajouter des zones à cette recherche\")."
           }
@@ -125181,7 +125181,7 @@
               "$ref": "#/components/schemas/ZoneRef"
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "description": "The zones the session was started with, whose prices `candidates` carry."
           },
           "candidates": {
@@ -125209,7 +125209,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "As `listDailyProducts`' `zone_id`: one that isn't active answers ZONE_NOT_ACTIVE."
           }
@@ -127186,7 +127186,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "Active zones added to Mes zones for this request only (B07: \"Ajouter des zones à cette recherche\"; spec §28: extra zones). Mes zones themselves come from the profile."
           },
@@ -127286,7 +127286,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "Active zones added to Mes zones for this request only (B07: \"Ajouter des zones à cette recherche\"; spec §28: extra zones). Mes zones themselves come from the profile."
           },
@@ -127473,7 +127473,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "As IntentCreate's: an added zone that isn't active answers ZONE_NOT_ACTIVE."
           }
@@ -127757,7 +127757,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "Active zones added to Mes zones for this request only (B07: \"Ajouter des zones à cette recherche\"; spec §28: extra zones). Mes zones themselves come from the profile."
           }
@@ -128547,7 +128547,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "Where: the buyer's Mes zones, with any added for this search. Nothing is saved (T17). One that isn't open, or doesn't exist, lists nothing."
           }
@@ -129147,7 +129147,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 200,
             "uniqueItems": true
           }
         },
@@ -131275,7 +131275,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "The zones to watch, as the comparison showed them. One that isn't open answers ZONE_NOT_ACTIVE."
           }
@@ -131357,7 +131357,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "The zones to watch, as the comparison showed them. One that isn't open answers ZONE_NOT_ACTIVE."
           },
@@ -131721,7 +131721,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "The zones to ask in, as the comparison showed them: Mes zones, with any added for this search (T17). One that isn't open answers ZONE_NOT_ACTIVE."
           }
@@ -131749,7 +131749,7 @@
               "description": "An opaque id."
             },
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 200,
             "uniqueItems": true,
             "description": "The zones to ask in, as the comparison showed them: Mes zones, with any added for this search (T17). One that isn't open answers ZONE_NOT_ACTIVE."
           }

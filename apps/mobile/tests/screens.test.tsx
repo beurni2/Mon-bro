@@ -375,6 +375,7 @@ describe("B03", () => {
       zones={fixtures.cityZones}
       shown={fixtures.cityZones}
       selected={[]}
+      onAll={noop}
       onToggle={noop}
       search=""
       onSearch={noop}
@@ -447,12 +448,12 @@ describe("B03", () => {
     expect(onCity).toHaveBeenCalledWith(fixtures.cities[1]);
   });
 
-  test("no zone (F15): the line under the boxes and the panel, in place of the count and the notice", async () => {
+  test("no zone (F15): none is counted, and the reason stands over the button (ADR-113)", async () => {
     await show("B03-aucune-zone");
     expect(screen.getByText("Choisis au moins une zone pour continuer.")).toBeTruthy();
     expect(screen.getByText("Aucune zone sélectionnée")).toBeTruthy();
-    expect(screen.getByText("Sélectionne au moins une zone pour enregistrer tes préférences.")).toBeTruthy();
-    expect(screen.queryByText(tb("prefs.zonesInfo"))).toBeNull();
+    const refused = screen.getByTestId("prefs-zones-save-error");
+    expect(StyleSheet.flatten(refused.props.style as StyleProp<TextStyle>)?.color).toBe(color.critical);
   });
 
   test("a search with no match says so, and clearing it shows every zone again", async () => {
@@ -2924,7 +2925,7 @@ describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F
     inOrder([
       "Étape 2 sur 3",
       "Où fais-tu tes achats ?",
-      "Choisis les zones où tu peux te rendre.",
+      "Choisis toutes les zones où tu peux te rendre.",
       "Ville · Ouagadougou",
       "Rechercher une zone",
       "3 zones sélectionnées",
@@ -2933,7 +2934,7 @@ describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F
       tb("prefs.offlineReason"),
       "Enregistrer mes zones",
     ]);
-    expect(flat(screen.getByText("Choisis les zones où tu peux te rendre."))).toMatchObject(secondary);
+    expect(flat(screen.getByText("Choisis toutes les zones où tu peux te rendre."))).toMatchObject(secondary);
     expect(flat(screen.getByText("Ville · Ouagadougou"))).toMatchObject(secondary);
     expect(flat(screen.getByText("3 zones sélectionnées"))).toMatchObject(small);
     const search = screen.getByTestId("prefs-zones-search");
@@ -2988,9 +2989,10 @@ describe("B03 offline and B29's zones as handoff 4's part 5 draws them (F23 to F
       "Ville",
       "Ouagadougou",
       "Rechercher une zone",
+      "4 zones sélectionnées",
+      "Tout désélectionner",
       "Gounghin",
       "Ouaga 2000",
-      "4 zones sélectionnées",
       "Modification en cours",
       tb("settings.zonesInfo"),
       "Enregistrer mes préférences",

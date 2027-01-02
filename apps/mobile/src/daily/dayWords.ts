@@ -23,7 +23,7 @@ import type { Said } from "../requests/matchWords.ts";
 import { entryLine } from "../requests/termWords.ts";
 
 /** The most zones named one by one. */
-const MOST_NAMED = 4;
+export const MOST_NAMED = 4;
 
 /** « Gounghin et Pissy »; past four, the first three and how many others. */
 export function zonesText(names: readonly string[]): string {

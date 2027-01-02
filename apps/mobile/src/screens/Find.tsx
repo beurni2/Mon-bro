@@ -22,6 +22,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { BuyerEntry, BuyerFamily, BuyerImage } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import { MOST_WORDS } from "../requests/draft.ts";
 import { entryLine } from "../requests/termWords.ts";
 import { Button } from "../ui/Button.tsx";
@@ -134,7 +135,7 @@ export function FindZones({ zones }: { zones: readonly string[] }) {
     <View style={styles.zones} testID="find-zones">
       <Icon name="pin" color={color.forest} size={20} />
       <Txt variant="strong" tone="forest" style={styles.grow}>
-        {zones.join(" · ")}
+        {zonesLine(zones)}
       </Txt>
     </View>
   );

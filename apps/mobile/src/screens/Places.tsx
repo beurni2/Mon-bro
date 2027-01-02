@@ -12,6 +12,7 @@ import { type ComponentRef, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { selectedLine } from "../prefs/words.ts";
 import { useFocusOnClose } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card } from "../ui/Card.tsx";
@@ -159,6 +160,8 @@ export type ZoneBoxesProps = {
   shown: readonly Place[];
   selected: readonly string[];
   onToggle: (zoneId: string) => void;
+  /** Ticks every zone of the city, or none once all are: with it, the count stands over the list (Mes zones). */
+  onAll?: (() => void) | undefined;
   search: string;
   onSearch: (text: string) => void;
   /** The zones' read failed or waits for a connection: its panel says so, so no "Chargement…" line,
@@ -175,6 +178,7 @@ export function ZoneBoxes({
   shown,
   selected,
   onToggle,
+  onAll,
   search,
   onSearch,
   stopped,
@@ -194,6 +198,16 @@ export function ZoneBoxes({
         held={zones === null && stopped}
         testID={`${id}-zones-search`}
       />
+      {onAll ? (
+        <SelectedLine
+          count={selected.length}
+          read={zones !== null}
+          all={zones !== null && selected.length === zones.length}
+          // One zone needs no shortcut, and under a search it's not clear which zones « tout » means.
+          onAll={zones !== null && zones.length > 1 && search.trim() === "" ? onAll : undefined}
+          id={id}
+        />
+      ) : null}
       {zones === null ? (
         stopped ? null : (
           <Txt variant="sub">{tb("prefs.loading")}</Txt>
@@ -231,8 +245,49 @@ export function ZoneBoxes({
   );
 }
 
+/** « 12 zones sélectionnées », said again to a screen reader as the boxes change, and « Tout sélectionner ». */
+function SelectedLine({
+  count,
+  read,
+  all,
+  onAll,
+  id,
+}: {
+  count: number;
+  /** The zones are there to choose: none chosen is said. */
+  read: boolean;
+  all: boolean;
+  onAll: (() => void) | undefined;
+  id: string;
+}) {
+  const words = selectedLine(count) ?? (read ? tb("prefs.zonesZero") : null);
+  if (!words) return null;
+  return (
+    <View style={styles.line}>
+      <Txt variant="fine" accessibilityLiveRegion="polite">
+        {words}
+      </Txt>
+      {onAll ? (
+        <Link
+          label={tb(all ? "prefs.zonesNoneAll" : "prefs.zonesAll")}
+          role="button"
+          onPress={onAll}
+          testID={`${id}-zones-all`}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   stack: { gap: 8 },
+  line: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: 12,
+  },
   listCard: {
     backgroundColor: color.surface,
     borderWidth: 1,

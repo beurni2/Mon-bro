@@ -3,6 +3,7 @@
 // answers are the contract's own examples (packages/contracts
 // src/fixtures/support.ts), so a change there shows here.
 import { describe, expect, it } from "vitest";
+import { MOST_ZONES } from "@monbro/contracts";
 
 import {
   accountStateWords,
@@ -204,6 +205,10 @@ describe("the account opened", () => {
     expect(pickAccount({ ...opened, access: { ...access, expires_at: "bientôt" } })).toBeNull();
     expect(pickAccount({ ...opened, allowed_actions: ["move_number"] })).toBeNull();
     expect(pickAccount(null)).toBeNull();
+    // As many zones as the contract lets a buyer choose (ADR-113), and no more.
+    const zones = (n: number) => Array.from({ length: n }, (_, at) => ({ id: `zone_${String(at)}`, name: "Zone" }));
+    expect(pickAccount({ ...opened, account: { ...account, zones: zones(MOST_ZONES) } })).not.toBeNull();
+    expect(pickAccount({ ...opened, account: { ...account, zones: zones(MOST_ZONES + 1) } })).toBeNull();
   });
 });
 

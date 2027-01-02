@@ -567,6 +567,7 @@ const zonesStep = (props: Partial<ZonesStepProps>) => (
     shown={fixtures.cityZones}
     selected={benZones}
     onToggle={noop}
+    onAll={noop}
     search=""
     onSearch={noop}
     none={false}
@@ -588,6 +589,7 @@ const editor = (selected: readonly string[]): ZonesEditor => ({
   shown: fixtures.cityZones,
   selected,
   onToggle: noop,
+  onAll: noop,
   search: "",
   onSearch: noop,
   cityClosed: false,
@@ -3615,6 +3617,19 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B03-localite-inactive": () => (
     <InactiveStep onBack={noop} city={bobo.name} openCity={ouagadougou.name} onPick={noop} onBrowse={noop} />
   ),
+  // ADR-113: as many zones as the buyer wants, in a city that has many.
+  "B03-zones-nombreuses": () =>
+    zonesStep({
+      zones: fixtures.manyZones,
+      shown: fixtures.manyZones,
+      selected: fixtures.manyZones.slice(0, 12).map((zone) => zone.id),
+    }),
+  "B03-toutes-les-zones": () =>
+    zonesStep({
+      zones: fixtures.manyZones,
+      shown: fixtures.manyZones,
+      selected: fixtures.manyZones.map((zone) => zone.id),
+    }),
   "B03-aucune-zone": () => zonesStep({ selected: [], none: true }),
   "B03-hors-ligne": () =>
     zonesStep({ zones: null, shown: [], stopped: { kind: "offline", retry: noop }, offline: true }),
@@ -4506,6 +4521,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
     </WithTabs>
   ),
   "B29-mes-zones": () => overview({}),
+  "B29-zones-nombreuses": () => overview({ zones: fixtures.manyZones.slice(0, 12).map((zone) => zone.name) }),
   "B29-modifier-mes-zones": () =>
     overview({ editor: editor([...benZones, "zone_ouaga_2000"]), zones: withOuaga2000, pending: true }),
   // F25: Pissy archived, the two zones still open kept.

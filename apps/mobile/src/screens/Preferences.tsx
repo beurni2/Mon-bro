@@ -15,7 +15,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
-import { selectedLine, summaryLine } from "../prefs/words.ts";
+import { summaryLine, zonesLine } from "../prefs/words.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, FailurePanel, Notice, StatusCard } from "../ui/Card.tsx";
@@ -130,6 +130,7 @@ export function Action({
   offline,
   disabled,
   unread,
+  error,
   testID,
 }: {
   label: string;
@@ -141,8 +142,11 @@ export function Action({
   /** Held because a list the step needs couldn't be read, and why: what to do is said beside it, as
    * part 5's V04 draws « Réessaie plus tard. » (T52). */
   unread?: Stopped["kind"] | undefined;
+  /** What the press was refused for, said over the button. */
+  error?: string | undefined;
   testID: string;
 }) {
+  useAnnounce(error ?? null, error);
   const reason = offline
     ? tb("prefs.offlineReason")
     : unread
@@ -151,6 +155,11 @@ export function Action({
   return (
     <>
       {reason ? <Txt variant="sub">{reason}</Txt> : null}
+      {error ? (
+        <Txt variant="sub" tone="critical" testID={`${testID}-error`}>
+          {error}
+        </Txt>
+      ) : null}
       <Button
         label={label}
         onPress={onPress}
@@ -162,13 +171,6 @@ export function Action({
     </>
   );
 }
-
-/** « 3 zones sélectionnées », said again to a screen reader as the boxes change (part 5's F23). */
-export const Count = ({ children }: { children: string }) => (
-  <Txt variant="fine" accessibilityLiveRegion="polite">
-    {children}
-  </Txt>
-);
 
 const Loading = () => <Txt variant="sub">{tb("prefs.loading")}</Txt>;
 
@@ -244,11 +246,13 @@ export type ZonesStepProps = Frame & {
   zones: readonly Place[] | null;
   selected: readonly string[];
   onToggle: (zoneId: string) => void;
+  /** Every zone of the city, or none once all are. */
+  onAll: () => void;
   search: string;
   onSearch: (text: string) => void;
   /** The zones the search leaves shown. */
   shown: readonly Place[];
-  /** "Enregistrer mes zones" was pressed with none chosen (F15). */
+  /** "Enregistrer mes zones" was pressed with none chosen (F15): said over the button, in view however long the list. */
   none: boolean;
   busy: boolean;
   onSave: () => void;
@@ -256,9 +260,7 @@ export type ZonesStepProps = Frame & {
 
 /** F11 · Zones, and F15 · Aucune zone. */
 export function ZonesStep(props: ZonesStepProps) {
-  const { city, zones, selected, onToggle, search, onSearch, shown, none, busy, onSave } = props;
-  const count = selectedLine(selected.length);
-  useAnnounce(none ? "none" : null, tb("prefs.zonesNone"));
+  const { city, zones, selected, onToggle, onAll, search, onSearch, shown, none, busy, onSave } = props;
   return (
     <Frame
       {...props}
@@ -271,6 +273,7 @@ export function ZonesStep(props: ZonesStepProps) {
           offline={props.offline}
           disabled={zones === null}
           unread={zones === null ? props.stopped?.kind : undefined}
+          error={none ? tb("prefs.zonesNone") : undefined}
           testID="prefs-zones-save"
         />
       }
@@ -282,26 +285,14 @@ export function ZonesStep(props: ZonesStepProps) {
         shown={shown}
         selected={selected}
         onToggle={onToggle}
+        onAll={onAll}
         search={search}
         onSearch={onSearch}
         stopped={Boolean(props.stopped)}
         id="prefs"
+        listInCard
       />
-      {none ? (
-        <>
-          <Txt variant="sub" tone="critical" style={styles.underBoxes}>
-            {tb("prefs.zonesNone")}
-          </Txt>
-          <FailurePanel tone="stopped" icon="warning" title={tb("prefs.zonesNoneTitle")} testID="prefs-zones-none">
-            {tb("prefs.zonesNoneBody")}
-          </FailurePanel>
-        </>
-      ) : (
-        <>
-          {count ? <Count>{count}</Count> : null}
-          {zones !== null ? <Notice>{tb("prefs.zonesInfo")}</Notice> : null}
-        </>
-      )}
+      {zones !== null ? <Notice>{tb("prefs.zonesInfo")}</Notice> : null}
     </Frame>
   );
 }
@@ -401,7 +392,7 @@ export function RestoredStep(props: RestoredProps) {
       </StatusCard>
       <Card>
         <Txt variant="section">{tb("prefs.myZones")}</Txt>
-        {zones ? <Txt>{zones.join(" · ")}</Txt> : props.stopped ? null : <Loading />}
+        {zones ? <Txt>{zonesLine(zones)}</Txt> : props.stopped ? null : <Loading />}
         <Link label={tb("prefs.editZones")} chevron role="button" onPress={onEdit} testID="prefs-restored-edit" />
       </Card>
     </Frame>
@@ -469,6 +460,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   grow: { flex: 1, minWidth: 0 },
-  underBoxes: { marginLeft: 40 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 });

@@ -92,8 +92,9 @@ export const dayPack = (
   lowest: one.lowest ? dayPrice(one.lowest) : null,
 });
 
-/** The most zones one read asks for (the contract's). */
-export const MOST_ZONES = 100;
+/** The most zones one list names (the contract's `MOST_ZONES`): above any city's, so a buyer takes as many as they want
+ * (ADR-113). */
+export const MOST_ZONES = 200;
 
 /** Some zones as a key's part: the same zones in another order are the same read. */
 export const zonesKey = (zoneIds: readonly string[]) => [...new Set(zoneIds)].sort().join(",");

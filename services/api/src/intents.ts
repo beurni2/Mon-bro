@@ -38,6 +38,7 @@
 // predicate. The policy is asked first holding nothing, so no one else's call takes the request's lock.
 
 import { randomInt } from "node:crypto";
+import { MOST_ZONES } from "@monbro/contracts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type postgres from "postgres";
 import { problem } from "./answers.ts";
@@ -96,7 +97,7 @@ import { lockMyUploads } from "./uploads.ts";
 /** A request's life from its publication or renewal (FQ25: seven days). */
 export const INTENT_LIFE_US = 7n * 86_400_000_000n;
 /** The most zones a request may add to Mes zones (the contract's `extra_zone_ids`), all edits together. */
-export const ADDED_ZONES_MAX = 50;
+export const ADDED_ZONES_MAX = MOST_ZONES;
 
 /** A reference's letters and digits: none a person could misread (no 0, O, 1 or I). */
 const REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -972,7 +973,7 @@ function editRefused(state: IntentState): Refused | undefined {
  * revision (T26); a
  * new product is checked as a publication's, and the requirements, given or kept, against the product's
  * schema. Zones are only added (one it reaches already adds nothing, whatever it is now; each other open,
- * else ZONE_NOT_ACTIVE; at most 50 added in all, else INVALID_REQUEST naming `extra_zone_ids`). A material edit or an
+ * else ZONE_NOT_ACTIVE; at most `ADDED_ZONES_MAX` added in all, else INVALID_REQUEST naming `extra_zone_ids`). A material edit or an
  * added zone asks the predicate for the new terms: none admitted, NO_ELIGIBLE_BRANCH and nothing
  * changed; otherwise each branch admitted that this routing hasn't told yet is told. The budget, the
  * description and the photos aren't material: they make no revision and no dispatch, and the budget

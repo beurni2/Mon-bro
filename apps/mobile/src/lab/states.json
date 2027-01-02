@@ -79,6 +79,12 @@
     "reference": "design/reference/screens/B03-zones.png"
   },
   {
+    "id": "B03-zones-nombreuses"
+  },
+  {
+    "id": "B03-toutes-les-zones"
+  },
+  {
     "id": "B03-interets",
     "reference": "design/reference/screens/B03-interets.png"
   },
@@ -1964,6 +1970,9 @@
   {
     "id": "B29-modifier-mes-zones",
     "reference": "design/reference/screens/B29-modifier-mes-zones.png"
+  },
+  {
+    "id": "B29-zones-nombreuses"
   },
   {
     "id": "B29-zone-archivee",

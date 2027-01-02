@@ -661,7 +661,7 @@ test("switched off meanwhile, the list and its own search are all there, and not
   expect(packs()).toHaveLength(3);
 });
 
-test("more zones than a session takes keep the list's own search", async () => {
+test("a buyer of many zones asks in words as anyone does (ADR-113)", async () => {
   shelves();
   world.voice.on = true;
   const many = Array.from({ length: 51 }, (_, at) => ({
@@ -671,12 +671,6 @@ test("more zones than a session takes keep the list's own search", async () => {
   }));
   world.openZones.push(...many);
   await open({ zones: many });
-  await type(WORDS);
-  expect(screen.queryByTestId("day-ask")).toBeNull();
-  expect(screen.queryByTestId("day-mic")).toBeNull();
-  await screen.unmount();
-  queryClient.clear();
-  await open({ zones: many.slice(1) });
   await type(WORDS);
   expect(screen.getByTestId("day-ask")).toBeTruthy();
 });

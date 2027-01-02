@@ -9,6 +9,9 @@
 import type { AccountSearchResultBody, AccountViewBody, SupportCasePageBody } from "./api.ts";
 import { t } from "./strings.ts";
 
+/** The most zones an account has: the contract's `MOST_ZONES` (ADR-113), which support.test.ts holds it to. */
+const MOST_ZONES = 200;
+
 /** Every kind of case Studio's queue holds (the contract's StudioCaseKind): an account's, a payment's, a shop's own, and
  * a Plan d'offre's. An account's page names whichever of them the API gives. */
 export type CaseKind = SupportCasePageBody["items"][number]["kind"];
@@ -234,7 +237,7 @@ export function pickAccount(value: unknown): OpenedAccount | null {
     !SUFFIX.test(suffix) ||
     state === null ||
     !Array.isArray(zones) ||
-    zones.length > 50 ||
+    zones.length > MOST_ZONES ||
     !isCount(account["active_sessions"]) ||
     !isInstant(account["created_at"]) ||
     cases === null

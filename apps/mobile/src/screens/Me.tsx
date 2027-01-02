@@ -13,6 +13,7 @@
 import { StyleSheet, View } from "react-native";
 
 import { tb } from "../copy/index.ts";
+import { zonesLine } from "../prefs/words.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { Button } from "../ui/Button.tsx";
 import { Card, StatusCard } from "../ui/Card.tsx";
@@ -132,7 +133,7 @@ function Guest({ zones, onSignIn, onZones }: Extract<MeProps, { signedIn: false 
         {zones && zones.zones.length > 0 ? (
           <>
             <Txt variant="sub">{zones.city}</Txt>
-            <Txt>{zones.zones.join(" · ")}</Txt>
+            <Txt>{zonesLine(zones.zones)}</Txt>
             <Txt variant="sub">{tb("me.guestZonesNote")}</Txt>
             <Link label={tb("settings.editZones")} chevron onPress={onZones} testID="me-guest-zones-edit" />
           </>

@@ -810,7 +810,7 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
     expect((await read(awa, id)).json<Json>()).toMatchObject({ version: 1, revision: 1, condition: "new" });
   });
 
-  it("adds zones only, telling the branches newly admitted there; a zone reached adds nothing; closed or past 50 refused", async () => {
+  it("adds zones only, telling the branches newly admitted there; a zone reached adds nothing; closed or past 200 refused", async () => {
     const zone = await area();
     const added = await area();
     await seller(zone, [[hisense, "new"]]);
@@ -832,7 +832,7 @@ describe("updateIntent (spec §4, §28; T26, T8)", () => {
       param: "extra_zone_ids",
     });
     const many: string[] = [];
-    for (let made = 0; made < 49; made += 1) many.push((await places.zone(city.id, true)).id);
+    for (let made = 0; made < 199; made += 1) many.push((await places.zone(city.id, true)).id);
     expect((await edit(awa, id, { extra_zone_ids: many }, 2)).statusCode).toBe(200);
     const past = await edit(awa, id, { extra_zone_ids: [await area()] }, 3);
     expect(past.json<Json>()).toMatchObject({ code: "INVALID_REQUEST", param: "extra_zone_ids" });

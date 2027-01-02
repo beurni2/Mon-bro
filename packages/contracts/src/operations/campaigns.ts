@@ -3,7 +3,7 @@
 // `api/st6-join` and `api/st6-leave`.
 import Type from "typebox";
 
-import { id, pageQuery } from "../common.ts";
+import { id, MOST_ZONES, pageQuery } from "../common.ts";
 import type { Operation } from "../operation.ts";
 import * as c from "../schemas/campaigns.ts";
 
@@ -19,7 +19,7 @@ export const CAMPAIGN_OPERATIONS: readonly Operation[] = [
     query: Type.Object({
       zone_id: Type.Array(id(), {
         minItems: 1,
-        maxItems: 100,
+        maxItems: MOST_ZONES,
         uniqueItems: true,
         description:
           "The zones to look in, once each: `zone_id=…&zone_id=…`. Nothing is saved (T17). One that isn't open, or doesn't exist, has no plan.",

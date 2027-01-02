@@ -4,19 +4,19 @@
 // what Mes préférences says before leaving with changes (F17: "Tu as ajouté Ouaga 2000 à tes zones
 // habituelles.").
 import { tb } from "../copy/index.ts";
+import { MOST_NAMED, zonesText } from "../daily/dayWords.ts";
 import type { GuestChoices } from "./guest.ts";
 
-export function listOf(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? "";
-  return tb("prefs.listAnd", { list: names.slice(0, -1).join(", "), last: names.at(-1) ?? "" });
-}
-
 export const choicesLine = (choices: GuestChoices) =>
-  tb("prefs.choicesLine", { city: choices.locality.name, zones: listOf(choices.zones.map((zone) => zone.name)) });
+  tb("prefs.choicesLine", { city: choices.locality.name, zones: zonesText(choices.zones.map((zone) => zone.name)) });
 
-/** "1 zone sélectionnée", "3 zones sélectionnées"; nothing for none (F15 shows its own line). */
+/** "1 zone sélectionnée", "3 zones sélectionnées"; null for none (the list says « Aucune zone sélectionnée »). */
 export const selectedLine = (count: number): string | null =>
   count === 0 ? null : count === 1 ? tb("prefs.zonesCountOne") : tb("prefs.zonesCount", { count });
+
+/** Zones on a card: « Gounghin · Pissy », and past four the first three and how many others. */
+export const zonesLine = (names: readonly string[]): string =>
+  names.length > MOST_NAMED ? zonesText(names) : names.join(" · ");
 
 export const summaryLine = (city: string, count: number) =>
   count === 1 ? tb("prefs.restoredSummaryOne", { city }) : tb("prefs.restoredSummary", { city, count });
@@ -34,7 +34,7 @@ export function changeLines(saved: Choices, now: Choices, guest = false): string
   if (now.city && now.city.id !== saved.city?.id) lines.push(tb("settings.changedCity", { city: now.city.name }));
   const added = now.zones.filter((zone) => !saved.zones.some((one) => one.id === zone.id));
   const removed = saved.zones.filter((zone) => !now.zones.some((one) => one.id === zone.id));
-  const names = (zones: readonly Place[]) => listOf(zones.map((zone) => zone.name));
+  const names = (zones: readonly Place[]) => zonesText(zones.map((zone) => zone.name));
   const [addedKey, removedKey] = guest
     ? (["settings.guestAddedZones", "settings.guestRemovedZones"] as const)
     : (["settings.addedZones", "settings.removedZones"] as const);
@@ -47,4 +47,4 @@ export function changeLines(saved: Choices, now: Choices, guest = false): string
 export const archivedLine = (zones: readonly Place[]): string =>
   zones.length === 1
     ? tb("settings.archivedOne", { zone: zones[0]?.name ?? "" })
-    : tb("settings.archived", { zones: listOf(zones.map((zone) => zone.name)) });
+    : tb("settings.archived", { zones: zonesText(zones.map((zone) => zone.name)) });

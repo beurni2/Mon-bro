@@ -10,6 +10,7 @@ import {
   input,
   instant,
   LocalityRef,
+  MOST_ZONES,
   phoneNumber,
   phoneSuffix,
   serverTime,
@@ -203,7 +204,7 @@ export const MyZonesChange = named(
   "Replace the city and Mes zones (spec §28). Every zone is active and in that locality.",
   input({
     locality_id: id(),
-    zone_ids: Type.Array(id(), { minItems: 1, maxItems: 50, uniqueItems: true }),
+    zone_ids: Type.Array(id(), { minItems: 1, maxItems: MOST_ZONES, uniqueItems: true }),
   }),
 );
 

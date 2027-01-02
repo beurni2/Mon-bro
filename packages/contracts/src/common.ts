@@ -10,6 +10,13 @@ import { named, opt } from "./registry.ts";
 /** An opaque id: letters, digits, `_` and `-`, at most 64. Ids carry no meaning and are never guessed (T7). */
 export const ID_PATTERN = "^[A-Za-z0-9_-]{1,64}$";
 
+/**
+ * The most zones one list names: Mes zones, those a search adds, those a read looks in (ADR-113). A buyer chooses as many
+ * as their city has; this is the size of a request, above any city's zones, and the same everywhere, so what they save is
+ * what every page reads.
+ */
+export const MOST_ZONES = 200;
+
 export function id(description = "An opaque id.") {
   return Type.String({ pattern: ID_PATTERN, description });
 }
