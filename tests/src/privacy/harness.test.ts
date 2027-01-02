@@ -1,6 +1,7 @@
 // The harness's teeth (docs/plans/stage-0-schema.md, "Its teeth"): each planted fault is caught by
 // the check named for it, and an app without the fault passes, so a quiet matrix means something.
 import { randomBytes, randomUUID } from "node:crypto";
+import { fakeStorage } from "@monbro/api/testing";
 import { messageOf } from "@monbro/contracts";
 import type { FastifyInstance } from "fastify";
 import { describe, expect, it } from "vitest";
@@ -812,6 +813,19 @@ describe("the world's numbers", () => {
     const cursors = Array.from({ length: 2 * 864 }, (_, step) => `${String(Date.now() + (step - 864) * 100_000)}000`);
     const codes = Array.from({ length: 3000 }, plantedCode);
     expect(codes.filter((code) => cursors.some((cursor) => cursor.slice(0, 8).includes(code)))).toEqual([]);
+  });
+});
+
+describe("the fake Storage's signed addresses", () => {
+  it("end in letters q to z alone, so none holds a planted name, code, number or amount by chance", async () => {
+    const storage = fakeStorage();
+    const object = { bytes: new Uint8Array(), contentType: "image/jpeg", cacheControl: "" };
+    storage.objects.set("private/photo", object);
+    for (let signed = 0; signed < 500; signed += 1) {
+      const read = (await storage.signReads("private", ["photo"], 60)).get("photo") ?? "";
+      const upload = await storage.signUpload("private", `pending/${String(signed)}`);
+      for (const url of [read, upload]) expect(new URL(url).searchParams.get("token")).toMatch(/^[q-z]{48}$/u);
+    }
   });
 });
 

@@ -3,7 +3,7 @@
 // scanner can find one anywhere it shouldn't be), plays the phone's `PUT` at such a URL, records every
 // call, and fails on demand.
 
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import {
   publicOnly,
   StorageFault,
@@ -48,13 +48,14 @@ export interface FakeStorage extends StorageAdapter {
 }
 
 /**
- * A signed URL's token, in letters q to z and digits 0 to 5 alone: the privacy world's planted names
- * are letters a to p and its codes start with two digits 6 to 9 (tests/src/privacy/world.ts), so a
- * token never holds one by chance, however many URLs a run signs.
+ * A signed URL's token, in letters q to z alone: the privacy world's planted names are letters a to p, and its
+ * codes, numbers, budgets and prices are digits (tests/src/privacy/world.ts), so a token never holds one by chance,
+ * however many URLs a run signs. It had digits 0 to 5 too, which could make a price, eight digits of 1 to 5: that read
+ * as a leak, in an answer where nothing else could hold one (`ci` run 53288153962, its first attempt).
  */
 function fakeToken(): string {
-  const alphabet = "qrstuvwxyz012345";
-  return [...randomBytes(24)].map((byte) => `${alphabet[byte >> 4] ?? ""}${alphabet[byte & 15] ?? ""}`).join("");
+  const alphabet = "qrstuvwxyz";
+  return Array.from({ length: 48 }, () => alphabet[randomInt(alphabet.length)] ?? "").join("");
 }
 
 /**
