@@ -53,7 +53,6 @@ describe("who reads a plan in Studio (S06; T7, T9, T13)", () => {
         "max_each",
         "provisional_xof",
         "maximum_xof",
-        "starting_xof",
         "final_xof",
         "opens_at",
         "stops",

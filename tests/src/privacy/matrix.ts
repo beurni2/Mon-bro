@@ -67,6 +67,7 @@ import {
   type Requests,
   type OfferSessions,
   type PlanSessions,
+  type PlantedBuyingPlan,
   type PlantedPlan,
   type ShopGuidance,
   type ShopVoice,
@@ -119,9 +120,6 @@ export type Role = (typeof ROLES)[number];
  * takes it off this list and gives it a cell in every row, or matrix.test.ts fails.
  */
 export const PENDING = {
-  "plan.creator": "Stage 7 (Plans d'achat)",
-  "plan.member": "Stage 7 (Plans d'achat)",
-  "plan.non_member": "Stage 7 (Plans d'achat)",
   "seller.plan_participants_ineligible": "Stage 7 (Plans d'achat)",
 } as const satisfies Partial<Record<Role, string>>;
 
@@ -641,6 +639,78 @@ const placeCells = (whose: "buyer.owner" | "buyer.other", its: Cell): Record<Act
 });
 const buyersPlan = (which: PlantedPlan | "unknown") => (world: World) => ({
   campaign_id: which === "unknown" ? unknownId("pl") : planted(world).campaigns[which],
+});
+
+/** A planted Plan d'achat (B33), and its cells: its creator's, its member's, and `people`'s, who signed in to the app. */
+const buyingPlan = (which: PlantedBuyingPlan | "unknown") => (world: World) => ({
+  buying_plan_id: which === "unknown" ? unknownId("pa") : planted(world).buyingPlans[which],
+});
+const buyingCells = (people: Cell, creator: Cell = people, member: Cell = people): Record<ActiveRole, Cell> => ({
+  ...byKind(UNAUTHENTICATED, people, UNAUTHENTICATED),
+  ...{ "plan.creator": creator, "plan.member": member },
+});
+/** The ones everyone reads. */
+const BUYING_READ = {
+  open: "one that's open",
+  closed: "one its creator closed",
+  forgotten: "one ended ten days ago",
+  quiet: "one where they're switched off",
+} as const;
+/** « Rejoindre le plan », « Modifier » and « Quitter le plan » of `which`, each at the version they hold or `version`. */
+const membership =
+  (
+    which: PlantedBuyingPlan | "unknown",
+    zones?: "one" | "both" | "elsewhere" | "theirs",
+    version?: number,
+    turns?: number,
+  ) =>
+  async ({ world, role }: CellContext): Promise<Prepared> => {
+    const w = planted(world);
+    if (!isPerson(role)) return { headers: { "if-match": current(1) }, ...(zones ? { body: { zone_ids: [] } } : {}) };
+    if (turns !== undefined) await w.readLimit(role, turns, "buying_plan_members");
+    const held = which === "unknown" ? 1 : await w.membershipVersion(role, w.buyingPlans[which]);
+    const { quietZone } = w.buyingPlans;
+    const [near, far] = w.buyingPlans.zones;
+    const chosen = { one: [near], both: [near, far], elsewhere: [near, unknownId("zon")], theirs: [quietZone] };
+    return {
+      ...(zones === undefined ? {} : { body: { zone_ids: chosen[zones] } }),
+      headers: { "if-match": current(version ?? held) },
+    };
+  };
+/**
+ * « Publier le plan » (B32) for the world's product `which`, under the name each caller's account says: `fresh`; that key
+ * and body sent just before; that key sent before with another body; or without a key.
+ */
+const startsPlan =
+  (which: number | "unknown", kind: "fresh" | "replay" | "mismatch" | "keyless" = "fresh") =>
+  async ({ world, role, credentials, inject }: CellContext): Promise<Prepared> => {
+    const { products, zones } = planted(world).buyingPlans;
+    const { headers } = keyed(kind === "keyless");
+    const product = which === "unknown" ? { entry_id: unknownId("var"), version: 1 } : products[which];
+    const body = {
+      product,
+      details: [],
+      condition: "either",
+      desired_xof: 90_000,
+      zone_ids: zones,
+      creator_name: "Ben",
+    };
+    if (!credentials || !isPerson(role)) return { body, headers };
+    const authorization = { authorization: `Bearer ${credentials.access}` };
+    const me = await inject({ method: "GET", url: "/v1/me", headers: authorization });
+    const said = { ...body, creator_name: me.json<{ display_name: string }>().display_name };
+    if (kind === "fresh" || kind === "keyless") return { body: said, headers };
+    const sent = { ...authorization, ...headers };
+    const first = await inject({ method: "POST", url: "/v1/buying-plans", headers: sent, payload: said });
+    if (first.statusCode !== (role.startsWith("buyer.") ? 201 : 422))
+      throw new Error(`privacy: ${role}'s first Plan d'achat answered ${first.body}`);
+    return { body: kind === "mismatch" ? { ...said, desired_xof: 80_000 } : said, headers };
+  };
+
+/** Who may start a Plan d'achat: the two buyers, who chose their city; the others of the app have none (T18). */
+const startersCells = (buyers: Cell): Record<ActiveRole, Cell> => ({
+  ...buyingCells(self(422, "ZONE_NOT_ACTIVE")),
+  ...{ "buyer.owner": buyers, "buyer.other": buyers },
 });
 
 /** What Studio decides of a plan (S06), each caller for a reason of theirs, which Studio alone reads here. */
@@ -17772,6 +17842,256 @@ export const MATRIX: readonly Row[] = [
         database: "answers",
         params: () => ({ campaign_id: unknownId("pl") }),
         cells: byKind(UNAUTHENTICATED, self(404, "NOT_FOUND"), UNAUTHENTICATED),
+      },
+    ],
+  },
+  {
+    // A Plan d'achat's page (B33, W04; T7, T9, T12): the same for anyone, its creator and its members included, once it
+    // has ended too, its creator's name then gone after seven days. One Mon Bro removed is missing, to all.
+    operationId: "getBuyingPlan",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(200)),
+      })),
+      ...(["removed", "unknown"] as const).map((which) => ({
+        name: which === "removed" ? "one Mon Bro removed" : "one that isn't there",
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: everyRole(everyone(404, "NOT_FOUND")),
+      })),
+    ],
+  },
+  {
+    // The same page for someone signed in to the app (B33; T12), with what they are in it and their own zones.
+    operationId: "getMyBuyingPlan",
+    states: [
+      ...(["open", "closed", "forgotten", "quiet"] as const).map((which) => ({
+        name: BUYING_READ[which],
+        database: "answers" as const,
+        params: buyingPlan(which),
+        cells: buyingCells(self(200)),
+      })),
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(200), self(200)),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Publier le plan » (B32; T12, T18, T54): in the buyer's own city, which the two buyers alone chose here.
+    operationId: "createBuyingPlan",
+    states: [
+      {
+        name: "a product in the zones they can collect in",
+        database: "answers",
+        request: startsPlan(0),
+        cells: startersCells(self(201)),
+      },
+      {
+        name: "the same product again: their own plan for it, by its id",
+        database: "answers",
+        request: startsPlan(0),
+        cells: startersCells(self(409, "BUYING_PLAN_LIMIT")),
+      },
+      {
+        name: "the same key and body again",
+        database: "answers",
+        request: startsPlan(1, "replay"),
+        cells: startersCells(self(201)),
+      },
+      {
+        name: "the same key with another body",
+        database: "answers",
+        request: startsPlan(2, "mismatch"),
+        cells: startersCells(self(409, "IDEMPOTENCY_MISMATCH")),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        request: startsPlan(0, "keyless"),
+        cells: buyingCells(self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "a product that isn't there",
+        database: "answers",
+        request: startsPlan("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+    ],
+  },
+  {
+    // « Rejoindre le plan » and « Modifier » (B33; P01, P04; T7, T12, T18, T29): their own zones, and how many they are.
+    operationId: "setBuyingPlanMembership",
+    states: [
+      {
+        name: "one that's open, which its creator is in for good",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "one", undefined, 0),
+        cells: buyingCells(self(200), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "with more zones, from an older page",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "both", 99),
+        cells: buyingCells(self(409, "VERSION_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "with a zone that isn't the plan's",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "elsewhere"),
+        cells: buyingCells(self(422, "INVALID_REQUEST"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one its creator closed, whose members may still change their zones",
+        database: "answers",
+        params: buyingPlan("closed"),
+        request: membership("closed", "both"),
+        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
+      },
+      {
+        name: "one where they're switched off, which takes nobody new",
+        database: "answers",
+        params: buyingPlan("quiet"),
+        request: membership("quiet", "theirs"),
+        cells: buyingCells(self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT"), self(200)),
+      },
+      {
+        name: "one Mon Bro removed",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: membership("removed", "both"),
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: membership("unknown", "one"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", "one", undefined, 60),
+        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Quitter le plan » (B33; P04; T7, T54): nothing is said, and again changes nothing.
+    operationId: "leaveBuyingPlan",
+    states: [
+      {
+        name: "one that's open, which its creator never leaves",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", undefined, undefined, 0),
+        cells: buyingCells(self(204), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "from an older page, by whoever is in it still",
+        database: "answers",
+        params: buyingPlan("open"),
+        request: membership("open", undefined, 99),
+        cells: {
+          ...buyingCells(self(204), self(409, "STATE_CONFLICT"), self(409, "VERSION_CONFLICT")),
+          "buyer.other": self(409, "VERSION_CONFLICT"),
+        },
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: membership("unknown"),
+        cells: buyingCells(NOT_FOUND_SELF),
+      },
+      {
+        name: "one Mon Bro removed, for whoever is in it alone",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: membership("removed"),
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT"), self(204)),
+      },
+      {
+        name: "past the account's 60 in 10 minutes",
+        database: "answers",
+        params: buyingPlan("leaving"),
+        request: membership("leaving", undefined, undefined, 60),
+        cells: buyingCells({ ...self(429, "RATE_LIMITED"), beforeLookup: true }),
+      },
+    ],
+  },
+  {
+    // « Fermer le plan » (B33; P06; T7, T54): its creator's alone, which everyone who reads the plan may be told.
+    operationId: "closeBuyingPlan",
+    states: [
+      {
+        name: "one that's open",
+        database: "answers",
+        params: buyingPlan("closing"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
+      },
+      {
+        name: "the same key again",
+        database: "answers",
+        params: buyingPlan("closingTwice"),
+        request: async ({ world, role, credentials, inject }) => {
+          const { headers } = keyed(false);
+          if (role === "plan.creator") {
+            const first = await inject({
+              method: "POST",
+              url: `/v1/buying-plans/${planted(world).buyingPlans.closingTwice}/closure`,
+              headers: { authorization: `Bearer ${credentials?.access ?? ""}`, ...headers },
+            });
+            if (first.statusCode !== 201) throw new Error(`privacy: the first closure answered ${first.body}`);
+          }
+          return { headers };
+        },
+        cells: buyingCells(self(403, "FORBIDDEN"), self(201)),
+      },
+      {
+        name: "no Idempotency-Key",
+        database: "answers",
+        params: buyingPlan("open"),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(422, "INVALID_REQUEST")),
+      },
+      {
+        name: "one that had ended",
+        database: "answers",
+        params: buyingPlan("forgotten"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(self(403, "FORBIDDEN"), self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one Mon Bro removed",
+        database: "answers",
+        params: buyingPlan("removed"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        // Its member left it, in the row before: for them too it isn't there.
+        cells: buyingCells(NOT_FOUND_SELF, self(409, "STATE_CONFLICT")),
+      },
+      {
+        name: "one that isn't there",
+        database: "answers",
+        params: buyingPlan("unknown"),
+        request: () => Promise.resolve({ headers: keyed(false).headers }),
+        cells: buyingCells(NOT_FOUND_SELF),
       },
     ],
   },

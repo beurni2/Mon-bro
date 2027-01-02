@@ -7,6 +7,7 @@ import type { LightMyRequestResponse } from "fastify";
 import type { TransactionSql } from "postgres";
 import {
   removeAlerts,
+  removeBuyingPlans,
   categoryTree,
   removeCategories,
   removeInquiries,
@@ -90,6 +91,8 @@ export class Places {
         tx`SELECT z.alert_id AS id FROM app.price_alert_zone z JOIN app.zone p ON p.id = z.zone_id
            WHERE p.locality_id = ANY(${this.#localities})`,
       );
+      // So do the Plans d'achat, which name a product and their members (0120).
+      await removeBuyingPlans(tx, tx`SELECT id FROM app.buying_plan WHERE locality_id = ANY(${this.#localities})`);
       const categories = await categoryTree(tx, this.#categories);
       const merchants = await tx<{ id: string }[]>`
         SELECT merchant_id AS id FROM app.branch WHERE locality_id = ANY(${this.#localities})

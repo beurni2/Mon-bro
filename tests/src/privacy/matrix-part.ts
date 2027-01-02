@@ -276,6 +276,28 @@ export function matrixPart(
           expect(body).toContain(field);
         await app.close();
       }
+      // Whoever is in a Plan d'achat reads where they said they can collect, never where another one did, who can be counted there
+      // (T10, T18): the scanner had each one's own.
+      if (rows.some((row) => row.operationId === "getMyBuyingPlan")) {
+        const { open, zones } = planted().buyingPlans;
+        const [near, far] = zones;
+        const { app } = await build("answers");
+        const own = [
+          ["plan.member", [near]],
+          ["buyer.other", [far]],
+          ["plan.creator", [near, far]],
+        ] as const;
+        for (const [role, theirs] of own) {
+          const headers = { authorization: `Bearer ${(await planted().session(role))?.access ?? ""}` };
+          const answer = await app.inject({ method: "GET", url: `/v1/me/buying-plans/${open}`, headers });
+          const { zones: said } = answer.json<{ readonly zones: readonly { readonly id: string }[] }>();
+          expect(
+            said.map((each) => each.id),
+            role,
+          ).toEqual(theirs);
+        }
+        await app.close();
+      }
       // What the owning buyer saved, and the shop it was measured against, are in their page: the scanner had them to read.
       if (rows.some((row) => row.operationId === "getMySavings")) {
         const { savings } = planted();

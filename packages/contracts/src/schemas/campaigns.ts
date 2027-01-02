@@ -75,9 +75,6 @@ export const CampaignProduct = named(
   }),
 );
 
-export const STARTING =
-  "No longer said (ADR-107): it was a price the shop gave as its own without the plan. « Prix de départ » is the plan's first price, `maximum_xof`. Declared until no page names it.";
-
 const LOWEST = "« Peut encore baisser à … »: the lowest price it can reach. Never shown as one it will (T28).";
 
 const cardFields = {
@@ -119,7 +116,6 @@ const cardFields = {
     1,
   ),
   lowest_xof: opt(amountXof(LOWEST, 1)),
-  starting_xof: opt(amountXof(STARTING, 1)),
   final_xof: opt(amountXof("« Prix final », for one piece: with `successful` alone. It never changes (T36).", 1)),
   upfront: CampaignUpfront,
   opens_at: instant("When it opens, or opened."),

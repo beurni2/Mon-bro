@@ -41,7 +41,6 @@ const CARD = [
   "maximum_xof",
   "max_each",
   "lowest_xof",
-  "starting_xof",
   "final_xof",
   "upfront",
   "opens_at",

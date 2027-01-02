@@ -166,6 +166,11 @@ export type Request =
   /** A pack or a shop a buyer keeps (removeFavourite; B26), as the database has it: its buyer alone (T7). */
   | { readonly action: "favourite.own"; readonly buyerId: string }
   /**
+   * Closing a Plan d'achat the caller reads (closeBuyingPlan; B33; spec §7), with who started it as the database has them:
+   * its creator alone, FORBIDDEN to the others. Who reads one is ./buying-plans.ts's.
+   */
+  | { readonly action: "buying_plan.close"; readonly creatorId: string }
+  /**
    * A buyer's guidance session (getIntentGuidance, answerIntentGuidance, discardIntentGuidance; B05; ai
    * §4.1), with its buyer and mode as the database has them, on the route of `routeMode`: its buyer
    * alone, on its own mode's route (T66). To anyone else, and to its buyer on another mode's route, it's
@@ -542,6 +547,8 @@ export function decide(actor: Actor, request: Request, now: ServerNow): Decision
     case "reservation.own":
     case "payment.own":
       return actor.userId === request.buyerId ? ALLOW : refuse("NOT_FOUND");
+    case "buying_plan.close":
+      return actor.userId === request.creatorId ? ALLOW : refuse("FORBIDDEN");
     case "guidance.own":
       return actor.userId === request.buyerId && request.mode === request.routeMode ? ALLOW : refuse("NOT_FOUND");
     case "case.own":
