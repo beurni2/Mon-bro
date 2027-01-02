@@ -228,7 +228,7 @@ function zonesSaid({ role, zones: all, myZones }: TheirWanted): Said | null {
 }
 
 const joinable = (plan: TheirWanted, now: number) =>
-  plan.role === null && plan.takesMembers && wantedStage(plan, now) === "open";
+  plan.role === null && plan.zones.length > 0 && plan.takesMembers && wantedStage(plan, now) === "open";
 
 export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
   const parts = partsOf(plan, now);
@@ -245,7 +245,7 @@ export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
     interested: interestedSaid(plan.interested),
     zones: zonesSaid(plan),
     joins: joinable(plan, now),
-    changes: plan.role === "member" && stage !== "removed",
+    changes: plan.role === "member" && plan.zones.length > 0 && stage !== "removed",
     leaves: plan.role === "member",
     until: stage === "open" ? untilSaid(plan.endsAt) : null,
     parts,
@@ -262,7 +262,7 @@ export type ZonesView = {
   /** The plan: its product, and who started it. */
   plan: string;
   zones: readonly Place[];
-  /** Not one of them is the buyer's: nothing is ticked for them. */
+  /** Not one of them is the buyer's, or theirs couldn't be read: nothing is ticked for them. */
   noneOfTheirs: string | null;
   label: string;
 };
@@ -273,7 +273,7 @@ export function zonesViewOf(
   plan: TheirWanted,
   now: number,
   chosen: number,
-  mine: readonly Place[] | null,
+  mine: readonly Place[] | "unread" | null,
 ): ZonesView | null {
   const { joins, changes } = wantedViewOf(plan, now);
   if (!joins && !changes) return null;
@@ -282,11 +282,17 @@ export function zonesViewOf(
     plan: `${plan.entry.title} · ${bySaid(plan.creator)}`,
     zones: plan.zones,
     noneOfTheirs:
-      joins && mine && mine.length > 0 && !plan.zones.some(({ id }) => mine.some((one) => one.id === id))
-        ? tb("buying.join.noneCommon")
-        : null,
+      joins && mine === "unread"
+        ? tb("buying.join.unread")
+        : joins &&
+            mine &&
+            mine !== "unread" &&
+            mine.length > 0 &&
+            !plan.zones.some(({ id }) => mine.some((one) => one.id === id))
+          ? tb("buying.join.noneCommon")
+          : null,
     label: changes
-      ? tb("prefs.zonesSave")
+      ? tb("buying.join.save")
       : chosen === 0
         ? tb("buying.join.button")
         : chosen === 1

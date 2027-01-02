@@ -4110,6 +4110,8 @@ export type FakeWanted = {
   /** The reader's part in it, and their zones for it. */
   role?: "creator" | "member";
   mine?: Place[];
+  /** Its zones closed since. */
+  closedZones?: Place[];
   /** Of what's theirs in it (`If-Match`). */
   version: number;
   /** When a shop last answered it, in a zone of theirs. */
@@ -4173,7 +4175,12 @@ const wantedBody = (plan: FakeWanted) => ({
 const myWantedBody = (plan: FakeWanted) => ({
   plan: wantedBody(plan),
   ...(plan.role
-    ? { role: plan.role, zones: (plan.mine ?? plan.zones).map((zone) => ({ ...zone, ...plantedInPlan })) }
+    ? {
+        role: plan.role,
+        zones: (plan.mine ?? plan.zones)
+          .filter(({ id }) => plan.zones.some((zone) => zone.id === id))
+          .map((zone) => ({ ...zone, ...plantedInPlan })),
+      }
     : {}),
   version: plan.version,
 });
@@ -4200,6 +4207,10 @@ function membershipAnswer(method: string, path: string, ifMatch: string | undefi
   const ids = (body as { zone_ids: string[] }).zone_ids;
   if (ids.length === 0 || new Set(ids).size !== ids.length)
     return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
+  // As the server: one that never was the plan's is refused before its version, one closed since after it.
+  const ever = [...plan.zones, ...(plan.closedZones ?? [])];
+  if (ids.some((id) => !ever.some((zone) => zone.id === id)))
+    return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
   const now = (plan.mine ?? plan.zones).map(({ id }) => id);
   if (plan.role && now.length === ids.length && ids.every((id) => now.includes(id)))
     return json(200, myWantedBody(plan));
@@ -4207,7 +4218,7 @@ function membershipAnswer(method: string, path: string, ifMatch: string | undefi
   if (plan.state === "removed" || (!plan.role && (wantedState(plan) !== "open" || plan.takes === false)))
     return refusal(409, "STATE_CONFLICT");
   const zones = ids.flatMap((id) => plan.zones.find((zone) => zone.id === id) ?? []);
-  if (zones.length !== ids.length) return refusal(422, "ZONE_NOT_ACTIVE");
+  if (zones.length !== ids.length) return refusal(422, "ZONE_NOT_ACTIVE", { param: "zone_ids" });
   if (!plan.role) plan.interested += 1;
   Object.assign(plan, { role: "member", mine: zones, version: plan.version + 1 });
   return json(200, myWantedBody(plan));

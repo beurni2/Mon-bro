@@ -110,7 +110,7 @@ test("joining: the zones that are also theirs, ticked; then in the plan, with th
   expect(screen.getByTestId("buying-plan-in")).toBeTruthy();
   expect(screen.getByTestId("buying-plan-out")).toBeTruthy();
   expect(screen.queryByTestId("buying-plan-join")).toBeNull();
-  expect(heard()).toContain("Plan rejoint. Tes zones pour ce plan : Gounghin");
+  expect(heard()).toEqual(["Plan rejoint. Tes zones pour ce plan : Gounghin"]);
   // Mes zones are as they were, and nothing else was written.
   expect(world.profile.zones).toEqual([gounghin, pissy]);
   expect(world.calls.filter(({ method }) => method !== "GET").map(({ method }) => method)).toEqual(["PUT"]);
@@ -139,7 +139,7 @@ test("in it: their zones for this plan are ticked, and changed with the version 
   await open(page(tv));
   await press("buying-plan-change");
   expect(ticked(tv)).toEqual([pissy]);
-  expect(label()).toBe("Enregistrer mes zones");
+  expect(label()).toBe("Enregistrer ces zones");
   await tap(gounghin);
   await press("join-plan-send");
   expect(puts(tv)).toEqual([['"4"', [gounghin.id, pissy.id]]]);
@@ -164,29 +164,141 @@ test("theirs changed on another phone: the new ones are ticked, it's said, and t
   expect(screen).toHavePathname(page(tv));
 });
 
-test("joined then left on another phone: the version is read again, and a second press joins", async () => {
+test("left since that read, here or elsewhere: what they chose stands, and goes with the version read again", async () => {
   const tv = wanted();
   await open(zonesPage(tv));
+  await tap(gounghin);
   tv.version = 3;
   await press("join-plan-send");
-  expect(screen.getByTestId("join-plan-notice")).toHaveTextContent(tb("buying.join.refused"));
-  expect(ticked(tv)).toEqual([gounghin, pissy]);
-  await press("join-plan-send");
-  expect(puts(tv).map(([version]) => version)).toEqual(['"1"', '"3"']);
+  expect(puts(tv)).toEqual([
+    ['"1"', [pissy.id]],
+    ['"3"', [pissy.id]],
+  ]);
   expect(screen).toHavePathname(page(tv));
 });
 
+test("joined on another phone meanwhile, with other zones: never written over without their choice (T18)", async () => {
+  const tv = wanted();
+  await open(zonesPage(tv));
+  Object.assign(tv, { role: "member", mine: [pissy], version: 2 });
+  await press("join-plan-send");
+  expect(puts(tv)).toHaveLength(1);
+  expect(tv.mine).toEqual([pissy]);
+  expect(ticked(tv)).toEqual([pissy]);
+  expect(screen.getByTestId("join-plan-notice")).toHaveTextContent(tb("buying.join.changed"));
+});
+
 test("an answer that's lost after the server joined them: read again, they're in, once (T54)", async () => {
+  const tv = wanted();
+  await open(page(tv));
+  await press("buying-plan-join");
+  reply(
+    `PUT ${membership(tv)}`,
+    doneThenLost(() => Object.assign(tv, { role: "member", mine: [gounghin, pissy], version: 2 })),
+  );
+  const heard = listen();
+  await press("join-plan-send");
+  expect(puts(tv)).toHaveLength(1);
+  expect(screen).toHavePathname(page(tv));
+  expect(heard()).toEqual(["Plan rejoint. Tes zones pour ce plan : Gounghin, Pissy"]);
+  expect(screen.getByTestId("buying-plan-role")).toHaveTextContent(/Plan rejoint/u);
+});
+
+test("the answer lost, and the read after it too: the next read that says they're in ends it (T54)", async () => {
   const tv = wanted();
   await open(zonesPage(tv));
   reply(
     `PUT ${membership(tv)}`,
     doneThenLost(() => Object.assign(tv, { role: "member", mine: [gounghin, pissy], version: 2 })),
   );
+  reply(`GET /v1/me${page(tv).replace("plans-d-achat", "buying-plans")}`, lost);
   await press("join-plan-send");
-  expect(puts(tv)).toHaveLength(1);
+  expect(screen.getByTestId("join-plan-notice")).toHaveTextContent(tb("buying.join.lost"));
+  const heard = listen();
+  await settle(31_000);
   expect(screen).toHavePathname(page(tv));
-  expect(screen.getByTestId("buying-plan-role")).toHaveTextContent(/Plan rejoint/u);
+  expect(heard()).not.toContain(plain(tb("buying.join.changed")));
+  expect(puts(tv)).toHaveLength(1);
+});
+
+test("an answer that comes while another page is over this one moves nothing under them", async () => {
+  const tv = wanted();
+  await open(zonesPage(tv));
+  reply(`PUT ${membership(tv)}`, async () => {
+    await new Promise((done) => setTimeout(done, 2_000));
+    Object.assign(tv, { role: "member", mine: [gounghin, pissy], version: 2 });
+    return json(200, (await (await fetch(`https://x.invalid/v1/me/buying-plans/${tv.id}`)).json()) as object);
+  });
+  await press("join-plan-send");
+  await act(() => {
+    void testRouter.push("/mes-zones");
+  });
+  await settle(3_000);
+  expect(screen).toHavePathname("/mes-zones");
+  await act(() => {
+    void testRouter.back();
+  });
+  await settle();
+  expect(screen).toHavePathname(page(tv));
+});
+
+test.each(["PUT", "DELETE"])("signed out while the %s was out: its answer puts nothing back (T14)", async (method) => {
+  const tv = wanted(method === "PUT" ? {} : { role: "member", mine: [gounghin], version: 2 });
+  await open(method === "PUT" ? zonesPage(tv) : page(tv));
+  let answer: () => void = () => undefined;
+  reply(`${method} ${membership(tv)}`, async () => {
+    const body = (await (await fetch(`https://x.invalid/v1/me/buying-plans/${tv.id}`)).json()) as object;
+    await new Promise<void>((done) => {
+      answer = done;
+    });
+    return method === "PUT"
+      ? json(200, { ...body, role: "member", zones: [gounghin] })
+      : new Response(null, { status: 204 });
+  });
+  if (method === "DELETE") await press("buying-plan-leave");
+  await press(method === "PUT" ? "join-plan-send" : "buying-plan-leave-confirm");
+  expect(sent(method, membership(tv))).toHaveLength(1);
+  const key = ["buying-plan", tv.id];
+  const before = queryClient.getQueryData<{ data: object }>(key);
+  await screen.unmount();
+  queryClient.clear();
+  // What the next account reads of the same plan.
+  const next = { ...before, data: { ...before?.data, role: null, myZones: [], version: 9 } };
+  queryClient.setQueryData(key, next);
+  await act(async () => {
+    answer();
+    await jest.advanceTimersByTimeAsync(1_000);
+  });
+  expect(queryClient.getQueryData(key)).toEqual(next);
+  expect(queryClient.getQueryData(["my-buying-plans"])).toBeUndefined();
+});
+
+test("Mes zones can't be read: it's said, nothing is ticked, nor ticked by itself later", async () => {
+  const tv = wanted();
+  reply("GET /v1/me", ...Array.from({ length: 3 }, () => () => Promise.resolve(refusal(503, "UNAVAILABLE"))));
+  await open(zonesPage(tv));
+  await settle(20_000);
+  expect(screen.getByTestId("join-plan-none-common")).toHaveTextContent(tb("buying.join.unread"));
+  expect(ticked(tv)).toEqual([]);
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: ["me"] });
+  });
+  await settle();
+  expect(ticked(tv)).toEqual([]);
+  await tap(pissy);
+  await press("join-plan-send");
+  expect(tv.mine).toEqual([pissy]);
+});
+
+test("none of its zones is open any more: no « Modifier », and the zones' address says why", async () => {
+  const tv = wanted({ zones: [], role: "member", mine: [] });
+  await open(page(tv));
+  expect(screen.queryByTestId("buying-plan-change")).toBeNull();
+  await act(() => {
+    void testRouter.navigate(zonesPage(tv));
+  });
+  await settle();
+  expect(screen.getByTestId("join-plan-held")).toHaveTextContent(tb("buying.join.noneOpen"));
 });
 
 test("one that never arrived isn't said to have: their ticks stay, and pressing again joins", async () => {
@@ -205,7 +317,7 @@ test("one that never arrived isn't said to have: their ticks stay, and pressing 
 test("a zone closed since they ticked it: it goes, it's said, and they check before sending again", async () => {
   const tv = wanted();
   await open(zonesPage(tv));
-  tv.zones = [gounghin];
+  Object.assign(tv, { zones: [gounghin], closedZones: [pissy] });
   await press("join-plan-send");
   expect(ticked(tv)).toEqual([gounghin]);
   expect(screen.queryByTestId(`join-plan-zone-${pissy.id}`)).toBeNull();
@@ -227,13 +339,16 @@ test("too many tries: the server's wait, and the button held until it ends", asy
   expect(isHeld("join-plan-send")).toBe(false);
 });
 
-test("closed or full while they chose: nobody joins, and the page says why it can't be (T1, T9)", async () => {
+test.each([
+  ["full for now", { takes: false }, "buying.takesNobody"],
+  ["closed", { state: "closed" }, "buying.closed"],
+] as const)("%s while they chose: nobody joins, and the page says why it can't be (T1, T9)", async (_, now, why) => {
   const tv = wanted();
   await open(zonesPage(tv));
-  tv.takes = false;
+  Object.assign(tv, now);
   await press("join-plan-send");
   expect(tv.role).toBeUndefined();
-  expect(screen.getByTestId("join-plan-held")).toHaveTextContent(tb("buying.takesNobody"));
+  expect(screen.getByTestId("join-plan-held")).toHaveTextContent(new RegExp(tb(why), "u"));
   expect(screen.queryByTestId("join-plan-send")).toBeNull();
   await press("join-plan-see");
   expect(screen).toHavePathname(page(tv));
@@ -314,7 +429,7 @@ test("leaving: asked once, with that what was paid doesn't change; then out of i
   expect(screen.queryByTestId("buying-plan-leave")).toBeNull();
   expect(screen.getByTestId("buying-plan-interested")).toHaveTextContent(/46 acheteurs/u);
   expect(screen.getByTestId("buying-plan-join")).toBeTruthy();
-  expect(heard()).toContain("Tu as quitté le plan.");
+  expect(heard()).toEqual(["Tu as quitté le plan."]);
   // Joining again, from the version read since.
   await press("buying-plan-join");
   await press("join-plan-send");
@@ -455,18 +570,26 @@ test("a guest: their own zones ticked, signs in at the button, and comes back to
   expect(ticked(other)).not.toContain(ouaga2000);
 });
 
-test("a guest who signs in to an account already in the plan, or its own, finds what's theirs, and nothing of it changes", async () => {
-  const tv = wanted({ zones: [gounghin, pissy, ouaga2000], role: "member", mine: [pissy], version: 5 });
-  await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
-  await renderRouter(app, { initialUrl: zonesPage(tv) });
-  await settle();
-  await press("join-plan-send");
-  await fireEvent.changeText(await screen.findByTestId("signin-phone"), "70123427");
-  await press("signin-number-submit");
-  await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
-  await press("signin-code-submit");
-  await settle(1_000);
-  expect(ticked(tv)).toEqual([pissy]);
-  expect(label()).toBe("Enregistrer mes zones");
-  expect(tv.mine).toEqual([pissy]);
-});
+test.each(["member", "creator"] as const)(
+  "a guest who signs in to an account that is its %s finds what's theirs, and nothing of it changes",
+  async (role) => {
+    const tv = wanted({ zones: [gounghin, pissy, ouaga2000], role, mine: [pissy], version: 5 });
+    await saveGuestChoices({ locality: ouaga, zones: [gounghin] });
+    await renderRouter(app, { initialUrl: zonesPage(tv) });
+    await settle();
+    await press("join-plan-send");
+    await fireEvent.changeText(await screen.findByTestId("signin-phone"), "70123427");
+    await press("signin-number-submit");
+    await fireEvent.changeText(await screen.findByTestId("signin-code"), "482916");
+    await press("signin-code-submit");
+    await settle(1_000);
+    expect(puts(tv)).toEqual([]);
+    if (role === "creator") {
+      expect(screen.getByTestId("join-plan-held")).toHaveTextContent(tb("buying.join.own"));
+      return;
+    }
+    expect(ticked(tv)).toEqual([pissy]);
+    expect(label()).toBe("Enregistrer ces zones");
+    expect(tv.mine).toEqual([pissy]);
+  },
+);

@@ -132,7 +132,8 @@ test("the zones to choose: to join while anyone may, to change once in it; neith
   expect(choose(labWanted.tv)?.noneOfTheirs).toMatch(/Aucune de tes zones/u);
   expect(choose(labWanted.tv, end)).toBeNull();
   expect(choose({ ...labWanted.tv, takesMembers: false })).toBeNull();
-  expect(choose(labWanted.joined, end)?.label).toBe("Enregistrer mes zones");
+  expect(choose(labWanted.joined, end)?.label).toBe("Enregistrer ces zones");
+  expect(choose({ ...labWanted.joined, zones: [] })).toBeNull();
   expect(choose(labWanted.joined)?.noneOfTheirs).toBeNull();
   expect([choose(labWanted.mine), choose(labWanted.removed)]).toEqual([null, null]);
 });

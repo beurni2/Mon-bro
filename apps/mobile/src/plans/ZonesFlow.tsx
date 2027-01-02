@@ -5,8 +5,8 @@
 // - Nothing is paid or promised, and nothing is sent before the button. A guest signs in there and comes back to the zones as
 //   they ticked them: nothing is joined until they press again.
 // - The change names the version it read. Theirs changed elsewhere meanwhile: the new ones are ticked, it's said, and they
-//   choose again. The same zones twice answer the same, so a lost answer is safe to send again; it's read first, and when it
-//   went through, that's the end of it.
+//   choose again. The same zones twice answer the same, so a lost answer is safe to send again; the plan is read, then and every
+//   half-minute, and once it says they're in with those zones, that's the end of it.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -49,6 +49,8 @@ export function PlanZonesScreen() {
     carried?.planId === planId ? { at: NOT_IN, zones: carried.zones } : null,
   );
   const [busy, setBusy] = useState(false);
+  /** The zones last sent, until they choose others. */
+  const [asked, setAsked] = useState<readonly string[] | null>(null);
   const [came, setCame] = useState<Came | null>(null);
   const [sent, setSent] = useState(0);
   const waiting = useWaitDown(came, (ended) => {
@@ -64,11 +66,22 @@ export function PlanZonesScreen() {
   const first = (plan?.role ? plan.myZones : (theirs ?? [])).map(({ id }) => id);
   const wished = choice?.at === at ? choice.zones : first;
   const selected = open.filter((id) => wished.includes(id));
+  // The plan says they're in with what they sent, whether its answer came or a later read says it: that's the end of it.
+  const through =
+    asked !== null &&
+    plan?.role === "member" &&
+    sameZones(
+      plan.myZones.map(({ id }) => id),
+      asked,
+    );
   const changed = choice !== null && choice.at !== at;
   const zoneGone = choice?.at === at && choice.zones.some((id) => !open.includes(id));
+  // Mes zones couldn't be read: they start from none, and a later read ticks nothing by itself.
+  const unread = mine.kind === "offline" || mine.kind === "failed";
+  if (plan?.role === null && choice === null && unread) setChoice({ at: NOT_IN, zones: [] });
   // Nothing is shown unticked, then ticked by itself.
   const ready = plan !== null && (plan.role !== null || choice !== null || mine.kind !== "loading");
-  const view = ready ? zonesViewOf(plan, now, selected.length, theirs) : null;
+  const view = ready ? zonesViewOf(plan, now, selected.length, unread ? "unread" : theirs) : null;
   const whole = plan && wantedViewOf(plan, now);
 
   const toPlan = () => {
@@ -76,6 +89,7 @@ export function PlanZonesScreen() {
   };
   const choose = (zones: readonly string[]) => {
     setCame((was) => (was?.kind === "tooMany" ? was : null));
+    setAsked(null);
     setChoice({ at, zones });
   };
 
@@ -92,57 +106,62 @@ export function PlanZonesScreen() {
     setCame(null);
     setSent((count) => count + 1);
     setChoice({ at, zones: selected });
+    setAsked(selected);
+    const change = async (version: number) => {
+      const part = await joinBuyingPlan(send, planId, selected, version);
+      if (still()) await partMoved(client, planId, part);
+      else void client.invalidateQueries({ queryKey });
+    };
     try {
-      const part = await joinBuyingPlan(send, planId, selected, plan.version);
-      if (still()) {
-        await partMoved(client, planId, part);
-        if (still()) toPlan();
-      } else void client.invalidateQueries({ queryKey });
+      try {
+        await change(plan.version);
+      } catch (error) {
+        if (failureOf(error).kind !== "versionConflict" || at !== NOT_IN || !still()) throw error;
+        // They left since that read, here or elsewhere: with no zones of theirs to compare, what they chose stands.
+        const fresh = await readPart(client, queryKey, queryFn);
+        if (!still() || fresh?.role !== null || fresh.version === null || fresh.version === plan.version) throw error;
+        await change(fresh.version);
+      }
     } catch (error) {
       const failure = failureOf(error);
       if (failure.kind === "rateLimited") {
         if (still()) setCame({ kind: "tooMany", wait: failure.waitSeconds });
         return;
       }
-      const now = still() ? await readPart(client, queryKey, queryFn) : null;
-      if (!still()) return;
-      // It went through after all, its answer alone was lost.
-      if (
-        now?.role === "member" &&
-        sameZones(
-          now.myZones.map(({ id }) => id),
-          selected,
-        )
-      )
-        toPlan();
-      else setCame({ kind: retryable(error) ? "lost" : "refused" });
+      if (still()) await readPart(client, queryKey, queryFn);
+      if (still()) setCame({ kind: retryable(error) ? "lost" : "refused" });
     } finally {
       if (still()) setBusy(false);
     }
   }
 
-  const text = busy
-    ? null
-    : changed
-      ? tb("buying.join.changed")
-      : zoneGone
-        ? tb("prefs.zoneGone")
-        : came?.kind === "tooMany"
-          ? tooManyTitle(waiting ?? came.wait)
-          : came && tb(`buying.join.${came.kind}`);
+  const ends = gone || (through && !busy);
+  const text =
+    busy || ends
+      ? null
+      : changed
+        ? tb("buying.join.changed")
+        : zoneGone
+          ? tb("prefs.zoneGone")
+          : came?.kind === "tooMany"
+            ? tooManyTitle(waiting ?? came.wait)
+            : came && tb(`buying.join.${came.kind}`);
   // A wait counting down isn't said again.
   const said = text && `${String(sent)} ${came?.kind === "tooMany" ? came.kind : text}`;
   useAnnounce(said, text ?? undefined, focused);
   useEffect(() => {
-    if (gone) toPlan();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it's known to be gone: its page says so (T7).
-  }, [gone]);
+    // Never from under another page they opened meanwhile.
+    if (ends && focused) toPlan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it ends: the plan's page says what it came to (T7).
+  }, [ends, focused]);
 
   const held =
     plan && whole && !whole.joins && !whole.changes
       ? plan.role === "creator"
         ? { title: tb("buying.join.own"), body: null, onPlan: toPlan }
-        : { title: whole.status?.title ?? tb("buying.takesNobody"), body: whole.status?.body ?? null, onPlan: toPlan }
+        : plan.zones.length === 0
+          ? { title: tb("buying.join.noneOpen"), body: null, onPlan: toPlan }
+          : { title: whole.status?.title ?? tb("buying.takesNobody"), body: whole.status?.body ?? null, onPlan: toPlan }
       : null;
   return (
     <PlanZones
@@ -170,7 +189,7 @@ export function PlanZonesScreen() {
               ? text
               : null
       }
-      busy={busy}
+      busy={busy || ends}
       onSend={() => {
         void join();
       }}
