@@ -401,6 +401,10 @@ const SCANNED_PLAN_PAGE = {
  * many want it; never an account, who they are, nor where one of them can collect.
  */
 const SCANNED_BUYING_PLAN = {
+  BuyingPlanSummary: [
+    ...["state", "id", "product", "details", "condition", "desired_xof", "creator_name", "interested", "proposals"],
+    ...["takes_members", "ends_at", "ended_at"],
+  ],
   BuyingPlan: [
     ...["state", "id", "product", "details", "condition", "desired_xof", "creator_name", "interested", "proposals"],
     ...["takes_members", "ends_at", "ended_at", "images", "zones", "server_time"],
@@ -490,6 +494,7 @@ const AUDIENCES: Readonly<
     ShopRecordingLink: ["url", "url_expires_at", "seconds", "server_time"],
     DailyPriceRange: ["lowest_xof", "highest_xof"],
     CampaignPage: ["items", "next_cursor", "server_time"],
+    BuyingPlanPage: ["items", "next_cursor", "server_time"],
     ...SCANNED_PLAN_PAGE,
     PickupPlace: ["address", "landmark", "hours", "moved_to"],
     PickupMove: ["address", "landmark"],
@@ -505,6 +510,8 @@ const AUDIENCES: Readonly<
     MyCampaign: ["campaign", "participation", "outside_my_zones"],
     // A Plan d'achat as everyone reads it, and what they are in it: their own zones, never another's (T12).
     MyBuyingPlan: ["plan", "role", "zones", "version"],
+    MyBuyingPlanPage: ["items", "next_cursor", "server_time"],
+    MyBuyingPlanSummary: ["plan", "role", "last_proposal_at"],
     ...SCANNED_BUYING_PLAN,
     MyParticipationPage: ["items", "next_cursor", "server_time"],
     MyParticipation: ["campaign", "participation"],
@@ -3256,6 +3263,8 @@ const SIGNED_URL_AT: Readonly<Record<string, readonly SignedPlace[]>> = {
   listMyParticipations: [squares("self", "items", "[]", "campaign", "product", "variant", "image")],
   // A Plan d'achat's product, for everyone, and for someone signed in.
   getBuyingPlan: buyingPlanSquares("everyone"),
+  listBuyingPlans: [squares("everyone", "items", "[]", "product", "image")],
+  listMyBuyingPlans: [squares("self", "items", "[]", "plan", "product", "image")],
   getMyBuyingPlan: buyingPlanSquares("self", "plan"),
   createBuyingPlan: buyingPlanSquares("self", "plan"),
   setBuyingPlanMembership: buyingPlanSquares("self", "plan"),

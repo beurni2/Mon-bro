@@ -210,7 +210,7 @@ export const MyBuyingPlanSummary = named(
 
 export const MyBuyingPlanPage = timedPage(
   "MyBuyingPlanPage",
-  "The plans they started or joined, whatever Mes zones are now: open ones first, then the last started or joined, then id. One that ended stays seven days, or while one of its offers is open if that's longer (FQ183).",
+  "The plans they started or joined, whatever Mes zones are now: open ones first, then the last started or joined, then id. One that ended stays seven days, or while one of its offers is open if that's longer (FQ183). One that ends between two pages may be there twice.",
   MyBuyingPlanSummary,
 );
 

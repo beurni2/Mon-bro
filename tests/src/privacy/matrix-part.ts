@@ -298,6 +298,36 @@ export function matrixPart(
         }
         await app.close();
       }
+      // The public list had plans to read: the open one, and the one of a city where they're switched off; none that ended.
+      if (rows.some((row) => row.operationId === "listBuyingPlans")) {
+        const { open, quiet, closed, forgotten, removed, zones, quietZone } = planted().buyingPlans;
+        const { app } = await build("answers");
+        const there = async (ids: readonly string[]): Promise<string> => {
+          const query = ids.map((id) => `zone_id=${id}`).join("&");
+          return (await app.inject({ method: "GET", url: `/v1/buying-plans?${query}&limit=100` })).body;
+        };
+        const body = await there(zones);
+        expect(body).toContain(open);
+        for (const id of [closed, forgotten, removed, quiet]) expect(body).not.toContain(id);
+        expect(await there([quietZone])).toContain(quiet);
+        await app.close();
+      }
+      // The plan Mon Bro removed is in the list of who's in it, where the scanner read it, and in nobody else's (T7, T12).
+      if (rows.some((row) => row.operationId === "listMyBuyingPlans")) {
+        const { open, removed, forgotten } = planted().buyingPlans;
+        const { app } = await build("answers");
+        for (const role of ["plan.creator", "plan.member", "buyer.other"] as const) {
+          const headers = { authorization: `Bearer ${(await planted().session(role))?.access ?? ""}` };
+          const { body } = await app.inject({ method: "GET", url: "/v1/me/buying-plans?limit=100", headers });
+          expect(body, role).toContain(open);
+          // One that ended ten days ago is there for nobody any more (FQ183).
+          expect(body, role).not.toContain(forgotten);
+          // The member may have left the removed one in the rows above.
+          if (role === "plan.creator") expect(body).toContain(removed);
+          if (role === "buyer.other") expect(body).not.toContain(removed);
+        }
+        await app.close();
+      }
       // What the owning buyer saved, and the shop it was measured against, are in their page: the scanner had them to read.
       if (rows.some((row) => row.operationId === "getMySavings")) {
         const { savings } = planted();

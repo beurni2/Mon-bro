@@ -150,10 +150,10 @@ Nothing of this stage asks a model. A plan is started from the product search th
 | 1 | `api/st7-plan` | This plan, the index, ADR-110 to ADR-112, the questions | | |
 | 2 | `api/st7-contract` | Every operation above and its mock, with the frames' plans: Ben's television at 46 then 47, three offers, the shop's 38, 32, 26 and 19 | | B15, B32 to B34, M23, W04, S05, on the mock |
 | 3 | `api/st7-buying-plans` | 0120: the plan, its zones, its members; starting, joining, changing zones, leaving, closing; reading one. With it, two leftovers of Stage 6: `starting_xof` leaves the answers (ADR-107), and two test files clean up after themselves | P01, P04's first half, P05; spec §8's 47, 46 and 20 | B32, B33 |
-| 4 | `api/st7-plan-lists` | The list, the plans for one product, mine, the public page | P06 | B15, Accueil, W04 |
-| 5 | `api/st7-answers` | 0121: the predicate's third feature; the shop's list, its counts without whoever paid, and its page; answering, both ways; the offers' list | P02, P07; T65's crossings; spec §8's table | M23, B34 |
-| 6 | `api/st7-join-from-plan` | 0122: a quote that names the Plan d'achat; the zone asked for | P03, P04; UX13 | B34, B17 |
-| 7 | `api/st7-moderation` | 0123: reports, Studio's two lists, page and decision; the counts on S01's and S02's previews; S06's answers | | S05, S06 |
+| 4 | `api/st7-plan-lists` | 0121, an index: the list, the plans for one product, mine, the public page | P06 | B15, Accueil, W04 |
+| 5 | `api/st7-answers` | 0122: the predicate's third feature; the shop's list, its counts without whoever paid, and its page; answering, both ways; the offers' list | P02, P07; T65's crossings; spec §8's table | M23, B34 |
+| 6 | `api/st7-join-from-plan` | 0123: a quote that names the Plan d'achat; the zone asked for | P03, P04; UX13 | B34, B17 |
+| 7 | `api/st7-moderation` | 0124: reports, Studio's two lists, page and decision; the counts on S01's and S02's previews; S06's answers | | S05, S06 |
 | 8 | `api/st7-sample-members` | An act of the `ops` scripts that adds sample members to a plan on `dev`, named as samples, on the founder's own yes | | The tries: 47 interested |
 
 - The contract goes first, whole, so that the app and the web build everything on the mock.
@@ -168,7 +168,7 @@ Nothing of this stage asks a model. A plan is started from the product search th
 - **Races,** on a real database: two phones that join; two hundred that join while the creator closes; a closure against an answer; two staff members who answer with two plans; a zone removed while its buyer pays; a fourth plan started twice in the same second.
 - **Counts:** property tests over any order of joining, leaving, changing zones, paying and ending: each count is the number of distinct people the rows say, a person counts once in the total and once in each of their zones, and never twice.
 - **The clock:** the thirty days at the microsecond before, at and after, with no worker running.
-- **Speed** (spec §33): a city of 2 000 open plans and 50 members each, measured in the session before slices 4 and 5 merge; the shop's list starts from the products it sells, so it doesn't grow with the city's plans.
+- **Speed** (spec §33): a city of 2 000 open plans and 50 members each, measured in the session before slices 4 and 5 merge; the shop's list starts from the products it sells, so it doesn't grow with the city's plans. Slice 4's, on a session's machine: with 2 000 open plans, a page of twenty in 11 to 13 ms, those for one product as much; with 3 000 open and some 63 000 people in them, a person's own 300 in 17 and the page of a plan of 3 000 people in 5. The page's plans are chosen first, and only theirs are read whole: reading every plan's line before choosing took 80 to 220. Plans are kept for good: 20 000 ended ones beside the open made it 48, and 11 again with an index on the open plans by their end (0121).
 
 ## 11. Risks
 
