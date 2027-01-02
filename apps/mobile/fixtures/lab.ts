@@ -4438,9 +4438,11 @@ const tvWanted: TheirWanted = {
   proposals: 3,
   takesMembers: true,
   endsAt: "2026-12-31T09:20:00Z",
-  zones: [gounghin, pissy, patteDoie, ouaga2000].map(({ name }) => name),
+  zones: [gounghin, pissy, patteDoie, ouaga2000],
   role: null,
   myZones: [],
+  version: 1,
+  answersTo: wantedAt,
   offers: [awaOffer, wendOffer, issaOffer].map((plan) => ({ plan, inZones: null, place: null })),
   serverTime: wantedAt,
 };
@@ -4465,9 +4467,9 @@ const freezerWanted = wanted({
   interested: 12,
   proposals: 0,
   endsAt: "2026-12-24T12:10:00Z",
-  zones: [gounghin.name, patteDoie.name],
+  zones: [gounghin, patteDoie],
   role: "creator",
-  myZones: [gounghin.name, patteDoie.name],
+  myZones: [gounghin, patteDoie],
   offers: [],
 });
 export const labWanted = {
@@ -4477,7 +4479,7 @@ export const labWanted = {
   joined: wanted({
     interested: 47,
     role: "member",
-    myZones: [gounghin.name, pissy.name],
+    myZones: [gounghin, pissy],
     offers: [
       { plan: awaOffer, inZones: true, place: "confirmed" },
       { plan: wendOffer, inZones: true, place: null },
@@ -4496,7 +4498,7 @@ export const labWanted = {
     interested: 9,
     proposals: 1,
     takesMembers: false,
-    zones: [pissy.name, gounghin.name],
+    zones: [pissy, gounghin],
     offers: [{ plan: labRice, inZones: null, place: null }],
   }),
   /** Mon Bro removed it: only those who were in it read it, without its creator's name. */
@@ -4505,8 +4507,8 @@ export const labWanted = {
     state: "removed" as const,
     creator: null,
     takesMembers: false,
-    zones: [patteDoie.name, ouaga2000.name],
+    zones: [patteDoie, ouaga2000],
     role: "member" as const,
-    myZones: [patteDoie.name],
+    myZones: [patteDoie],
   },
 };

@@ -12,6 +12,7 @@ import { formatDay, formatFullDateTime } from "@monbro/domain/format";
 import type { MyWanted, Proposal, TheirWanted, WantedCard, WantedDetail, WantedRole } from "../api/buyingPlans.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
+import type { Place } from "../prefs/guest.ts";
 import { zonesText } from "../daily/dayWords.ts";
 import { conditionWord, type Said } from "../requests/matchWords.ts";
 import { statedWords } from "../requests/terms.ts";
@@ -162,6 +163,12 @@ export type WantedView = {
   /** « Retrait à Gounghin, Pissy et 2 autres zones », each named by ear; the reader's own alone once they're in it, never
    * the plan's in their place (T18); null when none is open. */
   zones: Said | null;
+  /** Anyone not in it may join. */
+  joins: boolean;
+  /** They may change their zones for it: once it has ended too, since its offers go on, but not once it's removed. */
+  changes: boolean;
+  /** They joined it, and may leave. */
+  leaves: boolean;
   /** « Jusqu’au 31 décembre »; null once it has ended. */
   until: Said | null;
   parts: ProposalPart[];
@@ -214,13 +221,18 @@ const untilSaid = (endsAt: string): Said => ({
 });
 
 function zonesSaid({ role, zones: all, myZones }: TheirWanted): Said | null {
-  const [key, zones] = role === null ? (["buying.zones", all] as const) : (["buying.myZones", myZones] as const);
-  if (zones.length === 0) return null;
+  const [key, places] = role === null ? (["buying.zones", all] as const) : (["buying.myZones", myZones] as const);
+  if (places.length === 0) return null;
+  const zones = places.map(({ name }) => name);
   return { text: tb(key, { zones: zonesText(zones) }), spoken: tb(key, { zones: zones.join(", ") }) };
 }
 
+const joinable = (plan: TheirWanted, now: number) =>
+  plan.role === null && plan.takesMembers && wantedStage(plan, now) === "open";
+
 export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
   const parts = partsOf(plan, now);
+  const stage = wantedStage(plan, now);
   const shown = parts.flatMap(({ offers }) => offers.map(({ id }) => id));
   return {
     id: plan.id,
@@ -232,7 +244,10 @@ export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
     desired: priceSaid(plan.desired),
     interested: interestedSaid(plan.interested),
     zones: zonesSaid(plan),
-    until: wantedStage(plan, now) === "open" ? untilSaid(plan.endsAt) : null,
+    joins: joinable(plan, now),
+    changes: plan.role === "member" && stage !== "removed",
+    leaves: plan.role === "member",
+    until: stage === "open" ? untilSaid(plan.endsAt) : null,
     parts,
     simulated: plan.offers.some(({ plan: one }) => one.simulated && shown.includes(one.id)),
   };
@@ -240,3 +255,63 @@ export function wantedViewOf(plan: TheirWanted, now: number): WantedView {
 
 /** What the page says by ear when the plan becomes it. */
 export const wantedNews = ({ title, body }: PlanStatus) => spokenOf([title, body]);
+
+/** « Où peux-tu retirer le produit ? » (B33; T18): the plan's zones, for this plan alone. */
+export type ZonesView = {
+  title: string;
+  /** The plan: its product, and who started it. */
+  plan: string;
+  zones: readonly Place[];
+  /** Not one of them is the buyer's: nothing is ticked for them. */
+  noneOfTheirs: string | null;
+  label: string;
+};
+
+/** Null when there's nothing to choose: its creator's zones are the plan's for good, and one that has ended, takes nobody or
+ * was removed is joined by nobody. */
+export function zonesViewOf(
+  plan: TheirWanted,
+  now: number,
+  chosen: number,
+  mine: readonly Place[] | null,
+): ZonesView | null {
+  const { joins, changes } = wantedViewOf(plan, now);
+  if (!joins && !changes) return null;
+  return {
+    title: tb("buying.join.where"),
+    plan: `${plan.entry.title} · ${bySaid(plan.creator)}`,
+    zones: plan.zones,
+    noneOfTheirs:
+      joins && mine && mine.length > 0 && !plan.zones.some(({ id }) => mine.some((one) => one.id === id))
+        ? tb("buying.join.noneCommon")
+        : null,
+    label: changes
+      ? tb("prefs.zonesSave")
+      : chosen === 0
+        ? tb("buying.join.button")
+        : chosen === 1
+          ? tb("buying.join.withOne")
+          : tb("buying.join.with", { count: chosen }),
+  };
+}
+
+/** What became of their part in it, by ear: that they're in, with their zones, or that they left. */
+export const partNews = (view: WantedView) =>
+  view.role === null ? tb("buying.leave.left") : spokenOf([view.role, view.zones?.spoken]);
+
+/** « Une boutique a répondu », on Accueil: the last one to, among theirs not opened since; null without one. `seen`: until
+ * when they've seen each one's answers. Both times are the server's (T1). */
+export function answeredOf(
+  mine: readonly MyWanted[],
+  seen: Readonly<Record<string, string>>,
+): { id: string; line: string } | null {
+  let last: { id: string; line: string; at: number } | null = null;
+  for (const { plan, answeredAt } of mine) {
+    if (answeredAt === null || plan.state === "removed") continue;
+    const at = Date.parse(answeredAt);
+    const until = seen[plan.id];
+    if ((until !== undefined && at <= Date.parse(until)) || (last && at <= last.at)) continue;
+    last = { id: plan.id, line: `${tb("buying.title")} · ${plan.entry.title}`, at };
+  }
+  return last && { id: last.id, line: last.line };
+}

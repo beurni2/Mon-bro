@@ -183,6 +183,7 @@ export const keys = {
   buyingPlans: (zones: string) => ["buying-plans", zones] as const,
   myBuyingPlans: () => ["my-buying-plans"] as const,
   buyingPlan: (planId: string) => ["buying-plan", planId] as const,
+  buyingSeen: () => ["buying-seen"] as const,
   /** Slice 3 (B17): what joining one commits to, for this buyer: in memory while its page is open. */
   placeQuote: (planId: string, quantity: number) => ["place-quote", planId, quantity] as const,
   /** An upload's ticket holds its signed URL: never persisted (T14). */
@@ -221,6 +222,8 @@ export const PERSISTED_PRICES: readonly (readonly string[])[] = [
   ["buying-plans", "*"],
   ["my-buying-plans"],
   ["buying-plan", "*"],
+  // Until when they've seen the shops' answers to each of theirs (src/plans/answered.ts): plan ids and the server's times.
+  ["buying-seen"],
 ];
 
 /** The prices asked of a branch (M09) are under it, `["branch", id, "asked"]`, and one pack's

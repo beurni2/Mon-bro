@@ -137,6 +137,9 @@
     "id": "B04-mes-boutiques"
   },
   {
+    "id": "B04-plan-d-achat-repondu"
+  },
+  {
     "id": "B04-bons-plans-des-zones"
   },
   {
@@ -1707,6 +1710,16 @@
   {
     "id": "B33-plan-rejoint",
     "reference": "design/reference/screens/B34-propositions.png"
+  },
+  {
+    "id": "B33-zones-du-plan",
+    "reference": "design/reference/screens/B33-zones-du-plan.png"
+  },
+  {
+    "id": "B33-aucune-zone-commune"
+  },
+  {
+    "id": "B33-quitter"
   },
   {
     "id": "B33-mon-plan",

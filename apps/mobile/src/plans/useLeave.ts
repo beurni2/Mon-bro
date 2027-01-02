@@ -23,7 +23,7 @@ import { failureOf } from "../prefs/save.ts";
 import { useAndroidBack } from "../nav/back.ts";
 import type { Said } from "../requests/matchWords.ts";
 import { tooManyTitle } from "../screens/failures.ts";
-import type { LeaveProps } from "../screens/Plan.tsx";
+import type { LeaveProps } from "../screens/Leave.tsx";
 import { useHere } from "../session/here.ts";
 import { useAnnounce, useFocusOnClose } from "../ui/a11y.ts";
 import { useWaitDown } from "../ui/useWaitDown.ts";

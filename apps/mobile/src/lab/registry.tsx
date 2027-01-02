@@ -35,11 +35,13 @@ import {
   type ZonesEditor,
 } from "../screens/MyPreferences.tsx";
 import { Join, type JoinProps } from "../screens/Join.tsx";
-import { PlanPage, PlanTerms, type LeaveProps, type PlanPageProps } from "../screens/Plan.tsx";
+import type { LeaveProps } from "../screens/Leave.tsx";
+import { PlanZones, type PlanZonesProps } from "../screens/PlanZones.tsx";
+import { PlanPage, PlanTerms, type PlanPageProps } from "../screens/Plan.tsx";
 import { Plans, type BuyingSide, type PlansProps } from "../screens/Plans.tsx";
 import { BuyingPlanPage, type BuyingPlanPageProps } from "../screens/BuyingPlan.tsx";
 import type { TheirWanted } from "../api/buyingPlans.ts";
-import { wantedLineOf, wantedViewOf } from "../plans/buyingWords.ts";
+import { wantedLineOf, wantedViewOf, zonesViewOf } from "../plans/buyingWords.ts";
 import {
   InactiveStep,
   InterestsStep,
@@ -3132,17 +3134,57 @@ const buyingSide = (more: Partial<BuyingSide> = {}): BuyingSide => ({
   onOpen: noop,
   ...more,
 });
-const buyingPlan = (one: TheirWanted, more: Partial<BuyingPlanPageProps> = {}) => (
-  <BuyingPlanPage
-    onBack={noop}
-    view={wantedViewOf(one, wantedNow)}
-    gone={null}
-    stopped={null}
-    stale={null}
-    onOffer={noop}
-    {...more}
-  />
-);
+/** « Quitter le plan » (B33). */
+const quitting = (asking = false): LeaveProps => ({
+  asked: { text: tb("buying.leave.body"), spoken: tb("buying.leave.body") },
+  asking,
+  busy: false,
+  notice: null,
+  waiting: false,
+  offline: false,
+  left: null,
+  payment: null,
+  onAsk: noop,
+  onConfirm: noop,
+  onKeep: noop,
+});
+const buyingPlan = (one: TheirWanted, more: Partial<BuyingPlanPageProps> = {}) => {
+  const view = wantedViewOf(one, wantedNow);
+  return (
+    <BuyingPlanPage
+      onBack={noop}
+      view={view}
+      join={view.joins ? { onPress: noop, offline: false } : null}
+      onZones={view.changes ? noop : null}
+      leave={view.leaves ? quitting() : null}
+      gone={null}
+      stopped={null}
+      stale={null}
+      onOffer={noop}
+      {...more}
+    />
+  );
+};
+/** « Où peux-tu retirer le produit ? »: Debby's zones, or those they ticked. */
+const joinPlan = (theirs: readonly { id: string; name: string }[], more: Partial<PlanZonesProps> = {}) => {
+  const selected = labWanted.tv.zones.flatMap(({ id }) => (theirs.some((one) => one.id === id) ? [id] : []));
+  return (
+    <PlanZones
+      onBack={noop}
+      view={zonesViewOf(labWanted.tv, wantedNow, selected.length, theirs)}
+      selected={selected}
+      onToggle={noop}
+      onAll={noop}
+      held={null}
+      stopped={null}
+      notice={null}
+      waits={selected.length === 0 ? tb("prefs.zonesNone") : null}
+      busy={false}
+      onSend={noop}
+      {...more}
+    />
+  );
+};
 const plans = (more: Partial<PlansProps> = {}) => (
   <WithTabs active="bons-plans">
     <Plans
@@ -3678,6 +3720,9 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B04-paiement-hors-connexion": () => homePayment(keptCardOf(labPayments.kept)),
   "B04-plan-en-cours": () => homePlans([homePlan(labPlans.joined, true), homePlan(labPlans.rice)]),
   // Built from components (Stage 6, slice 11): someone who takes part in none, a guest included.
+  // Stage 7, slice 3: a shop answered Debby's Plan d'achat.
+  "B04-plan-d-achat-repondu": () =>
+    home({ answer: { line: `${tb("buying.title")} · ${labWanted.joined.entry.title}`, onOpen: noop } }),
   "B04-bons-plans-des-zones": () => homePlans([homePlan(labPlans.several), homePlan(labPlans.fan)]),
   "B04-donnees-anciennes": () =>
     home({
@@ -4424,6 +4469,10 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-hors-connexion": () => plans({ stale: plansStale }),
   "B33-detail": () => buyingPlan(labWanted.tv),
   "B33-plan-rejoint": () => buyingPlan(labWanted.joined),
+  // Stage 7, slice 3: F06, and the page's own question.
+  "B33-zones-du-plan": () => joinPlan(labWanted.joined.myZones),
+  "B33-aucune-zone-commune": () => joinPlan([{ id: "zone_tampouy", name: "Tampouy" }]),
+  "B33-quitter": () => atEnd(buyingPlan(labWanted.joined, { leave: quitting(true) })),
   "B33-mon-plan": () => buyingPlan(labWanted.mine),
   "B33-cloture": () => buyingPlan(labWanted.closed),
   "B33-retire": () => buyingPlan(labWanted.removed),

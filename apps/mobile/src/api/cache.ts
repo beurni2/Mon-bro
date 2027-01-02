@@ -68,7 +68,9 @@ export const CACHE_KEY = "mb.cache.v1";
 // "21": a branch says what it tells of itself (ADR-102): one kept before can't, and a save from it would take it away.
 // "22": a branch's purchases are no longer kept as a list of their own beside its reservations (ADR-108): what's left of
 // one goes.
-export const BUSTER = "22";
+// "23": a Plan d'achat keeps its zones by id, and one of theirs when a shop last answered (Stage 7, slice 3), so those kept
+// before, without either, are dropped and read again.
+export const BUSTER = "23";
 export const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 /** The saved cache's owner: its shape, the API and the session's tag. */

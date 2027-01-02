@@ -4110,6 +4110,10 @@ export type FakeWanted = {
   /** The reader's part in it, and their zones for it. */
   role?: "creator" | "member";
   mine?: Place[];
+  /** Of what's theirs in it (`If-Match`). */
+  version: number;
+  /** When a shop last answered it, in a zone of theirs. */
+  answeredAt?: string;
   /** The Plans d'offre that answer it, in the order the shops answered. */
   offers: FakePlan[];
 };
@@ -4128,6 +4132,7 @@ export function wanted(more: Partial<FakeWanted> = {}): FakeWanted {
     state: "open",
     startedAt: `2026-12-0${String(Math.max(1, 8 - n))}T09:20:00.000Z`,
     endsAt: "2026-12-31T09:20:00.000Z",
+    version: 1,
     offers: [],
     ...more,
   };
@@ -4165,6 +4170,49 @@ const wantedBody = (plan: FakeWanted) => ({
   server_time: world.priceTime,
 });
 
+const myWantedBody = (plan: FakeWanted) => ({
+  plan: wantedBody(plan),
+  ...(plan.role
+    ? { role: plan.role, zones: (plan.mine ?? plan.zones).map((zone) => ({ ...zone, ...plantedInPlan })) }
+    : {}),
+  version: plan.version,
+});
+
+/** `setBuyingPlanMembership` and `leaveBuyingPlan`: by the version of what's theirs, without a key. */
+function membershipAnswer(method: string, path: string, ifMatch: string | undefined, body: unknown): Response | null {
+  const encoded = /^\/v1\/buying-plans\/([^/]+)\/membership$/.exec(path)?.[1];
+  if (encoded === undefined || (method !== "PUT" && method !== "DELETE")) return null;
+  const plan = world.wanted.find((one) => one.id === decodeURIComponent(encoded));
+  if (!plan || (plan.state === "removed" && !plan.role)) return refusal(404, "NOT_FOUND");
+  if (plan.role === "creator") return refusal(409, "STATE_CONFLICT");
+  const stale = ifMatch !== `"${String(plan.version)}"`;
+  const conflict = () => refusal(409, "VERSION_CONFLICT", { current_version: plan.version });
+  if (method === "DELETE") {
+    if (plan.role) {
+      if (stale) return conflict();
+      delete plan.role;
+      delete plan.mine;
+      plan.version += 1;
+      plan.interested -= 1;
+    }
+    return new Response(null, { status: 204 });
+  }
+  const ids = (body as { zone_ids: string[] }).zone_ids;
+  if (ids.length === 0 || new Set(ids).size !== ids.length)
+    return refusal(422, "INVALID_REQUEST", { param: "zone_ids" });
+  const now = (plan.mine ?? plan.zones).map(({ id }) => id);
+  if (plan.role && now.length === ids.length && ids.every((id) => now.includes(id)))
+    return json(200, myWantedBody(plan));
+  if (stale) return conflict();
+  if (plan.state === "removed" || (!plan.role && (wantedState(plan) !== "open" || plan.takes === false)))
+    return refusal(409, "STATE_CONFLICT");
+  const zones = ids.flatMap((id) => plan.zones.find((zone) => zone.id === id) ?? []);
+  if (zones.length !== ids.length) return refusal(422, "ZONE_NOT_ACTIVE");
+  if (!plan.role) plan.interested += 1;
+  Object.assign(plan, { role: "member", mine: zones, version: plan.version + 1 });
+  return json(200, myWantedBody(plan));
+}
+
 function wantedAnswer(method: string, path: string, query: URLSearchParams): Response | null {
   const route = /^\/v1(\/me)?\/buying-plans(?:\/([^/]+)(\/proposals)?)?$/.exec(path);
   if (method !== "GET" || !route) return null;
@@ -4174,7 +4222,12 @@ function wantedAnswer(method: string, path: string, query: URLSearchParams): Res
     if (mine) {
       const items = world.wanted
         .filter((one) => one.role)
-        .map((one) => ({ plan: wantedLine(one), role: one.role, ...plantedInPlan }));
+        .map((one) => ({
+          plan: wantedLine(one),
+          role: one.role,
+          ...(one.answeredAt ? { last_proposal_at: one.answeredAt } : {}),
+          ...plantedInPlan,
+        }));
       return timed(paged(items, query));
     }
     const zones = query.getAll("zone_id");
@@ -4189,17 +4242,7 @@ function wantedAnswer(method: string, path: string, query: URLSearchParams): Res
   if (!/^[A-Za-z0-9_-]{1,80}$/u.test(id)) return refusal(422, "INVALID_REQUEST", { param: "buying_plan_id" });
   const plan = world.wanted.find((one) => one.id === id);
   if (!plan || (plan.state === "removed" && !(mine && plan.role))) return refusal(404, "NOT_FOUND");
-  if (!proposals)
-    return json(
-      200,
-      mine
-        ? {
-            plan: wantedBody(plan),
-            ...(plan.role ? { role: plan.role, zones: plan.mine ?? plan.zones } : {}),
-            version: 1,
-          }
-        : wantedBody(plan),
-    );
+  if (!proposals) return json(200, mine ? myWantedBody(plan) : wantedBody(plan));
   const items = offersOf(plan).map((one) =>
     mine
       ? {
@@ -7403,6 +7446,7 @@ export function answer(
     listedAnswer(method, path, body) ??
     plansAnswer(method, path, query, body) ??
     wantedAnswer(method, path, query) ??
+    membershipAnswer(method, path, ifMatch, body) ??
     shopPlansAnswer(method, path, body) ??
     askedAnswer(method, path, query, body) ??
     alertsAnswer(method, path, ifMatch, body) ??
