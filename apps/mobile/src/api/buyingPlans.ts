@@ -93,14 +93,17 @@ export type TheirWanted = WantedCard & {
 export type WantedCards = { items: WantedCard[]; serverTime: string };
 export type MyWanteds = { items: MyWanted[]; serverTime: string };
 
-const detail = (one: BuyingPlanBody["details"][number]): WantedDetail => ({
+export const wantedDetail = (one: BuyingPlanBody["details"][number]): WantedDetail => ({
   label: one.label,
   display: one.display,
   ...(one.type === "boolean" ? { yes: one.value } : {}),
   ...(one.type === "number" && one.comparison !== "equal" ? { bound: one.comparison } : {}),
 });
 
-const entry = ({ product }: Pick<BuyingPlanBody, "product">, photos?: readonly BuyerImage[]): BuyerEntry => ({
+export const wantedEntry = (
+  { product }: Pick<BuyingPlanBody, "product">,
+  photos?: readonly BuyerImage[],
+): BuyerEntry => ({
   kind: product.kind,
   id: product.entry_id,
   title: product.title,
@@ -114,8 +117,8 @@ const entry = ({ product }: Pick<BuyingPlanBody, "product">, photos?: readonly B
 const wanted = (body: BuyingPlanPageBody["items"][number], photos?: readonly BuyerImage[]): WantedCard => ({
   id: body.id,
   state: body.state,
-  entry: entry(body, photos),
-  details: body.details.map(detail),
+  entry: wantedEntry(body, photos),
+  details: body.details.map(wantedDetail),
   condition: body.condition,
   desired: body.desired_xof,
   creator: body.creator_name ?? null,
@@ -131,7 +134,7 @@ const MOST_PAGES = 5;
 type Page = { items: unknown[]; next_cursor?: string; server_time: string };
 type Reading = Parameters<typeof fetched>[1];
 /** Every page of a list, one after the other; the last one's time is the read's. */
-async function everyPage<T extends Page>(
+export async function everyPage<T extends Page>(
   send: Send,
   request: Reading,
   guard: (value: unknown) => value is T,
@@ -147,7 +150,7 @@ async function everyPage<T extends Page>(
   }
 }
 /** One that comes on two pages, since others start some meanwhile, is one. */
-const once = <T>(all: readonly T[], idOf: (one: T) => string): T[] =>
+export const once = <T>(all: readonly T[], idOf: (one: T) => string): T[] =>
   [...new Map([...all].reverse().map((one) => [idOf(one), one])).values()].reverse();
 
 /** A server that answers « introuvable » to a list has no Plans d'achat yet: there are none, and nothing failed. Without a

@@ -31,6 +31,8 @@ import type {
   BranchReservationPage,
   BuyerOffer,
   BuyerUpload,
+  BranchBuyingPlan,
+  BranchBuyingPlanPage,
   BuyingPlan,
   BuyingPlanPage,
   BuyingPlanProposalPage,
@@ -293,6 +295,8 @@ export type CampaignPageBody = Static<typeof CampaignPage>;
 export type CampaignBody = Static<typeof Campaign>;
 export type MyCampaignBody = Static<typeof MyCampaign>;
 /** Stage 7 (B15, B33, B34): Plans d'achat, as anyone reads them and as someone in them does. */
+export type BranchBuyingPlanBody = Static<typeof BranchBuyingPlan>;
+export type BranchBuyingPlanPageBody = Static<typeof BranchBuyingPlanPage>;
 export type BuyingPlanBody = Static<typeof BuyingPlan>;
 export type BuyingPlanPageBody = Static<typeof BuyingPlanPage>;
 export type BuyingPlanProposalPageBody = Static<typeof BuyingPlanProposalPage>;
@@ -3373,22 +3377,56 @@ const isWantedDetail = (value: unknown) =>
   isTypedValue(value.type, value.value) &&
   (value.type !== "number" || oneOf("equal", "at_least", "at_most")(value.comparison));
 
-/** A Plan d'achat on a line (B15; T12, T29): people who want it, never pieces, and a price nobody sells at. */
-const isBuyingPlanLine = (value: unknown): value is Fields =>
+/** What people want, as buyers and shops both read it (T12, T29): a price nobody sells at. */
+const isWantedTerms = (value: unknown): value is Fields =>
   isObject(value) &&
   isText(value.id) &&
-  oneOf("open", "closed", "removed")(value.state) &&
   isWantedProduct(value.product) &&
   isListOf(value.details, isWantedDetail) &&
   oneOf("new", "used", "either")(value.condition) &&
   isWhole(value.desired_xof, 1) &&
   isOptional(value.creator_name, isText) &&
+  isInstant(value.ends_at);
+
+/** A Plan d'achat on a line (B15; T12, T29): people who want it, never pieces. */
+const isBuyingPlanLine = (value: unknown): value is Fields =>
+  isWantedTerms(value) &&
+  oneOf("open", "closed", "removed")(value.state) &&
   isWhole(value.interested, 0) &&
   isWhole(value.proposals, 0) &&
   typeof value.takes_members === "boolean" &&
   (value.state === "open" || !value.takes_members) &&
-  isInstant(value.ends_at) &&
   isOptional(value.ended_at, isInstant);
+
+/** One that a branch could answer (M23): how many could collect in its zone. */
+const isBranchBuyingPlanLine = (value: unknown): value is Fields =>
+  isWantedTerms(value) && isRef(value.zone) && isWhole(value.interested_here, 0);
+
+/** `GET /v1/branches/{branch_id}/buying-plans` (Espace Pro's Accueil). */
+export const isBranchBuyingPlanPage = (value: unknown): value is BranchBuyingPlanPageBody =>
+  isPageOf(value, (one) => isBranchBuyingPlanLine(one) && typeof one.answered === "boolean") &&
+  isObject(value) &&
+  isInstant(value.server_time);
+
+/** `GET /v1/branches/{branch_id}/buying-plans/{buying_plan_id}`, and « Proposer mon plan en cours » (M23): never more people here
+ * than everywhere, and a product of the branch's that fits. */
+export const isBranchBuyingPlan = (value: unknown): value is BranchBuyingPlanBody =>
+  isBranchBuyingPlanLine(value) &&
+  areCatalogImages(value.images) &&
+  isWhole(value.interested, 0) &&
+  (value.interested_here as number) <= (value.interested as number) &&
+  isListOf(value.zones, (one) => isObject(one) && isRef(one.zone) && isWhole(one.interested, 0)) &&
+  isListOf(
+    value.matches,
+    (one) =>
+      isObject(one) &&
+      isText(one.registration_id) &&
+      isCampaignProduct({ variant: one.variant, condition: one.condition }) &&
+      isOptional(one.campaign, (it) => isObject(it) && isText(it.id) && typeof it.can_answer === "boolean"),
+  ) &&
+  (value.matches as unknown[]).length > 0 &&
+  isOptional(value.answer, (it) => isObject(it) && isText(it.campaign_id) && isInstant(it.answered_at)) &&
+  isInstant(value.server_time);
 
 /** `GET /v1/buying-plans` (B15). */
 export const isBuyingPlanPage = (value: unknown): value is BuyingPlanPageBody =>

@@ -7,7 +7,7 @@
 //   kept for reading offline, with the time of their last refresh until they're fresh. Each line opens where it's handled:
 //   Ventes at « À remettre », the stock, « Mes réponses », the price list. Under them the clients' requests that wait for the
 //   branch (ADR-108; docs/plans/stage-6-app-pro-home.md), private ones and prices asked for, each only for whoever may
-//   answer it, kept for reading offline as their list was;
+//   answer it, kept for reading offline as their list was; then the Plans d'achat it could answer (M23; Stage 7);
 // - `CounterHome`: for someone whose only task there is the counter (Caisse), the next purchases to
 //   hand over from the list Ventes keeps, and nothing else is asked of the server;
 // - for someone who only follows the branch's money (Finance), the way to it, under Mon Bro's question when one waits;
@@ -34,12 +34,14 @@ import { useProContext, type BranchAccess, type ProContextState } from "./contex
 import { useReadOnReturn } from "./fresh.ts";
 import { useProHeader } from "./header.tsx";
 import { homeViewOf, readsEverything, someUnread, todosOf, type TodoKind } from "./homeWords.ts";
-import { ANSWERS, ASKED, LEAD } from "./leadRoutes.ts";
+import { ANSWERS, ASKED, LEAD, WANTED } from "./leadRoutes.ts";
 import { MONEY } from "./MoneyFlow.tsx";
 import { earliest, stopKind, staleOf, stopOf, useLost } from "./ProductsFlow.tsx";
 import { HANDOVER, SALES, useShopReservations } from "./ReservationsFlow.tsx";
 import { requestEnds, requestsOf } from "./requestWords.ts";
 import { shopCardOf, toHandOver } from "./reservationWords.ts";
+import { readsWanted, useWanteds } from "./WantedFlow.tsx";
+import { wantedCardsOf } from "./wantedWords.ts";
 import { hasCapability, mayConfirmPrices } from "./words.ts";
 
 /** F01 draws one purchase; a counter with several to hand over reads the next three, and the others
@@ -124,19 +126,25 @@ function BranchHome({ context, active }: HomeProps) {
   const asked = useAskedPacks(branchId, confirms);
   const leadsRead = answers ? leads.data : undefined;
   const askedRead = confirms ? asked.data : undefined;
-  // One clock for both, the server's as the later of the two gave it (T1).
-  const latest =
-    askedRead && (!leadsRead || asked.dataUpdatedAt >= leads.dataUpdatedAt)
-      ? { serverTime: askedRead.data.serverTime, readAt: asked.dataUpdatedAt }
-      : { serverTime: leadsRead?.data.serverTime, readAt: leads.dataUpdatedAt };
+  const wants = readsWanted(active);
+  const wanteds = useWanteds(branchId, wants);
+  const wantedsRead = wants ? wanteds.data : undefined;
+  // One clock for all, the server's as the latest of them gave it (T1).
+  const latest = [
+    { serverTime: leadsRead?.data.serverTime, readAt: leads.dataUpdatedAt },
+    { serverTime: askedRead?.data.serverTime, readAt: asked.dataUpdatedAt },
+    { serverTime: wantedsRead?.data.serverTime, readAt: wanteds.dataUpdatedAt },
+  ].reduce((last, one) => (one.serverTime && (!last.serverTime || one.readAt >= last.readAt) ? one : last));
   const now = useServerNow(latest.serverTime, latest.readAt, [
     ...requestEnds(leadsRead?.data.items ?? []),
     ...endsOf(askedRead?.data.items ?? []),
+    ...(wantedsRead?.data.items ?? []).map((one) => one.endsAt),
   ]);
   const reading = [...(answers ? [leads] : []), ...(confirms ? [asked] : [])];
   const readAll = () => {
     if (reads) void counts.refetch();
     for (const one of reading) void one.refetch();
+    if (wants) void wanteds.refetch();
   };
   const unreadRequests = reading.filter((one) => one.data === undefined);
   const stoppedRead = unreadRequests.find((one) => stopOf(one, () => undefined) !== null);
@@ -145,7 +153,7 @@ function BranchHome({ context, active }: HomeProps) {
   const cards = unreadRequests.length > 0 && found.length === 0 ? null : found;
   const known =
     !kept || (unread && lines.length === 0 && (counts.isError || counts.fetchStatus !== "idle")) ? null : kept;
-  const shown = reading.filter((one) => one.data !== undefined);
+  const shown = [...reading, ...(wants ? [wanteds] : [])].filter((one) => one.data !== undefined);
   // One word for the page: what's shown is as old as the oldest of its parts.
   const oldest = earliest(known?.at, ...shown.map((one) => one.data.at));
   // Kept from an earlier visit and being read again: its time shows until it's fresh, whichever part answers last.
@@ -235,6 +243,17 @@ function BranchHome({ context, active }: HomeProps) {
                   }
                 : null,
             }
+      }
+      wanteds={
+        wants
+          ? {
+              cards: wantedsRead ? wantedCardsOf(wantedsRead.data.items, now) : null,
+              failed: !wantedsRead && stopOf(wanteds, readAll) ? { retry: readAll } : null,
+              onOpen: (id) => {
+                router.push({ pathname: WANTED, params: { id } });
+              },
+            }
+          : null
       }
     />
   );

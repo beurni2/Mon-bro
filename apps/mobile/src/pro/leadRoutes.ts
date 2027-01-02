@@ -14,5 +14,7 @@ export const THREAD_FROM_LEAD = "/pro/accueil/conversation";
 /** M09: one pack whose price is asked for (`?id=` its variant), and its price published for everyone. */
 export const ASKED = "/pro/accueil/prix";
 export const PUBLISH = "/pro/accueil/publier";
+/** M23: one Plan d'achat the branch could answer (`?id=`; src/pro/WantedFlow.tsx). */
+export const WANTED = "/pro/accueil/plan-d-achat";
 /** « Mes réponses »: the branch's offers. */
 export const ANSWERS = "/pro/accueil/reponses";

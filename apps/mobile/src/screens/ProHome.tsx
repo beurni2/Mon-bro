@@ -4,7 +4,8 @@
 // - `Dashboard` (handoff 0's F19, handoff 2's F12): « À faire », one line for each thing that waits, how many in front of it
 //   in large, pressed as a whole: the reservations to hand over and what to put right first (KD11). Then the clients'
 //   requests themselves (ADR-108; docs/plans/stage-6-app-pro-home.md), each on its card, and « Mes réponses ». F12's panel
-//   when nothing waits at all.
+//   when nothing waits at all. Under them, in a part of their own, the Plans d'achat the shop could answer (M23;
+//   src/screens/ShopWanted.tsx).
 // - `CounterDashboard` (handoff 3's part 2, F01), for someone whose only task there is the counter:
 //   « Réservations à remettre », the next ones as Ventes' cards (src/screens/SaleCard.tsx), and
 //   « Rechercher une réservation » held above the tabs, as on Ventes.
@@ -30,6 +31,7 @@ import { Room, Txt } from "../ui/Txt.tsx";
 import { Way, WaysCard } from "../ui/Way.tsx";
 import { Dock, ProStalePanel, Refreshing, type ProStale } from "./Pro.tsx";
 import type { PhotoView } from "./Products.tsx";
+import { WantedCards, type WantedCardsProps } from "./ShopWanted.tsx";
 import { QuietPhoto, SaleCards, type SaleCardView } from "./SaleCard.tsx";
 
 /** Why nothing could be read, with nothing kept to show. */
@@ -195,14 +197,20 @@ export type DashboardProps = {
   onMoney?: (() => void) | null;
   /** The clients' requests; null for a role that answers none. */
   requests?: RequestsProps | null | undefined;
+  /** The Plans d'achat the branch could answer, in their own part under them (T66); null for who reads none. */
+  wanteds?: WantedCardsProps | null | undefined;
 };
 
 /** M04 / Tableau de bord (F19), M04 / Rien à traiter (F12) and M04 / Finance. */
 export function Dashboard(props: DashboardProps) {
-  const { header, todos, all, stale, failed, onOpen, check, requests } = props;
+  const { header, todos, all, stale, failed, onOpen, check, requests, wanteds } = props;
   const some = todos !== null && (todos.length > 0 || check);
   // With requests under it, a page with nothing else to do starts at them.
-  const asked = requests && (requests.cards === null || requests.cards.length > 0 || requests.failed);
+  const asked =
+    [requests, wanteds].some((one) => one && (one.cards === null || one.failed)) ||
+    Boolean(requests?.cards?.length) ||
+    // One already answered waits for nothing.
+    Boolean(wanteds?.cards?.some((one) => !one.answered));
   return (
     <Screen testID="pro-home" tabbed header={header}>
       <Txt variant="title" accessibilityRole="header">
@@ -247,6 +255,7 @@ export function Dashboard(props: DashboardProps) {
       {requests && !(todos === null && failed && requests.cards === null) ? (
         <Requests requests={requests} quiet={todos !== null && !some && !asked} />
       ) : null}
+      {wanteds && !(todos === null && failed && wanteds.cards === null) ? <WantedCards {...wanteds} /> : null}
       <Refreshing since={props.refreshing} id="pro-home" />
     </Screen>
   );

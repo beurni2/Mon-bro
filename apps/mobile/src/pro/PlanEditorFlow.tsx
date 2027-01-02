@@ -10,6 +10,9 @@
 // - « Publier » sends the terms and the hash of what the page shows. Its key goes on the phone first: until an answer
 //   comes, only the same command goes again (T54). What moved meanwhile is said, and nothing is published. An answer that
 //   finds its page gone, or another branch's in front, leaves the plan as sent: the next press gets it again, and says it.
+// - One begun from a Plan d'achat (Stage 7, slice 6; M23; docs/plans/stage-7-app-answer.md) says which on both pages, and
+//   answers it as it's published, in the same command. « Publier sans y répondre » frees it. Once the
+//   shop can't answer that one any more the pages say so, and the plan can be published without it; refused for it at « Publier », nothing is published, and it's said.
 // - Who may is the role's (`publish_offers`, T20) and the shop's own standing, by the server's word. Another branch
 //   chosen meanwhile closes the pages.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,6 +20,7 @@ import { Redirect, Stack, useIsFocused, useLocalSearchParams, useRouter } from "
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext.tsx";
+import { branchWantedQuery, wantedMoved } from "../api/branchWanted.ts";
 import { checkPlan, publishPlan, readinessQuery, type PlanCheck, type PublishedPlan } from "../api/branchPlans.ts";
 import { lineQuery } from "../api/catalog.ts";
 import { keepsKey, newCommand } from "../api/commands.ts";
@@ -48,6 +52,8 @@ import { Denied } from "./DeniedFlow.tsx";
 import { useProHeader } from "./header.tsx";
 import { francsOf, warrantyChoices } from "./offerWords.ts";
 import {
+  answerNone,
+  beginAlone,
   changePlan,
   dropPlan,
   fillPlan,
@@ -56,6 +62,7 @@ import {
   planDraft,
   releaseSent,
   restorePlans,
+  usePlanAnswers,
   usePlanDraft,
   usePlanSaid,
   usePlansFull,
@@ -97,6 +104,7 @@ import {
   useProducts,
 } from "./ProductsFlow.tsx";
 import { ToHome } from "./ToHome.tsx";
+import { answeringOf } from "./wantedWords.ts";
 import { hasCapability } from "./words.ts";
 
 /** How long the typing rests before the terms are checked. */
@@ -205,6 +213,7 @@ export function PlanProductFlow() {
           };
         })}
       onPick={(produit) => {
+        beginAlone(branchId, produit);
         router.push({ pathname: PLAN_PIECES, params: { produit } });
       }}
       onProducts={() => {
@@ -275,6 +284,25 @@ function useEditor(page: PlanPage, over = false) {
   const current = check.data && sameTerms(check.data.data.terms, terms) ? check.data.data : null;
   const problems = answer ? standing(answer, terms) : [];
   const now = answer?.serverTime ?? readiness.data?.data.serverTime ?? new Date(0).toISOString();
+  // The Plan d'achat it answers, as long as that takes its answer.
+  const answers = usePlanAnswers(branchId, produit);
+  const wanted = useQuery({
+    queryKey: keys.branch(branchId, "wanted", answers ?? ""),
+    queryFn: branchWantedQuery(send, branchId, answers ?? ""),
+    enabled: here && focused && answers !== null && sent === null && !over,
+  });
+  const answering =
+    answers === null
+      ? null
+      : // One already sent goes as it went, whatever became of the Plan d'achat since.
+        sent
+        ? { text: tp("wanted.editor.answersUnread"), over: false }
+        : answeringOf(
+            wanted.data?.data ?? null,
+            wanted.error !== null && failureOf(wanted.error).kind === "missing",
+            produit,
+            now,
+          );
   const all = errorsOf(
     // What's only missing is said once the page was left once.
     problems.filter((one) => pageOf(one) === page && (tried || (page === "publish" && one.problem !== "missing"))),
@@ -336,6 +364,8 @@ function useEditor(page: PlanPage, over = false) {
     current,
     problems,
     now,
+    /** The Plan d'achat published for, by its id; null once it takes no answer. */
+    answers: answering?.over ? null : answers,
     instead,
     /** A press: what's typed now is asked at once, and what's missing on the page is said. */
     press: () => {
@@ -359,6 +389,10 @@ function useEditor(page: PlanPage, over = false) {
       attempt,
       offline: !online,
       said,
+      answering,
+      onAlone: () => {
+        answerNone(branchId, produit);
+      },
     },
   };
 }
@@ -505,11 +539,18 @@ export function PlanPiecesFlow() {
 type Short = { asked: number; counts: { on_hand: number; free: number; reserved: number; pooled: number }; at: string };
 
 /** What came of « Publier »: the plan as the server says it, or only that it was published before (`plan` null). */
-type Done = { branchId: string; key: string; plan: PublishedPlan | null };
+type Done = { branchId: string; key: string; plan: PublishedPlan | null; answers: boolean };
 
 /** Refusals that come before the server looks for what the key did: after a try without an answer, they say nothing of
  * it (T54). */
 const SAYS_NOTHING = ["forbidden", "missing"];
+
+/** The Plan d'achat it answered takes no answer, whatever the reason (T7): judged once the key was looked for, so nothing
+ * was published under it. */
+function refusesAnswer(error: unknown): boolean {
+  const failure = failureOf(error);
+  return (failure.kind === "missing" || failure.kind === "stateConflict") && failure.param === "buying_plan_id";
+}
 
 /** M13 / Conditions et aperçu, and M13 / Publié. */
 export function PlanPublishFlow() {
@@ -558,6 +599,11 @@ export function PlanPublishFlow() {
   /** Refused on its merits: nothing is published, and the draft is there to correct. */
   async function refused(error: unknown, asked: number) {
     const failure = failureOf(error);
+    if (refusesAnswer(error)) {
+      wantedMoved(client, branchId);
+      setRefusal(tp("wanted.editor.refused"));
+      return;
+    }
     // What was read of the plan isn't true any more, nor what it was checked against.
     void client.resetQueries({ queryKey: keys.branch(branchId, "plan-check") });
     void client.invalidateQueries({ queryKey: keys.branch(branchId), exact: true });
@@ -590,11 +636,12 @@ export function PlanPublishFlow() {
     );
   }
 
-  function published(plan: PublishedPlan | null, key: string) {
+  function published(plan: PublishedPlan | null, key: string, answers: boolean) {
+    wantedMoved(client, branchId);
     void client.invalidateQueries({ queryKey: keys.branch(branchId, "stock") });
     // The product has its plan: what was said of another isn't true any more.
     client.removeQueries({ queryKey: keys.branch(branchId, "plan-check", produit) });
-    setDone({ branchId, key, plan });
+    setDone({ branchId, key, plan, answers });
   }
 
   async function publish() {
@@ -617,8 +664,9 @@ export function PlanPublishFlow() {
     const going = before ? held.fields : { ...fields, pickupFrom: pickup.from, pickupUntil: pickup.until };
     const terms = termsOf(going, { from: going.pickupFrom, until: going.pickupUntil });
     const command = held.sent ?? { key: newCommand().key, hash: hash ?? "" };
+    const answers = before ? held.answers : editor.answers;
     try {
-      if (!before) await holdSent(cacheTag, branchId, produit, going, command);
+      if (!before) await holdSent(cacheTag, branchId, produit, going, command, answers);
     } catch {
       flying.current = false;
       setBusy(false);
@@ -626,24 +674,34 @@ export function PlanPublishFlow() {
       return;
     }
     try {
-      const body = { registration_id: produit, terms, terms_hash: command.hash };
-      published((await publishPlan(send, command.key, branchId, body)).data, command.key);
+      const body = {
+        registration_id: produit,
+        terms,
+        terms_hash: command.hash,
+        ...(answers === null ? {} : { buying_plan_id: answers }),
+      };
+      published((await publishPlan(send, command.key, branchId, body)).data, command.key, answers !== null);
     } catch (error) {
       const failure = failureOf(error);
-      if (failure.kind === "forbidden" || failure.kind === "missing")
+      const answerRefused = answers !== null && refusesAnswer(error);
+      if ((failure.kind === "forbidden" || failure.kind === "missing") && !answerRefused)
         void client.invalidateQueries({ queryKey: keys.pro(), exact: true });
-      if (keepsKey(error) || (before && SAYS_NOTHING.includes(failure.kind))) {
+      if (keepsKey(error) || (before && SAYS_NOTHING.includes(failure.kind) && !answerRefused)) {
         // Nobody knows, or nothing was judged: the same command stays the only one to go.
         if (failure.kind === "rateLimited") setRefusal(tooManyPro(failure.waitSeconds));
         else if (failure.kind === "forbidden") setRefusal(tp("plans.publish.forbidden"));
       } else if (failure.kind === "idempotencyMismatch") {
         // Only a plan that was published leaves its key taken: this one was, in words of the app before its update.
-        published(null, command.key);
+        published(null, command.key, answers !== null);
       } else {
         const { pickupFrom, pickupUntil } = fields;
-        await releaseSent(branchId, produit, command.key, before ? {} : { pickupFrom, pickupUntil }).catch(
-          () => undefined,
-        );
+        await releaseSent(
+          branchId,
+          produit,
+          command.key,
+          before ? {} : { pickupFrom, pickupUntil },
+          answerRefused,
+        ).catch(() => undefined);
         await refused(error, terms.places ?? 0);
       }
     } finally {
@@ -661,6 +719,7 @@ export function PlanPublishFlow() {
           header={editor.header}
           view={done.plan && publishedView(done.plan)}
           title={title}
+          answers={done.answers}
           onSee={
             done.plan &&
             (() => {

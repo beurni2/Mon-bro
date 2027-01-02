@@ -1,4 +1,4 @@
-// Plans d'achat in the buyer's words (tu): docs/plans/stage-7-app.md, section 3; ux §09; spec §7, §29.
+// Plans d'achat in the buyer's words (tu; what a product must be and who started it, which src/pro/wantedWords.ts reads too, address nobody): docs/plans/stage-7-app.md, section 3; ux §09; spec §7, §29.
 // - « Prix souhaité » is always said as that: nobody sells at it (T28, T29). « Acheteurs intéressés » are people, and
 //   « pièces réservées » are a shop's offer's: never one figure.
 // - Every count is the server's (T12). Nothing says who joined, but that the reader did.
@@ -33,7 +33,7 @@ import {
 export const wantedStage = ({ state, endsAt }: Pick<WantedCard, "state" | "endsAt">, now: number) =>
   state === "open" && now >= Date.parse(endsAt) ? "closed" : state;
 
-const conditionSaid = (condition: WantedCard["condition"]) =>
+export const conditionSaid = (condition: WantedCard["condition"]) =>
   condition === "either" ? tb("buying.either") : conditionWord(condition);
 
 const boundSaid = ({ bound, ...one }: WantedDetail): WantedDetail =>
@@ -42,7 +42,7 @@ const boundSaid = ({ bound, ...one }: WantedDetail): WantedDetail =>
     : { ...one, display: tb(bound === "at_least" ? "publish.atLeast" : "publish.atMost", { value: one.display }) };
 
 /** « Neuf · Hisense · Wi-Fi »: what it must be, without what its title says. A family's brand isn't asked. */
-const termsSaid = ({ entry, details, condition }: WantedCard) =>
+export const termsSaid = ({ entry, details, condition }: Pick<WantedCard, "entry" | "details" | "condition">) =>
   [
     conditionSaid(condition),
     ...(entry.kind === "variant" ? [entryLine(entry)] : []),
@@ -51,7 +51,7 @@ const termsSaid = ({ entry, details, condition }: WantedCard) =>
     .filter(Boolean)
     .join(" · ");
 
-const bySaid = (creator: string | null) =>
+export const bySaid = (creator: string | null) =>
   creator === null ? tb("buying.byBuyer") : tb("buying.by", { name: creator });
 const interestedSaid = (count: number) =>
   count === 1 ? tb("buying.interestedOne") : tb("buying.interested", { count });

@@ -1,6 +1,7 @@
 // The Lab's data: the specs' fixtures only (Ben, his zones, Boutique A · Gounghin's fan, Maison
 // Awa · Gounghin), and a synthetic number ending in 27 as handoff 1's frames show it (T60: no real
 // person's number).
+import type { ShopWanted } from "../src/api/branchWanted.ts";
 import type { TheirWanted } from "../src/api/buyingPlans.ts";
 import type { PlanCheck, PlanEdition, PlanLimits, PlanProblem, ShopPlan } from "../src/api/branchPlans.ts";
 import type { PlaceQuote } from "../src/api/joining.ts";
@@ -4511,4 +4512,79 @@ export const labWanted = {
     role: "member" as const,
     myZones: [patteDoie],
   },
+};
+
+/** The same television as Maison Awa · Gounghin reads it (M23): 38 of the 47 can collect there. */
+const shopWanted = (more: Partial<ShopWanted> = {}): ShopWanted => ({
+  id: tvWanted.id,
+  entry: tvWanted.entry,
+  details: tvWanted.details,
+  condition: "new",
+  desired: tvWanted.desired,
+  creator: "Ben",
+  zone: "Gounghin",
+  here: 38,
+  everywhere: 47,
+  endsAt: tvWanted.endsAt,
+  zones: [
+    { zone: gounghin, count: 38 },
+    { zone: pissy, count: 32 },
+    { zone: patteDoie, count: 26 },
+    { zone: ouaga2000, count: 19 },
+  ],
+  matches: [
+    {
+      registration: "bpr_tv_a",
+      card: { id: "var_tv_a", title: "Hisense 43 pouces", attributes: [] },
+      condition: "new",
+      plan: null,
+    },
+  ],
+  answer: null,
+  serverTime: wantedAt,
+  ...more,
+});
+export const labShopWanted = {
+  toAnswer: shopWanted(),
+  /** Two of its products fit, and one has a Plan d'offre that runs. */
+  running: shopWanted({
+    matches: [
+      {
+        registration: "bpr_tv_a",
+        card: { id: "var_tv_a", title: "Hisense 43 pouces", attributes: [] },
+        condition: "new",
+        plan: { id: "pl_awa", canAnswer: true },
+      },
+      {
+        registration: "bpr_tv_b",
+        card: { id: "var_tv_b", title: "Samsung 43 pouces", attributes: [] },
+        condition: "new",
+        plan: null,
+      },
+    ],
+  }),
+  answered: shopWanted({
+    matches: [
+      {
+        registration: "bpr_tv_a",
+        card: { id: "var_tv_a", title: "Hisense 43 pouces", attributes: [] },
+        condition: "new",
+        plan: { id: "pl_awa", canAnswer: false },
+      },
+    ],
+    answer: "pl_awa",
+  }),
+  /** On Accueil: one to answer, and one it answered. */
+  lines: [
+    { ...shopWanted(), answered: false },
+    {
+      ...shopWanted({
+        id: generatorWanted.id,
+        entry: generatorWanted.entry,
+        desired: generatorWanted.desired,
+        here: 12,
+      }),
+      answered: true,
+    },
+  ],
 };

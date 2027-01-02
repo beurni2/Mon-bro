@@ -57,6 +57,7 @@ import {
   useLost,
   useOpenedFor,
 } from "./ProductsFlow.tsx";
+import { beginAlone } from "./planDrafts.ts";
 import { PLAN_PIECES } from "./planRoutes.ts";
 import { useOwnPhotos } from "./ownPhotos.ts";
 import { conditionWord, exactLine } from "./productWords.ts";
@@ -510,6 +511,7 @@ function Item({
       onPlan={
         registration && !closed && hasCapability(active.capabilities, "publish_offers")
           ? () => {
+              beginAlone(branchId, registration.id);
               router.push({ pathname: PLAN_PIECES, params: { produit: registration.id } });
             }
           : null

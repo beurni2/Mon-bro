@@ -220,6 +220,10 @@ const NEEDS: ReadonlyMap<string, string | readonly string[]> = new Map<string, s
   // getBranchCampaign).
   ["plans", ["publish_offers", "view_settlements"]],
   ["plan", ["publish_offers", "view_settlements"]],
+  // Stage 7, slice 6: the Plans d'achat this branch could answer, and one of them (Accueil, M23; the contract's
+  // listBranchBuyingPlans, getBranchBuyingPlan).
+  ["wanteds", ["answer_requests", "publish_offers"]],
+  ["wanted", ["answer_requests", "publish_offers"]],
 ]);
 
 /** Mes produits is read by anyone at the branch, its prices only by whoever may give them (ADR-090): a copy that holds one

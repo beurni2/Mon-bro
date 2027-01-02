@@ -43,7 +43,7 @@ import { sharePlan } from "../plans/share.ts";
 import { useAnnounce } from "../ui/a11y.ts";
 import { useProContext } from "./context.tsx";
 import { useProHeader } from "./header.tsx";
-import { fillPlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
+import { beginAlone, fillPlan, planDraft, usePlanDraft, usePlansFull, usePlansUnread } from "./planDrafts.ts";
 import { NEW_PLAN, type PlanFields } from "./planForm.ts";
 import { OFFERS, PLAN_PIECES, PLAN_SALES, SHOP_PLAN } from "./planRoutes.ts";
 import { staleOf, stopOf, tooManyPro, useGate, useLost, useOpenedFor } from "./ProductsFlow.tsx";
@@ -411,6 +411,7 @@ function OnePlan({ planId }: { planId: string }) {
         onAgain: () => {
           if (!plan) return;
           // One already begun for this product stays as it was typed.
+          beginAlone(branchId, plan.registration);
           const { fields, sent } = planDraft(branchId, plan.registration);
           if (!unread && !sent && isSame(fields, NEW_PLAN))
             fillPlan(cacheTag, branchId, plan.registration, {

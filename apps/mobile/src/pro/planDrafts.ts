@@ -12,6 +12,9 @@
 //   until it is read (`usePlansUnread`): it may hold a key.
 // - What the shop's own words filled (`fillPlan`; src/pro/planSaid.ts) is kept in memory alone, until the shop has gone past
 //   its pages or its draft goes: the values are on the phone, not where they came from.
+// - `answers`: the Plan d'achat it's written for (Stage 7, slice 6), kept with it so that the app closed meanwhile loses
+//   nothing, and sent with the same key as long as its fate isn't known (T54). Until something is typed there's no draft: it's
+//   in memory alone (`begun`).
 // - Each is registered with src/pro/drafts.ts under its branch, so M03's switch asks about it; one that was sent isn't,
 //   for it isn't a draft to give up.
 import * as SecureStore from "expo-secure-store";
@@ -30,7 +33,7 @@ const MOST_ROWS = 10;
 const KEEP_MS = 600;
 
 export type Sent = { key: string; hash: string };
-export type PlanDraft = { fields: PlanFields; sent: Sent | null };
+export type PlanDraft = { fields: PlanFields; sent: Sent | null; answers: string | null };
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/u;
 const COUNT = /^\d{0,5}$/u;
@@ -49,6 +52,8 @@ let unread: string | null = null;
 let drafts: ReadonlyMap<string, PlanDraft> = new Map();
 /** By the same: what the shop's words filled, and the pages it has gone past since. */
 const said = new Map<string, PlanSaid>();
+/** By the same: the Plan d'achat of one that isn't written yet. */
+const begun = new Map<string, string>();
 const registered = new Map<string, () => void>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -104,9 +109,10 @@ function draftOf(value: unknown): PlanDraft | null {
   const { sent } = value;
   const fields = fieldsOf(value.fields);
   if (!fields) return null;
-  if (sent === null) return { fields: written(fields), sent };
+  const answers = fits(value.answers, ID) ? value.answers : null;
+  if (sent === null) return { fields: written(fields), sent, answers };
   return isObject(sent) && fits(sent.key, /^[0-9a-f-]{8,64}$/u) && fits(sent.hash, /^[0-9a-f]{64}$/u)
-    ? { fields, sent: { key: sent.key, hash: sent.hash } }
+    ? { fields, sent: { key: sent.key, hash: sent.hash }, answers }
     : null;
 }
 
@@ -158,8 +164,11 @@ const kept = (all: readonly [string, PlanDraft][]) => {
 
 /** Reads the session's plans at Espace Pro's start, and registers each for its branch. */
 export async function restorePlans(tag: string): Promise<void> {
+  // Pressed while the note couldn't be read: it still counts once it is.
+  const pressed = unread === tag ? [...begun] : [];
   forgetPlans();
   unread = tag;
+  for (const [key, wantedId] of pressed) begun.set(key, wantedId);
   const raw = await SecureStore.getItemAsync(PRO_PLANS);
   // Signed out, or read again, meanwhile.
   if (unread !== tag) return;
@@ -185,6 +194,7 @@ export async function restorePlans(tag: string): Promise<void> {
   );
   hold(read);
   for (const [key, one] of read) register(key, one);
+  for (const [key, wantedId] of [...begun]) if (read.has(key)) answerWith(key, wantedId);
   if (read.size !== entries?.length) await write();
 }
 
@@ -195,7 +205,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-const EMPTY: PlanDraft = { fields: NEW_PLAN, sent: null };
+const EMPTY: PlanDraft = { fields: NEW_PLAN, sent: null, answers: null };
 
 /** The plan being written for a product of the branch: an empty one until something is typed. */
 export const usePlanDraft = (branchId: string, registration: string): PlanDraft =>
@@ -204,6 +214,45 @@ export const usePlanDraft = (branchId: string, registration: string): PlanDraft 
 /** The same, as it is now: for a press whose page was drawn before the last answer. */
 export const planDraft = (branchId: string, registration: string): PlanDraft =>
   drafts.get(keyOf(branchId, registration)) ?? EMPTY;
+
+const answersOf = (key: string): string | null => {
+  const draft = drafts.get(key);
+  return draft ? draft.answers : (begun.get(key) ?? null);
+};
+/** The Plan d'achat it's written for, by its id, or null. */
+export const usePlanAnswers = (branchId: string, registration: string): string | null =>
+  useSyncExternalStore(subscribe, () => answersOf(keyOf(branchId, registration)));
+
+/** « Créer un Plan d'offre » pressed on a Plan d'achat: what's written for the product answers it from now. One already sent
+ * stays as it went. */
+export function beginAnswer(tag: string | null, branchId: string, registration: string, wantedId: string) {
+  if (tag === null || (tag !== noteTag && tag !== unread) || !ID.test(wantedId)) return;
+  answerWith(keyOf(branchId, registration), wantedId);
+}
+
+function answerWith(key: string, wantedId: string | null) {
+  const draft = drafts.get(key);
+  if (draft) {
+    begun.delete(key);
+    if (draft.sent) return;
+    put(key, { ...draft, answers: wantedId });
+    writeSoon();
+    return;
+  }
+  if (wantedId === null) begun.delete(key);
+  else begun.set(key, wantedId);
+  hold(new Map(drafts));
+}
+
+/** « Publier sans y répondre »: what's written stays, for no Plan d'achat. */
+export const answerNone = (branchId: string, registration: string) => {
+  answerWith(keyOf(branchId, registration), null);
+};
+
+/** A plan begun from Produits, with nothing written yet, answers nothing. */
+export function beginAlone(branchId: string, registration: string) {
+  if (begun.delete(keyOf(branchId, registration))) hold(new Map(drafts));
+}
 
 /** The branch's products with a plan being written, and whether it was sent already. */
 export const usePlansWritten = (branchId: string): ReadonlyMap<string, "written" | "sent"> => {
@@ -233,6 +282,7 @@ function put(key: string, draft: PlanDraft) {
       unregister(old);
       said.delete(old);
     }
+  begun.delete(key);
   register(key, draft);
   hold(next);
 }
@@ -246,7 +296,7 @@ export function changePlan(tag: string | null, branchId: string, registration: s
   if (sent) return;
   const next = fieldsOf({ ...fields, ...patch });
   if (!next) return;
-  put(key, { fields: next, sent });
+  put(key, { fields: next, sent, answers: answersOf(key) });
   writeSoon();
 }
 
@@ -280,12 +330,13 @@ export async function holdSent(
   registration: string,
   fields: PlanFields,
   sent: Sent,
+  answers: string | null = null,
 ): Promise<void> {
   if (tag === null || tag !== noteTag) throw new Error("no session to publish for");
   const key = keyOf(branchId, registration);
   const before = drafts.get(key) ?? EMPTY;
   if (before.sent) throw new Error("another publication of this plan waits for its answer");
-  put(key, { fields, sent });
+  put(key, { fields, sent, answers });
   try {
     await write();
   } catch (error) {
@@ -294,24 +345,27 @@ export async function holdSent(
   }
 }
 
-/** The publication of that key was refused: the draft is there to correct, as it was typed. */
+/** The publication of that key was refused: the draft is there to correct, as it was typed. `alone`: what it answered takes
+ * no answer any more. */
 export async function releaseSent(
   branchId: string,
   registration: string,
   sentKey: string,
   typed: Partial<PlanFields> = {},
+  alone = false,
 ): Promise<void> {
   const key = keyOf(branchId, registration);
   const draft = drafts.get(key);
   if (draft?.sent?.key !== sentKey) return;
   if (hadMinimum(draft.fields.minimum)) said.set(key, NO_MINIMUM);
-  put(key, { fields: written({ ...draft.fields, ...typed }), sent: null });
+  put(key, { fields: written({ ...draft.fields, ...typed }), sent: null, answers: alone ? null : draft.answers });
   await write();
 }
 
 async function dropKey(key: string): Promise<void> {
   unregister(key);
   said.delete(key);
+  begun.delete(key);
   if (!drafts.has(key)) return;
   const next = new Map(drafts);
   next.delete(key);
@@ -334,5 +388,6 @@ export function forgetPlans(): void {
   timer = null;
   for (const key of [...registered.keys()]) unregister(key);
   said.clear();
+  begun.clear();
   hold(new Map());
 }

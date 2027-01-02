@@ -272,6 +272,9 @@ export const PERSISTED: readonly (readonly string[])[] = [
   // (`["branch", id, "lead", id]`) and the branch's offer (`["branch", id, "offer", id]`) stay in
   // memory.
   ["branch", "*", "leads"],
+  // Stage 7, slice 6 (Accueil): the Plans d'achat this branch could answer, with how many people and never one of them
+  // but the first name its creator agreed to show (src/api/branchWanted.ts).
+  ["branch", "*", "wanteds"],
   // Slice 7b (B22 / Mes réservations, B04 / Retrait du jour): the buyer's reservations, read offline
   // with the time of their last refresh, so a pickup due today shows without a connection; their
   // fields whitelisted (src/api/reservations.ts `ownReservation`): the reference, state, branch,
