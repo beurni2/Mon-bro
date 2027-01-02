@@ -274,7 +274,10 @@ export const world: {
   /** Slice 7 (M13): what the shop may publish, and what it published. */
   planDesk: FakePlanDesk;
   /** Slice 3 (B17): the quotes made, by their id, and how many networks the partner takes payments from. */
-  placeQuotes: Map<string, { plan: string; expiresAt: string; quantity: number }>;
+  placeQuotes: Map<
+    string,
+    { plan: string; expiresAt: string; quantity: number; outside: boolean; from: string | undefined }
+  >;
   networks: number;
   /** Slice 5 (B12): the prices asked for, another buyer's among them. */
   inquiries: FakeInquiry[];
@@ -4535,19 +4538,37 @@ function tooMany(plan: FakePlan, quantity: number): Response | null {
   if (plan.full || available < 1) return refusal(409, "CAMPAIGN_FULL");
   return available < quantity ? refusal(409, "STOCK_CONFLICT", { available }) : null;
 }
+/** From a Plan d'achat (`pickupThere`; T18): the shop's zone is one of theirs for it, or one to add; null when that plan
+ * says nothing of it. */
+function pickupThere(plan: FakePlan, from: string | undefined): "theirs" | "toAdd" | null {
+  const buying = world.wanted.find((one) => one.id === from);
+  const has = (zones: readonly { id: string }[]) => zones.some(({ id }) => id === plan.zone.id);
+  if (!buying?.role || buying.state === "removed" || !buying.offers.some(({ id }) => id === plan.id)) return null;
+  if (!has(buying.zones)) return null;
+  return has(buying.mine ?? buying.zones) ? "theirs" : "toAdd";
+}
 /** What joining commits to now (`createCampaignQuote`, B17): good for ten minutes, or until the plan's end. */
 function placeQuote(id: string, body: unknown): Response {
   const plan = world.plans.find((one) => one.id === id);
   if (!plan) return refusal(404, "NOT_FOUND");
   if (planStateOf(plan) !== "open" || plan.suspended || placeStands(plan)) return refusal(409, "STATE_CONFLICT");
-  const { quantity = 1 } = (body ?? {}) as { quantity?: number };
+  const { quantity = 1, buying_plan_id: from } = (body ?? {}) as { quantity?: number; buying_plan_id?: string };
   const refused = tooMany(plan, quantity);
   if (refused) return refused;
+  const there = pickupThere(plan, from);
+  if (there === "toAdd") return refusal(409, "ZONE_NOT_ACCEPTED", { zone: plan.zone });
+  const outside = there === null && !world.profile.zones.some((zone) => zone.id === plan.zone.id);
   const said = planBody(plan);
   const now = Date.parse(world.priceTime);
   const quote = `cqt_${String(world.placeQuotes.size + 1)}`;
   const expiresAt = new Date(Math.min(now + 600_000, Date.parse(plan.closesAt))).toISOString();
-  world.placeQuotes.set(quote, { plan: plan.id, expiresAt, quantity });
+  world.placeQuotes.set(quote, {
+    plan: plan.id,
+    expiresAt,
+    quantity,
+    outside,
+    from: there === null ? undefined : from,
+  });
   return json(201, {
     id: quote,
     campaign_id: plan.id,
@@ -4574,7 +4595,7 @@ function placeQuote(id: string, body: unknown): Response {
     // Where the shop said since, and nothing else (FQ176).
     pickup: { ...said.pickup, ...(plan.movedTo ? { place: { ...plan.movedTo, hours: [] } } : {}) },
     ...(plan.movedTo ? { address_changed: true } : {}),
-    outside_my_zones: !world.profile.zones.some((zone) => zone.id === plan.zone.id),
+    outside_my_zones: outside,
     cancel_before: said.cancel_before,
     expires_at: expiresAt,
     server_time: world.priceTime,
@@ -4663,12 +4684,16 @@ function joinAnswer(id: string, body: unknown): Response {
     if (
       quote?.plan !== id ||
       sent.terms_hash !== (plan.terms ?? TERMS_HASH) ||
-      Date.parse(world.priceTime) >= Date.parse(quote.expiresAt)
+      Date.parse(world.priceTime) >= Date.parse(quote.expiresAt) ||
+      // What it said of the zones no longer holds.
+      (quote.from === undefined
+        ? !quote.outside && !world.profile.zones.some((zone) => zone.id === plan.zone.id)
+        : pickupThere(plan, quote.from) !== "theirs")
     )
       return refusal(409, "QUOTE_STALE");
     const refused = tooMany(plan, quote.quantity);
     if (refused) return refused;
-    const outside = !world.profile.zones.some((zone) => zone.id === plan.zone.id);
+    const { outside } = quote;
     const wrong =
       sent.accepts_maximum_xof !== (plan.steps[0]?.[1] ?? 0) * quote.quantity
         ? "accepts_maximum_xof"

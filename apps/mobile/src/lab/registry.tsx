@@ -41,7 +41,7 @@ import { PlanPage, PlanTerms, type PlanPageProps } from "../screens/Plan.tsx";
 import { Plans, type BuyingSide, type PlansProps } from "../screens/Plans.tsx";
 import { BuyingPlanPage, type BuyingPlanPageProps } from "../screens/BuyingPlan.tsx";
 import type { TheirWanted } from "../api/buyingPlans.ts";
-import { wantedLineOf, wantedViewOf, zonesViewOf } from "../plans/buyingWords.ts";
+import { wantedLineOf, wantedViewOf, zoneAsked, zonesViewOf } from "../plans/buyingWords.ts";
 import {
   InactiveStep,
   InterestsStep,
@@ -3179,6 +3179,20 @@ const buyingPlan = (one: TheirWanted, more: Partial<BuyingPlanPageProps> = {}) =
     />
   );
 };
+/** From a Plan d'achat, a shop in another of its zones (B34; T18): `done`, once it's added. */
+const addZone = (done: boolean) => {
+  const shown = { ...labPlans.rice, at: { address: "Rue de l’école", landmark: "En face de la pharmacie" } };
+  const { zone } = shown.shop;
+  const { title, body } = zoneAsked(shown);
+  return plan(shown, {
+    outside: done ? null : tb("buying.add.outside", { zone }),
+    zone: {
+      title,
+      adding: { ...quitting(!done), asked: done ? null : body },
+      done: done ? tb("buying.add.added", { zone }) : null,
+    },
+  });
+};
 /** « Fermer mon plan » (B33). */
 const closing = (): LeaveProps => ({
   ...quitting(true),
@@ -4573,6 +4587,8 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B33-quitter": () => atEnd(buyingPlan(labWanted.joined, { leave: quitting(true) })),
   "B33-mon-plan": () => buyingPlan(labWanted.mine),
   "B33-fermer": () => atEnd(buyingPlan(labWanted.mine, { leave: closing() })),
+  "B34-ajouter-une-zone": () => atEnd(addZone(false)),
+  "B34-zone-ajoutee": () => atEnd(addZone(true)),
   "B33-cloture": () => buyingPlan(labWanted.closed),
   "B33-retire": () => buyingPlan(labWanted.removed),
   "B33-hors-connexion": () =>

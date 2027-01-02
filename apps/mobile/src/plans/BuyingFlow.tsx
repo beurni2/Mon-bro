@@ -46,6 +46,7 @@ import {
 import { agedOf, FOLLOW_MS, useNews } from "./follow.ts";
 import { endsOfPlan, pastOfPlan } from "./planWords.ts";
 import { shareBuyingPlan } from "./share.ts";
+import { fromWanted } from "./useAddZone.ts";
 import { useQuit } from "./useQuit.ts";
 
 /** When an open one ends. */
@@ -310,7 +311,7 @@ export function BuyingPlanScreen() {
       }
       report={plan && view?.reports ? reportOf(planId, "") : null}
       onOffer={(offerId) => {
-        router.push({ pathname: "/plans-d-offre/[id]", params: { id: offerId } });
+        router.push({ pathname: "/plans-d-offre/[id]", params: { id: offerId, ...fromWanted(planId) } });
       }}
     />
   );

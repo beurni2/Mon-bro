@@ -1746,6 +1746,13 @@
     "reference": "design/reference/screens/B33-mon-plan.png"
   },
   {
+    "id": "B34-ajouter-une-zone",
+    "reference": "design/reference/screens/B34-ajouter-une-zone.png"
+  },
+  {
+    "id": "B34-zone-ajoutee"
+  },
+  {
     "id": "B33-cloture",
     "reference": "design/reference/screens/B33-cloture.png"
   },

@@ -33,6 +33,7 @@ import {
 import { changeKept, retryable, type Fetched } from "../api/query.ts";
 import { tb } from "../copy/index.ts";
 import { readNow, staleOf, stoppedOf } from "../daily/read.ts";
+import { fromWanted, useFromWanted } from "../plans/useAddZone.ts";
 import { failureOf } from "../prefs/save.ts";
 import { startAnother } from "../requests/CaseFormFlow.tsx";
 import { readAgain, useServerNow } from "../requests/CompareFlow.tsx";
@@ -139,6 +140,7 @@ export function PaymentScreen() {
   const here = useHere();
   const { session } = useSession();
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const wantedId = useFromWanted();
   const paymentId = typeof id === "string" ? id : "";
   const queryKey = keys.payment(paymentId);
   const awaited = useAwaited(paymentId);
@@ -360,7 +362,7 @@ export function PaymentScreen() {
           ? null
           : () => {
               // Back to the plan's page if it's under this one, never a second one over it.
-              router.dismissTo({ pathname: "/plans-d-offre/[id]", params: { id: planId } });
+              router.dismissTo({ pathname: "/plans-d-offre/[id]", params: { id: planId, ...fromWanted(wantedId) } });
             }
       }
     />

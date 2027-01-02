@@ -10,6 +10,7 @@
 import { formatDay, formatFullDateTime } from "@monbro/domain/format";
 
 import type { MyWanted, Proposal, TheirWanted, WantedCard, WantedDetail, WantedRole } from "../api/buyingPlans.ts";
+import type { TheirPlan } from "../api/plans.ts";
 import type { BuyerEntry } from "../api/requests.ts";
 import { tb } from "../copy/index.ts";
 import type { Place } from "../prefs/guest.ts";
@@ -307,6 +308,16 @@ export function zonesViewOf(
         : chosen === 1
           ? tb("buying.join.withOne")
           : tb("buying.join.with", { count: chosen }),
+  };
+}
+
+/** « Ajouter Ouaga 2000 à ce plan ? » (B34; T18), with where its shop is now. */
+export function zoneAsked({ shop, at }: Pick<TheirPlan, "shop" | "at">): { title: string; body: Said } {
+  const body = tb("buying.add.body");
+  const where = at && tb("buying.add.where", { address: [at.address, at.landmark].filter(Boolean).join(" · ") });
+  return {
+    title: tb("buying.add.title", { zone: shop.zone }),
+    body: { text: where ? `${where}\n${body}` : body, spoken: where ? `${where} ${body}` : body },
   };
 }
 

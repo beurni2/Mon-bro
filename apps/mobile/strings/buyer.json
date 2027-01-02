@@ -253,6 +253,20 @@
       "refused": "Tu n’as pas quitté ce plan. Réessaie.",
       "left": "Tu as quitté le plan."
     },
+    "add": {
+      "title": "Ajouter {zone} à ce plan ?",
+      "where": "Retrait à cette adresse : {address}.",
+      "body": "Tu acceptes d’y retirer le produit. Tes autres zones ne changent pas.",
+      "ask": "Ajouter cette zone",
+      "keep": "Garder mes zones",
+      "adding": "Envoi…",
+      "outside": "Retrait à {zone}, en dehors de tes zones pour ce plan.",
+      "added": "{zone} ajoutée à ce plan",
+      "out": "Tu n’es plus dans ce Plan d’achat.",
+      "offline": "Tu pourras ajouter cette zone quand la connexion reviendra.",
+      "lost": "Pas encore confirmé. Vérifie ta connexion, puis réessaie.",
+      "refused": "{zone} n’a pas été ajoutée à tes zones pour ce plan. Réessaie."
+    },
     "answered": "Une boutique a répondu",
     "offersOpen": {
       "all": "Les offres des boutiques restent ouvertes.",
@@ -400,6 +414,7 @@
     "notStarted": "Le paiement n’a pas commencé. Réessaie.",
     "full": "Toutes les places sont prises pour le moment",
     "closed": "Tu ne peux pas participer à ce plan maintenant.",
+    "zone": "Cette boutique n’est pas dans tes zones pour ce Plan d’achat. Reviens au plan pour ajouter sa zone.",
     "ownShop": "Ce plan est celui de ta boutique. Tu ne peux pas y participer.",
     "tried": "Tu as commencé 3 fois à participer à ce plan sans payer. Réessaie dans {count} minutes.",
     "triedOne": "Tu as commencé 3 fois à participer à ce plan sans payer. Réessaie dans 1 minute.",

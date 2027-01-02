@@ -24,7 +24,7 @@ import { Button } from "../ui/Button.tsx";
 import { StatusCard, useStacked } from "../ui/Card.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Link } from "../ui/Link.tsx";
-import { useBroughtUp } from "../ui/News.tsx";
+import { News, useBroughtUp } from "../ui/News.tsx";
 import { Screen } from "../ui/Screen.tsx";
 import { color, hairline } from "../ui/theme.ts";
 import { Room, Txt } from "../ui/Txt.tsx";
@@ -153,6 +153,15 @@ function Over({
   );
 }
 
+const ADD = (title: string) => ({
+  icon: "pin" as const,
+  ask: tb("buying.add.ask"),
+  title,
+  keep: tb("buying.add.keep"),
+  leaving: tb("buying.add.adding"),
+  offline: tb("buying.add.offline"),
+});
+
 const LEAVE = () => ({
   ask: tb("plan.leave.ask"),
   title: tb("plan.leave.title"),
@@ -186,6 +195,11 @@ export type PlanPageProps = {
   leave: LeaveProps | null;
   /** « Annuler ma participation »: where the reader goes back to once the question closes. */
   leaveRef?: LeaveRef;
+  /** From a Plan d'achat they're in: « Ajouter Ouaga 2000 à ce plan ? », asked by « Je participe » (B34; T18), and that it's
+   * done. */
+  zone?: { title: string; adding: LeaveProps; done: string | null } | null;
+  /** « Je participe »: where the reader goes back to once that question closes. */
+  joinRef?: LeaveRef;
 };
 
 /** The bar at the foot: one way on, whatever the plan and the buyer's place have come to; null when there's none. */
@@ -199,13 +213,14 @@ function dockOf({
   stacked,
   onPayment,
   onPickup,
-}: Pick<PlanPageProps, "join" | "onPayment" | "onPickup"> & {
+  joinRef,
+}: Pick<PlanPageProps, "joinRef" | "join" | "onPayment" | "onPickup"> & {
   view: PlanView;
   over: OverView | null;
   /** Their payment, while it isn't settled. */
   pending: string | null;
   share: { label: string; onPress: () => void } | null;
-  /** « Annuler ma participation ? » is asked in the page: it has the filled button (handoff 8's D10). */
+  /** A question is asked in the page: it has the filled button (handoff 8's D10). */
   asked: boolean;
   stacked: boolean;
 }) {
@@ -258,6 +273,7 @@ function dockOf({
               {...(join.offline ? { hint: tb("plan.joinOffline") } : {})}
               disabled={join.offline}
               onPress={join.onPress}
+              ref={joinRef}
               testID="plan-join"
             />
           </View>
@@ -286,6 +302,8 @@ export function PlanPage({
   onShare,
   leave,
   leaveRef,
+  zone = null,
+  joinRef,
 }: PlanPageProps) {
   const head = useRef<ComponentRef<typeof View>>(null);
   const stacked = useStacked();
@@ -305,9 +323,9 @@ export function PlanPage({
           },
         }
       : null;
-  const asked = leave !== null && leave.asking && leave.asked !== null;
+  const asked = (leave !== null && leave.asking && leave.asked !== null) || (zone !== null && zone.adding.asking);
   const theirs = outcome !== null || over !== null || Boolean(place?.confirmed);
-  const dock = view ? dockOf({ view, over, pending, join, share, asked, stacked, onPayment, onPickup }) : null;
+  const dock = view ? dockOf({ view, over, pending, join, share, asked, stacked, onPayment, onPickup, joinRef }) : null;
   return (
     <Screen
       title={tb(theirs ? "plan.mine" : "plan.title")}
@@ -386,6 +404,10 @@ export function PlanPage({
               testID="plan-payment"
             />
           ) : null}
+          {zone ? <Leave leave={zone.adding} leaveRef={undefined} words={ADD(zone.title)} id="plan-zone" /> : null}
+          <News said={zone?.done ?? null}>
+            <StatusCard icon="check" title={zone?.done ?? ""} testID="plan-zone-added" />
+          </News>
           {leave ? <Leave leave={leave} leaveRef={leaveRef} words={LEAVE()} id="plan-leave" /> : null}
         </>
       ) : null}

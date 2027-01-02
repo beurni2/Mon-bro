@@ -6,7 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { commandHeaders } from "./commands.ts";
 import { backOf, type PaymentLine } from "./payments.ts";
-import { movedTo, type Spot } from "./pickup.ts";
+import { movedTo, spotNow, type Spot } from "./pickup.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerVariant, withPhotos, type BuyerEntry } from "./requests.ts";
 import type { Send } from "./session.ts";
@@ -119,6 +119,8 @@ export type TheirPlan = PlanCard & {
   /** Its shop has moved since it was published (FQ176): where it is now, and the address the plan keeps. Null, or nothing
    * in an older copy, while it hasn't. */
   moved?: { to: Spot; from: string } | null;
+  /** Where its shop is now; nothing in an older copy. */
+  at?: Spot;
   /** Its shop is outside the zones the buyer's account shops in (T18); null for a guest, whose zones the phone
    * knows. */
   outside: boolean | null;
@@ -247,6 +249,7 @@ const plan = (body: CampaignBody, mine: MyCampaignBody | null): TheirPlan => ({
   decidedAt: body.decided_at ?? null,
   pickup: { from: body.pickup.from, until: body.pickup.until },
   moved: movedFrom(body.pickup.place),
+  at: spotNow(body.pickup.place),
   outside: mine?.outside_my_zones ?? null,
   place: mine?.participation ? place(mine.participation) : null,
   serverTime: body.server_time,
