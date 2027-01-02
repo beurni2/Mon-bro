@@ -69,7 +69,7 @@ export const BuyingPlanChoiceDetail = named(
 );
 export const BuyingPlanNumberDetail = named(
   "BuyingPlanNumberDetail",
-  "A number attribute's value, and how a shop's product is compared with it, as the category's schema says.",
+  "A number attribute's value, and how it's compared: for a family, a shop's product with it, as the category's schema says; for an exact variant, always equal, since it's what the product is, and shops are matched by the variant itself.",
   Type.Object({
     type: Type.Literal("number"),
     ...detailFields,
