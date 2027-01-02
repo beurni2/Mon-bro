@@ -1604,3 +1604,19 @@ Alternatives:
 - **No number at all in the contract:** a request of any size (T73).
 Consequences: « Tout sélectionner » means the zones open that day; one opened later is ticked by hand. The app from before reads 100 zones at most. To undo: the limits, and the lines over the list; an account with more than 50 zones keeps them until its next save.
 Links: B03, B07, B11, B29; ux §04; spec §2, §28; T17, T47, T51, T59, T73; FQ177; `docs/plans/stage-6-all-zones.md`.
+
+## ADR-116 · A Plan d'achat on the web: a page that never looks like an offer, and a decision only on a report · 2027-01-02 · proposed with its PR
+Context: Stage 7 gives the web lane the public page of a buyer's Plan d'achat (W04), its picture, and its place in Studio (S05). W04 has no frame: handoff 9 left it to this lane. Its wanted price and its interested buyers can be taken for a price sold and for payments. The founder's Studio specification puts these plans among the reports (§8.4) and among the market's activity (§8.5), and asks for no new enforcement right.
+Decision:
+- **Its own address,** `/plan-achat/<id>`, drawn from the app's page of the same plan (B33) and from W01's pieces, with the app's words.
+- **« Prix souhaité » stands apart from every price of a Plan d'offre:** never in its price panel, never on yellow; in the picture, on the template's pale coral. No amount in the link's title.
+- **No button to join before Stage 5's links:** a sentence says where, as FQ144 has it for W01.
+- **Never in a search engine,** even once the site has its domain: the page names a person. Messengers read it.
+- **In Studio, two lists and one page:** « Activité du marché » to read every plan, « Signalements » to decide on the reported ones.
+- **Keep or remove, only once somebody reported the plan,** without a request's timed preview: the page has just said what removal stops, and no figure changes that choice.
+Alternatives:
+- **W01's page with other words:** the same large price panel is what would make a wish look like an offer.
+- **One list for both:** fewer pages, but plans nobody reported would stand under « Signalements ».
+- **Removing any plan from Studio:** quicker, and a right the Studio specification doesn't give.
+Consequences: to remove a plan nobody reported, the founder first reports it from the app. To undo: the decision offered on the market's page too, and the same in the server's command.
+Links: W04, S05, S06; spec §7, §19, §21, §29; studio §8.4, §8.5; T7, T9, T12, T13, T16, T66, T73; FQ15, FQ144, FQ186; ADR-066, ADR-106, ADR-113; `docs/plans/stage-7-web.md`.
