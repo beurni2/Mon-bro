@@ -44,17 +44,17 @@ From the top, while the plan is open:
 4. « 46 acheteurs intéressés »: people, never pieces.
 5. The plan's zones: four at most by name; past four, the first three and « et 12 autres zones », which opens the whole list without a script (ADR-113). Under them, if the founder gives plans an end date (FQ178), « Jusqu’au 25 janvier », as in the app.
 6. « Aucun paiement pour rejoindre ce plan. », with « Pour rejoindre ce plan, ouvre l’application Mon Bro, puis « Bons plans » et « Plans d’achat ». Choisis l’une de ses zones pour le voir. »: the app lists the plans of the zones chosen. Then « Partager », the one filled button, where the browser can share.
-7. « 3 propositions de boutiques »: « Simulation — aucun argent réel » once (T44), then a card for each, in the order the shops answered (T73). It's the shop page's own card, with the shop and its zone in it, since they differ here; the price's words are ADR-106's. Each opens that offer's page. None yet: « Aucune proposition de boutique pour le moment ».
+7. « 3 propositions de boutiques »: « Simulation — aucun argent réel » once (T44), then a card for each, in the order the shops answered (T73). It's the shop page's own card, with the shop and its zone in it, since they differ here; the price's words are ADR-106's. Each opens that offer's page. When the server gives them by page, « Voir les autres propositions » is a link that needs no script. None yet: « Aucune proposition de boutique pour le moment ».
 8. When the page was read.
 
 The same page, changed in one place:
 
 | Case | What changes |
 |---|---|
-| One person, or nobody any more | « 1 acheteur intéressé »; « Aucun acheteur intéressé pour le moment », and no such line once the plan is closed |
+| One person, as on the day it starts: its creator, who doesn't leave it | « 1 acheteur intéressé ». No count of nobody: a plan without its creator is a closed one (Stage 8) |
 | Nobody can join for now (the contract's one flag) | « On ne peut pas rejoindre ce plan pour le moment. » in place of point 6's words, never why |
 | Closed, by its creator or its end date | « Plan fermé », « On ne peut plus le rejoindre. » first; point 6 goes, and the date under the zones. The offers stay listed; over them, « Les offres des boutiques restent ouvertes. » when all of them still take buyers, « Des offres de boutiques restent ouvertes. » for some, « Une offre de boutique reste ouverte. » for one, and nothing for none. « Partager » only while one does. Once its creator's account is deleted, the plan is closed and says « Plan lancé par un acheteur » (Stage 8), as its picture and its link do |
-| Removed by Studio, unknown, or malformed | The site's one missing page, the same for all three (T7) |
+| Closed for more than seven days with no offer open, removed by Studio, unknown, or malformed | The site's one missing page, the same for all four (T7): a first name and its zones don't stay public for ever |
 | The server doesn't answer, or answers what the page can't read | « Service indisponible » |
 
 **Never there:** who joined, how many want it in each zone, a shop's figures, a request or its budget, how many people reported the plan (T9, T12, T13). Opening, sharing or keeping the link joins nobody, accepts no zone and counts nothing (T16).
@@ -77,10 +77,10 @@ The founder's Studio specification puts these plans in two places, and keeps wha
 
 **« Activité du marché », « Plans d’achat »,** beside « Plans d’offre »: what buyers want together, to read. « En cours » (the newest first) and « Terminés ». A line: the product, its condition, « Prix souhaité », « Plan lancé par Ben », how many want it, how many shops answered, since when. Nothing to do there.
 
-**« Signalements », « Plans d’achat »,** beside the four other lists: one line for each reported plan, « À examiner » (the oldest report first), « Décidés », « Tous », with why it was reported and since when. « À traiter » says how many wait. A closed plan can be reported and waits there like an open one, since its page is still public.
+**« Signalements », « Plans d’achat »,** beside the four other lists: one line for each reported plan, « À examiner » (the oldest report first), « Décidés », « Tous », with why it was reported and since when. « À traiter » says how many wait. A closed plan can be reported while its page can be read, and waits there like an open one, even once that page is gone.
 
 **One plan.**
-- What everyone sees of it, in W04's order, with the way to its public page.
+- What everyone sees of it, in W04's order, with the way to its public page while it has one.
 - The offers made to it, each opening its page in Studio (S06), which says in return which Plans d'achat it answers, for the roles that may open them: finance reads S06 and not these.
 - The account behind it by its masked reference, as on a reported request (T13). Nobody who joined is named, nor their zones: counts alone.
 - From « Signalements »: the reports, why, what was added, when, never who (T9); then the decision, or what was decided, by whom, when and why. From « Activité du marché », when a report waits: one line that leads there.
@@ -121,7 +121,7 @@ What the founder reports on an earlier page comes first, in its own branch.
 
 At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a script. Each is a row of the inventory, added or filled by its slice.
 
-- **W04:** Plan; Une personne; Neuf ou d'occasion; Aucune proposition; Beaucoup de zones; Pas de photo; Impossible à rejoindre pour le moment; Sans nom (the account deleted); Clôturé, with offers that all take buyers, with one that does among others, with none that does, and without an offer; Partager; Indisponible; Bureau. Its missing page is the site's.
+- **W04:** Plan; Une personne; Neuf ou d'occasion; Aucune proposition; Beaucoup de propositions; Beaucoup de zones; Pas de photo; Impossible à rejoindre pour le moment; Sans nom (the account deleted); Clôturé, with offers that all take buyers, with one that does among others, with none that does, and without an offer; Partager; Indisponible; Bureau. Its missing page is the site's.
 - **The picture:** open, without an offer, impossible to join, closed, a long product name with a long first name.
 - **S05:** each list in its choices, and empty; a plan read from the market; a reported plan; a reported plan already closed; support's reading; Garder and Retirer, before, checked and recorded; one already removed; changed meanwhile; no answer; a plan that isn't there; a role that may not; the server that doesn't answer.
 
@@ -131,7 +131,7 @@ At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a 
 - **Wanting isn't paying:** the wanted price is always beside « Prix souhaité » and never in the plan d'offre's price component; « intéressés » and « pièces réservées » never in one sentence or one sum.
 - **Nothing is written** by opening the page, its picture or its share sheet (T16).
 - **True sentences:** nothing invites to join when nobody can, on the page or in its picture; the link's description never does; the sentence over a closed plan's offers counts those that still take buyers; « Simulation » whenever an offer runs on the simulated partner.
-- **Links** (T7): an unknown, a removed and a malformed address give the same page, byte for byte but for its nonce.
+- **Links** (T7): an unknown, a removed, a long closed and a malformed address give the same page, byte for byte but for its nonce.
 - **Order** (T73): the offers as the server gives them, none put forward.
 - **An answer that contradicts itself** (a closed plan one can join, more offers in the list than in the count) is refused rather than half shown.
 - **Studio** (T6, T54): who reads and who decides, from the contract's own roles; the same key after a cut; a decision refused when a report came meanwhile, and not when somebody joined; no decision offered on a plan nobody reported; no way to these plans from S06 for finance.
@@ -146,7 +146,7 @@ At 1280, 390, 320 and 200 % text, with axe and the keyboard; W04 also without a 
 
 ## 8. The other lanes
 
-- **api:** what this plan reads is in a note given to that thread on 2 January 2027, and agreed the same day: one public read; Studio's lists, a page and one decision; a report anyone signed in may send but the plan's creator; a count for « À traiter ». Asked since: that neither a new member nor a new offer moves the version a decision is checked against.
+- **api:** what this plan reads is in a note given to that thread on 2 January 2027, and agreed the same day: two public reads, the plan (`getBuyingPlan`) and the offers made to it (`listBuyingPlanProposals`, by page, with how many there are), nothing in them of who asks; that it was reported is said to Studio alone; Studio's lists, a page and one decision; a report anyone signed in may send but the plan's creator; a count for « À traiter ». Asked since: that neither a new member nor a new offer moves the version a decision is checked against.
 - **app:** the same words in the same order on both sides, and a quiet « Signaler » on the plan's page, without which Studio's list stays empty.
 
 ## 9. What's needed from the founder
