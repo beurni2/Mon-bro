@@ -312,6 +312,34 @@ export function matrixPart(
         expect(await there([quietZone])).toContain(quiet);
         await app.close();
       }
+      // The offers that answer a plan were there to read: the one of the shop that's paid, for everyone.
+      if (rows.some((row) => row.operationId === "listBuyingPlanProposals")) {
+        const { buyingPlans, campaigns } = planted();
+        const { app } = await build("answers");
+        const url = `/v1/buying-plans/${buyingPlans.open}/proposals`;
+        expect((await app.inject({ method: "GET", url })).body).toContain(campaigns.shown);
+        await app.close();
+      }
+      // A shop's list had the plans it could answer, and those alone: the open ones of its zone for what it sells, or the
+      // one sought in the requests place's (T65); each with its price, its page saying nothing of the public's count.
+      if (rows.some((row) => row.operationId === "listBranchBuyingPlans")) {
+        const { buyingPlans, payouts, requests } = planted();
+        const { open, asking, sought, ...others } = buyingPlans;
+        const { app } = await build("answers");
+        for (const [role, branch, theirs, not] of [
+          ["staff.owner", payouts.received.branch, [open, asking], [sought]],
+          ["seller.eligible_branch", requests.branch, [sought], [open, asking]],
+        ] as const) {
+          const headers = { authorization: `Bearer ${(await planted().session(role))?.access ?? ""}` };
+          const url = `/v1/branches/${branch}/buying-plans?limit=100`;
+          const { body } = await app.inject({ method: "GET", url, headers });
+          for (const id of theirs) expect(body, role).toContain(id);
+          for (const id of [...not, others.closed, others.forgotten, others.removed, others.quiet])
+            expect(body, role).not.toContain(id);
+          expect(body, role).not.toContain("proposals");
+        }
+        await app.close();
+      }
       // The plan Mon Bro removed is in the list of who's in it, where the scanner read it, and in nobody else's (T7, T12).
       if (rows.some((row) => row.operationId === "listMyBuyingPlans")) {
         const { open, removed, forgotten } = planted().buyingPlans;

@@ -91,6 +91,14 @@ export interface CampaignRow {
 /** The plans that take buyers now or will: neither closed nor cancelled (FQ134). A fragment on `campaignRows`' own. */
 export const takingBuyers = (tx: Tx, now: ServerNow): Rest =>
   tx`e.campaign_id IS NULL AND c.closes_at > ${pgInstant(now.epochMicroseconds)}`;
+/** Of those, its branch's for one product in one condition (columns or values): one at a time, until it closes (FQ175). */
+export const sellingThere = (
+  tx: Tx,
+  line: { readonly branch: Rest; readonly variant: Rest; readonly condition: Rest },
+  now: ServerNow,
+): Rest => tx`
+  c.branch_id = ${line.branch} AND c.variant_id = ${line.variant} AND c.condition = ${line.condition}
+  AND ${takingBuyers(tx, now)}`;
 /** The order of the lists of those: the soonest to close first, then id. It never moves. */
 export const bySoonest = (tx: Tx): Rest => tx`c.closes_at, c.id COLLATE "C"`;
 /** Those after the plan `id` in that order. */

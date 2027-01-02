@@ -14,7 +14,7 @@ import { problem } from "./answers.ts";
 import { mayPublish } from "./authz/campaigns.ts";
 import { dayPrice } from "./authz/prices.ts";
 import { judged, LIMITS, unreadable, type Draft, type Facts, type Problem, type Terms } from "./campaign-terms.ts";
-import { tiersOf, upfrontOf } from "./campaign-view.ts";
+import { sellingThere, tiersOf, upfrontOf } from "./campaign-view.ts";
 import { variantCard, versionOf, type VersionJson } from "./catalog-entries.ts";
 import { mainImage } from "./catalog-images.ts";
 import { canonicalJson } from "./command.ts";
@@ -26,7 +26,7 @@ import { pickupPlace, type Place } from "./reservation-making.ts";
 import { send } from "./respond.ts";
 import type { Condition } from "./stock-ledger.ts";
 import type { ServerNow } from "./time/clock.ts";
-import { contractInstant, pgInstant } from "./time/instants.ts";
+import { contractInstant } from "./time/instants.ts";
 
 type Tx = postgres.TransactionSql;
 
@@ -96,10 +96,12 @@ export async function soldBy(tx: Tx, branchId: string, registrationId: string, n
     { variant_id: string; condition: Condition; sold: boolean; planned: boolean; version: VersionJson | null }[]
   >`
     SELECT p.variant_id, p.condition, published.version,
-           EXISTS (SELECT FROM app.campaign c
-                   WHERE c.branch_id = p.branch_id AND c.variant_id = p.variant_id AND c.condition = p.condition
-                     AND c.closes_at > ${pgInstant(now.epochMicroseconds)}
-                     AND NOT EXISTS (SELECT FROM app.campaign_end e WHERE e.campaign_id = c.id)) AS planned,
+           EXISTS (SELECT FROM app.campaign c LEFT JOIN app.campaign_end e ON e.campaign_id = c.id
+                   WHERE ${sellingThere(
+                     tx,
+                     { branch: tx`p.branch_id`, variant: tx`p.variant_id`, condition: tx`p.condition` },
+                     now,
+                   )}) AS planned,
            p.state = 'active' AND p.availability <> 'unavailable' AND e.archived_at IS NULL AND v.status = 'active'
              AS sold
     FROM app.branch_product p

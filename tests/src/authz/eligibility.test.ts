@@ -11,11 +11,14 @@
 import { randomUUID } from "node:crypto";
 import {
   eligibleBranches,
+  admittedBuyingPlans,
+  buyingPlanMatches,
   isEligible,
   matchingRegistrations,
   priceDemand,
   requestMatches,
   type Demand,
+  type DemandRequirement,
 } from "@monbro/api";
 import type { LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,6 +26,7 @@ import { makeKit, type Json } from "../identity/kit.ts";
 import { buyer, call, label, operator, Places } from "../geography/places.ts";
 import { addLater, checkApproved, shop, verify, type Shop } from "../pro/shops.ts";
 import { Catalog, size, word } from "../catalog/published.ts";
+import { randomId } from "../random.ts";
 
 const kit = makeKit();
 const places = new Places(kit);
@@ -643,7 +647,7 @@ describe("the branch's side, each term turned off one at a time", () => {
     // A feature the predicate doesn't know admits nobody.
     const [unknown] = await kit.sql<{ eligible: boolean | null }[]>`
       SELECT app.eligible(${at.branchId}, ${idOf(hisense)}, '[]'::jsonb, 'new', ARRAY[${gounghin.id}]::text[], true,
-                          'buying_plans') AS eligible`;
+                          'paid_joins') AS eligible`;
     expect(unknown?.eligible).not.toBe(true);
   });
 
@@ -681,6 +685,135 @@ describe("the branch's side, each term turned off one at a time", () => {
     await verify(kit, unapproved.shop.merchantId, "submitted");
     const listed = await kit.sql.begin((tx) => eligibleBranches(tx, tv({ zoneIds: [zoneId] })));
     expect(listed).toEqual([one.shop.branchId, two.shop.branchId].sort(codePoints));
+  });
+});
+
+describe("a Plan d'achat's demand (buying_plans; spec §8; cat §10; ADR-111)", () => {
+  const AT = "2026-12-02T08:40:00Z";
+  const LATER = "2026-12-02T09:40:00Z";
+  interface Wanted {
+    readonly entry: Json;
+    readonly condition?: "new" | "used" | "either";
+    readonly details?: readonly Json[];
+    readonly zones?: readonly string[];
+    readonly closed?: boolean;
+  }
+  /**
+   * Whether the predicate admits `branchId` to a plan of these terms, which is planted, read and taken back. The plans a
+   * shop's list reads, the one its page opens and the registrations it matches say the same.
+   */
+  async function wanted(branchId: string, plan: Wanted): Promise<boolean> {
+    const { entry, condition = "new", details = [], zones = [gounghin.id], closed = false } = plan;
+    const [id, other] = [randomId("pa"), randomId("pa")];
+    let admitted: boolean | undefined;
+    await kit.sql
+      .begin(async (tx) => {
+        const creator = randomId("usr");
+        await tx`INSERT INTO app.app_user (id, version, created_at, updated_at) VALUES (${creator}, 1, ${AT}, ${AT})`;
+        // Another of the same terms in no zone of the shop's, which the list must leave out.
+        for (const [one, at] of [
+          [id, zones],
+          [other, [pissy.id]],
+        ] as const) {
+          await tx`
+            INSERT INTO app.buying_plan (id, creator_id, creator_name, locality_id, entry_id, entry_version, details,
+                                         condition, desired_xof, started_at, ends_at, state, ended_at)
+            SELECT ${one}, ${creator}, 'Ben', locality_id, ${idOf(entry)}, 1, ${tx.json(details)}, ${condition},
+                   110000, ${AT}, ${AT}::timestamptz + interval '30 days', 'open', NULL
+            FROM app.zone WHERE id = ${at[0]}`;
+          for (const [position, zone] of at.entries())
+            await tx`INSERT INTO app.buying_plan_zone (buying_plan_id, zone_id, locality_id, position)
+                     SELECT ${one}, id, locality_id, ${position} FROM app.zone WHERE id = ${zone}`;
+        }
+        if (closed) await tx`UPDATE app.buying_plan SET state = 'closed', ended_at = ${LATER} WHERE id = ${id}`;
+        admitted = await isEligible(tx, branchId, {
+          ...{ feature: "buying_plans", entryId: idOf(entry), condition, zoneIds: [...zones], open: !closed },
+          requirements: details.map((detail) => ({ ...detail, importance: "required" }) as DemandRequirement),
+        });
+        expect((await buyingPlanMatches(tx, branchId, id, LATER)).length > 0).toBe(admitted);
+        const all = await tx<{ id: string }[]>`SELECT p.id FROM ${admittedBuyingPlans(tx, branchId, LATER)} p`;
+        expect(all.map((row) => row.id)).toEqual(admitted ? [id] : []);
+        const one = await tx<{ id: string }[]>`SELECT p.id FROM ${admittedBuyingPlans(tx, branchId, LATER, id)} p`;
+        expect(one.map((row) => row.id)).toEqual(admitted ? [id] : []);
+        expect(await tx`SELECT p.id FROM ${admittedBuyingPlans(tx, branchId, LATER, other)} p`).toHaveLength(0);
+        throw new Rollback();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Rollback)) throw error;
+      });
+    if (admitted === undefined) throw new Error("eligibility: the plan wasn't read");
+    return admitted;
+  }
+  beforeAll(() => switched("buying_plans", "locality", city.id, true));
+
+  it("reaches the shops that list the product it names, or one of its family with each detail asked", async () => {
+    const at = (await seller(gounghin.id, [[hisense, "new"]])).shop.branchId;
+    const inch = (value: number, comparison: string): Json => ({
+      ...{ type: "number", key: "ecran_pouces", value, comparison },
+    });
+    for (const [plan, expected] of [
+      [{ entry: hisense }, true],
+      [{ entry: tcl }, false],
+      [{ entry: family }, true],
+      [{ entry: family, details: [inch(43, "at_least"), wifi(true)] }, true],
+      [{ entry: family, details: [inch(55, "at_least")] }, false],
+      [{ entry: family, details: [wifi(false)] }, false],
+      [{ entry: hisense, condition: "used" }, false],
+      [{ entry: hisense, condition: "either" }, true],
+      [{ entry: hisense, zones: [pissy.id, gounghin.id] }, true],
+      [{ entry: hisense, zones: [pissy.id] }, false],
+      [{ entry: hisense, closed: true }, false],
+    ] as [Wanted, boolean][])
+      expect(await wanted(at, plan), JSON.stringify(plan)).toBe(expected);
+    // Its category's shops aren't reached without a product it takes (T65).
+    const elsewhere = (await seller(gounghin.id, [[big, "new"]])).shop.branchId;
+    expect(await wanted(elsewhere, { entry: hisense })).toBe(false);
+    expect(await wanted((await seller(gounghin.id, [])).shop.branchId, { entry: family })).toBe(false);
+  });
+
+  it("asks Plans d'achat's own switch, and the activity Plans d'offre ask for", async () => {
+    const { shop: at, registrations } = await seller(gounghin.id, [[hisense, "new"]]);
+    const asked = { entry: hisense };
+    for (const key of ["requests", "daily_prices", "offer_plans"]) await switched(key, "branch", at.branchId, false);
+    expect(await wanted(at.branchId, asked)).toBe(true);
+    await switched("buying_plans", "branch", at.branchId, false);
+    expect(await wanted(at.branchId, asked)).toBe(false);
+    await switched("buying_plans", "branch", at.branchId, true);
+    for (const [status, activities, expected] of [
+      ["submitted", [], false],
+      ["restricted", ["answer_requests", "confirm_daily_prices"], false],
+      ["restricted", ["offer_plans"], true],
+    ] as [string, string[], boolean][]) {
+      await verify(kit, at.merchantId, status, activities);
+      expect(await wanted(at.branchId, asked), `${status} ${activities.join(",")}`).toBe(expected);
+    }
+    const line = idOf(registrations[0] ?? {});
+    await change(at, line, "set_availability", { availability: "unavailable" });
+    expect(await wanted(at.branchId, asked)).toBe(false);
+    await change(at, line, "set_availability", { availability: "available" });
+    expect(await wanted(at.branchId, asked)).toBe(true);
+    await change(at, line, "pause");
+    expect(await wanted(at.branchId, asked)).toBe(false);
+  });
+
+  it("follows its product through merges one after another, and stops with a product that left the catalog", async () => {
+    const make = (title: string) =>
+      catalog.variant(idOf(family), `${title} ${word("v")} ${tag}`, { attributes: [size(43)], conditions: ["new"] });
+    const [first, second, third, leaving] = [
+      await make("Écran P"),
+      await make("Écran Q"),
+      await make("Écran R"),
+      await make("Écran S"),
+    ];
+    const { shop: at } = await seller(gounghin.id, [
+      [first, "new"],
+      [leaving, "new"],
+    ]);
+    await mergeInto(first, second);
+    await mergeInto(second, third);
+    for (const entry of [first, second, third, family]) expect(await wanted(at.branchId, { entry })).toBe(true);
+    await catalog.archive(idOf(leaving));
+    expect(await wanted(at.branchId, { entry: leaving })).toBe(false);
   });
 });
 

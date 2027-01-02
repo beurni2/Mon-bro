@@ -55,6 +55,8 @@ export interface PlanRow {
   /** When it ended, once it has: written, or its last moment. */
   readonly ended_us: string | null;
   readonly interested: number;
+  /** How many offers answer it: open or about to open then (`app.buying_plan_answers`, 0122). */
+  readonly proposals: number;
   /** Its zones that are open now, in its creator's order. */
   readonly zones: readonly Zone[];
   readonly takes_members: boolean;
@@ -63,6 +65,8 @@ export interface PlanRow {
   /** When they last started or joined it, in it still or not, in microseconds. */
   readonly joined_us: string | null;
   readonly my_zones: readonly Zone[] | null;
+  /** When the last of those offers whose shop is in one of their open zones was given, in microseconds. */
+  readonly answered_us: string | null;
 }
 
 /** The feature switch of Plans d'achat (S14). */
@@ -99,6 +103,7 @@ export const planRows = (tx: Tx, rest: Rest, now: ServerNow, userId: string | nu
            CASE WHEN stands.state <> 'open' THEN ${micros(tx, tx`COALESCE(b.ended_at, b.ends_at)`)} END AS ended_us,
            (SELECT pg_catalog.count(*)::int4 FROM app.buying_plan_member m
             WHERE m.buying_plan_id = b.id AND m.left_at IS NULL) AS interested,
+           (SELECT pg_catalog.count(*)::int4 FROM app.buying_plan_answers(b.id, ${at})) AS proposals,
            collected.zones,
            stands.state = 'open' AND e.archived_at IS NULL AND collected.zones <> '[]'::jsonb
              AND ${plansOpenIn(tx, tx`b.locality_id`)} AS takes_members,
@@ -108,7 +113,13 @@ export const planRows = (tx: Tx, rest: Rest, now: ServerNow, userId: string | nu
              tx,
              tx`(SELECT c.zone_id FROM app.buying_plan_member_zone c
                  WHERE c.buying_plan_id = b.id AND c.user_id = mine.user_id)`,
-           )} END AS my_zones
+           )} END AS my_zones,
+           -- Whoever left has no zone here, and someone who was never in it none either.
+           CASE WHEN l.active THEN (
+             SELECT ${micros(tx, tx`max(a.answered_at)`)} FROM app.buying_plan_answers(b.id, ${at}) a
+             JOIN app.zone z ON z.id = a.zone_id AND z.active
+             JOIN app.buying_plan_member_zone c
+               ON c.buying_plan_id = b.id AND c.user_id = mine.user_id AND c.zone_id = a.zone_id) END AS answered_us
     FROM app.buying_plan b
     JOIN app.locality l ON l.id = b.locality_id
     JOIN app.catalog_entry e ON e.id = COALESCE(app.variant_now(b.entry_id), b.entry_id)
@@ -166,12 +177,25 @@ function productOf(row: PlanRow, { storage }: Storage): Record<string, unknown> 
   };
 }
 
-/** Whether the first name of who started it is still shown: seven days after its end, never once it's removed (FQ183). */
+/**
+ * Whether the first name of who started it is still shown: seven days after its end, or while one of its offers is open
+ * if that's longer, and never once it's removed (FQ183).
+ */
 function named(row: PlanRow, now: ServerNow): boolean {
   if (row.state === "removed") return false;
   const ended = fromMicros(row.ended_us);
-  return ended === null || now.epochMicroseconds < ended + NAME_KEPT_US;
+  return ended === null || now.epochMicroseconds < ended + NAME_KEPT_US || row.proposals > 0;
 }
+
+/** What people want, whoever reads it: on a plan's line, and on the shops' (M23). */
+export const wantedOf = (row: PlanRow, deps: Storage, now: ServerNow): Record<string, unknown> => ({
+  id: row.id,
+  product: productOf(row, deps),
+  details: detailsOf(row),
+  condition: row.condition,
+  desired_xof: row.desired_xof,
+  ...(named(row, now) ? { creator_name: row.creator_name } : {}),
+});
 
 /** A plan on a line (the contract's BuyingPlanSummary). */
 export function buyingPlanLine(row: PlanRow, deps: Storage, now: ServerNow): Record<string, unknown> {
@@ -180,15 +204,9 @@ export function buyingPlanLine(row: PlanRow, deps: Storage, now: ServerNow): Rec
   if (ends === null) throw new Error("buying-plan-view: a plan without its end");
   return {
     state: row.state,
-    id: row.id,
-    product: productOf(row, deps),
-    details: detailsOf(row),
-    condition: row.condition,
-    desired_xof: row.desired_xof,
-    ...(named(row, now) ? { creator_name: row.creator_name } : {}),
+    ...wantedOf(row, deps, now),
     interested: row.interested,
-    // The shops' answers come with slice 5 (docs/plans/stage-7-api.md section 9): none can be there before.
-    proposals: 0,
+    proposals: row.proposals,
     takes_members: row.takes_members,
     ends_at: contractInstant(ends),
     ...(ended === null ? {} : { ended_at: contractInstant(ended) }),

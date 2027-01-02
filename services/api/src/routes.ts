@@ -38,6 +38,8 @@ import {
   setBuyingPlanMembership,
 } from "./buying-plans.ts";
 import { listBuyingPlans, listMyBuyingPlans } from "./buying-plan-lists.ts";
+import { listBuyingPlanProposals, listMyBuyingPlanProposals } from "./buying-plan-proposals.ts";
+import { getBranchBuyingPlan, listBranchBuyingPlans, proposeBranchCampaign } from "./branch-buying-plans.ts";
 import { getCampaign, getMyCampaign, listCampaigns, listMyParticipations } from "./campaigns.ts";
 import { countCatalogRegistrations } from "./catalog-counts.ts";
 import {
@@ -662,6 +664,11 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
   getMyCampaign,
   listBuyingPlans,
   listMyBuyingPlans,
+  listBuyingPlanProposals,
+  listMyBuyingPlanProposals,
+  listBranchBuyingPlans,
+  getBranchBuyingPlan,
+  proposeBranchCampaign,
   createBuyingPlan,
   getBuyingPlan,
   getMyBuyingPlan,
@@ -691,11 +698,6 @@ export const HANDLERS: Readonly<Record<string, Handler>> = {
  * (docs/plans/stage-7-api.md section 9). Until built, each answers as a path the API doesn't serve.
  */
 export const PLANNED: Readonly<Record<string, string>> = {
-  listBuyingPlanProposals: "stage 7, slice 5",
-  listMyBuyingPlanProposals: "stage 7, slice 5",
-  listBranchBuyingPlans: "stage 7, slice 5",
-  getBranchBuyingPlan: "stage 7, slice 5",
-  proposeBranchCampaign: "stage 7, slice 5",
   reportBuyingPlan: "stage 7, slice 7",
   listStudioBuyingPlans: "stage 7, slice 7",
   listStudioBuyingPlanReports: "stage 7, slice 7",

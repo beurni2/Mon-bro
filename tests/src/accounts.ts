@@ -457,7 +457,8 @@ async function removeCampaigns(tx: TransactionSql, campaigns: PendingQuery<Row[]
   await removeLooks(tx, moves);
   await tx`DELETE FROM app.job WHERE kind IN ('campaign.close', 'campaign.units') AND subject_id = ANY(${ids})`;
   const kept = ["stock_move", "campaign_check", "campaign_address", "campaign_end", "campaign_decision", "campaign"];
-  await unkept(tx, kept, async () => {
+  await unkept(tx, [...kept, "buying_plan_proposal"], async () => {
+    await tx`DELETE FROM app.buying_plan_proposal WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_check WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.campaign_address WHERE campaign_id = ANY(${ids})`;
     await tx`DELETE FROM app.stock_move WHERE campaign_id = ANY(${ids})`;
@@ -932,7 +933,13 @@ export async function removeBuyingPlans(tx: TransactionSql, which: PendingQuery<
   const ids = (await tx<{ id: string }[]>`${which}`).map((row) => row.id);
   if (ids.length === 0) return;
   // The members' rows before the plans': the order joining takes them in, whole, since their triggers are set aside.
-  const tables = ["buying_plan", "buying_plan_zone", "buying_plan_member", "buying_plan_member_zone"];
+  const tables = [
+    "buying_plan",
+    "buying_plan_zone",
+    "buying_plan_member",
+    "buying_plan_member_zone",
+    "buying_plan_proposal",
+  ];
   await unkept(tx, tables, async () => {
     for (const table of tables.slice(1).reverse())
       await tx`DELETE FROM app.${tx(table)} WHERE buying_plan_id = ANY(${ids})`;
