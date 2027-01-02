@@ -1019,6 +1019,11 @@ FQ25 gathers the operating values that need calibrating before the pilot.
 - **FQ177. Which zones of Ouagadougou `dev` has.**
     - Decided by the founder on 1 January 2027 (« Add these 24 », on a card): beside Gounghin, Ouaga 2000, Patte d’Oie and Pissy, 24 more: Balkuy, Bendogo, Bilbalogo, Cissin, Dapoya, Dassasgho, Hamdalaye, Kalgondin, Kamsonghin, Karpala, Kilwin, Kossodo, Koulouba, Larlé, Nagrin, Paspanga, Rimkieta, Samandin, Somgandé, Tampouy, Tanghin, Wemtenga, Zogona and Zone du Bois (`db/seed/ouagadougou_zones.sql`).
     - Studio opens and closes a zone and can't create one: a new one is a seed on `dev`. The names were written from general knowledge, some checked in a press copy of the city's law of 2009, which spells a few otherwise (« Dassosgho »). The pilot's zones and their spelling stay FQ20's.
+- **FQ186. What happens to a Plan d'achat that somebody reports.**
+    - A Plan d'achat is public and shows the name its creator chose. Spec §19 has Studio review such plans, and nothing says whether one stays visible while its report waits. Raised by the web lane's Stage 7 plan; reserved through the coordinator, 2027-01-02.
+    - **Decided by the founder on 2 January 2027** (« Yes, these eight », on the api lane's card), the default, as for what a shop says of its products (FQ157): it stays visible until an administrator decides in Studio. Kept, nothing changes. Removed, nobody finds it or can join it any more, those who joined read « Plan retiré », its link says that the page is no longer available, and no shop can answer it; the shops' offers already made don't change and still take buyers.
+    - Not taken: hidden at the first report and shown again if it's kept; one person could then hide any plan for a while.
+    - Needed by: the api lane's moderation slice and the web lane's `web/st7-studio-plans`.
 - **FQ184. « Mes plans »: a page of its own, or the buyer's plans first in the tab.**
     - Ux §09's B35 has three views, created, joined and paid. The app already shows the Plans d'offre someone joined first in « Les bons plans », and what they paid in Mes réservations and Mes paiements. Raised by the app lane's Stage 7 plan.
     - **Default:** no page of its own. The Plans d'achat someone started or joined come first on their side of the tab, whatever their zones are now.
