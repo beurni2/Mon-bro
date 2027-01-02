@@ -37,8 +37,8 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
 4. **The plan** (B33, B34), one page for all its moments. Before joining: the product, « Prix souhaité », how many want it, the zones, its last day, the shops' answers, « Rejoindre le plan » with « Aucun paiement pour rejoindre ce plan. » above it.
 5. **Joining** asks one thing: « Où peux-tu retirer le produit ? », the plan's zones, ticked where they're also the buyer's. With no zone in common, or none chosen yet, nothing is ticked and the button waits. These zones count for this plan alone (T18). The phone keeps the page through sign-in (T19). Someone who comes by a shared link joins the same way: the zones they tick are their acceptance.
 6. **Joined:** their zones with « Modifier », the answers in their zones, then « Hors de tes zones », each part in the order the shops answered, or by price or recency if the buyer asks, with « Trier » as when comparing offers (T73, FQ61). None yet: « Aucune proposition de boutique pour le moment ». One that's full says so; one that ended or was cancelled leaves the list, as in « Les bons plans ». One they paid for says « Tu participes ». Quietly, « Partager » and « Quitter le plan », which asks once and says that what was paid to a shop doesn't change.
-7. **A shop's answer opens its Plan d'offre,** the page that exists. In a zone the member hasn't accepted for this plan, « Je participe » first asks « Ajouter Ouaga 2000 à ce plan ? », with the address. « Garder mes zones » changes nothing. Checkout keeps Stage 6's pages. Someone who already paid one shop for this plan may still take part in another, by the same review and payment: the plan's page says « Tu participes » on the first, so it's never by mistake. Whether the server should refuse it is the api lane's to settle.
-8. **Their own plan:** « Partager mon plan », and quietly « Fermer mon plan ». It's never edited: its creator closes it and starts another. Its creator closes it rather than leaves it. A closed one says « Plan fermé » first, and stays among theirs for seven days, longer while one of its offers is open; the shops' offers go on while they're open (P06). One removed by Mon Bro says « Plan retiré » to its members. Anyone signed in but its creator has a quiet « Signaler », as on a shop's details.
+7. **A shop's answer opens its Plan d'offre,** the page that exists. In a zone the member hasn't accepted for this plan, « Je participe » first asks « Ajouter Ouaga 2000 à ce plan ? », with the address. « Garder mes zones » changes nothing. Checkout keeps Stage 6's pages. Someone who already paid one shop for this plan may still take part in another, by the same review and payment: the plan's page says « Tu participes » on the first, so it's never by mistake. One offer still gives a buyer one place (T32).
+8. **Their own plan:** « Partager mon plan », and quietly « Fermer mon plan ». It's never edited: its creator closes it and starts another. Its zones are its creator's for good, so they have neither « Modifier » nor « Quitter le plan », and no count can be matched to their name. A closed one says « Plan fermé » first, and can be read for seven days, longer while one of its offers is open, then is gone for everyone. Until then a member may still change their zones, to accept an offer that goes on; the shops' offers go on while they're open (P06). One removed by Mon Bro says « Plan retiré » to its members. Anyone signed in but its creator has a quiet « Signaler », as on a shop's details.
 9. **Accueil says a shop answered** a plan they started or joined, in a zone they accepted for it (spec §29), in one line that opens the plan. It leaves once the plan is opened: the phone keeps the time of the last answer it showed, as the server gave it (T1). This stands in for the push of Stage 5.
 
 **A shop**
@@ -70,7 +70,7 @@ Claude Design's handoff 9 came back on 28 December 2026, complete (`docs/design/
 
 ## 6. The slices
 
-One branch and one pull request each, with pictures and the founder's card. Each is built on the mock as soon as the contract is on `main`, and tried on `dev` once the server's part is there. « Plans d'achat » stays as it is today, empty, until slice 2 can be served. **A button appears with the slice that makes it work,** never before.
+One branch and one pull request each, with pictures and the founder's card. Each is built on the mock as soon as the contract is on `main`, and tried on `dev` once the switch is on there. « Plans d'achat » stays as it is today, empty, until slice 2 can be served. **A button appears with the slice that makes it work,** never before.
 
 | # | Branch | What | Needs from the api lane |
 |---|---|---|---|
@@ -86,12 +86,20 @@ One branch and one pull request each, with pictures and the founder's card. Each
 States to picture in each: empty, loading, error, offline, denied, each status; 320 points and 200 % text.
 
 **Agreed with the api lane** (2 January 2027, 02:42 UTC; its plan holds the full shapes):
+- public reads say nothing of who asks (T9). What's one's own comes from `listMyBuyingPlans`, `getMyBuyingPlan` and `listMyBuyingPlanProposals`, and the app finds its own plans in the public list by their ids;
 - plans that want the same product are `listBuyingPlans` with an `entry_id`;
-- joining is a `PUT` with `If-Match`, « 0 » for someone never in it; the same zones sent twice answer the same;
+- joining is a `PUT` with `If-Match`, « 0 » for someone never in it; the same zones sent twice answer the same; leaving sends `If-Match` too;
 - `last_proposal_at` counts the answers in the member's zones alone;
 - a shop answers through its branch, once for each Plan d'achat; a plan running or a new one write the same link;
+- each answer says `taking_part` to a signed-in reader;
+- the shop's page has a count for each open zone of the plan, zero included, from the same snapshot;
+- one switch, `buying_plans`, for the whole feature: off on `dev` until a plan's offer can be paid from it, then on with the founder's yes. Until then the pages are tried on the mock;
 - a plan says `takes_members`, without the cause, and `ends_at` if the founder agrees;
-- a quote names the Plan d'achat, and asks nothing more once the zone is added.
+- a quote names the Plan d'achat, and asks nothing more once the zone is added. A zone taken out before « Payer » is a new review, which asks for it again;
+- a shop sees a plan only while somebody who hasn't paid can collect in its zone;
+- a limit says which one it is, and when the next plan may start or which one is already open.
+
+**Said the same way on the public page** (the web lane): « Neuf ou d'occasion » where either suits the buyer, outside the form; « Plan lancé par un acheteur » once the creator's account is deleted; « Les offres des boutiques restent ouvertes. » only while one of them takes buyers; « Jusqu'au 25 janvier » for the last day. « Partager » sends `/plan-achat/pa_…`.
 
 ## 7. Risks
 
@@ -108,4 +116,4 @@ The api lane asked them with its own on one card, at 02:41 UTC on 2 January 2027
 
 One fresh subagent read the plan, ADR-114, the two questions and the drawings on 2 January 2027: 4 must-fix, 12 should-fix, 5 small, all corrected above or answered here.
 - **Corrected:** the shop's answers now come after the zone's question (T18); « Prix souhaité » on pale coral in the drawings too; the buyer's own sort (FQ61); no button before what it opens; the name shown, the guest who creates, the second look for an existing plan, the states without an answer.
-- **Left to the api lane:** a second paid answer to one plan.
+- **Settled with the api lane:** a second paid answer to one plan is allowed, by its own review and payment.
