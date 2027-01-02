@@ -1,6 +1,6 @@
 // Where the app opens again once a signed-in session has ended, from the page that was on the screen
 // (src/nav/Pages.tsx). Its tab comes first, on its first page. Then, over it, a page anyone may see: Le Prix du
-// Jour, a pack's page, a shop's, a Plan d'offre's, Trouve-moi ça; or, from one of the account's own pages, the sign-in, which
+// Jour, a pack's page, a shop's, a Plan d'offre's or a Plan d'achat's, Trouve-moi ça; or, from one of the account's own pages, the sign-in, which
 // comes back to the tab, or to Espace Pro (T19). From a tab, nothing: a guest sees there what to do.
 import { isOpenPage, type Destination, type OpenPage } from "./destination.ts";
 import type { BuyerTab } from "./tabs.ts";
@@ -24,7 +24,8 @@ export function reopenAt(path: string): Reopening {
     return { tab: "/accueil", page: "/prix-du-jour" };
   // A page reached from a pack's (its alert, the review of a price) goes back to the pack's.
   const page = `/${first ?? ""}/${second ?? ""}`;
-  if (isOpenPage(page)) return { tab: first === "plans-d-offre" ? "/bons-plans" : "/accueil", page };
+  if (isOpenPage(page))
+    return { tab: first === "plans-d-offre" || first === "plans-d-achat" ? "/bons-plans" : "/accueil", page };
   if (first === "prix-du-jour" || first === "recherches" || first === "reserver")
     return { tab: "/recherches", signIn: "/recherches" };
   return { tab: "/moi", signIn: "/moi" };

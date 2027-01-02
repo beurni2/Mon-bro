@@ -1697,6 +1697,32 @@
     "reference": "design/reference/screens/B15-aucun-plan-d-achat.png"
   },
   {
+    "id": "B15-plans-d-achat",
+    "reference": "design/reference/screens/B15-plans-d-achat.png"
+  },
+  {
+    "id": "B33-detail",
+    "reference": "design/reference/screens/B33-detail.png"
+  },
+  {
+    "id": "B33-plan-rejoint",
+    "reference": "design/reference/screens/B34-propositions.png"
+  },
+  {
+    "id": "B33-mon-plan",
+    "reference": "design/reference/screens/B33-mon-plan.png"
+  },
+  {
+    "id": "B33-cloture",
+    "reference": "design/reference/screens/B33-cloture.png"
+  },
+  {
+    "id": "B33-retire"
+  },
+  {
+    "id": "B33-hors-connexion"
+  },
+  {
     "id": "B15-je-participe"
   },
   {
