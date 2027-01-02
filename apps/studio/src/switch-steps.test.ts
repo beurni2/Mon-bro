@@ -469,6 +469,21 @@ describe("the state the browser sends back", () => {
     expect(stateOf({ ...previewing, before: "none" })).toEqual({ ...previewing, before: "none" });
   });
 
+  it("keeps how many Plans d'achat it touches, and drops a count that isn't one (T8)", () => {
+    const counted = (open_buying_plans: unknown) => ({
+      ...previewing,
+      preview: { ...PREVIEW, key: "buying_plans", impact: { ...PREVIEW.impact, open_buying_plans } },
+    });
+    expect(stateOf(counted(0))).toEqual(counted(0));
+    expect(stateOf(counted(12))).toEqual(counted(12));
+    for (const wrong of [-1, 1.5, "12", ["bp_tv"]]) {
+      expect(stateOf(counted(wrong))).toEqual({
+        ...previewing,
+        preview: { ...PREVIEW, key: "buying_plans", impact: PREVIEW.impact },
+      });
+    }
+  });
+
   it("is the list when it's anything else, or malformed", () => {
     expect(stateOf(null)).toEqual(LIST);
     expect(stateOf("preview")).toEqual(LIST);

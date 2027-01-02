@@ -162,6 +162,7 @@ function previewedOf(body: unknown): FeatureSwitchPreviewBody | null {
   const branches = count(impact["branches"]);
   const buyers = count(impact["buyers"]);
   const requests = count(impact["open_requests"]);
+  const buyingPlans = count(impact["open_buying_plans"]);
   const { scope_name: name, enabled, expires_at: expiresAt, server_time: serverTime } = body;
   if (previewId === null || scopeId === null || typeof enabled !== "boolean") return null;
   // A market feature at one of its scopes, or an AI workflow at the platform alone (pickOf).
@@ -182,7 +183,12 @@ function previewedOf(body: unknown): FeatureSwitchPreviewBody | null {
     scope_name: name,
     ...(scopeZone === null ? {} : { scope_zone: scopeZone }),
     enabled,
-    impact: { branches, buyers, open_requests: requests },
+    impact: {
+      branches,
+      buyers,
+      open_requests: requests,
+      ...(buyingPlans === null ? {} : { open_buying_plans: buyingPlans }),
+    },
     expires_at: expiresAt,
     server_time: serverTime,
   };
