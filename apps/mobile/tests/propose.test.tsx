@@ -197,7 +197,7 @@ test("left with no answer, then proposed again: the same words open on it, sent 
   expect(posts()[1]?.body).toEqual(posts()[0]?.body);
   // Said as sent: proposed after that, it's a new one.
   expect(screen.getByTestId("suggest-sent")).toBeTruthy();
-  expect(queryClient.getQueryData(["proposing"])).toBeUndefined();
+  expect(queryClient.getQueryData(["proposing", "daily_prices"])).toBeUndefined();
 });
 
 test("left while it was going: proposed again, it's the same one, and the server keeps one (T54)", async () => {

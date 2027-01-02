@@ -67,7 +67,7 @@ export const keys = {
   suggestionAnswer: (suggestionId: string) => ["suggestion-answer", suggestionId] as const,
   /** Le Prix du Jour's « Proposer ce produit »: one sent with no answer seen, its key and what it sent, for
    * the same words typed again: memory only too, and never Trouve-moi ça's draft (T54, T66). */
-  proposing: () => ["proposing"] as const,
+  proposing: (feature: string) => ["proposing", feature] as const,
   /** Slice 6b (B09): a request's offers in one order, and one offer: their prices and the signed URLs
    * of their photos stay in memory only (T14, T71). */
   matches: (intentId: string, sort: string) => ["matches", intentId, sort] as const,

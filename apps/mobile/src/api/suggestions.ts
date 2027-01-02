@@ -83,9 +83,14 @@ export type OwnSuggestion = {
   decidedAt?: string | undefined;
   /** Suggested from Le Prix du Jour, not from Trouve-moi ça (T66). */
   prices?: true | undefined;
+  /** Suggested while starting a Plan d'achat (B32; T66). */
+  plans?: true | undefined;
 };
 
-export const fromPrices = (suggestion: SuggestionBody) => suggestion.feature === "daily_prices";
+/** The feature it was suggested from, when it isn't Trouve-moi ça: each speaks of its own (T66). */
+export type SuggestedFrom = "prices" | "plans";
+export const suggestedFrom = ({ feature }: Pick<SuggestionBody, "feature">): SuggestedFrom | undefined =>
+  feature === "daily_prices" ? "prices" : feature === "buying_plans" ? "plans" : undefined;
 
 /** The product as it reads now: the latest correction, else as sent. */
 export const describedOf = (suggestion: SuggestionBody) => suggestion.current ?? suggestion.suggested;
@@ -94,6 +99,7 @@ export const describedOf = (suggestion: SuggestionBody) => suggestion.current ??
  * the phone's storage (T9's whitelist, on this side). */
 export const ownSuggestion = (suggestion: SuggestionBody): OwnSuggestion => {
   const described = describedOf(suggestion);
+  const from = suggestedFrom(suggestion);
   return {
     id: suggestion.id,
     status: suggestion.status,
@@ -101,7 +107,7 @@ export const ownSuggestion = (suggestion: SuggestionBody): OwnSuggestion => {
     ...(described.brand ? { brand: described.brand } : {}),
     createdAt: suggestion.created_at,
     ...(suggestion.decided_at ? { decidedAt: suggestion.decided_at } : {}),
-    ...(fromPrices(suggestion) ? { prices: true } : {}),
+    ...(from === "prices" ? { prices: true } : from === "plans" ? { plans: true } : {}),
   };
 };
 

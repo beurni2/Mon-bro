@@ -23,7 +23,7 @@ import { Fragment, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import type { BuyerEntry } from "../api/requests.ts";
-import type { SuggestionStatus } from "../api/suggestions.ts";
+import type { SuggestedFrom, SuggestionStatus } from "../api/suggestions.ts";
 import { tb } from "../copy/index.ts";
 import { Button } from "../ui/Button.tsx";
 import { Badge, Card, FailurePanel, Rows, StatusCard } from "../ui/Card.tsx";
@@ -158,7 +158,8 @@ const answerWords = (): SendWords => ({
 export type SuggestErrors = { name?: string | undefined; brand?: string | undefined; details?: string | undefined };
 
 /** The feature a suggestion is made from names its pages. */
-const titleOf = (prices: boolean | undefined) => tb(prices ? "daily.title" : "find.title");
+const titleOf = (from: SuggestedFrom | undefined) =>
+  tb(from === "prices" ? "daily.title" : from === "plans" ? "buying.title" : "find.title");
 
 export type SuggestFormProps = {
   onBack: () => void;
@@ -173,8 +174,8 @@ export type SuggestFormProps = {
   attempt: number;
   /** The draft this suggestion is for; none when the phone keeps none. */
   draft: DraftShown | null;
-  /** Made from Le Prix du Jour: named by it, with no word of a search (T66). */
-  prices?: boolean | undefined;
+  /** Made from Le Prix du Jour or a Plan d'achat: named by it, with no word of a search (T66). */
+  from?: SuggestedFrom | undefined;
   onSend: () => void;
   busy?: boolean | undefined;
   /** A rate limit's `wait` is the seconds still left, counted down by the flow: the send button is
@@ -196,9 +197,9 @@ export function SuggestForm(props: SuggestFormProps) {
   const waiting = props.stopped?.kind === "rateLimited" && (props.stopped.wait ?? 0) > 0;
   return (
     <Screen
-      title={titleOf(props.prices)}
+      title={titleOf(props.from)}
       onBack={props.onBack}
-      backLabel={tb(props.prices ? "daily.back" : "suggest.back")}
+      backLabel={tb(props.from ? "daily.back" : "suggest.back")}
       dock={
         <Button
           label={tb("suggest.send")}
@@ -268,7 +269,7 @@ export type SuggestContactProps = {
   /** The draft this suggestion is for; none for an answer, or when the phone keeps none. */
   draft?: DraftShown | null | undefined;
   /** As the form's. */
-  prices?: boolean | undefined;
+  from?: SuggestedFrom | undefined;
   /** "Modifier ma suggestion" or "Modifier ma réponse". */
   editLabel: string;
   onEdit: () => void;
@@ -285,7 +286,7 @@ export function SuggestContact(props: SuggestContactProps) {
   const id = props.testID ?? "suggest-contact";
   return (
     <Screen
-      title={titleOf(props.prices)}
+      title={titleOf(props.from)}
       onBack={props.onBack}
       backLabel={props.editLabel}
       dock={
@@ -338,7 +339,7 @@ export type SuggestSentProps = {
   sentAt: When;
   draft: DraftShown | null;
   /** As the form's: no search to publish afterwards, and none a shop could have received. */
-  prices?: boolean | undefined;
+  from?: SuggestedFrom | undefined;
   /** "Voir dans Recherches". */
   onSee: () => void;
 };
@@ -347,7 +348,7 @@ export type SuggestSentProps = {
 export function SuggestSent(props: SuggestSentProps) {
   return (
     <Screen
-      title={titleOf(props.prices)}
+      title={titleOf(props.from)}
       onBack={props.onBack}
       backLabel={tb("suggest.view.back")}
       dock={<Button label={tb("suggest.sent.see")} onPress={props.onSee} testID="suggest-sent-see" />}
@@ -361,7 +362,7 @@ export function SuggestSent(props: SuggestSentProps) {
         <AtLine words={(when) => tb("suggest.sent.at", { when })} at={props.sentAt} testID="suggest-sent-at" />
       </StatusCard>
       {props.draft ? <DraftCard draft={props.draft} /> : null}
-      {props.prices ? null : (
+      {props.from ? null : (
         <>
           <Txt>{tb("suggest.sent.after")}</Txt>
           <Txt variant="sub">{tb("suggest.sent.nothing")}</Txt>
@@ -377,14 +378,14 @@ export type SuggestionCardView = {
   status: SuggestionStatus;
   product: string;
   sentAt: When;
-  /** Suggested from Le Prix du Jour: no search waits on it (T66). */
-  prices?: boolean | undefined;
+  /** Suggested from Le Prix du Jour or a Plan d'achat: no search waits on it (T66). */
+  from?: SuggestedFrom | undefined;
 };
 
-/** What its status means; from Le Prix du Jour, with no word of a search or its draft (T66). */
-const cardWords = ({ prices, status }: SuggestionCardView) =>
-  prices && (status === "submitted" || status === "resolved")
-    ? tb(`suggest.prices.${status}`)
+/** What its status means; from either, with no word of a search or its draft (T66). */
+const cardWords = ({ from, status }: SuggestionCardView) =>
+  from && (status === "submitted" || status === "resolved")
+    ? tb(`suggest.${from}.${status}`)
     : tb(`suggest.card.${status}`);
 
 /** F26's card: "Suggestion · En revue", the product, when it was sent, what its status means, and
@@ -457,8 +458,8 @@ export type SuggestionShown = {
   brand?: string | undefined;
   details?: string | undefined;
   sentAt: When;
-  /** Suggested from Le Prix du Jour: its words speak of no search (T66). */
-  prices?: boolean | undefined;
+  /** Suggested from Le Prix du Jour or a Plan d'achat: its words speak of no search (T66). */
+  from?: SuggestedFrom | undefined;
   decidedAt?: When | undefined;
   /** Studio's requests and the buyer's answers, oldest first. */
   exchanges: readonly ExchangeView[];
@@ -492,7 +493,8 @@ export type SuggestionViewProps = {
     { text: string; tone: "done" } | { text: string; body?: string | undefined; tone: "changed" } | null | undefined;
   /** F27, while the suggestion waits for the buyer's answer. */
   answer?: AnswerForm | undefined;
-  /** F28: "Vérifier le produit et reprendre"; from Le Prix du Jour, « Voir Le Prix du Jour ». */
+  /** F28: "Vérifier le produit et reprendre"; from Le Prix du Jour, « Voir Le Prix du Jour »; from a Plan d'achat, « Créer un
+   * Plan d'achat ». */
   onResume?: (() => void) | undefined;
   /** F28: "Ce n'est pas mon produit"; a refusal's "Chercher un autre produit". */
   onSearch?: (() => void) | undefined;
@@ -643,7 +645,7 @@ export function SuggestionView(props: SuggestionViewProps) {
         <Txt variant="title">{tb("suggest.view.addedTitle")}</Txt>
         {head}
         <StatusCard icon="check" edge="confirmed" title={tb("suggest.view.addedStatus")} testID="suggestion-status">
-          {suggestion.prices ? null : <Txt>{tb("suggest.view.addedBody")}</Txt>}
+          {suggestion.from ? null : <Txt>{tb("suggest.view.addedBody")}</Txt>}
           {suggestion.decidedAt ? (
             <AtLine
               words={(when) => tb("suggest.view.decidedAt", { when })}
@@ -661,12 +663,12 @@ export function SuggestionView(props: SuggestionViewProps) {
           </Card>
         ) : null}
         {draft}
-        <Txt>{tb(suggestion.prices ? "suggest.prices.addedAsk" : "suggest.view.addedAsk")}</Txt>
+        <Txt>{tb(suggestion.from ? `suggest.${suggestion.from}.addedAsk` : "suggest.view.addedAsk")}</Txt>
       </>,
       <View style={styles.stack}>
         {entry && props.onResume ? (
           <Button
-            label={tb(suggestion.prices ? "suggest.prices.see" : "suggest.view.resume")}
+            label={tb(suggestion.from ? `suggest.${suggestion.from}.see` : "suggest.view.resume")}
             onPress={props.onResume}
             testID="suggestion-resume"
           />
@@ -709,7 +711,7 @@ export function SuggestionView(props: SuggestionViewProps) {
         ) : null}
         <Described suggestion={suggestion} />
         {draft}
-        {suggestion.prices ? null : <Txt>{tb("suggest.view.rejectedBody")}</Txt>}
+        {suggestion.from ? null : <Txt>{tb("suggest.view.rejectedBody")}</Txt>}
       </>,
       props.onSearch ? (
         <Button label={tb("suggest.view.searchAgain")} onPress={props.onSearch} testID="suggestion-search" />
@@ -731,7 +733,7 @@ export function SuggestionView(props: SuggestionViewProps) {
         <View style={styles.inline}>
           <Icon name="lock" color={color.forest} />
           <Txt style={styles.grow}>
-            {tb(suggestion.prices ? "suggest.prices.submitted" : "suggest.view.reviewBody")}
+            {tb(suggestion.from ? `suggest.${suggestion.from}.submitted` : "suggest.view.reviewBody")}
           </Txt>
         </View>
       </Card>

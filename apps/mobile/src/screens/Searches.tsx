@@ -20,6 +20,7 @@
 //   3's notice look, offline saying « Tes recherches ci-dessous viennent de ta dernière visite. » and
 //   with no « Créer une recherche ».
 import { formatDateTime, formatFullDateTime } from "@monbro/domain/format";
+import { Fragment } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { stateNow, type OwnIntent } from "../api/intents.ts";
@@ -75,14 +76,16 @@ export type Drafts = {
   suggestions: readonly SuggestionCardView[];
   /** Those made from Le Prix du Jour, apart: no search waits on them (T66). */
   proposed?: readonly SuggestionCardView[] | undefined;
+  /** Those made while starting a Plan d'achat, apart too (B32). */
+  planned?: readonly SuggestionCardView[] | undefined;
   failed?: boolean | undefined;
   onOpen: (suggestionId: string) => void;
 };
 
 /** "Brouillons privés" (F26): the draft's card, then each suggestion's. After them, the products
- * proposed for Le Prix du Jour. */
+ * proposed for Le Prix du Jour, and for a Plan d'achat. */
 function DraftsSection({ drafts }: { drafts: Drafts }) {
-  const { proposed = [] } = drafts;
+  const { proposed = [], planned = [] } = drafts;
   return (
     <>
       {hasDrafts(drafts) ? (
@@ -94,14 +97,23 @@ function DraftsSection({ drafts }: { drafts: Drafts }) {
       {drafts.suggestions.map((one) => (
         <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
       ))}
-      {proposed.length > 0 ? (
-        <Txt variant="section" testID="searches-proposed">
-          {tb("searches.proposed")}
-        </Txt>
-      ) : null}
-      {proposed.map((one) => (
-        <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
-      ))}
+      {(
+        [
+          ["proposed", proposed],
+          ["planned", planned],
+        ] as const
+      ).map(([name, cards]) =>
+        cards.length > 0 ? (
+          <Fragment key={name}>
+            <Txt variant="section" testID={`searches-${name}`}>
+              {tb(`searches.${name}`)}
+            </Txt>
+            {cards.map((one) => (
+              <SuggestionCard key={one.id} suggestion={one} onOpen={drafts.onOpen} />
+            ))}
+          </Fragment>
+        ) : null,
+      )}
       {drafts.failed ? (
         <Txt variant="sub" testID="searches-suggestions-failed">
           {tb("searches.suggestionsFailed")}
@@ -112,7 +124,7 @@ function DraftsSection({ drafts }: { drafts: Drafts }) {
 }
 
 /** Whether the drafts' own section shows: a draft waiting on a suggestion, a suggestion, or a read of
- * them that failed. A product proposed for Le Prix du Jour is none of them (T66): it changes nothing above it. */
+ * them that failed. A product proposed for Le Prix du Jour or a Plan d'achat is none of them (T66): it changes nothing above it. */
 const hasDrafts = (drafts: Drafts | null | undefined) =>
   Boolean(drafts && (drafts.draft || drafts.suggestions.length > 0 || drafts.failed));
 

@@ -169,6 +169,7 @@
     "published": "Recherches publiées",
     "drafts": "Brouillons privés",
     "proposed": "Produits proposés pour Le Prix du Jour",
+    "planned": "Produits proposés pour un Plan d’achat",
     "noPublishedTitle": "Aucune recherche publiée",
     "noPublishedBody": "Les recherches que tu publies apparaîtront ici.",
     "suggestionsFailed": "Tes suggestions n’ont pas pu être lues. Réessaie dans un instant."
@@ -1351,6 +1352,12 @@
       "resolved": "Le produit est dans le catalogue.",
       "addedAsk": "Est-ce bien le produit que tu cherches ?",
       "see": "Voir Le Prix du Jour"
+    },
+    "plans": {
+      "submitted": "L’équipe catalogue examine le produit.",
+      "resolved": "Le produit est dans le catalogue.",
+      "addedAsk": "Est-ce bien le produit que tu cherches ?",
+      "see": "Créer un Plan d’achat"
     },
     "view": {
       "header": "Ma suggestion",
