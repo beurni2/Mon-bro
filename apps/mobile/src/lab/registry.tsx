@@ -226,7 +226,8 @@ import {
 import { leadThreadCard, proCard, proMessages, proReportWords } from "../pro/threadWords.ts";
 import { seemsToHoldContact } from "../requests/contact.ts";
 import type { ReportReason, ThreadLine } from "../api/threads.ts";
-import { detailsReportWords } from "../requests/detailsReport.ts";
+import { productLine } from "../requests/termWords.ts";
+import { buyingReportWords, detailsReportWords } from "../requests/detailsReport.ts";
 import { compareOf, isHistory, place, stateAt, type RequestFacts } from "../requests/matchWords.ts";
 import type { TheirOffer } from "../api/matches.ts";
 import type { PublicReview, Shop } from "../api/storefront.ts";
@@ -234,6 +235,14 @@ import type { IntentBody } from "../api/shapes.ts";
 import { ComposeForm, ComposeWaiting, type ComposeFormProps, type ComposeStopped } from "../screens/Compose.tsx";
 import { FindFamily, FindResults, photosWords, shownPhotos, type FindResultsProps } from "../screens/Find.tsx";
 import type { BuyerEntry } from "../api/requests.ts";
+import {
+  CreateExists,
+  CreateFind,
+  CreateForm,
+  CreateZones,
+  NO_ERRORS,
+  type CreateFormProps,
+} from "../screens/CreatePlan.tsx";
 import { tooManyTitle } from "../screens/failures.ts";
 import { FindGuided, type GuidedView, type TapStop } from "../screens/Guided.tsx";
 import { FindVoice, proVoice, VoiceConsentCard, type FindVoiceProps, type VoiceSlot } from "../screens/Voice.tsx";
@@ -3132,8 +3141,11 @@ const buyingSide = (more: Partial<BuyingSide> = {}): BuyingSide => ({
   stopped: null,
   stale: null,
   onOpen: noop,
+  onCreate: noop,
   ...more,
 });
+const wantedReport = (id: string) =>
+  detailsReportView(labReportFlow({}), id, "", buyingReportWords(), true, {}, noop, noop);
 /** « Quitter le plan » (B33). */
 const quitting = (asking = false): LeaveProps => ({
   asked: { text: tb("buying.leave.body"), spoken: tb("buying.leave.body") },
@@ -3156,15 +3168,51 @@ const buyingPlan = (one: TheirWanted, more: Partial<BuyingPlanPageProps> = {}) =
       view={view}
       join={view.joins ? { onPress: noop, offline: false } : null}
       onZones={view.changes ? noop : null}
-      leave={view.leaves ? quitting() : null}
+      leave={view.leaves || view.closes ? quitting() : null}
       gone={null}
       stopped={null}
       stale={null}
       onOffer={noop}
+      onShare={view.shares ? noop : null}
+      report={view.reports ? wantedReport(one.id) : null}
       {...more}
     />
   );
 };
+/** « Fermer mon plan » (B33). */
+const closing = (): LeaveProps => ({
+  ...quitting(true),
+  asked: { text: tb("buying.close.body"), spoken: tb("buying.close.body") },
+});
+/** B32 · Créer un Plan d'achat: Ben's, for « Téléviseur 43 pouces ». */
+const createForm = (more: Partial<CreateFormProps> = {}) => (
+  <CreateForm
+    onBack={noop}
+    entry={{ ...labCompose.family, attributes: [] }}
+    line={productLine(labCompose.family)}
+    onChange={noop}
+    open={[]}
+    answers={{}}
+    onAnswers={noop}
+    conditions={["new", "used", "either"]}
+    condition="new"
+    onCondition={noop}
+    desired="110000"
+    onDesired={noop}
+    zones={labPublish.defaults.map(({ name }) => name)}
+    onZones={noop}
+    name="Ben"
+    ask={null}
+    errors={NO_ERRORS}
+    attempt={0}
+    notice={null}
+    also={null}
+    waits={null}
+    busy={false}
+    onPublish={noop}
+    {...more}
+  />
+);
 /** « Où peux-tu retirer le produit ? »: Debby's zones, or those they ticked. */
 const joinPlan = (theirs: readonly { id: string; name: string }[], more: Partial<PlanZonesProps> = {}) => {
   const selected = labWanted.tv.zones.flatMap(({ id }) => (theirs.some((one) => one.id === id) ? [id] : []));
@@ -4467,6 +4515,56 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B15-chargement": () => plans({ plans: null, stopped: { kind: "loading" } }),
   "B15-lecture-impossible": () => plans({ plans: null, stopped: { kind: "failed", onRetry: noop } }),
   "B15-hors-connexion": () => plans({ stale: plansStale }),
+  // Stage 7, slice 4: what F02 to F04 say, in today's parts.
+  "B32-choisir-le-produit": () => (
+    <CreateFind
+      onBack={noop}
+      words={labFind.words}
+      onWords={noop}
+      onSearch={noop}
+      results={labFind.results}
+      capped={false}
+      stopped={null}
+      onChoose={noop}
+      onSuggest={noop}
+      resume={null}
+    />
+  ),
+  "B32-un-plan-existe-deja": () => (
+    <CreateExists
+      onBack={noop}
+      plans={[labWanted.tv].flatMap((one) => wantedLineOf(one, wantedNow) ?? [])}
+      own={false}
+      onOpen={noop}
+      onMine={noop}
+    />
+  ),
+  "B32-publier": () => createForm(),
+  "B32-zones-du-plan": () => (
+    <CreateZones
+      onBack={noop}
+      stopped={null}
+      boxes={{
+        zones: labWanted.tv.zones,
+        shown: labWanted.tv.zones,
+        selected: labPublish.defaults.map(({ id }) => id),
+        onToggle: noop,
+        onAll: noop,
+        search: "",
+        onSearch: noop,
+      }}
+      onSave={noop}
+    />
+  ),
+  "B32-limite-atteinte": () =>
+    createForm({
+      notice: {
+        title: tb("buying.create.limitSame"),
+        body: tb("buying.create.limitSameBody"),
+        said: tb("buying.create.limitSame"),
+        onSee: noop,
+      },
+    }),
   "B33-detail": () => buyingPlan(labWanted.tv),
   "B33-plan-rejoint": () => buyingPlan(labWanted.joined),
   // Stage 7, slice 3: F06, and the page's own question.
@@ -4474,6 +4572,7 @@ export const REGISTRY: Record<string, () => ReactNode> = {
   "B33-aucune-zone-commune": () => joinPlan([{ id: "zone_tampouy", name: "Tampouy" }]),
   "B33-quitter": () => atEnd(buyingPlan(labWanted.joined, { leave: quitting(true) })),
   "B33-mon-plan": () => buyingPlan(labWanted.mine),
+  "B33-fermer": () => atEnd(buyingPlan(labWanted.mine, { leave: closing() })),
   "B33-cloture": () => buyingPlan(labWanted.closed),
   "B33-retire": () => buyingPlan(labWanted.removed),
   "B33-hors-connexion": () =>

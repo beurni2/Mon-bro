@@ -1,13 +1,21 @@
-// « Quitter le plan » (Stage 7, slice 3; B33; spec §8; P04; T14, T18, T52; docs/plans/stage-7-app-join.md;
-// src/screens/BuyingPlan.tsx draws it): asked once, in the page, with that what was paid to a shop doesn't change; then sent.
-// The plan is read again after an answer that was lost or refused: it says whether they're still in it. Leaving twice changes
-// nothing, so pressing again is safe.
+// « Quitter le plan » and « Fermer mon plan » (Stage 7, slices 3 and 4; B33; spec §8; P04, P06; T14, T18, T52, T54;
+// docs/plans/stage-7-app-join.md, stage-7-app-create.md; src/screens/BuyingPlan.tsx draws them): asked once, in the page, with
+// what it changes; then sent. The plan is read again after an answer that was lost or refused: it says what became of it.
+// Leaving twice changes nothing, and closing goes again under the same key, so pressing again is safe.
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ComponentRef } from "react";
 import type { Pressable } from "react-native";
 
 import { useApi } from "../api/ApiContext.tsx";
-import { buyingPlanQuery, leaveBuyingPlan, partMoved, type TheirWanted } from "../api/buyingPlans.ts";
+import {
+  buyingPlanQuery,
+  closeBuyingPlan,
+  leaveBuyingPlan,
+  partMoved,
+  planClosed,
+  type TheirWanted,
+} from "../api/buyingPlans.ts";
+import { useCommand } from "../api/commands.ts";
 import { keys } from "../api/keys.ts";
 import { useOnline } from "../api/online.ts";
 import { retryable } from "../api/query.ts";
@@ -23,7 +31,11 @@ import { readPart } from "./part.ts";
 
 type Came = { kind: "lost" | "refused"; wait?: undefined } | { kind: "tooMany"; wait: number | null };
 
-export function useQuit(planId: string, plan: TheirWanted | null, focused: boolean) {
+/** What they may do: a member leaves, its creator closes it while it's open; null for neither. */
+export type Ending = "leave" | "close";
+
+export function useQuit(planId: string, plan: TheirWanted | null, can: Ending | null, focused: boolean) {
+  const command = useCommand();
   const send = useApi();
   const client = useQueryClient();
   const online = useOnline();
@@ -35,23 +47,24 @@ export function useQuit(planId: string, plan: TheirWanted | null, focused: boole
   const waiting = useWaitDown(came, (ended) => {
     setCame((was) => (was === ended ? null : was));
   });
-  const member = plan?.role === "member";
-  // Out of it, whichever way: nothing of this is left for the next time they join.
-  if (plan && !member && !busy && (asking || came)) {
+  const may = plan !== null && can !== null;
+  const words = can ?? "leave";
+  // Out of it, or closed, whichever way: nothing of this is left for the next time they join.
+  if (plan && !may && !busy && (asking || came)) {
     setAsking(false);
     setCame(null);
   }
-  const question = member && asking;
+  const question = may && asking;
   const opener = useRef<ComponentRef<typeof Pressable> | null>(null);
   useFocusOnClose(question, opener);
-  const body = tb("buying.leave.body");
-  useAnnounce(question ? "ask" : null, `${tb("buying.leave.title")} ${body}`, focused);
+  const body = tb(`buying.${words}.body`);
+  useAnnounce(question ? "ask" : null, `${tb(`buying.${words}.title`)} ${body}`, focused);
   const notice =
-    !member || !came
+    !may || !came
       ? null
       : came.kind === "tooMany"
         ? tooManyTitle(waiting ?? came.wait)
-        : tb(`buying.leave.${came.kind}`);
+        : tb(`buying.${words}.${came.kind}`);
   const said = notice && `${String(sent)} ${came?.kind ?? ""}`;
   useAnnounce(said, notice ?? undefined, focused);
   useAndroidBack(
@@ -63,17 +76,23 @@ export function useQuit(planId: string, plan: TheirWanted | null, focused: boole
   );
 
   async function quit() {
-    if (busy || !member || plan.version === null || !online) return;
+    if (busy || !may || plan.version === null || !online) return;
+    const closing = can === "close";
     const still = here();
     const queryKey = keys.buyingPlan(planId);
     setBusy(true);
     setCame(null);
     setSent((count) => count + 1);
     try {
-      await leaveBuyingPlan(send, planId, plan.version);
-      if (still()) await partMoved(client, planId, { role: null, myZones: [], version: plan.version });
+      if (closing) {
+        await closeBuyingPlan(send, command.key(planId), planId);
+        command.settle();
+      } else await leaveBuyingPlan(send, planId, plan.version);
+      if (still() && closing) await planClosed(client, planId);
+      else if (still()) await partMoved(client, planId, { role: null, myZones: [], version: plan.version });
       else void client.invalidateQueries({ queryKey });
     } catch (error) {
+      if (closing) command.settle(error);
       const failure = failureOf(error);
       if (failure.kind !== "rateLimited" && still())
         await readPart(client, queryKey, buyingPlanQuery(send, planId, true));

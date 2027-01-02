@@ -8,10 +8,12 @@ import type { Place } from "../prefs/guest.ts";
 import { commandHeaders } from "./commands.ts";
 import { keys } from "./keys.ts";
 import { card, participated, type PlanCard } from "./plans.ts";
+import type { Report } from "./threads.ts";
 import { changeKept, FailureError, fetched, type Fetched } from "./query.ts";
 import { buyerImage, type BuyerEntry, type BuyerImage } from "./requests.ts";
 import type { Send } from "./session.ts";
 import {
+  isReportReceipt,
   isBuyingPlan,
   isBuyingPlanPage,
   isBuyingPlanProposalPage,
@@ -19,6 +21,8 @@ import {
   isMyBuyingPlanPage,
   isMyBuyingPlanProposalPage,
   type BuyingPlanBody,
+  type ReportReceiptBody,
+  type BuyingPlanCreateBody,
   type BuyingPlanPageBody,
   type BuyingPlanProposalPageBody,
   type MyBuyingPlanBody,
@@ -159,16 +163,23 @@ async function orNone<T>(reading: Promise<Fetched<T>>, none: T): Promise<Fetched
 export const hasNone = ({ serverTime }: { serverTime: string }) => serverTime === "";
 
 /** `GET /v1/buying-plans`: the open ones of some zones (`zonesKey`), the newest first, in the server's order. */
-async function readNear(send: Send, zones: string): Promise<Fetched<WantedCards>> {
+async function readNear(send: Send, zones: string, entryId?: string): Promise<Fetched<WantedCards>> {
   const { items, serverTime, at } = await everyPage<BuyingPlanPageBody>(
     send,
-    { method: "GET", path: "/v1/buying-plans", query: { zone_id: zones.split(",") } },
+    {
+      method: "GET",
+      path: "/v1/buying-plans",
+      query: { zone_id: zones.split(","), ...(entryId ? { entry_id: entryId } : {}) },
+    },
     isBuyingPlanPage,
   );
   return { data: { items: once(items, ({ id }) => id).map((one) => wanted(one)), serverTime }, at };
 }
 export const buyingPlansQuery = (send: Send, zones: string) => () =>
   orNone<WantedCards>(readNear(send, zones), { items: [], serverTime: "" });
+/** Those for the same product: that entry, its family or a variant of it (« Un plan existe déjà », B32). */
+export const buyingLikeQuery = (send: Send, entryId: string, zones: string) => () =>
+  orNone<WantedCards>(readNear(send, zones, entryId), { items: [], serverTime: "" });
 
 /** `GET /v1/me/buying-plans`: those they started or joined, whatever their zones are now, in the server's order. */
 async function readMine(send: Send): Promise<Fetched<MyWanteds>> {
@@ -349,4 +360,63 @@ export async function partMoved(
     }));
   for (const moved of [queryKey, keys.myBuyingPlans(), ["buying-plans"]])
     void client.invalidateQueries({ queryKey: moved });
+}
+
+/** Those started, joined or ended since are read again, wherever they're listed. */
+const readListsAgain = (client: QueryClient) => {
+  for (const queryKey of [keys.myBuyingPlans(), ["buying-plans"], ["buying-like"]])
+    void client.invalidateQueries({ queryKey });
+};
+
+/** « Publier le Plan d'achat » (`POST /v1/buying-plans`; P01; T54): answers its id. */
+export async function createBuyingPlan(send: Send, key: string, body: BuyingPlanCreateBody): Promise<string> {
+  const { data } = await fetched<MyBuyingPlanBody>(
+    send,
+    { method: "POST", path: "/v1/buying-plans", headers: commandHeaders(key), body },
+    isMyBuyingPlan,
+  );
+  if (data.role !== "creator") throw new FailureError({ kind: "unavailable" });
+  return data.plan.id;
+}
+export const planStarted = readListsAgain;
+
+/** « Fermer mon plan » (`POST …/closure`; P06), for good. */
+export async function closeBuyingPlan(send: Send, key: string, planId: string): Promise<void> {
+  const { data } = await fetched<MyBuyingPlanBody>(
+    send,
+    {
+      method: "POST",
+      path: "/v1/buying-plans/{buying_plan_id}/closure",
+      params: { buying_plan_id: planId },
+      headers: commandHeaders(key),
+    },
+    isMyBuyingPlan,
+  );
+  if (data.plan.id !== planId || data.plan.state === "open") throw new FailureError({ kind: "unavailable" });
+}
+/** It says so on the phone at once, then it's read again. */
+export async function planClosed(client: QueryClient, planId: string) {
+  const queryKey = keys.buyingPlan(planId);
+  await client.cancelQueries({ queryKey, exact: true });
+  changeKept<TheirWanted | null>(client, queryKey, (kept) =>
+    kept.data ? { ...kept, data: { ...kept.data, state: "closed", takesMembers: false } } : kept,
+  );
+  void client.invalidateQueries({ queryKey });
+  readListsAgain(client);
+}
+
+/** « Signaler » (`POST …/reports`; spec §19): the plan stays as it is until Mon Bro decides. */
+export async function reportBuyingPlan(send: Send, key: string, planId: string, report: Report): Promise<void> {
+  const note = report.note.trim();
+  await fetched<ReportReceiptBody>(
+    send,
+    {
+      method: "POST",
+      path: "/v1/buying-plans/{buying_plan_id}/reports",
+      params: { buying_plan_id: planId },
+      headers: commandHeaders(key),
+      body: { reason: report.reason, ...(note ? { note } : {}) },
+    },
+    isReportReceipt,
+  );
 }

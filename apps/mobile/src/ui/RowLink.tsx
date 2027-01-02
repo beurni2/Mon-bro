@@ -19,6 +19,7 @@ export function RowLink({
   spoken,
   onPress,
   action,
+  alone = false,
   testID,
 }: {
   title: string;
@@ -32,6 +33,8 @@ export function RowLink({
   onPress: () => void;
   /** Beside the line, a target of its own. */
   action?: ReactNode;
+  /** The only line of its card: no rule after it. */
+  alone?: boolean;
   testID: string;
 }) {
   const link = (
@@ -40,7 +43,7 @@ export function RowLink({
       accessibilityRole="link"
       accessibilityLabel={aloud(spoken ?? [title, detail, line, more].filter(Boolean).join(". "))}
       testID={testID}
-      style={({ pressed }) => [styles.row, action ? styles.beside : styles.rule, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, action ? styles.beside : !alone && styles.rule, pressed && styles.pressed]}
     >
       <View style={styles.words}>
         <Txt variant="strong">

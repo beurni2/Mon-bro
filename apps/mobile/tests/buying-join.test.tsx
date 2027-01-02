@@ -355,11 +355,13 @@ test.each([
   expect(screen.queryByTestId("buying-plan-join")).toBeNull();
 });
 
-test("its creator has no zones to change, nor a way to leave (ADR-112)", async () => {
+test("its creator has no zones to change, nor a way to leave: they close it (ADR-112)", async () => {
   const own = wanted({ role: "creator" });
   await open(page(own));
-  for (const id of ["buying-plan-join", "buying-plan-change", "buying-plan-leave"])
-    expect(screen.queryByTestId(id)).toBeNull();
+  for (const id of ["buying-plan-join", "buying-plan-change"]) expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.queryByText(tb("buying.leave.ask"))).toBeNull();
+  // What they have instead: closing it (slice 4).
+  expect(screen.getByTestId("buying-plan-leave")).toHaveTextContent(tb("buying.close.ask"));
   await act(() => {
     void testRouter.navigate(zonesPage(own));
   });

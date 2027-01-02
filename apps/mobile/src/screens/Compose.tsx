@@ -161,35 +161,33 @@ function Choices<Value extends string>({
  * its unit), and once a value is picked, "Obligatoire" on a family (cat §8.1), which says what it
  * does once ticked. One the family requires without stating it (`needed`) has no "Je ne sais pas"
  * and is always required. */
-function OpenAttribute({
+export function OpenAttribute({
   attribute,
-  terms,
+  answers,
   requirable,
   needed,
   unanswered,
-  onTerms,
+  onAnswers,
   first,
   attempt,
 }: {
   attribute: SchemaAttribute;
-  terms: Terms;
+  answers: Terms["answers"];
   requirable: boolean;
   needed: boolean;
   /** Left unanswered when "Continuer" was pressed, though needed. */
   unanswered: boolean;
-  onTerms: (next: Terms) => void;
+  onAnswers: (next: Terms["answers"]) => void;
   /** The first refused field, which takes the focus. */
   first: boolean;
   attempt: number;
 }) {
   const group = useRef<Focusable>(null);
   useFocusOnAttempt(attempt, first && unanswered, group);
-  const answer = terms.answers[attribute.key];
+  const answer = answers[attribute.key];
   const answerWith = (value: string) => {
-    const others = Object.fromEntries(Object.entries(terms.answers).filter(([key]) => key !== attribute.key));
-    const answers =
-      value === "" ? others : { ...others, [attribute.key]: { value, required: answer?.required ?? false } };
-    onTerms({ ...terms, answers });
+    const others = Object.fromEntries(Object.entries(answers).filter(([key]) => key !== attribute.key));
+    onAnswers(value === "" ? others : { ...others, [attribute.key]: { value, required: answer?.required ?? false } });
   };
   const values =
     attribute.type === "choice"
@@ -257,10 +255,7 @@ function OpenAttribute({
           spoken={tb("compose.requireSpoken", { label: attribute.label })}
           checked={answer.required}
           onPress={() => {
-            onTerms({
-              ...terms,
-              answers: { ...terms.answers, [attribute.key]: { ...answer, required: !answer.required } },
-            });
+            onAnswers({ ...answers, [attribute.key]: { ...answer, required: !answer.required } });
           }}
           testID={`compose-open-${attribute.key}-required`}
         />
@@ -492,11 +487,13 @@ export function ComposeForm(props: ComposeFormProps) {
     <OpenAttribute
       key={attribute.key}
       attribute={attribute}
-      terms={terms}
+      answers={terms.answers}
       requirable={requirable}
       needed={isNeeded}
       unanswered={isNeeded && tried && terms.answers[attribute.key] === undefined}
-      onTerms={onTerms}
+      onAnswers={(answers) => {
+        onTerms({ ...terms, answers });
+      }}
       first={isNeeded ? attribute.key === badNeeded : first === "other" && attribute.key === badOther}
       attempt={attempt}
     />

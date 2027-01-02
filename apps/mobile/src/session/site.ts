@@ -17,6 +17,10 @@ export type SitePage = "conditions" | "confidentialite" | "aide";
 export const planAddress = (planId: string): string | null =>
   SITE_URL === null ? null : `${SITE_URL}/plan-offre/${encodeURIComponent(planId)}`;
 
+/** A Plan d'achat's public page (W04; apps/site); null without a site. */
+export const buyingPlanAddress = (planId: string): string | null =>
+  SITE_URL === null ? null : `${SITE_URL}/plan-achat/${encodeURIComponent(planId)}`;
+
 /** A shop's public page (W03; apps/site), the address its QR code holds too (ADR-100); null without a site. */
 export const shopAddress = (publicId: string): string | null =>
   SITE_URL === null ? null : `${SITE_URL}/boutique/${encodeURIComponent(publicId)}`;

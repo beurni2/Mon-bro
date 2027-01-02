@@ -5,8 +5,8 @@
 // - Then the shops' offers, each on a card that opens its own page (B16). For someone in the plan, those of their zones
 //   first, then the others.
 // - What stops it is said first. « Rejoindre le plan » is in the bar at the foot, with that nothing is paid (T29); their zones
-//   are changed from their line, and « Quitter le plan » is quiet, last, and asks once. « Partager » and « Signaler » come
-//   with what they open.
+//   are changed from their line, and « Quitter le plan », or « Fermer mon plan », is quiet, last, and asks once. « Partager » is at the
+//   top, or its creator's button at the foot; « Signaler » is quiet too, for anyone but its creator.
 // Every word comes from src/plans/buyingWords.ts.
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -22,6 +22,8 @@ import { Room, Txt } from "../ui/Txt.tsx";
 import { Stale, Stopped, type DayStale, type DayStopped } from "./Daily.tsx";
 import { EntryPhoto, EntryPhotos, entryPhotoSpoken } from "./Find.tsx";
 import { Leave, type LeaveProps, type LeaveRef } from "./Leave.tsx";
+import { useReportParts, type ReportItemView } from "./Report.tsx";
+import { ShareButton } from "./Share.tsx";
 import { Simulated } from "./Payments.tsx";
 import { Fact, Lower, Pill, PriceNow } from "./PlanParts.tsx";
 
@@ -128,17 +130,21 @@ export type BuyingPlanPageProps = {
   join: { onPress: () => void; offline: boolean } | null;
   /** « Modifier », beside their zones. */
   onZones: (() => void) | null;
-  /** « Quitter le plan ». */
+  /** « Partager »; null for one that Mon Bro removed. */
+  onShare: (() => void) | null;
+  /** « Signaler », for anyone but its creator. */
+  report: ReportItemView | null;
+  /** « Quitter le plan », or « Fermer mon plan » for its creator. */
   leave: LeaveProps | null;
   leaveRef?: LeaveRef;
 };
 
-const LEAVE = () => ({
-  ask: tb("buying.leave.ask"),
-  title: tb("buying.leave.title"),
-  keep: tb("buying.leave.keep"),
-  leaving: tb("buying.leave.leaving"),
-  offline: tb("buying.leave.offline"),
+const endWords = (way: "leave" | "close") => ({
+  ask: tb(`buying.${way}.ask`),
+  title: tb(`buying.${way}.title`),
+  keep: tb(`buying.${way}.keep`),
+  leaving: tb(`buying.${way}.leaving`),
+  offline: tb(`buying.${way}.offline`),
 });
 
 const JoinDock = ({ onPress, offline }: NonNullable<BuyingPlanPageProps["join"]>) => (
@@ -156,6 +162,16 @@ const JoinDock = ({ onPress, offline }: NonNullable<BuyingPlanPageProps["join"]>
   </>
 );
 
+function Report({ report }: { report: ReportItemView }) {
+  const { action, after } = useReportParts(report, { name: "buying-plan-report", pro: false });
+  return (
+    <>
+      {action}
+      {after}
+    </>
+  );
+}
+
 export function BuyingPlanPage({
   onBack,
   view,
@@ -167,6 +183,8 @@ export function BuyingPlanPage({
   onZones,
   leave,
   leaveRef,
+  onShare,
+  report,
 }: BuyingPlanPageProps) {
   const stacked = useStacked();
   return (
@@ -175,7 +193,19 @@ export function BuyingPlanPage({
       onBack={onBack}
       backLabel={tb("daily.back")}
       plain
-      dock={view && join ? <JoinDock {...join} /> : undefined}
+      // Its creator's next step is to have it known: a button of its own, where the others have « Rejoindre le plan ».
+      action={
+        view && onShare && !view.closes ? (
+          <ShareButton label={tb("buying.share")} onPress={onShare} testID="buying-plan-share" />
+        ) : undefined
+      }
+      dock={
+        view && join ? (
+          <JoinDock {...join} />
+        ) : view?.closes && onShare ? (
+          <Button icon="share" label={tb("buying.shareMine")} onPress={onShare} testID="buying-plan-share" />
+        ) : undefined
+      }
       testID={view ? "buying-plan" : gone ? "buying-plan-gone" : "buying-plan-waiting"}
     >
       {stale ? <Stale stale={stale} failed={tb("buying.failedOne")} body={null} /> : null}
@@ -258,7 +288,15 @@ export function BuyingPlanPage({
               ))}
             </View>
           ))}
-          {leave ? <Leave leave={leave} leaveRef={leaveRef} words={LEAVE()} id="buying-plan-leave" /> : null}
+          {leave ? (
+            <Leave
+              leave={leave}
+              leaveRef={leaveRef}
+              words={endWords(view.closes ? "close" : "leave")}
+              id="buying-plan-leave"
+            />
+          ) : null}
+          {report ? <Report report={report} /> : null}
         </>
       ) : null}
     </Screen>
